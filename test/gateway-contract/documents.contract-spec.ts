@@ -636,4 +636,37 @@ describe('documents', () => {
       expect(response.body).toMatchObject({ data: { ocrLanguages: ['vi'] } });
     },
   );
+
+  rowFor('Documents').each([
+    ['type', '/documents/flags?type=NOT_A_FLAG', ['document.read']],
+    [
+      'type, one of several',
+      '/documents/flags?type=UNCITED&type=NOT_A_FLAG',
+      ['document.read'],
+    ],
+    ['severity', '/documents/flags?severity=NOT_A_SEVERITY', ['document.read']],
+    ['fileType', '/documents?fileType=not-a-type', []],
+  ] as const)(
+    '**an unknown %s is a 400 naming it, never a 500**',
+    async (_title, path, permissions) => {
+      const field = _title.split(',')[0];
+
+      const response = await new Session(gateway.baseUrl).get(
+        `${API}${path}`,
+        cookie([...permissions]),
+      );
+
+      expect(response.status).toBe(400);
+      expect((response.body as { error: string }).error).toMatch(
+        new RegExp(`\\b${field} must be one of the following values`),
+      );
+      // Refused at the gateway: nothing reached the peer.
+      expect(
+        peers.ingestion.calls('DocumentService/ListDocumentFlags'),
+      ).toEqual([]);
+      expect(peers.ingestion.calls('DocumentService/ListDocuments')).toEqual(
+        [],
+      );
+    },
+  );
 });
