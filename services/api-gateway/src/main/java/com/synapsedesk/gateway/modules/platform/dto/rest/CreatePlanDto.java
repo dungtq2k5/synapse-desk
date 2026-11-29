@@ -145,7 +145,6 @@ public class CreatePlanDto {
    * Get prices
    * @return prices
    */
-  @Valid
   @Schema(defaultValue = "[]")
   @JsonProperty("prices")
   public List<@Valid CreatePlanPriceDto> getPrices() {

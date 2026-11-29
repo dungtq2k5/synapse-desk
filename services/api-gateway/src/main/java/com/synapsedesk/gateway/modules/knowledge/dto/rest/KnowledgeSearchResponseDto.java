@@ -90,7 +90,6 @@ public class KnowledgeSearchResponseDto {
    * @return chunks
    */
   @NotNull
-  @Valid
   @JsonProperty("chunks")
   public List<@Valid RetrievedChunkResponseDto> getChunks() {
     return chunks;

@@ -137,7 +137,6 @@ public class AiUsageResponseDto {
    * @return points
    */
   @NotNull
-  @Valid
   @JsonProperty("points")
   public List<@Valid AiUsagePointResponseDto> getPoints() {
     return points;
@@ -170,7 +169,6 @@ public class AiUsageResponseDto {
    * @return byPurpose
    */
   @NotNull
-  @Valid
   @JsonProperty("byPurpose")
   public List<@Valid AiUsageSliceResponseDto> getByPurpose() {
     return byPurpose;
@@ -203,7 +201,6 @@ public class AiUsageResponseDto {
    * @return byModel
    */
   @NotNull
-  @Valid
   @JsonProperty("byModel")
   public List<@Valid AiUsageSliceResponseDto> getByModel() {
     return byModel;

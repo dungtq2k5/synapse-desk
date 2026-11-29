@@ -148,7 +148,6 @@ public class KnowledgeAskResponseDto {
    * @return citations
    */
   @NotNull
-  @Valid
   @JsonProperty("citations")
   public List<@Valid CitationResponseDto> getCitations() {
     return citations;

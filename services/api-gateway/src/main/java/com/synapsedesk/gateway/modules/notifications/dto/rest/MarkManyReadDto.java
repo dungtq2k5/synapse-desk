@@ -79,7 +79,6 @@ public class MarkManyReadDto {
    * Get ids
    * @return ids
    */
-  @Valid
   @Schema(defaultValue = "[]")
   @JsonProperty("ids")
   public List<UUID> getIds() {

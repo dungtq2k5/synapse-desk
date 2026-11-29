@@ -63,7 +63,6 @@ public class SatisfactionResponseDto {
    * @return points
    */
   @NotNull
-  @Valid
   @JsonProperty("points")
   public List<@Valid SatisfactionPointResponseDto> getPoints() {
     return points;

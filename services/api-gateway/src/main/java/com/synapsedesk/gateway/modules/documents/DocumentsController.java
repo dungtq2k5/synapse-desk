@@ -70,6 +70,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import synapsedesk.auth.Common.PageRequest;
 import synapsedesk.auth.Common.SortOrder;
 import synapsedesk.ingestion.Document.ConfirmDocumentRequest;
@@ -336,10 +337,7 @@ public class DocumentsController {
       required = false,
       defaultValue = "ASC"
     ) SortDirection sortOrder,
-    @Valid @RequestParam(
-      value = "type",
-      required = false
-    ) @Nullable List<String> type,
+    @RequestParam(value = "type", required = false) @Nullable List<String> type,
     @Valid @RequestParam(
       value = "includeResolved",
       required = false,
@@ -1144,7 +1142,27 @@ public class DocumentsController {
     );
   }
 
+  /** The flag types a caller may filter by: the response's own set, never `UNSPECIFIED`. */
+  private static final List<String> FLAG_TYPES = java.util.Arrays.stream(
+    DocumentFlagResponseDto.FlagTypeEnum.values()
+  )
+    .map(DocumentFlagResponseDto.FlagTypeEnum::getValue)
+    .toList();
+
+  /**
+   * A requested flag type on the wire. The values arrive as plain strings (a list
+   * of an enum binds as the list, so a bad one couldn't name the field), so an
+   * unknown one is refused here, 400 in class-validator's `each` wording, before
+   * {@code valueOf} could throw it into a 500.
+   */
   private static DocumentFlagType documentFlagTypeOf(String type) {
+    if (!FLAG_TYPES.contains(type)) {
+      throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        "each value in type must be one of the following values: " +
+          String.join(", ", FLAG_TYPES)
+      );
+    }
     return DocumentFlagType.valueOf("DOCUMENT_FLAG_TYPE_" + type);
   }
 

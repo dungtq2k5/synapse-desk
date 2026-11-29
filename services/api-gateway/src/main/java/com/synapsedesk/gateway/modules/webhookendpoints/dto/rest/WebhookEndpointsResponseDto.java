@@ -51,7 +51,6 @@ public class WebhookEndpointsResponseDto {
    * @return items
    */
   @NotNull
-  @Valid
   @JsonProperty("items")
   public List<@Valid WebhookEndpointResponseDto> getItems() {
     return items;

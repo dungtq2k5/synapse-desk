@@ -119,7 +119,6 @@ public class CreateMessageDto {
    * Objects already uploaded, bound to this message as it is created   **This is the ordering that makes a first-turn attachment readable.** Presign then confirm-against-a-message meant the row could only exist after the message did, while `invokeAi` runs during the create — so the very screenshot the question was about arrived a moment too late to be seen.  A path that fails its confirm comes back in `skippedAttachments` and the message is still created, and that is why that is the only safe outcome.
    * @return attachments
    */
-  @Valid
   @Schema(defaultValue = "[]")
   @JsonProperty("attachments")
   public List<@Valid NewAttachmentDto> getAttachments() {

@@ -100,7 +100,6 @@ public class OnboardingResponseDto {
    * @return steps
    */
   @NotNull
-  @Valid
   @JsonProperty("steps")
   public List<@Valid OnboardingStepResponseDto> getSteps() {
     return steps;

@@ -111,7 +111,6 @@ public class PlatformMetricsResponseDto {
    * @return organizationsByStatus
    */
   @NotNull
-  @Valid
   @JsonProperty("organizationsByStatus")
   public Map<String, BigDecimal> getOrganizationsByStatus() {
     return organizationsByStatus;

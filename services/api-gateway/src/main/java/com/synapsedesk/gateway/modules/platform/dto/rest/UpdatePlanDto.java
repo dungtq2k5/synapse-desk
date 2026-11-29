@@ -93,7 +93,6 @@ public class UpdatePlanDto {
    * Prices to put on the plan, in create's shape: each is read from Stripe and must be of the plan's Stripe product. Absent or `[]`, none.
    * @return addPrices
    */
-  @Valid
   @JsonProperty("addPrices")
   public @Nullable List<@Valid CreatePlanPriceDto> getAddPrices() {
     return addPrices;

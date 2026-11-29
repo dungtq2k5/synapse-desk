@@ -3,7 +3,6 @@ package com.synapsedesk.gateway.modules.tickets.dto.rest;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonValue;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -96,7 +95,6 @@ public class BulkTicketStatusDto {
    * @return ticketIds
    */
   @NotNull
-  @Valid
   @Size(min = 1)
   @JsonProperty("ticketIds")
   public List<UUID> getTicketIds() {

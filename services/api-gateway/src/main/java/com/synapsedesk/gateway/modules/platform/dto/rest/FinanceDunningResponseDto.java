@@ -77,7 +77,6 @@ public class FinanceDunningResponseDto {
    * @return tenants
    */
   @NotNull
-  @Valid
   @JsonProperty("tenants")
   public List<@Valid DunningTenantResponseDto> getTenants() {
     return tenants;

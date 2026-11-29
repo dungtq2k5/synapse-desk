@@ -198,7 +198,6 @@ public class KnowledgeGapsResponseDto {
    * @return flags
    */
   @NotNull
-  @Valid
   @JsonProperty("flags")
   public List<@Valid KnowledgeGapFlagResponseDto> getFlags() {
     return flags;
@@ -251,7 +250,6 @@ public class KnowledgeGapsResponseDto {
    * @return unavailable
    */
   @NotNull
-  @Valid
   @JsonProperty("unavailable")
   public List<@Valid UnavailableBlockResponseDto> getUnavailable() {
     return unavailable;

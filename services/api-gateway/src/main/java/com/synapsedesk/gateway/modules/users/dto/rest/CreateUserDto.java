@@ -55,7 +55,6 @@ public class CreateUserDto {
    * Get roleIds
    * @return roleIds
    */
-  @Valid
   @Schema(defaultValue = "[]")
   @JsonProperty("roleIds")
   public List<UUID> getRoleIds() {
@@ -84,7 +83,6 @@ public class CreateUserDto {
    * Get departmentIds
    * @return departmentIds
    */
-  @Valid
   @Schema(defaultValue = "[]")
   @JsonProperty("departmentIds")
   public List<UUID> getDepartmentIds() {

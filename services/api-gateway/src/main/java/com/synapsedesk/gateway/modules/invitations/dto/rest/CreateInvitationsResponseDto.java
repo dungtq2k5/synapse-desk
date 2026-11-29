@@ -59,7 +59,6 @@ public class CreateInvitationsResponseDto {
    * @return created
    */
   @NotNull
-  @Valid
   @JsonProperty("created")
   public List<@Valid InvitationResponseDto> getCreated() {
     return created;
@@ -92,7 +91,6 @@ public class CreateInvitationsResponseDto {
    * @return failed
    */
   @NotNull
-  @Valid
   @JsonProperty("failed")
   public List<@Valid FailedInvitationResponseDto> getFailed() {
     return failed;

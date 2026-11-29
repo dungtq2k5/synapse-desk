@@ -55,10 +55,7 @@ import synapsedesk.ingestion.DocumentServiceGrpc;
  * membership check forward as), so an unrecognized value is refused by
  * hand here, 400, before it can reach {@link IngestionJobStatus#valueOf}
  * and throw the generic {@code IllegalArgumentException} that would
- * otherwise surface as a bare 500. {@code DocumentsController}'s
- * `documentStatusOf`/`documentFileTypeOf` have this same generator-dropped
- * gap and do NOT guard it — a pre-existing, unaddressed asymmetry in an
- * already-shipped interface, not a precedent to copy forward here.
+ * otherwise surface as a bare 500.
  *
  * <p><b>Migrated off `IngestionJobsApi`.</b> `cancel` answers 204 with an
  * empty body — {@code @ResponseStatus} is what tells springdoc that.

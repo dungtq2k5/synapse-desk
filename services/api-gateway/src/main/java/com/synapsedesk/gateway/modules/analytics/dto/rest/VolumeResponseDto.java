@@ -64,7 +64,6 @@ public class VolumeResponseDto {
    * @return points
    */
   @NotNull
-  @Valid
   @JsonProperty("points")
   public List<@Valid VolumePointResponseDto> getPoints() {
     return points;
@@ -97,7 +96,6 @@ public class VolumeResponseDto {
    * @return byStatus
    */
   @NotNull
-  @Valid
   @JsonProperty("byStatus")
   public List<@Valid VolumeBreakdownResponseDto> getByStatus() {
     return byStatus;
@@ -130,7 +128,6 @@ public class VolumeResponseDto {
    * @return byPriority
    */
   @NotNull
-  @Valid
   @JsonProperty("byPriority")
   public List<@Valid VolumeBreakdownResponseDto> getByPriority() {
     return byPriority;
@@ -165,7 +162,6 @@ public class VolumeResponseDto {
    * @return bySource
    */
   @NotNull
-  @Valid
   @JsonProperty("bySource")
   public List<@Valid VolumeBreakdownResponseDto> getBySource() {
     return bySource;

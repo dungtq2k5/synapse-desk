@@ -67,7 +67,6 @@ public class ResponseTimesResponseDto {
    * @return points
    */
   @NotNull
-  @Valid
   @JsonProperty("points")
   public List<@Valid ResponseTimePointResponseDto> getPoints() {
     return points;

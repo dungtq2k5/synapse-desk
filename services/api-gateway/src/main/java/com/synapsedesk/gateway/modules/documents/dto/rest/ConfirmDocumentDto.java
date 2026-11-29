@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonValue;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -127,7 +126,6 @@ public class ConfirmDocumentDto {
    * Get departmentIds
    * @return departmentIds
    */
-  @Valid
   @Schema(defaultValue = "[]")
   @JsonProperty("departmentIds")
   public List<UUID> getDepartmentIds() {

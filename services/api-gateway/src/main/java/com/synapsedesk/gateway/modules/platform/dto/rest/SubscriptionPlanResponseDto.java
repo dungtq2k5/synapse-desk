@@ -381,7 +381,6 @@ public class SubscriptionPlanResponseDto {
    * @return prices
    */
   @NotNull
-  @Valid
   @JsonProperty("prices")
   public List<@Valid SubscriptionPlanPriceResponseDto> getPrices() {
     return prices;

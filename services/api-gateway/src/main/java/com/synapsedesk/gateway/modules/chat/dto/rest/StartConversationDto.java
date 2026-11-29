@@ -151,7 +151,6 @@ public class StartConversationDto {
    * bound to the ticket's opening as it is created.
    * @return attachments
    */
-  @Valid
   @Schema(defaultValue = "[]")
   @JsonProperty("attachments")
   public List<@Valid NewAttachmentDto> getAttachments() {

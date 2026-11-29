@@ -52,7 +52,6 @@ public class InviteUserDto {
    * PROPOSALS, resolved at redemption rather than now. A role deleted during the 7-day window is skipped and reported, never fatal.
    * @return roleIds
    */
-  @Valid
   @Schema(defaultValue = "[]")
   @JsonProperty("roleIds")
   public List<UUID> getRoleIds() {
@@ -81,7 +80,6 @@ public class InviteUserDto {
    * Get departmentIds
    * @return departmentIds
    */
-  @Valid
   @Schema(defaultValue = "[]")
   @JsonProperty("departmentIds")
   public List<UUID> getDepartmentIds() {

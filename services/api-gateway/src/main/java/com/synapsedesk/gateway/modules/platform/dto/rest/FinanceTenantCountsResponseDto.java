@@ -78,7 +78,6 @@ public class FinanceTenantCountsResponseDto {
    * @return byStatus
    */
   @NotNull
-  @Valid
   @JsonProperty("byStatus")
   public Map<String, BigDecimal> getByStatus() {
     return byStatus;

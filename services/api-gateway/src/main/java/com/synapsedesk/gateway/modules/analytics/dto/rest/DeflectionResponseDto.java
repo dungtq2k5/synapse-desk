@@ -59,7 +59,6 @@ public class DeflectionResponseDto {
    * @return points
    */
   @NotNull
-  @Valid
   @JsonProperty("points")
   public List<@Valid DeflectionPointResponseDto> getPoints() {
     return points;

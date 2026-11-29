@@ -93,7 +93,6 @@ public class FinanceSnapshotResponseDto {
    * @return plans
    */
   @NotNull
-  @Valid
   @JsonProperty("plans")
   public List<@Valid FinancePlanMixResponseDto> getPlans() {
     return plans;

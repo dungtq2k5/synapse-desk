@@ -89,7 +89,6 @@ public class KnowledgeArticleDetailResponseDto {
    * @return blocks
    */
   @NotNull
-  @Valid
   @JsonProperty("blocks")
   public List<@Valid KnowledgeArticleBlockResponseDto> getBlocks() {
     return blocks;

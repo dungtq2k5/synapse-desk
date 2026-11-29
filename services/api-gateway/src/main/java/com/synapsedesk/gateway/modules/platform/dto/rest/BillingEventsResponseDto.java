@@ -60,7 +60,6 @@ public class BillingEventsResponseDto {
    * @return points
    */
   @NotNull
-  @Valid
   @JsonProperty("points")
   public List<@Valid BillingEventPointResponseDto> getPoints() {
     return points;
@@ -93,7 +92,6 @@ public class BillingEventsResponseDto {
    * @return currentlyOffboarded
    */
   @NotNull
-  @Valid
   @JsonProperty("currentlyOffboarded")
   public List<@Valid BillingEventPointResponseDto> getCurrentlyOffboarded() {
     return currentlyOffboarded;

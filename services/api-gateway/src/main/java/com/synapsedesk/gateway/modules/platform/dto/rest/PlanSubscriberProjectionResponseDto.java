@@ -27,7 +27,8 @@ public class PlanSubscriberProjectionResponseDto {
 
   private List<String> overLimit = new ArrayList<>();
 
-  private List<OverLimitItemResponseDto> overLimitItems = new ArrayList<>();
+  private List<@Valid OverLimitItemResponseDto> overLimitItems =
+    new ArrayList<>();
 
   private Boolean skippedPinned;
 
@@ -158,7 +159,6 @@ public class PlanSubscriberProjectionResponseDto {
    * @return after
    */
   @NotNull
-  @Valid
   @JsonProperty("after")
   public Map<String, BigDecimal> getAfter() {
     return after;
@@ -211,9 +211,8 @@ public class PlanSubscriberProjectionResponseDto {
    * @return overLimitItems
    */
   @NotNull
-  @Valid
   @JsonProperty("overLimitItems")
-  public List<OverLimitItemResponseDto> getOverLimitItems() {
+  public List<@Valid OverLimitItemResponseDto> getOverLimitItems() {
     return overLimitItems;
   }
 

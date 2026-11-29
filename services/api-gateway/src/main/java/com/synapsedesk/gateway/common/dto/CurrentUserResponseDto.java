@@ -280,7 +280,6 @@ public class CurrentUserResponseDto {
    * @return departmentIds
    */
   @NotNull
-  @Valid
   @JsonProperty("departmentIds")
   public List<UUID> getDepartmentIds() {
     return departmentIds;

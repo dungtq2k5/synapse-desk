@@ -94,7 +94,6 @@ public class AiSuggestionsResponseDto {
    * @return nextSteps
    */
   @NotNull
-  @Valid
   @JsonProperty("nextSteps")
   public List<@Valid AiSuggestionResponseDto> getNextSteps() {
     return nextSteps;
@@ -127,7 +126,6 @@ public class AiSuggestionsResponseDto {
    * @return articles
    */
   @NotNull
-  @Valid
   @JsonProperty("articles")
   public List<@Valid SuggestedArticleResponseDto> getArticles() {
     return articles;

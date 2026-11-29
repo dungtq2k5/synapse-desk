@@ -621,7 +621,6 @@ public class TicketResponseDto {
    * @return attachments
    */
   @NotNull
-  @Valid
   @JsonProperty("attachments")
   public List<@Valid AttachmentResponseDto> getAttachments() {
     return attachments;

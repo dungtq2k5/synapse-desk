@@ -1,7 +1,6 @@
 package com.synapsedesk.gateway.modules.users.dto.rest;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,7 +45,6 @@ public class SetUserRolesDto {
    * @return roleIds
    */
   @NotNull
-  @Valid
   @Size(max = 50)
   @JsonProperty("roleIds")
   public List<UUID> getRoleIds() {

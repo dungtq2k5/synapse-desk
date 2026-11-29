@@ -83,7 +83,6 @@ public class BulkTicketPriorityResponseDto {
    * @return failed
    */
   @NotNull
-  @Valid
   @JsonProperty("failed")
   public List<@Valid BulkTicketFailureResponseDto> getFailed() {
     return failed;

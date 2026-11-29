@@ -57,7 +57,6 @@ public class JobHealthResponseDto {
    * @return items
    */
   @NotNull
-  @Valid
   @JsonProperty("items")
   public List<@Valid JobRunStatusResponseDto> getItems() {
     return items;

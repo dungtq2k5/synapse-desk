@@ -77,7 +77,6 @@ public class TenantSelectionResponseDto {
    * @return tenants
    */
   @NotNull
-  @Valid
   @JsonProperty("tenants")
   public List<@Valid TenantOptionResponseDto> getTenants() {
     return tenants;

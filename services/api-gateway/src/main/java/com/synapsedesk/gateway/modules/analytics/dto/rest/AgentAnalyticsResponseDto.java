@@ -60,7 +60,6 @@ public class AgentAnalyticsResponseDto {
    * @return items
    */
   @NotNull
-  @Valid
   @JsonProperty("items")
   public List<@Valid AgentStatResponseDto> getItems() {
     return items;
@@ -113,7 +112,6 @@ public class AgentAnalyticsResponseDto {
    * @return unavailable
    */
   @NotNull
-  @Valid
   @JsonProperty("unavailable")
   public List<@Valid UnavailableBlockResponseDto> getUnavailable() {
     return unavailable;

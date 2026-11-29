@@ -74,7 +74,6 @@ public class ApplyPlanResponseDto {
    * @return subscribers
    */
   @NotNull
-  @Valid
   @JsonProperty("subscribers")
   public List<@Valid PlanSubscriberProjectionResponseDto> getSubscribers() {
     return subscribers;

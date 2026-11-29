@@ -49,7 +49,6 @@ public class CreateInvitationsDto {
    * @return invitations
    */
   @NotNull
-  @Valid
   @Size(min = 1)
   @JsonProperty("invitations")
   public List<@Valid InviteUserDto> getInvitations() {

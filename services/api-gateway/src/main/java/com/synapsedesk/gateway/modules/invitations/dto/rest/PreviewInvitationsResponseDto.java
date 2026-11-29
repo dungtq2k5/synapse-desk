@@ -64,7 +64,6 @@ public class PreviewInvitationsResponseDto {
    * @return rows
    */
   @NotNull
-  @Valid
   @JsonProperty("rows")
   public List<@Valid InvitationPreviewRowResponseDto> getRows() {
     return rows;

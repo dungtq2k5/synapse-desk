@@ -345,7 +345,6 @@ public class TenantPlanResponseDto {
    * @return prices
    */
   @NotNull
-  @Valid
   @JsonProperty("prices")
   public List<@Valid TenantPlanPriceResponseDto> getPrices() {
     return prices;

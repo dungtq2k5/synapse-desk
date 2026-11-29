@@ -59,7 +59,6 @@ public class NotificationFeedResponseDto {
    * @return items
    */
   @NotNull
-  @Valid
   @JsonProperty("items")
   public List<@Valid NotificationResponseDto> getItems() {
     return items;

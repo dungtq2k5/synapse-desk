@@ -51,7 +51,6 @@ public class SetUserDepartmentsDto {
    * @return departments
    */
   @NotNull
-  @Valid
   @Size(max = 50)
   @JsonProperty("departments")
   public List<@Valid DepartmentAssignmentDto> getDepartments() {

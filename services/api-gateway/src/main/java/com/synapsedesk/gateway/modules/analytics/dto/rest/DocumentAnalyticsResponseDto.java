@@ -74,7 +74,6 @@ public class DocumentAnalyticsResponseDto {
    * @return mostCited
    */
   @NotNull
-  @Valid
   @JsonProperty("mostCited")
   public List<@Valid DocumentUsageResponseDto> getMostCited() {
     return mostCited;
@@ -107,7 +106,6 @@ public class DocumentAnalyticsResponseDto {
    * @return neverRetrieved
    */
   @NotNull
-  @Valid
   @JsonProperty("neverRetrieved")
   public List<@Valid DocumentUsageResponseDto> getNeverRetrieved() {
     return neverRetrieved;
@@ -142,7 +140,6 @@ public class DocumentAnalyticsResponseDto {
    * @return retrievedNeverCited
    */
   @NotNull
-  @Valid
   @JsonProperty("retrievedNeverCited")
   public List<@Valid DocumentUsageResponseDto> getRetrievedNeverCited() {
     return retrievedNeverCited;
@@ -219,7 +216,6 @@ public class DocumentAnalyticsResponseDto {
    * @return unavailable
    */
   @NotNull
-  @Valid
   @JsonProperty("unavailable")
   public List<@Valid UnavailableBlockResponseDto> getUnavailable() {
     return unavailable;

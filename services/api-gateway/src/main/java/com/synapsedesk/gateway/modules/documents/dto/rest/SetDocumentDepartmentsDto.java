@@ -1,7 +1,6 @@
 package com.synapsedesk.gateway.modules.documents.dto.rest;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,7 +47,6 @@ public class SetDocumentDepartmentsDto {
    * @return departmentIds
    */
   @NotNull
-  @Valid
   @JsonProperty("departmentIds")
   public List<UUID> getDepartmentIds() {
     return departmentIds;

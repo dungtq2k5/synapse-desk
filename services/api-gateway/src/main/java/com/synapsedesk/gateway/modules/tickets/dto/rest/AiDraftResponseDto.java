@@ -174,7 +174,6 @@ public class AiDraftResponseDto {
    * @return citations
    */
   @NotNull
-  @Valid
   @JsonProperty("citations")
   public List<@Valid DraftCitationResponseDto> getCitations() {
     return citations;

@@ -443,7 +443,6 @@ public class MessageResponseDto {
    * @return attachments
    */
   @NotNull
-  @Valid
   @JsonProperty("attachments")
   public List<@Valid AttachmentResponseDto> getAttachments() {
     return attachments;
@@ -517,7 +516,6 @@ public class MessageResponseDto {
    * What an AI answer cited.  `null` for a human message and for an AI message written before citations were stored; `[]` for an answer that cited nothing.
    * @return citations
    */
-  @Valid
   @JsonProperty("citations")
   public List<@Valid CitationResponseDto> getCitations() {
     return citations;
