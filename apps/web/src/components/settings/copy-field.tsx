@@ -4,12 +4,12 @@ import { CheckIcon, CopyIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { announce } from '@/lib/toast';
-import { cn } from '@/lib/utils';
 
 /**
  * A value to copy: read-only and monospaced, with Copy that turns into
- * Copied for a moment and says so politely. Under 400 px the value wraps
- * above the button.
+ * Copied for a moment and says so politely. The value wraps (`break-all`) at
+ * every width, so all of it stays visible: beside the button, or above it
+ * under 400 px.
  *
  * @example <CopyField label="Inbound address" value={address} />
  */
@@ -42,10 +42,7 @@ export function CopyField({
     <div className="flex flex-col gap-2 min-[400px]:flex-row">
       <output
         aria-label={label}
-        className={cn(
-          'flex min-h-9 min-w-0 flex-1 items-center rounded-md border border-input bg-muted px-3 py-2 font-mono text-sm break-all',
-          'min-[400px]:truncate min-[400px]:break-normal',
-        )}
+        className="flex min-h-9 min-w-0 flex-1 items-center rounded-md border border-input bg-muted px-3 py-2 font-mono text-sm break-all"
       >
         {value}
       </output>

@@ -406,6 +406,37 @@ test('the History tab: status changes and assignments, newest first', async ({
   });
 });
 
+test('the History tab: none yet', async ({ page }) => {
+  const { maya, tickets } = await tenant('panel');
+  for (const path of ['history', 'assignments']) {
+    await page.route(`**/api/v1/tickets/*/${path}`, (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill(envelope([]))
+        : route.fallback(),
+    );
+  }
+  await open(page, maya, tickets.desk);
+  await panel(page, 'panel-history-empty', 'History', async (scope) => {
+    await expect(scope.getByText('No history yet.')).toBeVisible();
+  });
+});
+
+test('the History tab: couldn’t load it', async ({ page }) => {
+  const { maya, tickets } = await tenant('panel');
+  await page.route('**/api/v1/tickets/*/history', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill(failure(500))
+      : route.fallback(),
+  );
+  await open(page, maya, tickets.desk);
+  await panel(page, 'panel-history-failed', 'History', async (scope) => {
+    await expect(
+      scope.getByRole('alert').filter({ hasText: 'Couldn’t load the history' }),
+    ).toBeVisible();
+    await expect(scope.getByText('No history yet.')).toHaveCount(0);
+  });
+});
+
 test('Details: the requester first', async ({ page }) => {
   const { maya, tickets } = await tenant('panel');
   await open(page, maya, tickets.desk);

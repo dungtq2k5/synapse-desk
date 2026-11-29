@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '../coverage';
+import { expect, test, type Locator, type Page, type Route } from '../coverage';
 import { signInInPopup } from '../firebase';
 import { look, tabsThrough } from './look';
 
@@ -434,6 +434,44 @@ test.describe('choose an organization', () => {
     await look(page, 'choose-organization-error');
   });
 });
+
+test('choose an organization: a long name and address are cut short, the button whole', async ({
+  page,
+}) => {
+  const name =
+    'The Northwind Regional Health and Community Care Cooperative of Greater Saint Lawrence County and its Surrounding Districts';
+  const slug =
+    'northwind-regional-health-and-community-care-cooperative-of-greater-saint-lawrence-county';
+  await reply(page, '/auth/login', 200, {
+    requiresTenantSelection: true,
+    tenants: [
+      { organizationId: '33333333-3333-4333-8333-333333333333', name, slug },
+      {
+        organizationId: '22222222-2222-4222-8222-222222222222',
+        name: 'Contoso Retail',
+        slug: 'contoso-retail',
+      },
+    ],
+  });
+  await page.goto('/login');
+  await signIn(page);
+  const button = page.getByRole('button', { name: /^The Northwind/ });
+  // The whole of both, for a screen reader.
+  await expect(button).toHaveAccessibleName(new RegExp(`${name}.*${slug}`));
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    // Nothing spills out of the button; the name and the address are clipped.
+    expect(await overflows(button)).toBe(false);
+    expect(await overflows(button.getByText(name, { exact: true }))).toBe(true);
+    expect(await overflows(button.getByText(slug, { exact: true }))).toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await look(page, 'choose-organization-long');
+});
+
+/** Whether `element`'s content is wider than its box. */
+const overflows = (element: Locator) =>
+  element.evaluate((node) => node.scrollWidth > node.clientWidth);
 
 test.describe('forgot password', () => {
   test.beforeEach(async ({ page }) => {
