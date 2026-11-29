@@ -70,9 +70,9 @@ export function ChooseOrganization({
                 className="h-auto w-full justify-between px-4 py-3 text-left"
                 onClick={() => void choose(tenant)}
               >
-                <span className="flex flex-col">
-                  <span className="font-medium">{tenant.name}</span>
-                  <span className="text-xs text-muted-foreground">
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate font-medium">{tenant.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">
                     {tenant.slug}
                   </span>
                 </span>

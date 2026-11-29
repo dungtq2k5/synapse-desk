@@ -112,6 +112,17 @@ test.describe('members', () => {
 });
 
 test.describe('a person', () => {
+  test('their details: saved', async ({ page }) => {
+    await open(page, '/settings/people/u-sam', {
+      'PATCH /users/u-sam': ok({}),
+    });
+    await page.getByLabel('Phone number').fill('+1 415 555 0134');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(
+      page.locator('[data-sonner-toast]').filter({ hasText: 'Changes saved.' }),
+    ).toBeVisible();
+  });
+
   test('an active member', async ({ page }) => {
     await open(page, '/settings/people/u-sam');
     await expect(

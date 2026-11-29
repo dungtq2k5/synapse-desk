@@ -120,7 +120,7 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
       setSaved(next);
       setDraft(next);
       setStatus('saved');
-      toast.success('Profile saved');
+      toast.success('Profile saved.');
       void queryClient.invalidateQueries({ queryKey: ['/api/v1/users/me'] });
     } catch {
       setStatus('idle');

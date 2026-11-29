@@ -19,6 +19,9 @@ import { giveOnly, signInAs, tenant } from './tenant';
  */
 
 const ADDRESS = 'tickets+k3v9q2@inbound.synapsedesk.test';
+/** An address as long as a long inbound domain makes one. */
+const LONG_ADDRESS =
+  'tickets+k3v9q2x7m4p8@inbound.support.northwind-regional-health-cooperative.example';
 
 /**
  * The profile is read by the renderer's server, so it's the tenant's own:
@@ -96,6 +99,50 @@ test('Profile: the address is taken', async ({ page }) => {
   await look(page, 'organization-address-taken', { mask: profile(page) });
 });
 
+/** The page's toast saying `text`, never the announcer's copy of it. */
+const toast = (page: Page, text: string) =>
+  page.locator('[data-sonner-toast]').filter({ hasText: text });
+
+test('Profile: saved', async ({ page }) => {
+  await open(page, { 'PATCH /organizations/current': ok({}) });
+  await page.getByLabel('Name', { exact: true }).fill('Northwind Health Group');
+  await page.getByRole('button', { name: 'Save changes' }).first().click();
+  await expect(toast(page, 'Changes saved.')).toBeVisible();
+  await look(page, 'organization-profile-saved', {
+    viewportOnly: true,
+    mask: profile(page),
+  });
+});
+
+test('Profile: saving failed', async ({ page }) => {
+  await open(page, {
+    'PATCH /organizations/current': failed(500, 'Internal server error!'),
+  });
+  await page.getByLabel('Name', { exact: true }).fill('Northwind Health Group');
+  await page.getByRole('button', { name: 'Save changes' }).first().click();
+  await expect(toast(page, 'Couldn’t save the profile')).toBeVisible();
+  await look(page, 'organization-profile-save-failed', {
+    viewportOnly: true,
+    mask: profile(page),
+  });
+});
+
+test('Security and Upload limits: each says it saved', async ({ page }) => {
+  await open(page, { 'PATCH /organizations/current/settings': ok(SETTINGS) });
+  const security = page
+    .locator('form')
+    .filter({ hasText: 'Allowed email domains' });
+  await security.getByPlaceholder('Add a domain').fill('contoso.com');
+  await security.getByPlaceholder('Add a domain').press('Enter');
+  await security.getByRole('button', { name: 'Save changes' }).click();
+  await expect(toast(page, 'Changes saved.')).toBeVisible();
+
+  const limits = page.locator('form').filter({ hasText: 'Largest document' });
+  await limits.getByLabel('Largest document').fill('10');
+  await limits.getByRole('button', { name: 'Save changes' }).click();
+  await expect(toast(page, 'Changes saved.')).toHaveCount(2);
+});
+
 test('Security: requiring two-step asks first', async ({ page }) => {
   await open(page);
   await page
@@ -150,6 +197,36 @@ test.describe('inbound email on', () => {
     // It only ever turns back into Copy, so still Copied now is Copied in
     // every capture.
     await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+  });
+
+  test('a long address wraps, all of it shown, with Copy beside it', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await open(page, {
+      'GET /organizations/current/settings': ok({
+        ...SETTINGS,
+        inboundAddress: LONG_ADDRESS,
+      }),
+    });
+    const address = page.getByRole('status', { name: 'Inbound email address' });
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(address).toHaveText(LONG_ADDRESS);
+      // Nothing hidden: the box is as wide as what it holds.
+      expect(
+        await address.evaluate((node) => node.scrollWidth <= node.clientWidth),
+      ).toBe(true);
+      await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await look(page, 'organization-inbound-long', { mask: profile(page) });
+    // Copy writes all of it, after the captures so they show Copy.
+    await page.getByRole('button', { name: 'Copy' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      LONG_ADDRESS,
+    );
   });
 
   test('Rotate: the confirmation', async ({ page }) => {

@@ -32,6 +32,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useViewer } from '@/hooks/use-viewer';
+import { toast } from 'sonner';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { useOrganizationCache } from './use-organization-cache';
@@ -113,6 +114,7 @@ export function SecurityCard({
       });
       setWarnings(answer.data?.publicDomainWarnings ?? []);
       await refresh();
+      toast.success('Changes saved.');
     } catch (error) {
       toastError('Couldn’t save security settings', serverMessage(error));
     } finally {
@@ -398,6 +400,7 @@ export function UploadLimitsCard({
     try {
       await organizationsControllerUpdateSettingsV1(body);
       await refresh();
+      toast.success('Changes saved.');
     } catch (error) {
       toastError('Couldn’t save upload limits', serverMessage(error));
     } finally {

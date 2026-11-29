@@ -142,7 +142,7 @@ function Person({ summary }: { summary: UserSummaryResponseDto }) {
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-3xl font-semibold tracking-tight break-words">
+          <h1 className="text-3xl font-semibold tracking-tight wrap-break-word">
             {user.fullName}
           </h1>
           <p className="text-sm text-muted-foreground">{user.email}</p>
@@ -317,6 +317,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
           : UpdateUserDtoGender.UNSPECIFIED,
       });
       await refresh();
+      toast.success('Changes saved.');
     } catch (error) {
       toastError('Couldn’t save their details', refusalText(error));
     } finally {

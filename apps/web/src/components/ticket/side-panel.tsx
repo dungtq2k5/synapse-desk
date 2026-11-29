@@ -25,6 +25,7 @@ import { useViewer } from '@/hooks/use-viewer';
 import { absoluteTime } from '@/lib/format';
 import { historyTimeline, type HistoryEvent } from '@/lib/history';
 import { AiPanel } from './ai-panel';
+import { Failed } from './panel-failed';
 import type { Suggestion } from './assign-dialog';
 import { useDepartments, usePeople } from './use-directory';
 
@@ -233,10 +234,25 @@ function History({ ticketId }: { ticketId: string }) {
     );
   }
 
+  if (changes.isError || assignments.isError) {
+    return (
+      <Failed
+        title="Couldn’t load the history"
+        onRetry={() => {
+          void changes.refetch();
+          if (can('ticket.read.all')) void assignments.refetch();
+        }}
+      />
+    );
+  }
+
   const events = historyTimeline(
     changes.data?.data ?? [],
     assignments.data?.data ?? [],
   );
+  if (events.length === 0) {
+    return <p className="text-sm text-muted-foreground">No history yet.</p>;
+  }
   const person = (id: string) => people.names.get(id) ?? 'Unknown user';
   const department = (id: string) =>
     departments.names.get(id) ?? 'Unknown department';

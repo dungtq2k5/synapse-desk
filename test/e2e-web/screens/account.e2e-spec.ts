@@ -187,7 +187,7 @@ test.describe('profile', () => {
     await openProfile(page, maya);
     await page.getByLabel('Date of birth').fill('03/14/1990');
     await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect(page.getByText('Profile saved')).toBeVisible();
+    await expect(page.getByText('Profile saved.')).toBeVisible();
     await look(page, 'profile-saved', { viewportOnly: true });
   });
 

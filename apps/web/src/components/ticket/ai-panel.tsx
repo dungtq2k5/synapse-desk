@@ -11,7 +11,6 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpenIcon,
-  CircleAlertIcon,
   RefreshCwIcon,
   SparklesIcon,
   UserPlusIcon,
@@ -22,6 +21,7 @@ import { useState, type ReactNode } from 'react';
 import { Markdown } from '@/components/markdown';
 import { PriorityBadge } from '@/components/tickets/badges';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Failed } from './panel-failed';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
@@ -103,21 +103,6 @@ function Section({
 
 function Waiting({ children }: { children: string }) {
   return <p className="text-muted-foreground">{children}</p>;
-}
-
-function Failed({ title, onRetry }: { title: string; onRetry: () => void }) {
-  return (
-    <Alert variant="destructive">
-      <CircleAlertIcon aria-hidden />
-      <AlertTitle>{title}</AlertTitle>
-      <AlertDescription className="flex flex-col items-start gap-2">
-        Something went wrong on our side.
-        <Button variant="outline" size="xs" onClick={onRetry}>
-          Try again
-        </Button>
-      </AlertDescription>
-    </Alert>
-  );
 }
 
 function Unpaid({ children }: { children: string }) {

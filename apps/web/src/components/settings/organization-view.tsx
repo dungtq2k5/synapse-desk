@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
 import { asSentence } from '@/lib/documents';
 import { dayDate } from '@/lib/format';
+import { toast } from 'sonner';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { OrganizationStatus } from './badges';
@@ -145,6 +146,7 @@ function ProfileCard({
         ...(domain === (organization.domain ?? '') ? {} : { domain }),
       });
       await refresh();
+      toast.success('Changes saved.');
     } catch (error) {
       const sentence =
         error instanceof ApiError ? asSentence(error.message) : null;
