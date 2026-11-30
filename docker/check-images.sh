@@ -203,6 +203,9 @@ echo "   ok — all seven built"
 # pruned runtime image*. Together: everything imported resolves.
 # `import.meta.resolve`, not `require.resolve` — ESM-only packages
 # (pdfjs-dist) have no require export and would false-fail.
+# `ERR_PACKAGE_PATH_NOT_EXPORTED` counts as resolved: Node raises it only after
+# finding the installed package, whose `exports` name subpaths and no `.`
+# (read-excel-file, imported as `read-excel-file/node`).
 echo "3. every declared dependency resolves inside the runtime image"
 for service in "${NODE_SERVICES[@]}"; do
   docker run --rm -w "/app/services/$service" --entrypoint node \
@@ -216,7 +219,10 @@ for service in "${NODE_SERVICES[@]}"; do
       let failed = 0;
       for (const dep of deps) {
         try { import.meta.resolve(dep); }
-        catch { console.error(`  cannot resolve ${dep}`); failed = 1; }
+        catch (error) {
+          if (error.code === "ERR_PACKAGE_PATH_NOT_EXPORTED") continue;
+          console.error(`  cannot resolve ${dep}`); failed = 1;
+        }
       }
       process.exit(failed);
     ' || fail "$service: a declared dependency does not resolve in the runtime image"
