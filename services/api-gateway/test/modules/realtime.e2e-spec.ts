@@ -46,6 +46,7 @@ import type { ErrorResponse } from '../../src/common/interfaces/http-response.in
 import { RealtimeGateway } from '../../src/modules/realtime/realtime.gateway';
 import { PresenceService } from '../../src/modules/realtime/presence.service';
 import { WS_EVENT_LIMITS } from '../../src/modules/realtime/realtime.config';
+import { assertRealtimeAttached } from '../../src/modules/realtime/realtime-attached';
 
 /**
  * The real-time relay, end to end: a NATS publish in, a WebSocket frame out.
@@ -131,6 +132,10 @@ describe('the real-time relay (e2e)', () => {
   // ------------------------------------------------------------- connection
 
   describe('handshake', () => {
+    it('**the realtime server is attached once the gateway boots**', () => {
+      expect(() => assertRealtimeAttached(fx.app)).not.toThrow();
+    });
+
     it('accepts a valid access-token cookie and joins the identity rooms', async () => {
       const socket = await fx.connectClient({ organizationId });
       expect(socket.connected).toBe(true);

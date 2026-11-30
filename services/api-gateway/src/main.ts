@@ -6,6 +6,7 @@ import {
   resolveGlobalPrefix,
 } from './modules/health/ops-routes';
 import { MetricsServer } from './modules/metrics/metrics.server';
+import { assertRealtimeAttached } from './modules/realtime/realtime-attached';
 import { setupSwagger } from './common/config/swagger.config';
 import { SECURITY_HEADERS } from './common/config/security-headers.config';
 import { Logger, ValidationPipe } from '@nestjs/common';
@@ -153,6 +154,8 @@ async function bootstrap() {
 
   const port = configService.getOrThrow<number>('PORT');
   await app.listen(port);
+  // Serving HTTP with no socket server would look healthy and relay nothing.
+  assertRealtimeAttached(app);
   logger.log(
     `🌐 [API Gateway] running on http://localhost:${port}${apiBasePath(globalPrefix)}`,
   );

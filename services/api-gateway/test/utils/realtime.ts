@@ -32,6 +32,7 @@ import { GrpcStubs, stubGrpcServices } from './grpc-stub';
 import { ACCESS_COOKIE, buildJwtPayload } from './auth';
 import { signAccessToken } from './tokens';
 import { VALIDATION_PIPE_OPTIONS } from '../../src/common/config/validation.config';
+import { assertRealtimeAttached } from '../../src/modules/realtime/realtime-attached';
 
 /**
  * The transports a client may be pinned to.
@@ -156,6 +157,14 @@ export async function bootstrapRealtimeTest(
   );
   await app.startAllMicroservices();
   await app.listen(0);
+  // As main.ts does: a socket server that didn't attach fails here, by name,
+  // and the app is closed first so the run ends instead of hanging on it.
+  try {
+    assertRealtimeAttached(app);
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
 
   const address = app.getHttpServer().address();
   const port = typeof address === 'string' ? 0 : (address?.port ?? 0);
