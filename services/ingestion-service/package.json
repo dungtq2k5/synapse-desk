@@ -36,7 +36,7 @@
     "@nestjs/platform-express": "11.2.9",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
-    "@qdrant/js-client-rest": "~1.19.0",
+    "@qdrant/js-client-rest": "~1.20.0",
     "@synapsedesk/contracts": "*",
     "@synapsedesk/core": "*",
     "@synapsedesk/grpc-proto": "*",
