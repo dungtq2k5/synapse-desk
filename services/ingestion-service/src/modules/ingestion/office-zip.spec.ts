@@ -8,7 +8,6 @@ import {
   type ParseEligibleMimeType,
 } from '@synapsedesk/contracts';
 import { buildDocx } from '../../../test/utils/docx-fixture';
-import { buildXlsx } from '../../../test/utils/xlsx-fixture';
 import {
   deflateRepeated,
   zipOf,
@@ -129,15 +128,9 @@ describe('An Office zip that inflates past the ceiling', () => {
     const docx = await buildDocx({
       blocks: [{ kind: 'paragraph', text: 'Standing desks ship in a week.' }],
     });
-    const xlsx = await buildXlsx([
-      {
-        name: 'Orders',
-        rows: [
-          ['SKU', 'Qty'],
-          ['DESK-1', 2],
-        ],
-      },
-    ]);
+    const xlsx = readFileSync(
+      join(__dirname, '../../../test/fixtures/xlsx/region.xlsx'),
+    );
 
     for (const bytes of [seed, docx, xlsx]) {
       await expect(assertOfficeZipFits(bytes)).resolves.toBeUndefined();

@@ -1,11 +1,11 @@
-import ExcelJS from 'exceljs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   MAX_EXTRACTED_TEXT_CHARS,
   MAX_SHEET_ROWS,
 } from '@synapsedesk/contracts';
 import { DocumentParserService } from './document-parser.service';
 import { OcrService } from './ocr.service';
-import { buildXlsx, tallSheet } from '../../../test/utils/xlsx-fixture';
 
 /**
  * Workbook to markdown.
@@ -19,6 +19,15 @@ import { buildXlsx, tallSheet } from '../../../test/utils/xlsx-fixture';
 describe('Spreadsheet extraction (unit)', () => {
   const parser = new DocumentParserService(new OcrService());
 
+  /**
+   * A committed workbook from `test/fixtures/xlsx/` (README.md there says what
+   * each one holds).
+   */
+  const fixture = (name: string): Buffer =>
+    readFileSync(
+      join(__dirname, '../../../test/fixtures/xlsx', `${name}.xlsx`),
+    );
+
   const parse = async (bytes: Buffer): Promise<string[]> => {
     const parsed = await parser.parse(bytes, 'xlsx');
 
@@ -30,16 +39,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // the heading has to come from here or the sheets run together into one
     // undifferentiated table and the model cannot tell which figure came from
     // which sheet.
-    const bytes = await buildXlsx([
-      {
-        name: 'Q1 Revenue',
-        rows: [
-          ['Region', 'Actual'],
-          ['APAC', 1240],
-        ],
-      },
-      { name: 'Notes', rows: [['Note'], ['second sheet present']] },
-    ]);
+    const bytes = fixture('two-sheets');
 
     const pages = await parse(bytes);
 
@@ -52,11 +52,7 @@ describe('Spreadsheet extraction (unit)', () => {
   it('**1b. and the sheets keep their ORDER**', async () => {
     // A workbook's sheet order is authored, and a citation-free extraction is
     // read top to bottom — "the first table" has to mean the first sheet.
-    const bytes = await buildXlsx([
-      { name: 'First', rows: [['a'], ['1']] },
-      { name: 'Second', rows: [['b'], ['2']] },
-      { name: 'Third', rows: [['c'], ['3']] },
-    ]);
+    const bytes = fixture('three-sheets');
 
     const pages = await parse(bytes);
 
@@ -76,15 +72,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // renders, it passes every eyeball check, and it passes any assertion that
     // only counts rows. The model then reads a column that does not exist, in
     // every row of every sheet, and nothing anywhere reports it.
-    const bytes = await buildXlsx([
-      {
-        name: 'S',
-        rows: [
-          ['Region', 'Actual', 'Plan'],
-          ['APAC', 1240, 1100],
-        ],
-      },
-    ]);
+    const bytes = fixture('region');
 
     const [markdown] = await parse(bytes);
     const lines = markdown.split('\n').filter((line) => line.startsWith('|'));
@@ -98,15 +86,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // Without the delimiter the block is paragraph text. The same failure
     // `markFirstTableRowAsHeader` exists to prevent on the DOCX path, arrived at
     // from the other direction.
-    const bytes = await buildXlsx([
-      {
-        name: 'S',
-        rows: [
-          ['A', 'B'],
-          ['1', '2'],
-        ],
-      },
-    ]);
+    const bytes = fixture('region');
 
     const [markdown] = await parse(bytes);
 
@@ -117,7 +97,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // The marker is for the MODEL. A table that simply stops is
     // indistinguishable from one that ended, and it will answer confidently
     // from the part it can see.
-    const bytes = await buildXlsx([tallSheet('Big', MAX_SHEET_ROWS + 200)]);
+    const bytes = fixture('tall-700');
 
     const [markdown] = await parse(bytes);
     const rows = markdown
@@ -139,7 +119,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // The other half. Test 2 alone stays green for an implementation that
     // stamps the marker unconditionally, which would tell the model that every
     // spreadsheet it ever sees is incomplete.
-    const bytes = await buildXlsx([tallSheet('Small', 10)]);
+    const bytes = fixture('tall-10');
 
     const [markdown] = await parse(bytes);
 
@@ -170,7 +150,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // an exceljs upgrade is a manual step; `parseXlsx`'s docblock carries the
     // numbers and the `workbook-reader.js:303` line to check.
     const total = 3_000;
-    const bytes = await buildXlsx([tallSheet('Huge', total)]);
+    const bytes = fixture('tall-3000');
 
     const [markdown] = await parse(bytes);
     const rows = markdown
@@ -193,10 +173,7 @@ describe('Spreadsheet extraction (unit)', () => {
     //
     // Through the real parser, so it pins OUR loop: a `return` instead of the
     // per-sheet counter would go red here and nowhere else.
-    const bytes = await buildXlsx([
-      tallSheet('Huge', MAX_SHEET_ROWS + 500),
-      { name: 'Afterwards', rows: [['Note'], ['still here']] },
-    ]);
+    const bytes = fixture('capped-then-more');
 
     const pages = await parse(bytes);
 
@@ -208,12 +185,7 @@ describe('Spreadsheet extraction (unit)', () => {
   it('**a formula cell extracts its RESULT, never its formula**', async () => {
     // exceljs returns an object carrying both. The result is what a reader
     // wants and what the model can use; `=SUM(B2:B3)` is noise in a table cell.
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Calc');
-    sheet.addRow(['Label', 'Value']);
-    const row = sheet.addRow(['Total', null]);
-    row.getCell(2).value = { formula: 'SUM(B1:B1)', result: 42 };
-    const bytes = Buffer.from(await workbook.xlsx.writeBuffer());
+    const bytes = fixture('formula');
 
     const [markdown] = await parser
       .parse(bytes, 'xlsx')
@@ -233,14 +205,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // markdown still renders as a valid table, and the column count is
     // unchanged — so the phantom-column test cannot see it either. The only
     // symptom is a blank column the model reads as absent data.
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('S');
-    sheet.addRow(['plain', 'header']);
-    const row = sheet.addRow(['rich', null]);
-    row.getCell(2).value = {
-      richText: [{ text: 'BOLD' }, { text: ' tail' }],
-    };
-    const bytes = Buffer.from(await workbook.xlsx.writeBuffer());
+    const bytes = fixture('rich-text');
 
     const [markdown] = await parse(bytes);
 
@@ -251,12 +216,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // Decided rather than silent. A broken formula is information — it says the
     // spreadsheet itself is wrong — and rendering it as an empty cell hides
     // that from the one reader who might mention it in an answer.
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('S');
-    sheet.addRow(['label', 'value']);
-    const row = sheet.addRow(['broken', null]);
-    row.getCell(2).value = { error: '#DIV/0!' };
-    const bytes = Buffer.from(await workbook.xlsx.writeBuffer());
+    const bytes = fixture('error');
 
     const [markdown] = await parse(bytes);
 
@@ -271,15 +231,7 @@ describe('Spreadsheet extraction (unit)', () => {
     //
     // **The assertion is on the exact string, not on a pattern**, because a
     // pattern loose enough to accept both forms accepts the bug.
-    const bytes = await buildXlsx([
-      {
-        name: 'S',
-        rows: [
-          ['label', 'when'],
-          ['invoice', new Date('2026-03-02T00:00:00.000Z')],
-        ],
-      },
-    ]);
+    const bytes = fixture('date');
 
     const [markdown] = await parse(bytes);
 
@@ -297,15 +249,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // Same bug class as the phantom leading column and the unescaped pipe,
     // arriving from a third direction: the table still parses, one row silently
     // disagrees with its header, and the model reads `right` as B.
-    const bytes = await buildXlsx([
-      {
-        name: 'S',
-        rows: [
-          ['A', 'B', 'C'],
-          ['left', null, 'right'],
-        ],
-      },
-    ]);
+    const bytes = fixture('blank-middle');
 
     const [markdown] = await parse(bytes);
     const data = markdown
@@ -320,15 +264,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // An unescaped `|` ends the cell early and moves every column after it, for
     // that row only — so the table still parses and one row silently disagrees
     // with the header.
-    const bytes = await buildXlsx([
-      {
-        name: 'S',
-        rows: [
-          ['A', 'B'],
-          ['left | right', 'kept'],
-        ],
-      },
-    ]);
+    const bytes = fixture('pipe');
 
     const [markdown] = await parse(bytes);
     const data = markdown
@@ -343,7 +279,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // `''` means "a parser ran and the file had no text", which the extraction
     // contract keeps distinct from NULL. A sheet with no rows must not become
     // a heading over an empty table — that reads as content.
-    const bytes = await buildXlsx([{ name: 'Blank', rows: [] }]);
+    const bytes = fixture('empty-sheet-only');
 
     const pages = await parse(bytes);
 
@@ -354,10 +290,7 @@ describe('Spreadsheet extraction (unit)', () => {
     // `pageCount: 0` is what makes `reportMissingPages` return early. A sheet is
     // not a page that could go missing, and counting sheets there would flag
     // every workbook as incomplete.
-    const parsed = await parser.parse(
-      await buildXlsx([{ name: 'S', rows: [['a'], ['1']] }]),
-      'xlsx',
-    );
+    const parsed = await parser.parse(fixture('three-sheets'), 'xlsx');
 
     expect(parsed.pageCount).toBe(0);
     expect(parsed.failedPages).toEqual([]);
@@ -367,10 +300,137 @@ describe('Spreadsheet extraction (unit)', () => {
     // Sanity on the two caps together: 500 rows of ordinary width sit far
     // inside the character budget, which is what makes tests 2 and 4 separable
     // — a fixture that tripped both would prove neither.
-    const bytes = await buildXlsx([tallSheet('Big', MAX_SHEET_ROWS + 50)]);
+    const bytes = fixture('tall-700');
 
     const [markdown] = await parse(bytes);
 
     expect(markdown.length).toBeLessThan(MAX_EXTRACTED_TEXT_CHARS);
+  });
+  // ------------------------------------------- the rest of the output contract
+  //
+  // Each pins today's rendering on its own committed fixture, so a new reader
+  // has to read the same files into the same text.
+
+  /** The table lines of a single-sheet workbook, header and delimiter included. */
+  const tableOf = async (name: string): Promise<string[]> => {
+    const [markdown] = await parse(fixture(name));
+    return markdown.split('\n').filter((line) => line.startsWith('|'));
+  };
+
+  it('**a hyperlink extracts its text, not its address**', async () => {
+    expect(await tableOf('hyperlink')).toEqual([
+      '| label | link |',
+      '| --- | --- |',
+      '| site | SynapseDesk |',
+    ]);
+  });
+
+  it('**a newline inside a cell becomes a space, so the row stays one line**', async () => {
+    expect(await tableOf('newline')).toEqual([
+      '| A | B |',
+      '| --- | --- |',
+      '| line one line two | kept |',
+    ]);
+  });
+
+  it('**a date keeps its time of day, in UTC**', async () => {
+    expect(await tableOf('date')).toContain(
+      '| shipped | 2026-03-02T07:30:00.000Z |',
+    );
+  });
+
+  it('**an empty sheet makes no page, and the next sheet keeps its index**', async () => {
+    const parsed = await parser.parse(fixture('empty-sheet-between'), 'xlsx');
+
+    expect(
+      parsed.pages.map((page) => [
+        page.pageNumber,
+        page.markdown.split('\n')[0],
+      ]),
+    ).toEqual([
+      [1, '## Sheet: Alpha'],
+      [3, '## Sheet: Gamma'],
+    ]);
+  });
+
+  it('**a wholly empty row is dropped**', async () => {
+    expect(await tableOf('empty-row')).toEqual([
+      '| A | B |',
+      '| --- | --- |',
+      '| before | 1 |',
+      '| after | 2 |',
+    ]);
+  });
+
+  it('**a row is as wide as its last cell: trailing blanks end it, leading ones stay**', async () => {
+    // The delimiter row is the header's width; a shorter row is not padded.
+    expect(await tableOf('row-width')).toEqual([
+      '| A | B | C | D |',
+      '| --- | --- | --- | --- |',
+      '| only A |',
+      '|  |  | starts at C |',
+    ]);
+  });
+
+  it('**a number renders as its value, not its format**', async () => {
+    expect(await tableOf('number-formats')).toEqual([
+      '| kind | value |',
+      '| --- | --- |',
+      '| percent | 0.25 |',
+      '| currency | 1234.5 |',
+      '| float | 0.30000000000000004 |',
+      '| integer | 1234567 |',
+    ]);
+  });
+
+  it('**a boolean renders `true` or `false`**', async () => {
+    expect(await tableOf('booleans')).toEqual([
+      '| flag | value |',
+      '| --- | --- |',
+      '| yes | true |',
+      '| no | false |',
+    ]);
+  });
+
+  it('**a merged range repeats its text in every cell it covers**', async () => {
+    expect(await tableOf('merged')).toEqual([
+      '| A | B | C |',
+      '| --- | --- | --- |',
+      '| spans two | spans two | after |',
+    ]);
+  });
+
+  it('**a formula with no cached result is an empty cell, and its row stays**', async () => {
+    expect(await tableOf('formula-no-result')).toEqual([
+      '| Label | Value |',
+      '| --- | --- |',
+      '|  |',
+    ]);
+  });
+
+  it("**the marker's total counts the rows with content, not the empty ones**", async () => {
+    // 601 rows written, every 12th left empty: 551 with content.
+    const [markdown] = await parse(fixture('tall-with-gaps'));
+
+    expect(markdown).toContain('> [Truncated: 500 of 551 rows shown]');
+  });
+
+  it('**a workbook saved by LibreOffice reads the same way** (shared strings, styles, real dates, a merge, rich text)', async () => {
+    // Written from `libreoffice.fods` by `soffice --convert-to xlsx`, so it is
+    // a real spreadsheet program's file rather than exceljs's own.
+    expect(await parse(fixture('libreoffice'))).toEqual([
+      [
+        '## Sheet: Orders',
+        '',
+        '| Item | Qty | Price | Total | Ordered |',
+        '| --- | --- | --- | --- | --- |',
+        '| Desk | 2 | 450 | 900 | 2026-03-02T00:00:00.000Z |',
+        '| Chair | 4 | 120 | 480 | 2026-03-03T00:00:00.000Z |',
+        '| Desk | 1 | 450 | 450 | 2026-03-04T00:00:00.000Z |',
+        '| Shipping, all orders | Shipping, all orders | Shipping, all orders | 35 |',
+        '| Note: desks ship in a week |',
+      ].join('\n'),
+      ['## Sheet: Notes', '', '| Desk | Desk |', '| --- | --- |'].join('\n'),
+    ]);
   });
 });
