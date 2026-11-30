@@ -11,7 +11,7 @@
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\"",
     "clean": "rimraf dist *.tsbuildinfo"
   },
-  "//dependencies": "Every `@nestjs/*` package on the 11.2 line is pinned at 11.2.9: 11.2.10 and later make `@nestjs/websockets` require `@nestjs/core` from its server provider, a cycle that leaves the app without a socket module whenever `@nestjs/microservices` loads before `@nestjs/core` (the gateway then serves no WebSocket at all). 11.2.9 already carries `multer` 2.5.0. Lift the pin once the gateway's realtime e2e passes on a newer release.",
+  "//dependencies": "Every `@nestjs/*` package on the 11.2 line is pinned at 11.2.9: 11.2.10 and later make `@nestjs/websockets` require `@nestjs/core` from its server provider, a cycle that leaves the app without a socket module whenever `@nestjs/microservices` loads before `@nestjs/core` (the gateway then serves no WebSocket at all). 11.2.9 already carries `multer` 2.5.0. Lift the pin once the gateway's realtime e2e passes on a newer release. `firebase-admin` stays on 14.3.x in this service only: 14.5.1 brings `@google-cloud/storage` 8, whose `Bucket` type no longer matches this service's own storage 7, and whose `teeny-request` loads `node-fetch` with a dynamic `import()` that Jest's CommonJS runtime refuses, failing every e2e row that reaches Firebase Storage. Lift it with batch 3, when this service's own storage moves to a major that matches.",
   "dependencies": {
     "@google-cloud/storage": "^7.22.0",
     "@grpc/grpc-js": "^1.14.6",
