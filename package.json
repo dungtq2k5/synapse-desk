@@ -9,10 +9,13 @@
     "services/*",
     "packages/*"
   ],
-  "//overrides": "`@nestjs/apollo@13` requires `@apollo/server@^5` while depending on `@apollo/server-plugin-landing-page-graphql-playground@4`, which peers on `^4` — an internal conflict in the package, not in this repo. Pinning one Apollo server for the whole tree resolves it. The plugin is only reached when `playground: true`, which the GraphQL config turns off, so the version it never loads against is the version it never runs on. `@types/react` is pinned for the same reason a copy is: a second version (Prisma Studio brings one) gives a hoisted package like `input-otp` different React types from the web app's, and the two don't assign to each other.",
+  "//overrides": "`@nestjs/apollo@13` requires `@apollo/server@^5` while depending on `@apollo/server-plugin-landing-page-graphql-playground@4`, which peers on `^4` — an internal conflict in the package, not in this repo. Pinning one Apollo server for the whole tree resolves it. The plugin is only reached when `playground: true`, which the GraphQL config turns off, so the version it never loads against is the version it never runs on. `@types/react` is pinned for the same reason a copy is: a second version (Prisma Studio brings one) gives a hoisted package like `input-otp` different React types from the web app's, and the two don't assign to each other. `undici` is raised to ^7.30.1 under `@qdrant/js-client-rest` only: its latest release (1.20.0) pins `undici` 7.29.1, which four high advisories cover (GHSA-xjj6-f33q-929c, GHSA-4w7w-5xrc-9h26, GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm), and no in-major release reaches the fix. Remove it once a qdrant release depends on `undici` >= 7.30.1.",
   "overrides": {
     "@apollo/server": "^5.5.1",
-    "@types/react": "19.3.0"
+    "@types/react": "19.3.0",
+    "@qdrant/js-client-rest": {
+      "undici": "^7.30.1"
+    }
   },
   "scripts": {
     "//prepare": "`simple-git-hooks` writes `.git/hooks/pre-commit` from the `simple-git-hooks` block below on every `npm install` — local to this checkout, never itself committed. `npx`, not a bare binary name, inside that block: a git hook's shell has no `node_modules/.bin` on its `PATH`, only what `npx` resolves from the local install.",
@@ -130,6 +133,7 @@
       "services/rag-service/.venv/bin/ruff check --fix --force-exclude"
     ]
   },
+  "//devDependencies": "`jest` stays on 30.4.x (and the web's `jest-environment-jsdom` on 30.4.1): under Jest 30.5 the CommonJS runtime refuses the dynamic `import()` of `pdfjs-dist`'s ES module (\"Must use import to load ES Module\"), so ingestion's PDF tests fail. Lift the hold once a Jest release loads `pdfjs-dist` without an ESM setup change here.",
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
     "@bufbuild/buf": "^1.75.0",
