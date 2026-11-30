@@ -3,8 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { App, cert, getApps, initializeApp } from 'firebase-admin/app';
-import { getStorage } from 'firebase-admin/storage';
-import type { Bucket } from '@google-cloud/storage';
+import { getStorage, type Storage } from 'firebase-admin/storage';
+
+/**
+ * The bucket `firebase-admin` hands out, typed from `firebase-admin` itself so
+ * the type and the client that runs are the same `@google-cloud/storage`.
+ */
+type Bucket = ReturnType<Storage['bucket']>;
 
 /**
  * The ONLY holder of Storage credentials in this system.
