@@ -18,6 +18,7 @@ import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { dayDate } from '@/lib/format';
 import { toastError } from '@/lib/toast';
+import { PageColumn } from '@/components/shell/page-column';
 
 /**
  * The Markdown parser (react-markdown with GFM) in its own chunk, so it isn't
@@ -103,7 +104,7 @@ export function ArticleReader({
           ]}
         />
         <main id="main" tabIndex={-1} className="outline-none">
-          <div className="mx-auto w-full max-w-188 px-4 py-8 md:py-12">
+          <PageColumn>
             {gone ? (
               <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-16 text-center">
                 <h1 className="text-lg font-semibold">
@@ -137,7 +138,7 @@ export function ArticleReader({
                 </AlertDescription>
               </Alert>
             )}
-          </div>
+          </PageColumn>
         </main>
       </>
     );
@@ -156,10 +157,7 @@ export function ArticleReader({
       />
       <main id="main" tabIndex={-1} className="outline-none">
         {!pages || !first ? (
-          <div
-            aria-busy
-            className="mx-auto flex w-full max-w-188 flex-col gap-4 px-4 py-8 md:py-12"
-          >
+          <PageColumn aria-busy className="gap-4">
             <span className="sr-only" role="status">
               Loading article
             </span>
@@ -168,9 +166,9 @@ export function ArticleReader({
             <Skeleton className="mt-4 h-4 w-full" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-1/2" />
-          </div>
+          </PageColumn>
         ) : (
-          <article className="mx-auto flex w-full max-w-188 flex-col gap-5 px-4 py-8 md:py-12">
+          <PageColumn as="article" className="gap-5">
             <header className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex min-w-0 flex-col gap-1">
                 <h1 className="text-3xl font-semibold tracking-tight wrap-break-word">
@@ -249,7 +247,7 @@ export function ArticleReader({
             <p className="sr-only" aria-live="polite">
               {loaded}
             </p>
-          </article>
+          </PageColumn>
         )}
       </main>
     </>

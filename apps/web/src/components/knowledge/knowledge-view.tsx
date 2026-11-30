@@ -41,6 +41,7 @@ import { ArticleRow } from './article-row';
 import { Citations, passageHref } from './citations';
 import { highlight } from './highlight';
 import { KnowledgeHeader } from './knowledge-header';
+import { PageColumn } from '@/components/shell/page-column';
 
 const ARTICLES_PAGE = 8;
 
@@ -67,12 +68,10 @@ export function KnowledgeView() {
   };
 
   return (
-    <div
-      className={cn(
-        'flex w-full max-w-188 flex-col gap-5 px-4 py-8 md:py-12',
-        // With the tabs, Search lines up with Documents and Quality flags.
-        manager ? 'md:px-6 md:py-6' : 'mx-auto',
-      )}
+    <PageColumn
+      // With the tabs, Search lines up with Documents and Quality flags.
+      align={manager ? 'start' : 'center'}
+      className={cn('gap-5', manager && 'md:px-6 md:py-6')}
     >
       <KnowledgeHeader
         tab="search"
@@ -121,7 +120,7 @@ export function KnowledgeView() {
       ) : (
         <Articles organization={organization} />
       )}
-    </div>
+    </PageColumn>
   );
 }
 
