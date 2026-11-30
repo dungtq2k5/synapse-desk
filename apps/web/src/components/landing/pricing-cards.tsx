@@ -90,8 +90,11 @@ function PlanCard({
           buttonVariants({ variant: free ? 'default' : 'outline' }),
           'mt-auto w-full',
         )}
+        // Short words, as on Billing; the plan stays in the name so the
+        // cards' links can be told apart.
+        aria-label={free ? undefined : `Choose plan: ${plan.name}`}
       >
-        {free ? 'Start free' : `Choose ${plan.name}`}
+        {free ? 'Start free' : 'Choose plan'}
       </Link>
     </section>
   );

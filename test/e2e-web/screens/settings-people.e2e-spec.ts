@@ -238,6 +238,14 @@ test.describe('a person', () => {
     await look(page, 'person-sign-out', { viewportOnly: true });
   });
 
+  test('an email that is one long token', async ({ page }) => {
+    await open(page, '/settings/people/u-kim');
+    await expect(
+      page.getByRole('heading', { name: 'Kim Ito', level: 1 }),
+    ).toBeVisible();
+    await look(page, 'person-long-email');
+  });
+
   test('Delete: the confirmation', async ({ page }) => {
     await open(page, '/settings/people/u-sam');
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -389,7 +397,7 @@ test('accepting an invitation with no free seat', async ({ page }) => {
   await page.goto('/invitations/accept?token=screens-token');
   await page.getByLabel('Full name').fill('Omar Haddad');
   await page.getByLabel('Password', { exact: true }).fill('Harbor-Lights-26');
-  await page.getByRole('button', { name: 'Join Northwind Health' }).click();
+  await page.getByRole('button', { name: 'Join organization' }).click();
   await expect(page.getByText(/no free seats right now/)).toBeVisible();
   await look(page, 'invitation-accept-no-seat');
 });

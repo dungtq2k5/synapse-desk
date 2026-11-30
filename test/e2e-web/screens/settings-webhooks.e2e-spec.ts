@@ -162,6 +162,16 @@ test('the new secret, once: when the old one stops', async ({ page }) => {
   await look(page, 'webhook-new-secret', { viewportOnly: true, mask: [note] });
 });
 
+test('an endpoint whose URL is one long token', async ({ page }) => {
+  await open(page, '/settings/webhooks/w-long');
+  await expect(
+    page.getByText('northwind-health-international-escalations', {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await look(page, 'webhook-long-url');
+});
+
 test('Delete: the confirmation', async ({ page }) => {
   await open(page, '/settings/webhooks/w-slack', {
     'DELETE /webhook-endpoints/w-slack': failed(500),

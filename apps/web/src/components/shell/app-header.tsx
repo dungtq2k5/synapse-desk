@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@/lib/utils';
 import { LogOutIcon } from 'lucide-react';
 import Link from 'next/link';
 import { Fragment, type ReactNode } from 'react';
@@ -55,18 +56,30 @@ export function AppHeader({
           aria-label={isMobile ? 'Open menu' : 'Toggle sidebar'}
         />
         <Separator orientation="vertical" className="mr-1 h-4!" />
-        <Breadcrumb>
-          <BreadcrumbList>
+        {/* One line in a fixed-height header: a long crumb truncates. */}
+        <Breadcrumb className="min-w-0">
+          <BreadcrumbList className="flex-nowrap">
             {trail.map((crumb, index) => (
               <Fragment key={crumb.label}>
-                {index > 0 && <BreadcrumbSeparator />}
-                <BreadcrumbItem>
+                {index > 0 && <BreadcrumbSeparator className="shrink-0" />}
+                {/* The page's own crumb gives way first, so the parents keep
+                    their words unless there's no room even for them. */}
+                <BreadcrumbItem
+                  className={cn(
+                    'min-w-0',
+                    index === trail.length - 1 && 'shrink-[100]',
+                  )}
+                >
                   {crumb.href ? (
                     <BreadcrumbLink asChild>
-                      <Link href={crumb.href}>{crumb.label}</Link>
+                      <Link href={crumb.href} className="truncate">
+                        {crumb.label}
+                      </Link>
                     </BreadcrumbLink>
                   ) : (
-                    <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+                    <BreadcrumbPage className="truncate">
+                      {crumb.label}
+                    </BreadcrumbPage>
                   )}
                 </BreadcrumbItem>
               </Fragment>

@@ -66,9 +66,9 @@ export function MultiSelect({
         {value.map((chosen) => (
           <li
             key={chosen}
-            className="inline-flex items-center gap-1 rounded-md bg-secondary py-0.5 pr-0.5 pl-2 text-xs font-medium text-secondary-foreground"
+            className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md bg-secondary py-0.5 pr-0.5 pl-2 text-xs font-medium text-secondary-foreground"
           >
-            {names.get(chosen) ?? chosen}
+            <span className="truncate">{names.get(chosen) ?? chosen}</span>
             <button
               type="button"
               disabled={disabled}

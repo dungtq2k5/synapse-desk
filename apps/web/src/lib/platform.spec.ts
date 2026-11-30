@@ -43,14 +43,11 @@ describe('statuses', () => {
     expect(reachable('FROZEN')).toEqual(['ACTIVE']);
     expect(reachable('ACTIVE')).toEqual(['SUSPENDED_PAST_DUE', 'FROZEN']);
     expect(reachable('OFFBOARDED')).toEqual([]);
-    expect(statusAction('FROZEN' as never, 'Lumen Schools')).toBe(
-      'Freeze Lumen Schools',
-    );
-    expect(statusAction('SUSPENDED_PAST_DUE' as never, 'Bluebird')).toBe(
-      'Mark Bluebird past due',
-    );
-    expect(statusAction('ACTIVE' as never, 'Bluebird')).toBe(
-      'Make Bluebird Active',
+    expect(statusAction('FROZEN' as never)).toBe('Freeze organization');
+    expect(statusAction('SUSPENDED_PAST_DUE' as never)).toBe('Mark past due');
+    expect(statusAction('ACTIVE' as never)).toBe('Make Active');
+    expect(statusAction('PENDING_ONBOARDING' as never)).toBe(
+      'Mark as setting up',
     );
   });
 });

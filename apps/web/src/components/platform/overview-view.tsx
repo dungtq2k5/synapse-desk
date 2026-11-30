@@ -328,7 +328,7 @@ function NeedsAttention({
               <span className="shrink-0">{item.badge}</span>
               <Link
                 href={item.href}
-                className="font-medium text-primary underline-offset-4 hover:underline"
+                className="min-w-0 font-medium text-primary underline-offset-4 wrap-anywhere hover:underline"
               >
                 {item.label}
               </Link>

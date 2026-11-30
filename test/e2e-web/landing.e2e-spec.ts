@@ -176,7 +176,9 @@ test.describe('the page', () => {
 
     await expect(pro).toContainText('$990.00');
     await expect(pro).toContainText('per year');
-    await expect(pro.getByRole('link', { name: 'Choose Pro' })).toHaveAttribute(
+    await expect(
+      pro.getByRole('link', { name: 'Choose plan: Pro' }),
+    ).toHaveAttribute(
       'href',
       /^\/sign-up\?next=%2Fsettings%2Fbilling%3Fchoose%3D/,
     );
@@ -189,7 +191,7 @@ test.describe('the page', () => {
     await page.goto('/');
     await page
       .locator('#pricing')
-      .getByRole('link', { name: 'Choose Pro' })
+      .getByRole('link', { name: 'Choose plan: Pro' })
       .click();
     await expect(page).toHaveURL(/\/sign-up\?next=/);
 
@@ -201,7 +203,7 @@ test.describe('the page', () => {
     // The parameter is dropped once read, and Pro's button has focus.
     await expect(page).toHaveURL(/\/settings\/billing$/);
     await expect(
-      page.getByRole('button', { name: 'Choose Pro' }),
+      page.getByRole('button', { name: 'Choose plan: Pro' }),
     ).toBeFocused();
   });
 });

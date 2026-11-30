@@ -351,7 +351,7 @@ function Suggestions({ ticketId }: { ticketId: string }) {
                     {/* No passage on a suggestion: it opens at the article's start. */}
                     <Link
                       href={`/knowledge/articles/${article.documentId}`}
-                      className="flex-1 text-primary underline-offset-4 hover:underline"
+                      className="min-w-0 flex-1 text-primary underline-offset-4 wrap-anywhere hover:underline"
                     >
                       {article.documentTitle}
                     </Link>
@@ -478,7 +478,7 @@ function Similar({ ticketId }: { ticketId: string }) {
               </span>
               <Link
                 href={`/tickets/${item.ticketId}`}
-                className="flex-1 text-primary hover:underline"
+                className="min-w-0 flex-1 text-primary wrap-anywhere hover:underline"
               >
                 {item.title}
               </Link>

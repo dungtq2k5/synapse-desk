@@ -351,7 +351,7 @@ function Created({
         />
         <ClosingActions>
           <Button onClick={() => onOpen(organization.id)}>
-            {`Open ${organization.name}`}
+            Open organization
           </Button>
           <Button variant="outline" onClick={onAnother}>
             Create another

@@ -118,7 +118,7 @@ export function StatusDialog({
       onOpenChange={reset}
       title={`Change ${organization.name}’s status`}
       description={`It’s ${STATUS_WORDS[status]}. It can move to:`}
-      confirmLabel={to ? statusAction(to, organization.name) : 'Change status'}
+      confirmLabel={to ? statusAction(to) : 'Change status'}
       icon={to === OrgStatus.FROZEN ? LockIcon : undefined}
       destructive={to === OrgStatus.FROZEN}
       onConfirm={confirm}
@@ -307,7 +307,7 @@ export function OffboardDialog({
       }}
       title={`Offboard ${organization.name}?`}
       description="It stops working for everyone in it, at once."
-      confirmLabel={`Offboard ${organization.name}`}
+      confirmLabel="Offboard organization"
       onConfirm={confirm}
     >
       <Alert variant="destructive">
@@ -369,7 +369,7 @@ export function RestoreDialog({
       onOpenChange={onOpenChange}
       title={`Restore ${organization.name}?`}
       description={`It comes back as it was, with its ${count(organization.people, 'person', 'people')}, plan and data. Nobody’s sessions come back: everyone signs in again.`}
-      confirmLabel={`Restore ${organization.name}`}
+      confirmLabel="Restore organization"
       destructive={false}
       onConfirm={async () => {
         try {

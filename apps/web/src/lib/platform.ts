@@ -66,20 +66,21 @@ export function reachable(status: ConsoleStatus): OrgStatus[] {
 }
 
 /**
- * The status dialog's main button: it names the change.
+ * The status dialog's main button: it names the change, never the
+ * organization (the dialog's title does, and wraps).
  *
- * @example statusAction('FROZEN', 'Lumen Schools') // 'Freeze Lumen Schools'
+ * @example statusAction('FROZEN') // 'Freeze organization'
  */
-export function statusAction(to: OrgStatus, name: string): string {
+export function statusAction(to: OrgStatus): string {
   switch (to) {
     case OrgStatus.ACTIVE:
-      return `Make ${name} Active`;
+      return 'Make Active';
     case OrgStatus.SUSPENDED_PAST_DUE:
-      return `Mark ${name} past due`;
+      return 'Mark past due';
     case OrgStatus.FROZEN:
-      return `Freeze ${name}`;
+      return 'Freeze organization';
     case OrgStatus.PENDING_ONBOARDING:
-      return `Mark ${name} as setting up`;
+      return 'Mark as setting up';
   }
 }
 

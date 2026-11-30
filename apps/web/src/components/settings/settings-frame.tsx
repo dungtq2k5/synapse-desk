@@ -137,11 +137,13 @@ export function PageHeading({
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight break-words">
+        <h1 className="text-3xl font-semibold tracking-tight wrap-anywhere">
           {title}
         </h1>
         {description && (
-          <p className="text-sm text-muted-foreground">{description}</p>
+          <p className="text-sm text-muted-foreground wrap-anywhere">
+            {description}
+          </p>
         )}
       </div>
       {action}

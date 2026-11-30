@@ -97,7 +97,7 @@ test.describe('the page', () => {
     });
     await expect(page.getByText('No subscription')).toBeVisible();
     await expect(
-      page.getByRole('button', { name: 'Choose Starter' }),
+      page.getByRole('button', { name: 'Choose plan: Starter' }),
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Invoices' })).toHaveCount(
       0,
@@ -193,7 +193,7 @@ test.describe('changing plan', () => {
         seats: { ...BILLING_USAGE.seats, limit: 200 },
       }),
     });
-    const dialog = await ask(page, 'Pro', 'Change to Pro');
+    const dialog = await ask(page, 'Pro', 'Change plan to Pro');
     await expect(
       dialog.getByText('Everything you use today fits Pro.'),
     ).toBeVisible();
@@ -228,7 +228,7 @@ test.describe('changing plan', () => {
       'You have 1,240 documents; Starter allows 1,000.',
     );
     await expect(
-      starter.getByRole('button', { name: 'Change to Starter' }),
+      starter.getByRole('button', { name: 'Change plan to Starter' }),
     ).toHaveAttribute('aria-disabled', 'true');
     await look(page, 'plan-doesnt-fit-card');
   });
@@ -251,8 +251,8 @@ test.describe('changing plan', () => {
         },
       ),
     });
-    const dialog = await ask(page, 'Starter', 'Change to Starter');
-    await dialog.getByRole('button', { name: 'Change to Starter' }).click();
+    const dialog = await ask(page, 'Starter', 'Change plan to Starter');
+    await dialog.getByRole('button', { name: 'Change plan' }).click();
     const refused = page.getByRole('alertdialog');
     await expect(refused.getByRole('heading')).toHaveText(
       /Starter doesn’t fit/,
@@ -290,7 +290,7 @@ test.describe('changing plan', () => {
         ),
     });
     const dialog = await ask(page, 'Enterprise', 'Upgrade to Enterprise');
-    await dialog.getByRole('button', { name: 'Upgrade to Enterprise' }).click();
+    await dialog.getByRole('button', { name: 'Upgrade' }).click();
     await expect(page.getByText('Confirming your new plan…')).toBeVisible();
     await expect(dialog).toBeHidden();
     await look(page, 'plan-confirming', {
@@ -313,7 +313,7 @@ test.describe('changing plan', () => {
       }),
     });
     const dialog = await ask(page, 'Enterprise', 'Upgrade to Enterprise');
-    await dialog.getByRole('button', { name: 'Upgrade to Enterprise' }).click();
+    await dialog.getByRole('button', { name: 'Upgrade' }).click();
     await expect(page.getByText('Confirming your new plan…')).toBeVisible();
     await expect(dialog).toBeHidden();
     await page.clock.fastForward('01:01');
@@ -342,9 +342,7 @@ test.describe('changing plan', () => {
           : {}),
       });
       const dialog = await ask(page, 'Enterprise', 'Upgrade to Enterprise');
-      await dialog
-        .getByRole('button', { name: 'Upgrade to Enterprise' })
-        .click();
+      await dialog.getByRole('button', { name: 'Upgrade' }).click();
       await expect(dialog.getByRole('alert')).toContainText(alert);
       await look(page, `plan-refused-${name}`);
     });
@@ -380,14 +378,18 @@ test.describe('the Stripe round trip', () => {
 
   test('choose a plan: continue to Stripe', async ({ page }) => {
     await open(page, free);
-    await card(page, 'Pro').getByRole('button', { name: 'Choose Pro' }).click();
+    await card(page, 'Pro')
+      .getByRole('button', { name: 'Choose plan: Pro' })
+      .click();
     await expect(page.getByRole('dialog', { name: 'Start Pro' })).toBeVisible();
     await look(page, 'start');
   });
 
   test('choose a plan: opening Stripe', async ({ page }) => {
     await open(page, { ...free, 'POST /billing/checkout-session': hang });
-    await card(page, 'Pro').getByRole('button', { name: 'Choose Pro' }).click();
+    await card(page, 'Pro')
+      .getByRole('button', { name: 'Choose plan: Pro' })
+      .click();
     await page
       .getByRole('button', { name: 'Continue to Stripe (opens Stripe)' })
       .click();
@@ -425,7 +427,7 @@ test.describe('the Stripe round trip', () => {
       ),
     });
     await card(page, 'Starter')
-      .getByRole('button', { name: 'Choose Starter' })
+      .getByRole('button', { name: 'Choose plan: Starter' })
       .click();
     await page
       .getByRole('button', { name: 'Continue to Stripe (opens Stripe)' })

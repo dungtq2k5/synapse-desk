@@ -254,7 +254,7 @@ export function PlanApply({ planId }: { planId: string }) {
               href={`/platform/plans/${planId}`}
               className={buttonVariants({ variant: 'outline' })}
             >
-              {`Back to ${name}`}
+              Back to plan
             </Link>
           ) : (
             <>
@@ -268,7 +268,7 @@ export function PlanApply({ planId }: { planId: string }) {
                 disabled={shown.changedCount === 0}
                 onClick={() => setConfirming(true)}
               >
-                {`Apply ${name} to ${count(shown.changedCount, 'organization')}`}
+                {`Apply to ${count(shown.changedCount, 'organization')}`}
               </Button>
             </>
           )}
@@ -279,7 +279,7 @@ export function PlanApply({ planId }: { planId: string }) {
         onOpenChange={setConfirming}
         title={`Apply ${name} to ${count(shown.changedCount, 'organization')}?`}
         description="Their limits change now."
-        confirmLabel={`Apply ${name} to ${count(shown.changedCount, 'organization')}`}
+        confirmLabel={`Apply to ${count(shown.changedCount, 'organization')}`}
         destructive={false}
         onConfirm={apply}
       />

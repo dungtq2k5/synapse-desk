@@ -325,14 +325,14 @@ test.describe('accept an invitation', () => {
       /^Full name$/,
       /^Password$/,
       /^Show password$/,
-      /^Join Northwind Health$/,
+      /^Join organization$/,
     ]);
   });
 
   test('field errors', async ({ page }) => {
     await open(page);
     await fill(page, 'P', 'northwind12');
-    await page.getByRole('button', { name: 'Join Northwind Health' }).click();
+    await page.getByRole('button', { name: 'Join organization' }).click();
     await expect(
       page.getByText('Your password needs an uppercase letter and a symbol.'),
     ).toBeVisible();
@@ -343,7 +343,7 @@ test.describe('accept an invitation', () => {
     await hold(page, '/users/invitations/accept');
     await open(page);
     await fill(page, 'Priya Shah', 'Northwind-26');
-    await page.getByRole('button', { name: 'Join Northwind Health' }).click();
+    await page.getByRole('button', { name: 'Join organization' }).click();
     await expect(page.getByRole('button', { name: 'Joining…' })).toBeDisabled();
     await look(page, 'invitation-joining');
   });

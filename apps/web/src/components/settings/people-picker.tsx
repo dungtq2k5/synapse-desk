@@ -104,9 +104,9 @@ export function PeoplePicker({
           {value.map((picked) => (
             <span
               key={picked.id}
-              className="inline-flex items-center gap-1 rounded-md bg-secondary py-0.5 pr-0.5 pl-2 text-xs font-medium text-secondary-foreground"
+              className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md bg-secondary py-0.5 pr-0.5 pl-2 text-xs font-medium text-secondary-foreground"
             >
-              {picked.fullName}
+              <span className="truncate">{picked.fullName}</span>
               <button
                 type="button"
                 aria-label={`Remove ${picked.fullName}`}

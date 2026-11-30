@@ -244,7 +244,7 @@ function Endpoint({ endpoint }: { endpoint: WebhookEndpointResponseDto }) {
             isActive={endpoint.isActive}
             disabledCode={endpoint.disabledCode}
           />
-          {endpoint.description}
+          <span className="min-w-0 wrap-anywhere">{endpoint.description}</span>
         </div>
       </div>
       {systemOff && (

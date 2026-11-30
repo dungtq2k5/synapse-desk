@@ -142,10 +142,12 @@ function Person({ summary }: { summary: UserSummaryResponseDto }) {
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-3xl font-semibold tracking-tight wrap-break-word">
+          <h1 className="text-3xl font-semibold tracking-tight wrap-anywhere">
             {user.fullName}
           </h1>
-          <p className="text-sm text-muted-foreground">{user.email}</p>
+          <p className="text-sm text-muted-foreground wrap-anywhere">
+            {user.email}
+          </p>
         </div>
         <div className="flex gap-2">
           <PersonStatus
@@ -282,7 +284,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
       <SectionCard title="Details" lead="What their profile says.">
         <dl className="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-2 text-sm">
           <dt className="text-muted-foreground">Full name</dt>
-          <dd>{user.fullName}</dd>
+          <dd className="min-w-0 wrap-anywhere">{user.fullName}</dd>
           <dt className="text-muted-foreground">Email</dt>
           <dd className="break-all">{user.email}</dd>
           <dt className="text-muted-foreground">Phone number</dt>
@@ -492,9 +494,11 @@ function RolesAndDepartments({ summary }: { summary: UserSummaryResponseDto }) {
             <li key={departmentId} className="flex items-center gap-2">
               <NetworkIcon
                 aria-hidden
-                className="size-4 text-muted-foreground"
+                className="size-4 shrink-0 text-muted-foreground"
               />
-              {departments.get(departmentId) ?? 'Unknown department'}
+              <span className="min-w-0 wrap-anywhere">
+                {departments.get(departmentId) ?? 'Unknown department'}
+              </span>
               {memberships?.find((each) => each.departmentId === departmentId)
                 ?.isPrimary && <PrimaryBadge />}
             </li>

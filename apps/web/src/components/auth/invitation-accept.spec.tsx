@@ -33,9 +33,7 @@ const join = async (
 ) => {
   await user.type(await screen.findByLabelText('Full name'), name);
   await user.type(screen.getByLabelText('Password', { exact: true }), password);
-  await user.click(
-    screen.getByRole('button', { name: 'Join Northwind Health' }),
-  );
+  await user.click(screen.getByRole('button', { name: 'Join organization' }));
 };
 
 describe('accepting an invitation', () => {

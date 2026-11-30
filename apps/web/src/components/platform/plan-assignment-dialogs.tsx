@@ -170,7 +170,7 @@ export function AssignPlanDialog({
       onOpenChange={reset}
       title={`Assign a plan to ${organization.name}`}
       description={`Its limits become the plan’s, and applying the plan later reaches it. Checkout is closed to it until it’s released.`}
-      confirmLabel={chosen ? `Assign ${chosen.name}` : 'Assign'}
+      confirmLabel="Assign plan"
       destructive={false}
       onConfirm={confirm}
     >
@@ -282,7 +282,7 @@ export function ReleasePlanDialog({
       onOpenChange={reset}
       title={`Release ${organization.name} to self-service?`}
       description={`It leaves ${planName}: its limits become Free’s, and it can choose a plan in Billing.`}
-      confirmLabel={`Release ${organization.name}`}
+      confirmLabel="Release to self-service"
       destructive={false}
       onConfirm={confirm}
     >

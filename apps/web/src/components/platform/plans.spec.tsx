@@ -262,7 +262,7 @@ describe('a plan’s page', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Retire' }));
     expect(screen.getByText('Pro can’t be retired')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Deactivate Pro' }));
+    await user.click(screen.getByRole('button', { name: 'Deactivate plan' }));
     expect(
       await screen.findByText('Pro is no longer offered'),
     ).toBeInTheDocument();
@@ -280,7 +280,7 @@ describe('a plan’s page', () => {
     renderSettings(<PlanEdit planId="plan-pro" />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Retire' }));
-    await user.click(screen.getByRole('button', { name: 'Retire Pro' }));
+    await user.click(screen.getByRole('button', { name: 'Retire plan' }));
     expect(await screen.findByText('Pro can’t be retired')).toBeInTheDocument();
   });
 
@@ -380,11 +380,11 @@ describe('applying a plan', () => {
       screen.getByText('1 organization will be over a limit after this'),
     ).toBeInTheDocument();
     await user.click(
-      screen.getByRole('button', { name: 'Apply Pro to 1 organization' }),
+      screen.getByRole('button', { name: 'Apply to 1 organization' }),
     );
     await user.click(
       screen
-        .getAllByRole('button', { name: 'Apply Pro to 1 organization' })
+        .getAllByRole('button', { name: 'Apply to 1 organization' })
         .at(-1)!,
     );
 

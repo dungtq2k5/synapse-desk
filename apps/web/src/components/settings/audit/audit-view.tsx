@@ -568,7 +568,7 @@ function EntrySheet({
               <SheetTitle>{auditActionWords(entry.action)}</SheetTitle>
             </SheetHeader>
             <div className="flex flex-col gap-6 px-4 pb-6">
-              <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
+              <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm [&>dd]:min-w-0 [&>dd]:wrap-anywhere">
                 <dt className="text-muted-foreground">When</dt>
                 <dd>
                   {dayDate(entry.createdAt)},{' '}
@@ -587,7 +587,7 @@ function EntrySheet({
                 <dt className="text-muted-foreground">IP address</dt>
                 <dd className="font-mono text-xs">{entry.ipAddress ?? '—'}</dd>
                 <dt className="text-muted-foreground">Browser</dt>
-                <dd className="wrap-break-word">{entry.userAgent ?? '—'}</dd>
+                <dd>{entry.userAgent ?? '—'}</dd>
               </dl>
               {rows.length > 0 && (
                 <section className="flex flex-col gap-2">
