@@ -56,6 +56,7 @@
     "turndown": "^7.2.4",
     "turndown-plugin-gfm": "^1.0.2"
   },
+  "//devDependencies": "`jest` stays on 30.4.x (and the web's `jest-environment-jsdom` on 30.4.1): under Jest 30.5 the CommonJS runtime refuses the dynamic `import()` of `pdfjs-dist`'s ES module (\"Must use import to load ES Module\"), so ingestion's PDF tests fail. Lift the hold once a Jest release loads `pdfjs-dist` without an ESM setup change here.",
   "devDependencies": {
     "@faker-js/faker": "^10.5.0",
     "@nestjs/cli": "^11.0.24",

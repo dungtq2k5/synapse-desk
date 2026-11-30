@@ -34,6 +34,7 @@
     "sonner": "2.0.8",
     "tailwind-merge": "3.7.0"
   },
+  "//devDependencies": "`jest` stays on 30.4.x (and the web's `jest-environment-jsdom` on 30.4.1): under Jest 30.5 the CommonJS runtime refuses the dynamic `import()` of `pdfjs-dist`'s ES module (\"Must use import to load ES Module\"), so ingestion's PDF tests fail. Lift the hold once a Jest release loads `pdfjs-dist` without an ESM setup change here.",
   "devDependencies": {
     "@next/eslint-plugin-next": "16.4.6",
     "@tailwindcss/postcss": "4.3.3",
