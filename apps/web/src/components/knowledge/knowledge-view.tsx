@@ -11,6 +11,7 @@ import {
 } from '@synapsedesk/api-client';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
+  BookOpenIcon,
   BotIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -21,6 +22,7 @@ import {
   MessageCircleIcon,
   SearchIcon,
   SearchXIcon,
+  SparklesIcon,
   XIcon,
   ZapOffIcon,
 } from 'lucide-react';
@@ -46,8 +48,9 @@ import { PageColumn } from '@/components/shell/page-column';
 const ARTICLES_PAGE = 8;
 
 /**
- * Knowledge: a search of the organization's documents, with the AI's answer
- * on top and the passages below, both sent once typing pauses. Before a
+ * Knowledge: a search of the organization's documents. The passages follow
+ * the typing, sent once it pauses; the AI's answer is asked only on Enter or
+ * "Ask AI about this", since every answer is a metered generation. Before a
  * search, the articles. A stale request is canceled when the query changes,
  * and a slow answer never holds back the passages.
  */
@@ -57,13 +60,37 @@ export function KnowledgeView() {
       ?.name ?? 'your organization';
   const [typed, setTyped] = useState('');
   const settled = useDebounced(typed.trim(), 400);
+  // Set on submit, so the passages follow at once rather than after the pause.
+  const [submitted, setSubmitted] = useState('');
+  const current = typed.trim();
   // Cleared at once, rather than once the pause has passed.
-  const query = typed.trim() ? settled : '';
+  const query = !current ? '' : submitted === current ? current : settled;
+  const [asked, setAsked] = useState('');
+  const answer = useQuery({
+    queryKey: ['knowledge-ask', asked],
+    queryFn: async ({ signal }) =>
+      (await knowledgeControllerAskV1({ message: asked }, { signal })).data,
+    enabled: asked !== '',
+    retry: false,
+    staleTime: Infinity,
+    // An answered question survives a detour to another page.
+    gcTime: 30 * 60_000,
+  });
+  const showsAnswer = asked !== '' && asked === query;
   const input = useRef<HTMLInputElement>(null);
   const manager = useViewer().can('document.read');
 
+  const ask = () => {
+    if (!current) return;
+    setSubmitted(current);
+    // The same question again: a failed answer is asked again, an answered
+    // one is already on screen and costs nothing.
+    if (current === asked && answer.isError) void answer.refetch();
+    else setAsked(current);
+  };
   const clear = () => {
     setTyped('');
+    setAsked('');
     input.current?.focus();
   };
 
@@ -75,48 +102,76 @@ export function KnowledgeView() {
     >
       <KnowledgeHeader
         tab="search"
-        description={`Search ${organization}’s documents. An AI answer appears on top, with the passages it came from below.`}
+        description={`Search ${organization}’s documents. Ask AI for an answer drawn from the passages it finds.`}
       />
 
-      <div className="relative">
-        <SearchIcon
-          aria-hidden
-          className="absolute top-3.5 left-3.5 size-4 text-muted-foreground"
-        />
-        <Input
-          ref={input}
-          type="search"
-          aria-label="Search the knowledge base"
-          placeholder="Search the knowledge base"
-          maxLength={1000}
-          value={typed}
-          onChange={(event) => setTyped(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') setTyped('');
-          }}
-          className="h-11 pr-11 pl-10 text-base [&::-webkit-search-cancel-button]:hidden"
-        />
-        {typed && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Clear search"
-            className="absolute top-1.5 right-1.5"
-            onClick={clear}
-          >
-            <XIcon aria-hidden />
-          </Button>
+      <form
+        role="search"
+        className="flex flex-col gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          ask();
+        }}
+      >
+        <div className="relative">
+          <SearchIcon
+            aria-hidden
+            className="absolute top-3.5 left-3.5 size-4 text-muted-foreground"
+          />
+          <Input
+            ref={input}
+            type="search"
+            aria-label="Search the knowledge base"
+            aria-describedby={query && !showsAnswer ? hintId : undefined}
+            placeholder="Search the knowledge base"
+            maxLength={1000}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setTyped('');
+                setAsked('');
+              }
+            }}
+            className="h-11 pr-11 pl-10 text-base [&::-webkit-search-cancel-button]:hidden"
+          />
+          {typed && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Clear search"
+              className="absolute top-1.5 right-1.5"
+              onClick={clear}
+            >
+              <XIcon aria-hidden />
+            </Button>
+          )}
+        </div>
+        {query && !showsAnswer && (
+          <p id={hintId} className="text-sm text-muted-foreground">
+            Passages update as you type. Press Enter to ask AI about it.
+          </p>
         )}
-      </div>
+      </form>
 
       {query ? (
-        <Results
-          key={query}
-          query={query}
-          organization={organization}
-          onBrowse={clear}
-        />
+        <>
+          {showsAnswer && (
+            <AnswerCard
+              query={asked}
+              organization={organization}
+              state={answer}
+              onRetry={() => void answer.refetch()}
+            />
+          )}
+          <Results
+            key={query}
+            query={query}
+            onAsk={showsAnswer ? undefined : ask}
+            onBrowse={clear}
+          />
+        </>
       ) : (
         <Articles organization={organization} />
       )}
@@ -124,13 +179,30 @@ export function KnowledgeView() {
   );
 }
 
+/** The hint under the search field, which the field names as its description. */
+const hintId = 'knowledge-search-hint';
+
+/** "Ask AI about this": the passages' own way to ask, beside their count. */
+function AskButton({ onAsk }: { onAsk: () => void }) {
+  return (
+    <Button variant="outline" size="sm" onClick={onAsk}>
+      <SparklesIcon aria-hidden />
+      Ask AI about this
+    </Button>
+  );
+}
+
+/**
+ * The passages for a query. `onAsk`, when given, offers to ask the AI about
+ * it: beside the count, and in the empty state, so a miss can still be asked.
+ */
 function Results({
   query,
-  organization,
+  onAsk,
   onBrowse,
 }: {
   query: string;
-  organization: string;
+  onAsk?: () => void;
   onBrowse: () => void;
 }) {
   const search = useQuery({
@@ -140,23 +212,10 @@ function Results({
     retry: false,
     staleTime: 60_000,
   });
-  const answer = useQuery({
-    queryKey: ['knowledge-ask', query],
-    queryFn: async ({ signal }) =>
-      (await knowledgeControllerAskV1({ message: query }, { signal })).data,
-    retry: false,
-    staleTime: Infinity,
-  });
 
   const chunks = search.data?.chunks;
   return (
     <>
-      <AnswerCard
-        query={query}
-        organization={organization}
-        state={answer}
-        onRetry={() => void answer.refetch()}
-      />
       {search.isError ? (
         <Alert variant="destructive">
           <CircleAlertIcon aria-hidden />
@@ -188,9 +247,15 @@ function Results({
           title={`No passages match “${query}”`}
           description="Try other words, or browse the articles."
           action={
-            <Button variant="outline" size="sm" onClick={onBrowse}>
-              Browse articles
-            </Button>
+            // A little wider than the text, as the frame draws it: both
+            // buttons fit one line at 390.
+            <div className="-mx-2 flex flex-wrap justify-center gap-2">
+              {onAsk && <AskButton onAsk={onAsk} />}
+              <Button variant="outline" size="sm" onClick={onBrowse}>
+                <BookOpenIcon aria-hidden />
+                Browse articles
+              </Button>
+            </div>
           }
         />
       ) : (
@@ -203,9 +268,12 @@ function Results({
               </AlertDescription>
             </Alert>
           )}
-          <p className="text-sm text-muted-foreground">
-            {chunks.length === 1 ? '1 passage' : `${chunks.length} passages`}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">
+              {chunks.length === 1 ? '1 passage' : `${chunks.length} passages`}
+            </p>
+            {onAsk && <AskButton onAsk={onAsk} />}
+          </div>
           <ul className="flex flex-col">
             {chunks.map((chunk) => (
               <Passage key={chunk.chunkId} chunk={chunk} query={query} />
@@ -261,9 +329,9 @@ type AnswerState = {
 };
 
 /**
- * The AI's answer to the search, on 02's AI surface. A greeting gets no card,
- * and with the allowance used up (402, or `AT_CAP`) the card steps aside for
- * one muted line. Nothing here blocks the passages.
+ * The AI's answer to the asked question, on 02's AI surface. With the
+ * allowance used up (402) the card steps aside for one muted line. Nothing
+ * here blocks the passages.
  */
 function AnswerCard({
   query,
@@ -279,11 +347,10 @@ function AnswerCard({
   const router = useRouter();
   const answer = state.data;
   const status = answer?.status;
-  const atCap =
-    status === 'AT_CAP' ||
-    (state.error instanceof ApiError && state.error.status === 402);
+  // The cap arrives as a 402: `/knowledge/ask` answers with DOC_ANSWER,
+  // DOC_MISSING or REFUSED only.
+  const atCap = state.error instanceof ApiError && state.error.status === 402;
 
-  if (status === 'GREETING') return null;
   if (atCap) {
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground">

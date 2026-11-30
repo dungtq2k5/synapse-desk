@@ -55,7 +55,12 @@ function show({
   articles = paged([ARTICLE]),
   search = ok({ chunks: [CHUNK], degraded: null }),
   ask = ok(ANSWER),
-}: { articles?: Reply; search?: Reply; ask?: Reply } = {}) {
+}: {
+  articles?: Reply;
+  search?: Reply;
+  /** A reply, or a function that answers each ask in turn. */
+  ask?: Parameters<typeof stubApi>[0][string];
+} = {}) {
   const calls = stubApi({
     'GET /api/v1/organizations/current': ok({ id: 'o1', name: 'Northwind' }),
     'GET /api/v1/knowledge/articles': articles,
@@ -101,9 +106,40 @@ describe('Knowledge', () => {
     expect(screen.getByText('Showing 1–1 of 1')).toBeInTheDocument();
   });
 
-  it('searches once typing pauses: the answer on top, the passages with the query’s words marked', async () => {
+  it('typing only searches: the passages follow, and no answer is spent', async () => {
+    const { calls, user } = show();
+    const field = screen.getByRole('searchbox', {
+      name: 'Search the knowledge base',
+    });
+
+    // Three pauses on the way to one question: three searches, no answers.
+    for (const words of ['When does', ' the allowance', ' reset?']) {
+      await user.type(field, words);
+      await waitFor(() =>
+        expect(posts(calls, '/knowledge/search').at(-1)?.body).toEqual({
+          query: field.getAttribute('value')?.trim(),
+        }),
+      );
+    }
+
+    expect(posts(calls, '/knowledge/search').length).toBeGreaterThan(1);
+    expect(posts(calls, '/knowledge/ask')).toHaveLength(0);
+    expect(screen.queryByRole('region', { name: 'AI answer' })).toBeNull();
+    expect(
+      screen.getByText(
+        'Passages update as you type. Press Enter to ask AI about it.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('Enter asks once: the answer on top, the passages with the query’s words marked', async () => {
     const { calls, user } = show();
     await search(user);
+    await user.keyboard('{Enter}');
+    // At once, not after the typing pause: Enter settles the passages too.
+    expect(
+      screen.getByRole('region', { name: 'AI answer' }),
+    ).toBeInTheDocument();
 
     const answer = await screen.findByRole('region', { name: 'AI answer' });
     expect(
@@ -124,13 +160,48 @@ describe('Knowledge', () => {
     expect(
       [...passages.querySelectorAll('mark')].map((mark) => mark.textContent),
     ).toEqual(['allowance', 'resets']);
+    // The hint and the button step aside while the answer shows.
+    expect(screen.queryByText(/Press Enter to ask AI/)).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Ask AI about this' }),
+    ).toBeNull();
 
-    // One search and one answer for the whole query, not one per keystroke.
+    // Enter before the pause settled the passages too: one search, one ask.
     expect(posts(calls, '/knowledge/search')).toHaveLength(1);
     expect(posts(calls, '/knowledge/ask')).toHaveLength(1);
-    expect(posts(calls, '/knowledge/search')[0].body).toEqual({
-      query: 'When does the allowance reset?',
+    expect(posts(calls, '/knowledge/ask')[0].body).toEqual({
+      message: 'When does the allowance reset?',
     });
+
+    // The same question again costs nothing.
+    await user.keyboard('{Enter}');
+    expect(posts(calls, '/knowledge/ask')).toHaveLength(1);
+  });
+
+  it('editing hides the answer and offers to ask again, with no request', async () => {
+    const { calls, user } = show();
+    await search(user);
+    await user.keyboard('{Enter}');
+    await screen.findByRole('region', { name: 'AI answer' });
+
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search the knowledge base' }),
+      ' Exactly?',
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'AI answer' })).toBeNull(),
+    );
+    const again = await screen.findByRole('button', {
+      name: 'Ask AI about this',
+    });
+    expect(posts(calls, '/knowledge/ask')).toHaveLength(1);
+
+    await user.click(again);
+    expect(
+      await screen.findByRole('region', { name: 'AI answer' }),
+    ).toBeInTheDocument();
+    expect(posts(calls, '/knowledge/ask')).toHaveLength(2);
   });
 
   it('a miss offers to ask it as a conversation, with the same question', async () => {
@@ -138,6 +209,7 @@ describe('Knowledge', () => {
       ask: ok({ ...ANSWER, status: 'DOC_MISSING', citations: [] }),
     });
     await search(user, 'Can I expense a desk for my partner?');
+    await user.keyboard('{Enter}');
 
     expect(
       await screen.findByText('I couldn’t find this in Northwind’s documents.'),
@@ -151,30 +223,57 @@ describe('Knowledge', () => {
     );
   });
 
-  it('a greeting gets no card', async () => {
-    const { user } = show({
-      ask: ok({ ...ANSWER, status: 'GREETING', citations: [] }),
+  it('no passages: the AI can still be asked', async () => {
+    const { calls, user } = show({
       search: ok({ chunks: [], degraded: null }),
     });
-    await search(user, 'hello');
+    await search(user, 'parking permit');
+
+    await screen.findByRole('heading', {
+      name: 'No passages match “parking permit”',
+    });
+    await user.click(screen.getByRole('button', { name: 'Ask AI about this' }));
 
     expect(
-      await screen.findByRole('heading', { name: 'No passages match “hello”' }),
+      await screen.findByRole('region', { name: 'AI answer' }),
     ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.queryByRole('region', { name: 'AI answer' })).toBeNull(),
-    );
+    expect(posts(calls, '/knowledge/ask')).toHaveLength(1);
   });
 
   it('without the allowance, the card steps aside and the passages stay', async () => {
     const { user } = show({ ask: fail(402, 'Payment required') });
     await search(user);
+    await user.keyboard('{Enter}');
 
     expect(
       await screen.findByText(/AI answers aren’t available on your plan/),
     ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'AI answer' })).toBeNull();
     expect(screen.getByText('1 passage')).toBeInTheDocument();
+  });
+
+  it('Enter on a failed answer asks again', async () => {
+    let asks = 0;
+    const { calls, user } = show({
+      ask: () =>
+        ++asks === 1 ? fail(500, 'Internal server error') : ok(ANSWER),
+    });
+    await search(user);
+    await user.keyboard('{Enter}');
+    expect(
+      await screen.findByText(/Couldn’t get an answer/),
+    ).toBeInTheDocument();
+    // A failed answer doesn't take the passages down.
+    expect(screen.getByText('1 passage')).toBeInTheDocument();
+
+    await user.keyboard('{Enter}');
+
+    expect(
+      await within(
+        await screen.findByRole('region', { name: 'AI answer' }),
+      ).findByText('From 1 source in Northwind’s documents'),
+    ).toBeInTheDocument();
+    expect(posts(calls, '/knowledge/ask')).toHaveLength(2);
   });
 
   it('notes a limited search', async () => {
@@ -190,13 +289,14 @@ describe('Knowledge', () => {
     ).toBeInTheDocument();
   });
 
-  it('says a failed search is ours, apart from the answer', async () => {
+  it('says a failed search is ours, and an answer can still be asked', async () => {
     const { user } = show({ search: fail(500, 'Internal server error') });
     await search(user);
 
     expect(
       await screen.findByText('Couldn’t search the knowledge base'),
     ).toBeInTheDocument();
+    await user.keyboard('{Enter}');
     expect(
       await screen.findByRole('region', { name: 'AI answer' }),
     ).toBeInTheDocument();
@@ -211,14 +311,22 @@ describe('Knowledge', () => {
     ).toHaveAttribute('href', '/ask');
   });
 
-  it('Esc clears the search, and the articles come back', async () => {
-    const { user } = show();
+  it('Esc clears the search and the question, and the articles come back', async () => {
+    const { calls, user } = show();
     await search(user);
-    await screen.findByText('1 passage');
+    await user.keyboard('{Enter}');
+    await screen.findByRole('region', { name: 'AI answer' });
 
     await user.keyboard('{Escape}');
     expect(
       await screen.findByRole('heading', { name: 'Articles' }),
     ).toBeInTheDocument();
+
+    // The same words again aren't an answered question: nothing is shown or
+    // spent until they're asked.
+    await search(user);
+    await screen.findByRole('button', { name: 'Ask AI about this' });
+    expect(screen.queryByRole('region', { name: 'AI answer' })).toBeNull();
+    expect(posts(calls, '/knowledge/ask')).toHaveLength(1);
   });
 });

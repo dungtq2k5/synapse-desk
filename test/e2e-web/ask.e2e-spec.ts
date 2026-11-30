@@ -322,10 +322,12 @@ test.describe('the knowledge base', () => {
   }) => {
     await withPolicy(page, 'j-search');
     await page.goto('/knowledge');
-    await page
-      .getByRole('searchbox', { name: 'Search the knowledge base' })
-      .fill('allowance');
+    const field = page.getByRole('searchbox', {
+      name: 'Search the knowledge base',
+    });
+    await field.fill('allowance');
     await expect(page.getByText('1 passage', { exact: true })).toBeVisible();
+    await field.press('Enter');
 
     // rag-service's model-free answer: fixed text, citing what it was given.
     const card = page.getByRole('region', { name: 'AI answer' });
@@ -344,11 +346,53 @@ test.describe('the knowledge base', () => {
     await page
       .getByRole('searchbox', { name: 'Search the knowledge base' })
       .fill('parking permit');
+    await page.getByRole('button', { name: 'Ask AI about this' }).click();
     await page.getByRole('button', { name: 'Ask as a conversation' }).click();
     await expect(page).toHaveURL(/\/ask$/);
     await expect(
       page.getByRole('textbox', { name: 'Your question' }),
     ).toHaveValue('parking permit');
+  });
+
+  test('typing only searches, Enter asks exactly once, and editing hides the answer', async ({
+    page,
+  }) => {
+    await withPolicy(page, 'j-ask-once');
+    const sent = { search: 0, ask: 0 };
+    page.on('request', (request) => {
+      if (request.method() !== 'POST') return;
+      if (request.url().endsWith('/api/v1/knowledge/search')) sent.search += 1;
+      if (request.url().endsWith('/api/v1/knowledge/ask')) sent.ask += 1;
+    });
+    await page.goto('/knowledge');
+    const field = page.getByRole('searchbox', {
+      name: 'Search the knowledge base',
+    });
+
+    // Two pauses while typing: two searches, no answer.
+    await field.fill('allow');
+    await expect.poll(() => sent.search).toBe(1);
+    await field.fill('allowance');
+    await expect(page.getByText('1 passage', { exact: true })).toBeVisible();
+    await expect.poll(() => sent.search).toBe(2);
+    expect(sent.ask).toBe(0);
+
+    // Enter: exactly one answer, and Enter again spends nothing.
+    await field.press('Enter');
+    const card = page.getByRole('region', { name: 'AI answer' });
+    await expect(
+      card.getByText('This answer comes from the offline model, citing [1].'),
+    ).toBeVisible();
+    await field.press('Enter');
+    expect(sent.ask).toBe(1);
+
+    // Editing hides the answer and offers to ask again, with no request.
+    await field.fill('allowance resets');
+    await expect(card).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Ask AI about this' }),
+    ).toBeVisible();
+    expect(sent.ask).toBe(1);
   });
 
   test('the allowance used up: the answer card steps aside, the passages stay', async ({
@@ -362,9 +406,11 @@ test.describe('the knowledge base', () => {
       }),
     );
     await page.goto('/knowledge');
-    await page
-      .getByRole('searchbox', { name: 'Search the knowledge base' })
-      .fill('allowance');
+    const field = page.getByRole('searchbox', {
+      name: 'Search the knowledge base',
+    });
+    await field.fill('allowance');
+    await field.press('Enter');
     await expect(
       page.getByText(/AI answers aren’t available on your plan right now/),
     ).toBeVisible();
