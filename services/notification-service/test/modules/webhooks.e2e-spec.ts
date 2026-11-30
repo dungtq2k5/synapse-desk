@@ -704,6 +704,49 @@ describe('Outbound webhooks (e2e)', () => {
     expect((await admin.get(created.id, context)).description).toBeUndefined();
   });
 
+  it('8e. the update entry records the description and the cleared failure streak', async () => {
+    const created = await endpointAt();
+    await fx.prisma.webhookEndpoint.update({
+      where: { id: created.id },
+      data: {
+        isActive: false,
+        disabledReason: 'Failed 9 times in a row',
+        disabledCode: 'CONSECUTIVE_FAILURES',
+        consecutiveFailures: 9,
+      },
+    });
+    const record = jest
+      .spyOn(fx.moduleRef.get(AuditPublisher), 'record')
+      .mockImplementation(() => undefined);
+    try {
+      await admin.update(
+        { endpointId: created.id, description: 'Front desk', isActive: true },
+        context,
+      );
+
+      const [[, event]] = record.mock.calls;
+      expect(event.metadata).toEqual({
+        before: {
+          description: null,
+          isActive: false,
+          disabledReason: 'Failed 9 times in a row',
+          disabledCode: 'CONSECUTIVE_FAILURES',
+          consecutiveFailures: 9,
+        },
+        after: {
+          description: 'Front desk',
+          isActive: true,
+          disabledReason: null,
+          disabledCode: null,
+          consecutiveFailures: 0,
+        },
+      });
+      expect(JSON.stringify(event)).not.toContain(created.secret);
+    } finally {
+      record.mockRestore();
+    }
+  });
+
   it('**8c. create, update, rotate and delete each record one entry, and no secret reaches the metadata**', async () => {
     const record = jest
       .spyOn(fx.moduleRef.get(AuditPublisher), 'record')

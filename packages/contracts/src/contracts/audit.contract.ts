@@ -196,6 +196,13 @@ export enum AuditResourceType {
  *     `password_hash`, `two_factor_secret`, any `*_token_hash`, any
  *     `code_hash`. Whitelist the fields worth recording per resource type — a
  *     blacklist forgets the next secret someone adds to the model.
+ *
+ *     **An update records what it changed:** `auditChanges` (nest-common)
+ *     derives `before`/`after` from the update's own `data`, so the whitelist
+ *     is what the update can write. **Personal data is named, not valued:** a
+ *     person's `dob` and `gender` appear in `personalFields` by name, never
+ *     with their values; pass them as `personal`. A field whose name marks a
+ *     secret is named in `redacted`, never valued.
  *  3. **`occurredAt` is stamped by the PUBLISHER.** If the consumer stamped it,
  *     a restart would backdate a week of events to the moment it caught up, and
  *     the ordering that makes a trail readable would be gone.

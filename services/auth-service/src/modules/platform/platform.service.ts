@@ -48,6 +48,7 @@ import {
 import { isUniqueConstraintViolation, normalizeEmail } from '@synapsedesk/core';
 import { organizationConflict } from '../organizations/organizations.service';
 import {
+  auditChanges,
   AuditPublisher,
   requireActor,
   restoreData,
@@ -392,12 +393,7 @@ export class PlatformService {
       resourceId: organization.id,
       organizationId: null,
       metadata: {
-        before: {
-          name: existing.name,
-          slug: existing.slug,
-          maxAgentSeats: existing.maxAgentSeats,
-          entitlementsPinned: existing.entitlementsPinned,
-        },
+        ...auditChanges(data, existing, organization),
         // Recorded so the revert is attributable when it happens: a tenant
         // with a subscription had a quota set by hand, and the next webhook
         // will overwrite it.
@@ -406,12 +402,6 @@ export class PlatformService {
           (request.maxAgentSeats !== undefined ||
             request.maxStorageBytes !== undefined ||
             request.monthlyAiTokenBudget !== undefined),
-        after: {
-          name: organization.name,
-          slug: organization.slug,
-          maxAgentSeats: organization.maxAgentSeats,
-          entitlementsPinned: organization.entitlementsPinned,
-        },
       },
     });
 

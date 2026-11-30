@@ -328,10 +328,38 @@ describe('what changed', () => {
     expect(changes({ after: { at: 3, gone: undefined, list: [1] } })).toEqual([
       { field: 'At', before: '—', after: '3' },
       { field: 'Gone', before: '—', after: '—' },
-      { field: 'List', before: '—', after: '[1]' },
+      { field: 'List', before: '—', after: '1' },
     ]);
     expect(changes({ before: 'odd', after: null, flag: false })).toEqual([
       { field: 'Flag', before: '—', after: 'No' },
+    ]);
+  });
+
+  it('shows a byte cap as a size, and a cleared one as nothing', () => {
+    expect(
+      changes({
+        before: { maxDocumentBytesOverride: null },
+        after: { maxDocumentBytesOverride: 5_242_880 },
+      }),
+    ).toEqual([
+      { field: 'Max document bytes override', before: '—', after: '5.0 MB' },
+    ]);
+  });
+
+  it('shows a bare list of before and after as one row, not one per index', () => {
+    expect(
+      changes({ before: ['a', 'b'], after: ['b', 'c'] }, 'USER_ROLES_UPDATED'),
+    ).toEqual([{ field: 'Roles', before: 'a, b', after: 'b, c' }]);
+    expect(changes({ before: [], after: ['read'] })).toEqual([
+      { field: 'Values', before: '—', after: 'read' },
+    ]);
+  });
+
+  it('names personal fields that changed, without values', () => {
+    expect(
+      changes({ before: {}, after: {}, personalFields: ['dob', 'gender'] }),
+    ).toEqual([
+      { field: 'Personal fields', before: '—', after: 'dob, gender' },
     ]);
   });
 });

@@ -5,6 +5,7 @@ import { RpcException } from '@nestjs/microservices';
 import { toProtoOrgStatus } from '@synapsedesk/grpc-proto';
 import type Redis from 'ioredis';
 import {
+  AuditAction,
   InvitationStatus,
   OrgStatus,
   quotaCounterKey,
@@ -182,6 +183,29 @@ describe('Organizations (e2e)', () => {
       );
 
       expect(fx.notifications.sendEmail).toHaveBeenCalled();
+    });
+
+    it('3c. the audit row records a cap, before and after, and the event serializes', async () => {
+      // "Who lowered the document cap to 5 MB" needs both numbers. The caps
+      // are bigint in the row; an unconverted one would throw in the
+      // publisher's JSON.stringify after the update had committed.
+      const t = await seedTenantWithUser(fx.prisma);
+      fx.audit.record.mockClear();
+
+      await organizations.updateOrganizationSettings(
+        settingsRequest({ maxDocumentBytesOverride: 5_242_880 }),
+        ctx(t),
+      );
+
+      const [[, event]] = fx.audit.record.mock.calls;
+      expect(event).toMatchObject({
+        action: AuditAction.ORGANIZATION_SETTINGS_UPDATED,
+        metadata: {
+          before: { maxDocumentBytesOverride: null },
+          after: { maxDocumentBytesOverride: 5_242_880 },
+        },
+      });
+      expect(() => JSON.stringify(event)).not.toThrow();
     });
 
     it('4. a free-mail domain WARNS, it does not block the write', async () => {

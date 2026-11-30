@@ -75,7 +75,7 @@ import {
 } from '@/components/ui/table';
 import { useViewer } from '@/hooks/use-viewer';
 import { RESOURCE_TYPE_WORDS, auditActionWords } from '@/lib/administration';
-import { dayDate, logTime } from '@/lib/format';
+import { dayDate, fileSize, logTime } from '@/lib/format';
 import { useStoredExport } from '@/lib/stored-export';
 import { cn } from '@/lib/utils';
 import { announce } from '@/lib/toast';
@@ -477,12 +477,22 @@ function Entries({
   );
 }
 
-const show = (value: unknown): string => {
+/** A recorded value in words; a byte count (a `…Bytes…` field) as a size. */
+const show = (value: unknown, key = ''): string => {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number' && /Bytes/.test(key)) return fileSize(value);
+  if (Array.isArray(value))
+    return value.length > 0 ? value.map((item) => show(item)).join(', ') : '—';
   if (typeof value === 'string' || typeof value === 'number')
     return String(value);
   return JSON.stringify(value);
+};
+
+/** What a bare list of before and after holds, by the entry's action. */
+const LIST_FIELD: Record<string, string> = {
+  ROLE_PERMISSIONS_UPDATED: 'Permissions',
+  USER_ROLES_UPDATED: 'Roles',
 };
 
 /** "Field", the metadata key in words: `lockedUntil` → "Locked until". */
@@ -496,13 +506,31 @@ const fieldWords = (key: string) => {
 
 /**
  * What changed: a `before`/`after` pair when the entry carries one, each
- * other detail as an after with nothing before.
+ * other detail as an after with nothing before. A `before`/`after` that is a
+ * bare list (a role's permissions, a person's roles) is one row, named by
+ * `action`.
  */
 export function changes(
   metadata: unknown,
+  action = '',
 ): { field: string; before: string; after: string }[] {
   if (!metadata || typeof metadata !== 'object') return [];
   const { before, after, ...rest } = metadata as Record<string, unknown>;
+  const others = Object.entries(rest).map(([key, value]) => ({
+    field: fieldWords(key),
+    before: '—',
+    after: show(value, key),
+  }));
+  if (Array.isArray(before) || Array.isArray(after)) {
+    return [
+      {
+        field: LIST_FIELD[action] ?? 'Values',
+        before: show(before),
+        after: show(after),
+      },
+      ...others,
+    ];
+  }
   const was = (before && typeof before === 'object' ? before : {}) as Record<
     string,
     unknown
@@ -515,14 +543,10 @@ export function changes(
   return [
     ...keys.map((key) => ({
       field: fieldWords(key),
-      before: show(was[key]),
-      after: show(now[key]),
+      before: show(was[key], key),
+      after: show(now[key], key),
     })),
-    ...Object.entries(rest).map(([key, value]) => ({
-      field: fieldWords(key),
-      before: '—',
-      after: show(value),
-    })),
+    ...others,
   ];
 }
 
@@ -534,7 +558,7 @@ function EntrySheet({
   onClose: () => void;
 }) {
   const resource = resourceWords;
-  const rows = entry ? changes(entry.metadata) : [];
+  const rows = entry ? changes(entry.metadata, entry.action) : [];
   return (
     <Sheet open={entry !== null} onOpenChange={(next) => !next && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">

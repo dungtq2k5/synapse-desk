@@ -145,6 +145,25 @@ describe('the platform’s audit words', () => {
     expect(changedFields({ before: {}, after: {} })).toBeNull();
   });
 
+  it('says what an edit changed in the limits and the domain, as the plan view words them', () => {
+    expect(
+      changedFields({
+        before: {
+          domain: null,
+          maxStorageBytes: 50 * 1024 ** 3,
+          monthlyAiTokenBudget: 10_000_000,
+        },
+        after: {
+          domain: 'northwind.health',
+          maxStorageBytes: 100 * 1024 ** 3,
+          monthlyAiTokenBudget: 25_000_000,
+        },
+      }),
+    ).toBe(
+      'domain none → northwind.health, storage 50 GB → 100 GB, AI allowance $10.00 → $25.00',
+    );
+  });
+
   it('reads a reason only when there is one', () => {
     expect(reasonOf({ reason: 'Paid by wire' })).toBe('Paid by wire');
     expect(reasonOf({ reason: '  ' })).toBeNull();
