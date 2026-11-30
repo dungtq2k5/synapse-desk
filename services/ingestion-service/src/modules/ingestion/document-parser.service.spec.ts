@@ -225,7 +225,8 @@ describe('DocumentParserService (unit)', () => {
       // Here rather than in a new test because this assertion exists to
       // describe what the PARSER depends on, and leaving it at two of three
       // makes it quietly stop doing that.
-      expect(manifest.dependencies).toHaveProperty('exceljs');
+      expect(manifest.dependencies).toHaveProperty('read-excel-file');
+      expect(manifest.dependencies).not.toHaveProperty('exceljs');
     });
   });
 
