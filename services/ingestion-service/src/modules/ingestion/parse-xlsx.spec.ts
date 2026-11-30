@@ -34,6 +34,12 @@ describe('Spreadsheet extraction (unit)', () => {
     return parsed.pages.map((page) => page.markdown);
   };
 
+  /** The table lines of a single-sheet workbook, header and delimiter included. */
+  const tableOf = async (name: string): Promise<string[]> => {
+    const [markdown] = await parse(fixture(name));
+    return markdown.split('\n').filter((line) => line.startsWith('|'));
+  };
+
   it('1. **every sheet arrives, each under its own heading**', async () => {
     // The join in `AttachmentExtractorService` does no format-specific work, so
     // the heading has to come from here or the sheets run together into one
@@ -64,11 +70,11 @@ describe('Spreadsheet extraction (unit)', () => {
   });
 
   it('**3b. the header row has NO leading empty column**', async () => {
-    // `row.values` is 1-INDEXED: exceljs returns `[null, 'Region', …]` because
-    // spreadsheet columns are 1-based.
+    // Spreadsheet columns are 1-based, and a reader that hands back
+    // `[null, 'Region', …]` for them makes the obvious join produce
+    // `|  | Region | Actual | Plan |`.
     //
-    // **This looks cosmetic and is not.** `values.join(' | ')` produces
-    // `|  | Region | Actual | Plan |`, which is a VALID markdown table — it
+    // **This looks cosmetic and is not.** That is a VALID markdown table — it
     // renders, it passes every eyeball check, and it passes any assertion that
     // only counts rows. The model then reads a column that does not exist, in
     // every row of every sheet, and nothing anywhere reports it.
@@ -126,45 +132,6 @@ describe('Spreadsheet extraction (unit)', () => {
     expect(markdown).not.toContain('Truncated');
   });
 
-  it('3. **the streaming reader is NOT used, and this pins why**', async () => {
-    // exceljs was chosen for `ExcelJS.stream.xlsx.WorkbookReader`: an early
-    // exit at `MAX_SHEET_ROWS`, so row 501 is never built. The original test 3
-    // asserted exactly that.
-    //
-    // **Measured against 4.4.0, the streaming reader crashes on multi-sheet
-    // workbooks** — 103 failures in 200 runs on three sheets, 0 in 60 on one —
-    // with `TypeError: Cannot read properties of undefined (reading 'sheets')`
-    // at `workbook-reader.js:303`, under every option combination it accepts.
-    // `load()` over the same bytes: 200 runs, 0 crashes.
-    //
-    // So the cap is a post-hoc slice now, and this test replaces the one that
-    // said otherwise rather than leaving a green assertion about a property the
-    // code no longer has. What it pins is the CONSEQUENCE that survives: every
-    // row is materialized, and the cap still holds.
-    //
-    // **There is deliberately no test asserting that exceljs still crashes.**
-    // One was written and removed: the crash is a RACE, so a test for it is
-    // nondeterministic by construction — it went green twice in eight runs,
-    // which is a flaky test introduced while fixing a flaky test, and this repo
-    // has three known-gaps rows about what that teaches a team. Re-measuring on
-    // an exceljs upgrade is a manual step; `parseXlsx`'s docblock carries the
-    // numbers and the `workbook-reader.js:303` line to check.
-    const total = 3_000;
-    const bytes = fixture('tall-3000');
-
-    const [markdown] = await parse(bytes);
-    const rows = markdown
-      .split('\n')
-      .filter((line) => line.startsWith('| row-'));
-
-    expect(rows).toHaveLength(MAX_SHEET_ROWS - 1);
-    // The marker names the REAL height, which is only knowable because every
-    // row was counted — the honest signature of a post-hoc cap.
-    expect(markdown).toContain(
-      `of ${(total + 1).toLocaleString('en-US')} rows shown`,
-    );
-  });
-
   it('**3a. a CAPPED sheet does not swallow the sheets after it**', async () => {
     // §4's "every sheet is represented", which is the property the row cap is
     // most likely to break: stop iterating at the cap in the wrong place and
@@ -183,8 +150,8 @@ describe('Spreadsheet extraction (unit)', () => {
   });
 
   it('**a formula cell extracts its RESULT, never its formula**', async () => {
-    // exceljs returns an object carrying both. The result is what a reader
-    // wants and what the model can use; `=SUM(B2:B3)` is noise in a table cell.
+    // The file stores both. The result is what a reader wants and what the
+    // model can use; `=SUM(B1:B1)` is noise in a table cell.
     const bytes = fixture('formula');
 
     const [markdown] = await parser
@@ -196,12 +163,9 @@ describe('Spreadsheet extraction (unit)', () => {
   });
 
   it('**4. a RICH TEXT cell extracts its text, not an empty column**', async () => {
-    // The live defect this hardening pass exists for. `row.values` hands back
-    // `{ richText: [...] }` for any cell with mixed inline formatting — no
-    // `text`, no `result`, not a `Date` — and the hand-rolled formatter returned
-    // `''` for it.
+    // A cell with mixed inline formatting is stored as runs, not one string.
     //
-    // **Invisible by construction.** Rich text is routinely the header row, the
+    // **Losing it is invisible by construction.** Rich text is routinely the header row, the
     // markdown still renders as a valid table, and the column count is
     // unchanged — so the phantom-column test cannot see it either. The only
     // symptom is a blank column the model reads as absent data.
@@ -212,20 +176,18 @@ describe('Spreadsheet extraction (unit)', () => {
     expect(markdown).toContain('| rich | BOLD tail |');
   });
 
-  it('**5. an ERROR cell extracts `#DIV/0!` rather than nothing**', async () => {
-    // Decided rather than silent. A broken formula is information — it says the
-    // spreadsheet itself is wrong — and rendering it as an empty cell hides
-    // that from the one reader who might mention it in an answer.
-    const bytes = fixture('error');
-
-    const [markdown] = await parse(bytes);
-
-    expect(markdown).toContain('| broken | #DIV/0! |');
+  it('**5. an ERROR cell (`#DIV/0!`) reads as empty**', async () => {
+    // An error value is no useful text for a reader or an answer. Here the
+    // empty cell is the last one, so it ends the row.
+    expect(await tableOf('error')).toEqual([
+      '| label | value |',
+      '| --- | --- |',
+      '| broken |',
+    ]);
   });
 
   it('**7. a DATE renders as a fixed ISO string, not the host timezone**', async () => {
-    // `cell.text` on a date goes through the host's locale and timezone —
-    // measured as `Mon Mar 02 2026 07:00:00 GMT+0700 (Indochina Time)` — so the
+    // `String(date)` goes through the host's locale and timezone — measured as `Mon Mar 02 2026 07:00:00 GMT+0700 (Indochina Time)` — so the
     // same workbook would extract differently on two machines, and a stored
     // extraction would depend on which worker happened to parse it.
     //
@@ -241,10 +203,8 @@ describe('Spreadsheet extraction (unit)', () => {
   });
 
   it('**6. a BLANK middle column keeps every column after it in place**', async () => {
-    // Written BEFORE the rich-text fix, and that is the point: it passes on
-    // `row.values.slice(1)`, which is column-correct, and fails the moment a
-    // bare `row.eachCell` replaces it — because `eachCell` SKIPS empty cells and
-    // yields two values against a three-column header.
+    // A reader that skips empty cells yields two values against a
+    // three-column header.
     //
     // Same bug class as the phantom leading column and the unescaped pipe,
     // arriving from a third direction: the table still parses, one row silently
@@ -311,12 +271,6 @@ describe('Spreadsheet extraction (unit)', () => {
   // Each pins today's rendering on its own committed fixture, so a new reader
   // has to read the same files into the same text.
 
-  /** The table lines of a single-sheet workbook, header and delimiter included. */
-  const tableOf = async (name: string): Promise<string[]> => {
-    const [markdown] = await parse(fixture(name));
-    return markdown.split('\n').filter((line) => line.startsWith('|'));
-  };
-
   it('**a hyperlink extracts its text, not its address**', async () => {
     expect(await tableOf('hyperlink')).toEqual([
       '| label | link |',
@@ -330,6 +284,15 @@ describe('Spreadsheet extraction (unit)', () => {
       '| A | B |',
       '| --- | --- |',
       '| line one line two | kept |',
+    ]);
+  });
+
+  it("**a cell's leading and trailing spaces are kept**", async () => {
+    // The reader trims text by default; `trim: false` keeps the cell as written.
+    expect(await tableOf('padded')).toEqual([
+      '| A | B |',
+      '| --- | --- |',
+      '|   padded   | kept |',
     ]);
   });
 
@@ -392,19 +355,19 @@ describe('Spreadsheet extraction (unit)', () => {
     ]);
   });
 
-  it('**a merged range repeats its text in every cell it covers**', async () => {
+  it('**a merged range reads its text once, in its first cell**', async () => {
+    // The cells it covers read as empty, so the text isn't repeated in a chunk.
     expect(await tableOf('merged')).toEqual([
       '| A | B | C |',
       '| --- | --- | --- |',
-      '| spans two | spans two | after |',
+      '| spans two |  | after |',
     ]);
   });
 
-  it('**a formula with no cached result is an empty cell, and its row stays**', async () => {
+  it('**a formula with no cached result reads as empty, so its row is dropped**', async () => {
     expect(await tableOf('formula-no-result')).toEqual([
       '| Label | Value |',
       '| --- | --- |',
-      '|  |',
     ]);
   });
 
@@ -417,7 +380,7 @@ describe('Spreadsheet extraction (unit)', () => {
 
   it('**a workbook saved by LibreOffice reads the same way** (shared strings, styles, real dates, a merge, rich text)', async () => {
     // Written from `libreoffice.fods` by `soffice --convert-to xlsx`, so it is
-    // a real spreadsheet program's file rather than exceljs's own.
+    // a real spreadsheet program's file rather than a library's.
     expect(await parse(fixture('libreoffice'))).toEqual([
       [
         '## Sheet: Orders',
@@ -427,7 +390,7 @@ describe('Spreadsheet extraction (unit)', () => {
         '| Desk | 2 | 450 | 900 | 2026-03-02T00:00:00.000Z |',
         '| Chair | 4 | 120 | 480 | 2026-03-03T00:00:00.000Z |',
         '| Desk | 1 | 450 | 450 | 2026-03-04T00:00:00.000Z |',
-        '| Shipping, all orders | Shipping, all orders | Shipping, all orders | 35 |',
+        '| Shipping, all orders |  |  | 35 |',
         '| Note: desks ship in a week |',
       ].join('\n'),
       ['## Sheet: Notes', '', '| Desk | Desk |', '| --- | --- |'].join('\n'),

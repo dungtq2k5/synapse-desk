@@ -412,7 +412,7 @@ describe('Attachments bound at message create (e2e)', () => {
 
     it('**7. a corrupt workbook stores NULL and the confirm still succeeds**', async () => {
       // The second format through the same NULL-versus-`''` rule, and the
-      // chain matters: exceljs THROWS on a file that is not a zip rather than
+      // chain matters: read-excel-file THROWS on a file that is not a zip rather than
       // yielding zero sheets. Zero sheets would produce `''`, which means "a
       // parser ran and the file had no text" — the one state that must stay
       // distinct from "nothing was extracted".

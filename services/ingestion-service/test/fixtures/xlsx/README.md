@@ -22,6 +22,7 @@ Each sheet is listed as `name: rows`; `∅` is a blank cell, `[]` an empty row.
 | `blank-middle` | `S`: A, B, C / left, ∅, right |
 | `pipe` | `S`: A, B / `left \| right`, kept |
 | `newline` | `S`: A, B / `line one⏎line two`, kept |
+| `padded` | `S`: A, B / `␣␣padded␣␣`, kept (from `padded.fods`) |
 | `hyperlink` | `S`: label, link / site, `SynapseDesk` → `https://example.com` |
 | `empty-sheet-only` | `Blank`: no rows |
 | `empty-sheet-between` | `Alpha`: a / 1 · `Empty`: no rows · `Gamma`: g / 3 |
@@ -32,15 +33,23 @@ Each sheet is listed as `name: rows`; `∅` is a blank cell, `[]` an empty row.
 | `merged` | `S`: A, B, C / `spans two` merged over A2:B2, after |
 | `libreoffice` | Saved by LibreOffice from `libreoffice.fods` (below) |
 
-All but `libreoffice.xlsx` were written by `exceljs` 4.4.0.
+All but `libreoffice.xlsx` were written once by `exceljs` 4.4.0, which is no
+longer a dependency.
+
+## A new or changed fixture
+
+Write it as a flat OpenDocument spreadsheet (`.fods`, plain XML, readable in a
+diff), convert it with LibreOffice, and commit both files, as
+`libreoffice.xlsx` was:
+
+```sh
+soffice --headless --convert-to xlsx --outdir test/fixtures/xlsx test/fixtures/xlsx/<name>.fods
+```
+
+Then add its row to the table above.
 
 ## `libreoffice.xlsx`
 
 A real spreadsheet program's file, which differs from a library's own: shared
 strings, cell styles, a date number format, a formula filled down a column, a
-merge, and a rich-text run. Its source is `libreoffice.fods` (flat
-OpenDocument XML, readable in a diff). Regenerate with:
-
-```sh
-soffice --headless --convert-to xlsx --outdir test/fixtures/xlsx test/fixtures/xlsx/libreoffice.fods
-```
+merge, and a rich-text run. Its source is `libreoffice.fods`.

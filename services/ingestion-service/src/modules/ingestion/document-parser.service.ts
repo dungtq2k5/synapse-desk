@@ -7,6 +7,7 @@ import {
 } from '@synapsedesk/contracts';
 import { MAX_OCR_PAGES, OcrService, type OcrFailure } from './ocr.service';
 import { assertOfficeZipFits } from './office-zip';
+import type { CellValue } from 'read-excel-file/node';
 
 /** One page of extracted text. PDFs have many; everything else has one. */
 export type ParsedPage = {
@@ -372,91 +373,71 @@ export class DocumentParserService {
   }
 
   /**
-   * XLSX -> markdown, one `ParsedPage` per WORKSHEET.
+   * XLSX -> markdown, one `ParsedPage` per WORKSHEET, via **read-excel-file**.
    *
    * Each page opens with its own `## Sheet: <name>` heading, so
    * `AttachmentExtractorService`'s existing `pages.map(…).join('\n\n')` produces
    * the whole workbook with no format-specific assembly anywhere.
    *
-   * **`load()`, not the streaming `WorkbookReader`, which is the opposite of
-   * why this library is here.** The streaming reader was the stated reason for
-   * choosing exceljs
-   * over SheetJS: `MAX_SHEET_ROWS` as an early exit, so row 501 is never built
-   * and peak memory tracks the cap rather than the file. Measured against
-   * 4.4.0, it also crashes:
+   * The library hands back each sheet as a grid anchored at A1, every row
+   * padded to the sheet's width with `null`. A row becomes its cells up to the
+   * last one with content: trailing blanks end it, leading ones stay, so a
+   * value keeps its column. A row with no content is dropped and counted
+   * nowhere; a sheet with no content makes no page.
    *
-   * | input | runs | crashes |
-   * | :--- | :--- | :--- |
-   * | 1 sheet | 60 | **0** |
-   * | 3 sheets | 200 | **103** |
+   * **The whole workbook is read before a row is dropped** (known-gaps #17).
+   * `MAX_SHEET_ROWS` bounds the output, not the work: rows past it are still
+   * counted, because the marker names the sheet's REAL height — stopping would
+   * report "500 of 500", a truncation notice saying nothing was truncated.
    *
-   * `TypeError: Cannot read properties of undefined (reading 'sheets')` at
-   * `workbook-reader.js:303`, which reads `this.model.sheets` with no guard on
-   * `this.model`. Reproduced under every option combination the reader accepts.
-   * `load()` over the same 3-sheet workbook: 200 runs, 0 crashes, sheet order
-   * correct every time.
+   * What a cell reads as:
    *
-   * **So the cap here is a post-hoc slice, which is what §2 wanted to avoid.**
-   * The whole workbook is materialized before a row is dropped, putting `.xlsx`
-   * exactly where `.docx` already sits — mammoth's `convertToHtml({ buffer })`
-   * reads the whole document too. Recorded as known-gaps #17 rather than
-   * papered over: adding this format did not widen that gap, but it no longer
-   * narrows it either.
-   *
-   * The library choice still stands. SheetJS's npm channel carries fixes that
-   * cannot be installed from it; this one has a bug with a working path around
-   * it.
+   * | cell | text |
+   * | :--- | :--- |
+   * | text, rich text, a hyperlink | its text, untrimmed (`trim: false`; the library trims by default) |
+   * | number | its value, not its format: `0.25` under `0%` reads `0.25` |
+   * | boolean | `true` / `false` |
+   * | date | ISO 8601 in UTC (`cellText`) |
+   * | formula | its cached result; none cached reads as empty |
+   * | error (`#DIV/0!`) | empty |
+   * | merged range | its text in the first cell, the rest empty |
    *
    * **`pageNumber` carries a SHEET INDEX, and that is latent wrongness rather
    * than a bug.** Nothing reads it: `pageCount` is 0 for this format and the
    * attachment path never chunks. It would become wrong the day `.xlsx` joins
    * `ALLOWED_DOCUMENT_MIME_TYPES`, because the citation surface would render
    * sheet 3 as "page 3". That fix belongs with whoever adds the list entry.
+   * An empty sheet keeps its index: sheets 1 and 3 of Alpha, (empty), Gamma.
    *
-   * Formulas are not extracted. exceljs exposes the formula and its cached
-   * RESULT, and the result is what a reader wants; a workbook whose values were
-   * never calculated extracts as empty, which is correct and indistinguishable
-   * from an empty sheet.
+   * A file that is not an `.xlsx` THROWS (`InvalidInputError`) rather than
+   * reading as zero sheets, which is what keeps it NULL rather than `''`.
    */
   private async parseXlsx(bytes: Buffer): Promise<ParsedPage[]> {
-    const ExcelJS = await import('exceljs');
+    const { default: readXlsxFile } = await import('read-excel-file/node');
 
-    const workbook = new ExcelJS.Workbook();
-    // The cast bridges two `Buffer` declarations, not two runtime shapes:
-    // exceljs's `load(buffer: Buffer)` resolves against its own bundled type,
-    // whose `slice` disagrees with Node's on `Symbol.toStringTag`. The value is
-    // a Node `Buffer` either way.
-    await workbook.xlsx.load(bytes as unknown as ArrayBuffer);
-
+    const sheets = await readXlsxFile(bytes, { trim: false });
     const pages: ParsedPage[] = [];
-    let sheetIndex = 0;
 
-    workbook.eachSheet((worksheet) => {
-      sheetIndex += 1;
-
+    for (const [index, { sheet, data }] of sheets.entries()) {
       const rows: string[] = [];
       let seen = 0;
 
-      worksheet.eachRow((row) => {
-        seen += 1;
-        if (rows.length < MAX_SHEET_ROWS) rows.push(toMarkdownRow(row));
-        // Counted past the cap rather than stopped at it: the marker has to
-        // name the sheet's REAL height, and stopping would report
-        // "500 of 500" — a truncation notice saying nothing was truncated.
-        //
-        // **So this guard bounds the OUTPUT, not the work.** `eachRow` has no
-        // early exit — the only overload option is `includeEmpty` — and
-        // `load()` has already materialized every row before this runs. A
-        // 50,000-row sheet is still 50,000 callbacks; what the cap saves is the
-        // markdown, not the parse.
-      });
+      for (const row of data) {
+        const cells = withoutTrailingBlanks(row.map(cellText));
+        if (cells.length === 0) continue;
 
-      if (rows.length === 0) return;
+        seen += 1;
+        if (rows.length < MAX_SHEET_ROWS) {
+          rows.push(`| ${cells.map(escapeCell).join(' | ')} |`);
+        }
+      }
+
+      if (rows.length === 0) continue;
 
       pages.push({
-        pageNumber: sheetIndex,
+        pageNumber: index + 1,
         markdown: [
-          `## Sheet: ${worksheet.name}`,
+          `## Sheet: ${sheet}`,
           '',
           ...withHeaderDelimiter(rows),
           ...(seen > rows.length
@@ -464,7 +445,7 @@ export class DocumentParserService {
             : []),
         ].join('\n'),
       });
-    });
+    }
 
     return pages;
   }
@@ -616,64 +597,23 @@ function htmlToMarkdown(html: string): string {
 }
 
 /**
- * The two exceljs shapes this file touches, named locally.
- *
- * Imported as TYPES from a package loaded with a dynamic `import()` — the value
- * side stays lazy, which is what keeps `exceljs` off the startup path for every
- * document that is not a workbook.
+ * One cell as text. A DATE is ISO 8601 in UTC: `String(date)` renders through
+ * the host's locale and timezone (`Mon Mar 02 2026 07:00:00 GMT+0700`), so the
+ * same workbook would extract differently on two machines.
  */
-type ExcelRow = import('exceljs').Row;
-type ExcelCell = import('exceljs').Cell;
+function cellText(value: CellValue | null): string {
+  if (value === null) return '';
+  if (value instanceof Date) return value.toISOString();
 
-/**
- * One spreadsheet row as a markdown table row.
- *
- * **`eachCell` with `includeEmpty`, not `row.values`.** Two things force this
- * pairing and each is a bug on its own:
- *
- * `row.values` hands back the RAW cell value, and for a cell with mixed inline
- * formatting that is `{ richText: [...] }` — an object with no `text`, no
- * `result` and no `Date` to unwrap, which the old hand-rolled formatter
- * rendered as an empty string. Rich text is what exceljs returns for any styled
- * cell, routinely the header row, and the table still rendered: the column was
- * simply blank and nothing reported it. `cell.text` is the library's own
- * rendering and handles rich text, errors, hyperlinks and formula results
- * alike.
- *
- * `includeEmpty` is what stops that fix introducing a worse one. Bare
- * `eachCell` SKIPS blank cells, so a row with A and C filled yields two values
- * against a three-column header and every column after the gap shifts by one —
- * the table still parses and one row silently disagrees with its header. With
- * the option it yields `['left', '', 'right']`, which is what `row.values` was
- * already giving.
- *
- * Pipes are escaped: an unescaped one inside a cell ends the cell early and
- * shifts the columns after it, for that row only.
- */
-function toMarkdownRow(row: ExcelRow): string {
-  const cells: string[] = [];
-
-  row.eachCell({ includeEmpty: true }, (cell) => {
-    cells.push(escapeCell(cellText(cell)));
-  });
-
-  return `| ${cells.join(' | ')} |`;
+  return String(value);
 }
 
-/**
- * One cell as text, with DATES taken from the value rather than from `text`.
- *
- * `cell.text` renders a date through the host's locale and timezone —
- * `Mon Mar 02 2026 07:00:00 GMT+0700 (Indochina Time)` — so the same workbook
- * extracts differently on two machines, and the result is noise for the model
- * besides. ISO is stable and shorter.
- *
- * Everything else defers to `cell.text`, which is exactly the point of using it.
- */
-function cellText(cell: ExcelCell): string {
-  if (cell.value instanceof Date) return cell.value.toISOString();
+/** `cells` up to the last one with content. */
+function withoutTrailingBlanks(cells: string[]): string[] {
+  let end = cells.length;
+  while (end > 0 && cells[end - 1] === '') end -= 1;
 
-  return cell.text ?? '';
+  return cells.slice(0, end);
 }
 
 /**

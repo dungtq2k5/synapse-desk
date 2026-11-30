@@ -20,7 +20,7 @@
     "clean": "rimraf dist *.tsbuildinfo",
     "ai:reembed": "nest start --entryFile ai-reembed --"
   },
-  "//@langchain/core": "A required PEER of @langchain/textsplitters, declared here even though NOTHING in src/ imports it \u2014 so a dependency-pruning pass reads it as unused and removing it is a one-line change that looks free. It is not: `text_splitter.cjs` requires `@langchain/core/documents` at LOAD time, so the service builds cleanly and then dies at boot with MODULE_NOT_FOUND, and its whole test suite fails to collect. It was missing from the lockfile for exactly that reason before anyone noticed.",
+  "//@langchain/core": "A required PEER of @langchain/textsplitters, declared here even though NOTHING in src/ imports it — so a dependency-pruning pass reads it as unused and removing it is a one-line change that looks free. It is not: `text_splitter.cjs` requires `@langchain/core/documents` at LOAD time, so the service builds cleanly and then dies at boot with MODULE_NOT_FOUND, and its whole test suite fails to collect. It was missing from the lockfile for exactly that reason before anyone noticed.",
   "//dependencies": "Every `@nestjs/*` package on the 11.2 line is pinned at 11.2.9: 11.2.10 and later make `@nestjs/websockets` require `@nestjs/core` from its server provider, a cycle that leaves the app without a socket module whenever `@nestjs/microservices` loads before `@nestjs/core` (the gateway then serves no WebSocket at all). 11.2.9 already carries `multer` 2.5.0. Lift the pin once the gateway's realtime e2e passes on a newer release.",
   "dependencies": {
     "@google/genai": "^2.31.0",
@@ -43,7 +43,6 @@
     "@synapsedesk/nest-common": "*",
     "bullmq": "^6.5.0",
     "dotenv": "^17.4.2",
-    "exceljs": "^4.4.0",
     "ioredis": "^6.0.0",
     "joi": "^18.3.2",
     "js-tiktoken": "^1.0.21",
@@ -51,6 +50,7 @@
     "mammoth": "^1.13.0",
     "nats": "^2.29.3",
     "pdfjs-dist": "^6.4.299",
+    "read-excel-file": "^9.3.20",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "turndown": "^7.2.4",
