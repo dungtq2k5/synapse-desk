@@ -64,7 +64,7 @@ Parsing is **not** in the Python service, and the split is deliberate: extractio
 | PDF | **`pdfjs-dist`** | Text layer first; a page with no extractable text falls to OCR ([ADR 0016](./decisions/0016-ocr-is-a-per-page-branch.md)) |
 | Scanned PDF | **Tesseract** | Per-page branch, not per-document. Language cap of four is a CPU bound ([ADR 0035](./decisions/0035-ocr-language-cap-is-a-cpu-bound.md)) |
 | `.docx` | **`mammoth`** | To HTML, then to markdown via `turndown` + `turndown-plugin-gfm` |
-| `.xlsx` | **`exceljs`** | One `## Sheet: …` section per sheet. The streaming reader does not work for this shape; the workbook is built then capped at `MAX_SHEET_ROWS` |
+| `.xlsx` | **`read-excel-file`** | One `## Sheet: …` section per sheet, as a GFM table capped at `MAX_SHEET_ROWS`. Text is read untrimmed; an error cell (`#DIV/0!`) reads as empty, and a merged range's text appears once. Fixtures are committed files; a new one is written as a `.fods` source and converted with `soffice --headless --convert-to xlsx` |
 | Chunking | **`@langchain/textsplitters`** | The one piece of that ecosystem in the repo |
 | Token counting | **`js-tiktoken`** | Metering, so `estimated_cost_micros` is booked from a count rather than a guess |
 
