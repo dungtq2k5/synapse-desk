@@ -216,6 +216,8 @@ type PersonSpec = {
   lastLogin?: number;
   locked?: 'locked' | 'until';
   deleted?: boolean;
+  /** An address other than the first name at the organization's domain. */
+  email?: string;
 };
 
 /** The first page of People, in the deck's order; Maya is the viewer's id. */
@@ -275,8 +277,22 @@ export function people(viewer: string): PersonSpec[] {
       departments: ['hr'],
       deleted: true,
     },
+    // An email that is one long token: the list and the person's own page
+    // guard every place it appears.
+    {
+      id: 'u-kim',
+      fullName: 'Kim Ito',
+      roles: ['r-agent'],
+      departments: ['it'],
+      lastLogin: 2 * DAY,
+      email: LONG_EMAIL,
+    },
   ];
 }
+
+/** An address that is one long token. */
+export const LONG_EMAIL =
+  'kimberly.ito.escalations-and-after-hours-operations@northwind-health-international.example';
 
 export function summary(spec: PersonSpec): UserSummaryResponseDto {
   const first = spec.fullName.split(' ')[0].toLowerCase();
@@ -286,7 +302,7 @@ export function summary(spec: PersonSpec): UserSummaryResponseDto {
       organizationId: 'org',
       fullName: spec.fullName,
       avatarUrl: null,
-      email: `${first}@northwind.health`,
+      email: spec.email ?? `${first}@northwind.health`,
       isEmailVerified: true,
       phoneNumber: spec.id === 'u-sam' ? '+49 30 1234 5678' : null,
       isPhoneVerified: false,
@@ -450,6 +466,13 @@ export const ENDPOINTS: WebhookEndpointResponseDto[] = [
     EVENT_TYPES,
     false,
     'Auto-disabled after 50 consecutive failed deliveries',
+  ),
+  // A URL that is one long token.
+  endpoint(
+    'w-long',
+    'https://hooks.example.com/services/T0123456789/B0123456789/northwind-health-international-escalations',
+    'Escalations to the on-call channel',
+    ['ticket.assigned'],
   ),
   endpoint(
     'w-zapier',

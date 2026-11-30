@@ -127,7 +127,7 @@ export function PastDueBanner() {
       className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning-border bg-warning-subtle px-4 py-2 text-sm text-warning-subtle-foreground"
     >
       <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />
-      <p className="min-w-0 flex-1">
+      <p className="min-w-0 flex-1 wrap-anywhere">
         {`A payment failed. ${name} is read-only until it’s settled.`}
         {!admin && ' Ask your admin to update the payment.'}
       </p>

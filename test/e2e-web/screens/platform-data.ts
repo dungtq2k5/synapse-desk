@@ -169,7 +169,24 @@ const ORGS: Org[] = [
     created: '2026-05-19T09:00:00',
     left: '2026-10-11T09:00:00',
   },
+  // One long token for a name, as someone may type an email for it: the
+  // lists that show it, and its own rows, guard every place it appears.
+  {
+    id: 'org-long',
+    name: 'operations.and.billing.team@northwind-health-international-holdings.example.com',
+    slug: 'northwind-health-international-holdings-operations',
+    status: 'ACTIVE',
+    plan: 'Pro',
+    stripe: false,
+    people: 3,
+    seats: 5,
+    created: '2026-10-20T09:00:00',
+    domain: 'northwind-health-international-holdings.example.com',
+  },
 ];
+
+/** The long-named organization's name. */
+export const LONG_NAME = ORGS.at(-1)!.name;
 
 export function organization(
   id: string,
@@ -981,6 +998,28 @@ export const AUDIT: PlatformAuditLogResponseDto[] = [
 ];
 
 /** Northwind's own trail, newest first. */
+/** A reason that is one long token: a URL. */
+export const LONG_REASON =
+  'https://support.example.com/cases/northwind-health-international-holdings/chargeback-dispute-2026-10-21';
+
+/** The long-named organization's acts: one with the long reason. */
+export const LONG_ACTS: PlatformAuditLogResponseDto[] = [
+  entry(
+    'l1',
+    '2026-10-21T09:00:00',
+    'Ana Ruiz',
+    'PLATFORM_ORGANIZATION_STATUS_CHANGED',
+    'ORGANIZATION',
+    'org-long',
+    LONG_NAME,
+    {
+      from: 'ACTIVE',
+      to: 'SUSPENDED_PAST_DUE',
+      reason: LONG_REASON,
+    },
+  ),
+];
+
 export const NORTHWIND_ACTS: PlatformAuditLogResponseDto[] = [
   AUDIT[5],
   entry(

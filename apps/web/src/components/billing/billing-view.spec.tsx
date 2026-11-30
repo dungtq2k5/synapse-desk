@@ -233,7 +233,7 @@ describe('a paid organization', () => {
       ),
     ).toBeInTheDocument();
     await userEvent.click(
-      within(starter).getByRole('button', { name: 'Change to Starter' }),
+      within(starter).getByRole('button', { name: 'Change plan to Starter' }),
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
@@ -276,7 +276,7 @@ describe('changing plan', () => {
     ).toHaveFocus();
 
     await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Upgrade to Enterprise' }),
+      within(dialog).getByRole('button', { name: 'Upgrade' }),
     );
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
       planId: 'enterprise',
@@ -309,11 +309,11 @@ describe('changing plan', () => {
       },
     });
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Change to Pro' }),
+      await screen.findByRole('button', { name: 'Change plan to Pro' }),
     );
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Change to Pro' }),
+      within(dialog).getByRole('button', { name: 'Change plan' }),
     );
     expect(
       await screen.findByText('You’re on Pro', {}, { timeout: 5_000 }),
@@ -328,7 +328,7 @@ describe('changing plan', () => {
     );
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Upgrade to Enterprise' }),
+      within(dialog).getByRole('button', { name: 'Upgrade' }),
     );
     return dialog;
   };
@@ -432,7 +432,7 @@ describe('a free organization', () => {
       screen.queryByRole('heading', { name: 'Invoices' }),
     ).not.toBeInTheDocument();
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Choose Pro' }),
+      await screen.findByRole('button', { name: 'Choose plan: Pro' }),
     );
     const dialog = await screen.findByRole('dialog', { name: 'Start Pro' });
     expect(

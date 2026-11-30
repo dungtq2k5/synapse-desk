@@ -262,7 +262,7 @@ describe('the organization’s dialogs', () => {
 
     await user.click(screen.getByLabelText('Frozen'));
     await user.click(
-      screen.getByRole('button', { name: 'Freeze Northwind Health' }),
+      screen.getByRole('button', { name: 'Freeze organization' }),
     );
     expect(
       await screen.findByText('A reason is required.'),
@@ -270,7 +270,7 @@ describe('the organization’s dialogs', () => {
 
     await user.type(screen.getByLabelText('Reason'), 'Chargeback');
     await user.click(
-      screen.getByRole('button', { name: 'Freeze Northwind Health' }),
+      screen.getByRole('button', { name: 'Freeze organization' }),
     );
 
     expect(
@@ -298,9 +298,7 @@ describe('the organization’s dialogs', () => {
     );
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Reason'), 'Resolved');
-    await user.click(
-      screen.getByRole('button', { name: 'Make Northwind Health Active' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Make Active' }));
     expect(
       await screen.findByText('That status change isn’t possible from Frozen.'),
     ).toBeInTheDocument();
@@ -383,7 +381,7 @@ describe('the organization’s dialogs', () => {
     );
     const user = userEvent.setup();
     const confirm = screen.getByRole('button', {
-      name: 'Offboard Northwind Health',
+      name: 'Offboard organization',
     });
 
     await user.click(confirm);
@@ -422,12 +420,12 @@ describe('the organization’s dialogs', () => {
     );
     const user = userEvent.setup();
     await user.click(
-      screen.getByRole('button', { name: 'Restore Northwind Health' }),
+      screen.getByRole('button', { name: 'Restore organization' }),
     );
     expect(await screen.findByText('Not now.')).toBeInTheDocument();
     answer = ok(DETAIL);
     await user.click(
-      screen.getByRole('button', { name: 'Restore Northwind Health' }),
+      screen.getByRole('button', { name: 'Restore organization' }),
     );
     await waitFor(() => expect(onRestored).toHaveBeenCalled());
   });
@@ -522,9 +520,7 @@ describe('creating an organization', () => {
       monthlyAiTokenBudget: 1_500_000,
     });
 
-    await user.click(
-      screen.getByRole('button', { name: 'Open Northwind Health' }),
-    );
+    await user.click(screen.getByRole('button', { name: 'Open organization' }));
     expect(push).toHaveBeenCalledWith(`/platform/organizations/${ORG}`);
     await user.click(screen.getByRole('button', { name: 'Create another' }));
     expect(

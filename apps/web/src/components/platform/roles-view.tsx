@@ -114,7 +114,7 @@ export function GlobalRolesView() {
                 className="flex flex-col gap-1.5 rounded-lg border bg-card p-4 text-sm"
               >
                 <span className="flex items-center justify-between gap-2 font-medium">
-                  {role.name}
+                  <span className="min-w-0 wrap-anywhere">{role.name}</span>
                   {role.isSystemRole ? <SystemBadge /> : <span>Global</span>}
                 </span>
                 <span className="text-muted-foreground">

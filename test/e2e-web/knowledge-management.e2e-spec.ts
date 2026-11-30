@@ -186,9 +186,11 @@ test('a document only for Facilities answers nobody outside it', async ({
   await page.context().clearCookies();
   await signInAs(page, priya);
   await page.goto('/knowledge');
-  await page
-    .getByRole('searchbox', { name: 'Search the knowledge base' })
-    .fill('zephyrine');
+  const field = page.getByRole('searchbox', {
+    name: 'Search the knowledge base',
+  });
+  await field.fill('zephyrine');
+  await field.press('Enter');
   await expect(
     page.getByRole('button', { name: 'Ask as a conversation' }),
   ).toBeVisible();

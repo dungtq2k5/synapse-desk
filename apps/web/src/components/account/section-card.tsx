@@ -19,14 +19,21 @@ export function SectionCard({
     <section aria-labelledby={id} className="max-w-2xl">
       <Card>
         <CardContent className="flex flex-col gap-5">
-          <header className="flex flex-col gap-1">
+          <header className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 id={id} className="text-base font-semibold">
+              <h2
+                id={id}
+                className="min-w-0 text-base font-semibold wrap-anywhere"
+              >
                 {title}
               </h2>
               {badge}
             </div>
-            {lead && <p className="text-sm text-muted-foreground">{lead}</p>}
+            {lead && (
+              <p className="text-sm text-muted-foreground wrap-anywhere">
+                {lead}
+              </p>
+            )}
           </header>
           {children}
         </CardContent>

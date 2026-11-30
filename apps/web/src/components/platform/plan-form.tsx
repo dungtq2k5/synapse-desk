@@ -891,7 +891,7 @@ function RetireDialog({
             ? '1 organization is on it. Deactivate it instead: it stops being offered, and that organization keeps it as it has it.'
             : `${subscribers} organizations are on it. Deactivate it instead: it stops being offered, and those ${subscribers} keep it as they have it.`
         }
-        confirmLabel={`Deactivate ${plan.name}`}
+        confirmLabel="Deactivate plan"
         destructive={false}
         onConfirm={async () => {
           try {
@@ -911,7 +911,7 @@ function RetireDialog({
       onOpenChange={onOpenChange}
       title={`Retire ${plan.name}?`}
       description="It’s removed from the catalog. Nobody is on it."
-      confirmLabel={`Retire ${plan.name}`}
+      confirmLabel="Retire plan"
       icon={Trash2Icon}
       onConfirm={async () => {
         try {

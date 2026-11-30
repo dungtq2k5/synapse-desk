@@ -157,9 +157,7 @@ test('freeze an organization with a reason, its member is signed out, then make 
   await dialog
     .getByLabel('Reason')
     .fill('Chargeback dispute opened with the bank.');
-  await dialog
-    .getByRole('button', { name: `Freeze ${organization.name}` })
-    .click();
+  await dialog.getByRole('button', { name: 'Freeze organization' }).click();
   await expect(
     page.getByText(/^\d+ sessions? were signed out\.$/),
   ).toBeVisible();
@@ -183,9 +181,7 @@ test('freeze an organization with a reason, its member is signed out, then make 
 
   await page.getByRole('button', { name: 'Change status' }).click();
   await dialog.getByLabel('Reason').fill('Dispute resolved.');
-  await dialog
-    .getByRole('button', { name: `Make ${organization.name} Active` })
-    .click();
+  await dialog.getByRole('button', { name: 'Make Active' }).click();
   await expect(page.getByRole('region', { name: 'Status' })).toContainText(
     'Everything works for its people.',
   );
@@ -206,9 +202,7 @@ test('offboard and restore an organization: its address and domain are still its
   await dialog
     .getByLabel(`Type ${organization.name} to confirm`)
     .fill(organization.name);
-  await dialog
-    .getByRole('button', { name: `Offboard ${organization.name}` })
-    .click();
+  await dialog.getByRole('button', { name: 'Offboard organization' }).click();
   await expect(
     page.getByText(`${organization.name} was offboarded on`, { exact: false }),
   ).toBeVisible();
@@ -219,7 +213,7 @@ test('offboard and restore an organization: its address and domain are still its
   await page.getByRole('button', { name: 'Restore' }).first().click();
   await page
     .getByRole('alertdialog')
-    .getByRole('button', { name: `Restore ${organization.name}` })
+    .getByRole('button', { name: 'Restore organization' })
     .click();
   await expect(page.getByRole('region', { name: 'Status' })).not.toContainText(
     'Offboarded',
@@ -272,7 +266,7 @@ test('create a negotiated plan, assign it, apply an edit, release: each preview 
     assign.getByText(`${organization.name} will be over a limit after this`),
   ).toBeVisible();
   await assign.getByLabel('Reason').fill('Signed a negotiated agreement.');
-  await assign.getByRole('button', { name: `Assign ${name}` }).click();
+  await assign.getByRole('button', { name: 'Assign plan' }).click();
   const limits = page.getByRole('region', { name: 'Plan and limits' });
   await expect(limits).toContainText(`${name} (assigned)`);
 
@@ -290,12 +284,10 @@ test('create a negotiated plan, assign it, apply an edit, release: each preview 
   await expect(
     page.getByRole('table').getByText(/^Seats: \d+ in use, the plan grants 1$/),
   ).toBeVisible();
-  await page
-    .getByRole('button', { name: `Apply ${name} to 1 organization` })
-    .click();
+  await page.getByRole('button', { name: 'Apply to 1 organization' }).click();
   await page
     .getByRole('alertdialog')
-    .getByRole('button', { name: `Apply ${name} to 1 organization` })
+    .getByRole('button', { name: 'Apply to 1 organization' })
     .click();
   await expect(page.getByText(/is applied$/)).toBeVisible();
   await page.goto(`/platform/organizations/${organization.id}`);
@@ -309,7 +301,7 @@ test('create a negotiated plan, assign it, apply an edit, release: each preview 
   await expect(release.getByText('What changes')).toBeVisible();
   await release.getByLabel('Reason').fill('The agreement ended.');
   await release
-    .getByRole('button', { name: `Release ${organization.name}` })
+    .getByRole('button', { name: 'Release to self-service' })
     .click();
   await expect(limits).toContainText('Free');
   await expect(

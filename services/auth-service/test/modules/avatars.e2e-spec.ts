@@ -1,4 +1,5 @@
 import {
+  AuditAction,
   avatarObjectPath,
   isStorageObjectPath,
   SupersededReason,
@@ -209,6 +210,28 @@ describe('Avatar_url end to end (e2e)', () => {
         select: { avatarUrl: true },
       });
       expect(row.avatarUrl).toBeNull();
+    });
+
+    it('7b. both avatar audit rows carry the path before and after', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+      const first = storedAvatar(t.org.id, t.user.id);
+      const second = storedAvatar(t.org.id, t.user.id);
+      const context = superuser(t);
+      await users.confirmAvatarUpload({ objectPath: first }, context);
+      fx.audit.record.mockClear();
+
+      await users.confirmAvatarUpload({ objectPath: second }, context);
+      await users.deleteAvatar(context);
+
+      expect(
+        fx.audit.record.mock.calls
+          .map(([, event]) => event)
+          .filter((event) => event.action === AuditAction.USER_AVATAR_UPDATED)
+          .map((event) => event.metadata),
+      ).toEqual([
+        { before: { avatarUrl: first }, after: { avatarUrl: second } },
+        { before: { avatarUrl: second }, after: { avatarUrl: null } },
+      ]);
     });
   });
 

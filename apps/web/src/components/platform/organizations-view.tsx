@@ -181,7 +181,7 @@ export function OrganizationsView() {
                 <div className="flex items-start justify-between gap-2">
                   <Link
                     href={`/platform/organizations/${row.organization.id}`}
-                    className="font-medium text-primary underline-offset-4 hover:underline"
+                    className="min-w-0 font-medium text-primary underline-offset-4 wrap-anywhere hover:underline"
                   >
                     {row.organization.name}
                   </Link>

@@ -29,7 +29,8 @@ import { NO_SEATS_MESSAGE } from '../../src/modules/organizations/organizations.
 import { AuthService } from '../../src/modules/auth/auth.service';
 import { DepartmentsService } from '../../src/modules/departments/departments.service';
 import { flattenPermissionCodes } from '../../src/common/utils';
-import { UserProjection } from '@synapsedesk/grpc-proto';
+import { Gender, UserProjection } from '@synapsedesk/grpc-proto';
+import { AuditAction } from '@synapsedesk/contracts';
 import { DatabaseSeeder } from '../../src/modules/prisma/database.seeder';
 
 describe('Users (e2e)', () => {
@@ -1395,6 +1396,97 @@ describe('Users (e2e)', () => {
            WHERE conname = 'users_super_admin_iff_no_tenant'`,
       );
       expect(Number(count)).toBe(1);
+    });
+  });
+
+  describe('the audit row records what changed', () => {
+    /** The last event recorded for `action`, which must serialize as sent. */
+    const lastAudit = (action: AuditAction) => {
+      const event = fx.audit.record.mock.calls
+        .map(
+          ([, recorded]) =>
+            recorded as { action: AuditAction; metadata: unknown },
+        )
+        .filter((recorded) => recorded.action === action)
+        .at(-1);
+      expect(() => JSON.stringify(event)).not.toThrow();
+      return event?.metadata;
+    };
+
+    it("an admin's edit: values for the phone, names only for date of birth and gender", async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+      await fx.prisma.user.update({
+        where: { id: t.user.id },
+        data: { phoneNumber: '+84901234567', isPhoneVerified: true },
+      });
+
+      await users.updateUser(
+        {
+          id: t.user.id,
+          phoneNumber: '+84907654321',
+          dob: '1990-02-03',
+          gender: Gender.GENDER_FEMALE,
+        },
+        superuser(t),
+      );
+
+      const metadata = lastAudit(AuditAction.USER_UPDATED);
+      expect(metadata).toEqual({
+        before: { phoneNumber: '+84901234567', isPhoneVerified: true },
+        after: { phoneNumber: '+84907654321', isPhoneVerified: false },
+        personalFields: expect.arrayContaining(['dob', 'gender']),
+      });
+      expect(JSON.stringify(metadata)).not.toMatch(/1990|FEMALE/);
+    });
+
+    it('their own edit: the name by value, the gender by name', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+      const before = await fx.prisma.user.findUniqueOrThrow({
+        where: { id: t.user.id },
+      });
+
+      await users.updateOwnProfile(
+        { fullName: 'Renamed Person', gender: Gender.GENDER_FEMALE },
+        memberContext(t.user),
+      );
+
+      expect(lastAudit(AuditAction.USER_UPDATED)).toEqual({
+        self: true,
+        before: { fullName: before.fullName },
+        after: { fullName: 'Renamed Person' },
+        personalFields: ['gender'],
+      });
+    });
+
+    it('a change of primary department alone is recorded', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+      const target = await addMember(fx.prisma, t.org.id);
+      const a = await createDepartment(fx.prisma, t.org.id);
+      const b = await createDepartment(fx.prisma, t.org.id);
+      const set = (primary: string) =>
+        users.setUserDepartments(
+          {
+            id: target.id,
+            departments: [a, b].map((department) => ({
+              departmentId: department.id,
+              isPrimary: department.id === primary,
+            })),
+          },
+          superuser(t),
+        );
+      await set(a.id);
+
+      await set(b.id);
+
+      const metadata = lastAudit(AuditAction.USER_DEPARTMENTS_UPDATED) as {
+        before: { departmentIds: string[]; primaryDepartmentId: string };
+        after: { departmentIds: string[]; primaryDepartmentId: string };
+      };
+      expect(metadata.before.primaryDepartmentId).toBe(a.id);
+      expect(metadata.after.primaryDepartmentId).toBe(b.id);
+      expect([...metadata.after.departmentIds].sort()).toEqual(
+        [a.id, b.id].sort(),
+      );
     });
   });
 });

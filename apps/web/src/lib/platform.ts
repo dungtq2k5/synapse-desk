@@ -66,20 +66,21 @@ export function reachable(status: ConsoleStatus): OrgStatus[] {
 }
 
 /**
- * The status dialog's main button: it names the change.
+ * The status dialog's main button: it names the change, never the
+ * organization (the dialog's title does, and wraps).
  *
- * @example statusAction('FROZEN', 'Lumen Schools') // 'Freeze Lumen Schools'
+ * @example statusAction('FROZEN') // 'Freeze organization'
  */
-export function statusAction(to: OrgStatus, name: string): string {
+export function statusAction(to: OrgStatus): string {
   switch (to) {
     case OrgStatus.ACTIVE:
-      return `Make ${name} Active`;
+      return 'Make Active';
     case OrgStatus.SUSPENDED_PAST_DUE:
-      return `Mark ${name} past due`;
+      return 'Mark past due';
     case OrgStatus.FROZEN:
-      return `Freeze ${name}`;
+      return 'Freeze organization';
     case OrgStatus.PENDING_ONBOARDING:
-      return `Mark ${name} as setting up`;
+      return 'Mark as setting up';
   }
 }
 
@@ -260,16 +261,22 @@ export function organizationAct(
   return words;
 }
 
-const FIELD_WORDS: Record<string, string> = {
-  name: 'name',
-  slug: 'address',
-  maxAgentSeats: 'seats',
+/** An edited field in words, and its value as the plan view writes it. */
+const FIELD_WORDS: Record<string, [string, (value: number) => string]> = {
+  name: ['name', String],
+  slug: ['address', String],
+  domain: ['domain', String],
+  maxAgentSeats: ['seats', String],
+  // Called, not referenced: the formatters are declared further down.
+  maxStorageBytes: ['storage', (bytes) => gbText(bytes)],
+  monthlyAiTokenBudget: ['AI allowance', (micros) => usd(micros)],
 };
 
 /**
  * "seats 25 → 30": what an edit changed, from the entry's before and after.
  *
  * @example changedFields({ before: { maxAgentSeats: 25 }, after: { maxAgentSeats: 30 } }) // 'seats 25 → 30'
+ * @example changedFields({ before: { maxStorageBytes: 53687091200 }, after: { maxStorageBytes: 107374182400 } }) // 'storage 50 GB → 100 GB'
  * @example changedFields({ before: { entitlementsPinned: false }, after: { entitlementsPinned: true } }) // 'limits pinned'
  */
 export function changedFields(
@@ -279,10 +286,12 @@ export function changedFields(
   const after = (metadata?.after ?? {}) as Record<string, unknown>;
   const words = Object.keys(FIELD_WORDS)
     .filter((key) => key in after && before[key] !== after[key])
-    .map(
-      (key) =>
-        `${FIELD_WORDS[key]} ${String(before[key])} → ${String(after[key])}`,
-    );
+    .map((key) => {
+      const [words, format] = FIELD_WORDS[key];
+      const value = (raw: unknown) =>
+        raw === null || raw === undefined ? 'none' : format(raw as never);
+      return `${words} ${value(before[key])} → ${value(after[key])}`;
+    });
   if (
     'entitlementsPinned' in after &&
     before.entitlementsPinned !== after.entitlementsPinned

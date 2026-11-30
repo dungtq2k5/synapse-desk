@@ -90,6 +90,10 @@ const doc = (id: string, title: string, over: object = {}): Doc => ({
   ...over,
 });
 
+/** A title that is one long token. */
+const LONG_TITLE =
+  'Northwind-Health-International_Remote-Work-and-Travel-Expenses-Policy_2026-v3-FINAL-approved.pdf';
+
 /** The eight the first page draws. */
 const documents = (): Doc[] => [
   doc('d1', 'Remote Work Policy.pdf'),
@@ -386,6 +390,14 @@ test.describe('documents', () => {
     ).toBeVisible();
     await expect(page.getByText('Embedding…').first()).toBeVisible();
     await look(page, 'documents');
+  });
+
+  test('a title that is one long token', async ({ page }) => {
+    await open(page, {
+      list: paged([...documents().slice(0, 7), doc('d9', LONG_TITLE)], 23),
+    });
+    await expect(page.getByRole('link', { name: LONG_TITLE })).toBeVisible();
+    await look(page, 'documents-long-title');
   });
 
   test('the Processing badge turns, and stops for reduced motion', async ({
@@ -1126,6 +1138,20 @@ test.describe('one document', () => {
       page.getByRole('dialog', { name: 'Edit document' }),
     ).toBeVisible();
     await look(page, 'document-edit', { viewportOnly: true });
+  });
+
+  test('a title that is one long token, and its delete confirmation', async ({
+    page,
+  }) => {
+    await open(page, { document: ok(doc('d1', LONG_TITLE)) });
+    await expect(
+      page.getByRole('heading', { name: LONG_TITLE, level: 1 }),
+    ).toBeVisible();
+    await look(page, 'document-long-title');
+    await page.getByRole('button', { name: 'More actions' }).first().click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    await look(page, 'document-long-title-delete', { viewportOnly: true });
   });
 
   test('delete: the confirmation', async ({ page }) => {

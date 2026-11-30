@@ -157,14 +157,16 @@ export function PlatformAuditView() {
         {filters.resourceId ? (
           <Button
             variant="outline"
-            className="justify-between md:w-auto"
+            className="max-w-full min-w-0 justify-between md:w-auto md:max-w-72"
             onClick={() =>
               change({ resourceId: undefined, resourceType: undefined })
             }
           >
-            {subject ??
-              PLATFORM_KIND_WORDS[filters.resourceType ?? ''] ??
-              'One item'}
+            <span className="truncate">
+              {subject ??
+                PLATFORM_KIND_WORDS[filters.resourceType ?? ''] ??
+                'One item'}
+            </span>
             <XIcon aria-hidden />
             <span className="sr-only">Show anything</span>
           </Button>

@@ -11,6 +11,9 @@ import {
   EVENTS,
   FINANCE,
   FINANCE_PARTIAL,
+  LONG_ACTS,
+  LONG_NAME,
+  LONG_REASON,
   GLOBAL_ROLES,
   JOBS,
   JOBS_PARTIAL,
@@ -199,7 +202,7 @@ test.describe('Organizations', () => {
     await expect(
       page.getByRole('link', { name: 'Lumen Schools' }).first(),
     ).toBeVisible();
-    await expect(page.getByText('Showing 1–8 of 42')).toBeVisible();
+    await expect(page.getByText('Showing 1–9 of 42')).toBeVisible();
     await look(page, 'platform-organizations');
   });
 
@@ -325,7 +328,7 @@ test.describe('An organization', () => {
         'Chargeback dispute opened with the bank; freezing until it’s resolved.',
       );
     await expect(
-      dialog.getByRole('button', { name: 'Freeze Northwind Health' }),
+      dialog.getByRole('button', { name: 'Freeze organization' }),
     ).toBeVisible();
     await look(page, 'platform-organization-status-dialog');
   });
@@ -473,6 +476,42 @@ test.describe('An organization', () => {
       page.getByRole('alertdialog', { name: 'Restore Northwind Health?' }),
     ).toBeVisible();
     await look(page, 'platform-organization-restore-dialog');
+  });
+});
+
+test.describe('a name that is one long token', () => {
+  const openLong = (page: Page) =>
+    open(page, '/platform/organizations/org-long', LONG_NAME, {
+      'GET /platform/organizations/org-long': ok(detail('org-long')),
+      'GET /platform/audit-logs': ok(paged(LONG_ACTS)),
+    });
+
+  test('the organization page wraps it', async ({ page }) => {
+    await openLong(page);
+    await look(page, 'platform-organization-long');
+  });
+
+  test('change status: the title wraps it, the button doesn’t carry it', async ({
+    page,
+  }) => {
+    await openLong(page);
+    await page.getByRole('button', { name: 'Change status' }).click();
+    const dialog = page.getByRole('alertdialog');
+    await dialog.getByLabel('Frozen').check();
+    await dialog.getByLabel('Reason').fill(LONG_REASON);
+    await expect(
+      dialog.getByRole('button', { name: 'Freeze organization' }),
+    ).toBeVisible();
+    await look(page, 'platform-organization-long-status-dialog');
+  });
+
+  test('offboard: the name typed to confirm', async ({ page }) => {
+    await openLong(page);
+    await page.getByRole('button', { name: 'Offboard', exact: true }).click();
+    const dialog = page.getByRole('alertdialog');
+    await dialog.getByLabel('Reason').fill('Closed at their request.');
+    await dialog.getByLabel(`Type ${LONG_NAME} to confirm`).fill(LONG_NAME);
+    await look(page, 'platform-organization-long-offboard-dialog');
   });
 });
 
@@ -624,11 +663,11 @@ test.describe('Plans', () => {
       },
     );
     await page
-      .getByRole('button', { name: 'Apply Pro to 16 organizations' })
+      .getByRole('button', { name: 'Apply to 16 organizations' })
       .click();
     await page
       .getByRole('alertdialog')
-      .getByRole('button', { name: 'Apply Pro to 16 organizations' })
+      .getByRole('button', { name: 'Apply to 16 organizations' })
       .click();
     await expect(page.getByText('Pro is applied')).toBeVisible();
     await look(page, 'platform-plan-applied');

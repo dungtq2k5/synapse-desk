@@ -119,7 +119,7 @@ export function FlagCard({
               </span>
               <Link
                 href={`/knowledge/documents/${flag.documentId}`}
-                className="text-primary underline-offset-4 hover:underline"
+                className="min-w-0 text-primary underline-offset-4 wrap-anywhere hover:underline"
               >
                 {flag.documentTitle}
               </Link>
@@ -252,7 +252,7 @@ function Resolved({ flag }: { flag: DocumentFlagResponseDto }) {
   return (
     <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
       <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
-      {text}
+      <span className="min-w-0 wrap-anywhere">{text}</span>
     </p>
   );
 }

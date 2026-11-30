@@ -95,7 +95,7 @@ export const USER_SUMMARY_INCLUDE = {
   roles: { select: { id: true, name: true } },
   userDepartments: {
     where: { department: { deletedAt: null } },
-    select: { departmentId: true },
+    select: { departmentId: true, isPrimary: true },
   },
   deletedBy: { select: { fullName: true } },
 } satisfies Prisma.UserInclude;

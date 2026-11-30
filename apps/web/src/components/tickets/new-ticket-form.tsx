@@ -356,9 +356,11 @@ function RequesterField({
             className="w-full justify-between font-normal"
           >
             {/* Named by the person it shows, then the field it fills. */}
-            <span className="flex items-center gap-2">
+            <span className="flex min-w-0 items-center gap-2">
               <UserAvatar name={chosen.fullName} />
-              {chosen.id === me.id ? `${me.fullName} (you)` : chosen.fullName}
+              <span className="truncate">
+                {chosen.id === me.id ? `${me.fullName} (you)` : chosen.fullName}
+              </span>
               <span className="sr-only">, requester</span>
             </span>
             <ChevronsUpDownIcon aria-hidden className="text-muted-foreground" />

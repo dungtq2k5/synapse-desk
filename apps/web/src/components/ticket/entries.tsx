@@ -159,7 +159,7 @@ export function PersonEntry({
                 <span
                   aria-hidden
                   className={cn(
-                    'font-medium',
+                    'min-w-0 font-medium wrap-anywhere',
                     unknown && 'text-muted-foreground',
                   )}
                 >
@@ -263,7 +263,7 @@ export function SkippedNotice({ skipped }: { skipped?: Skipped }) {
   return (
     <p className="flex items-start gap-2 text-xs">
       <CircleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-      <span>{skippedText(skipped)}</span>
+      <span className="min-w-0 wrap-anywhere">{skippedText(skipped)}</span>
     </p>
   );
 }

@@ -151,7 +151,9 @@ test('a free organization buys a plan through Checkout: the wait, then the plan'
   await asAdmin(page, org);
   await expect(page.getByText('No subscription')).toBeVisible();
 
-  await card(page, 'Pro').getByRole('button', { name: 'Choose Pro' }).click();
+  await card(page, 'Pro')
+    .getByRole('button', { name: 'Choose plan: Pro' })
+    .click();
   await page
     .getByRole('button', { name: 'Continue to Stripe (opens Stripe)' })
     .click();
@@ -179,7 +181,7 @@ test('too big for the plan: the card says so, and Checkout refuses with the item
   const starter = card(page, 'Starter');
   await expect(starter).toContainText('You have 6 people; Starter allows 5.');
   await expect(
-    starter.getByRole('button', { name: 'Choose Starter' }),
+    starter.getByRole('button', { name: 'Choose plan: Starter' }),
   ).toHaveAttribute('aria-disabled', 'true');
 
   const refused = await org.admin.session.post(
@@ -229,7 +231,7 @@ test('upgrade, switch to yearly, then a downgrade over a limit refuses and names
     .click();
   await page
     .getByRole('dialog')
-    .getByRole('button', { name: 'Upgrade to Enterprise' })
+    .getByRole('button', { name: 'Upgrade' })
     .click();
   await expect(page.getByText('Confirming your new plan…')).toBeVisible();
   await expect(page.getByText('You’re on Enterprise')).toBeVisible({
@@ -285,7 +287,7 @@ test('by keyboard alone: change the plan', async ({ page }) => {
   await pressOn(
     page,
     page.getByRole('dialog').getByRole('button', {
-      name: 'Upgrade to Enterprise',
+      name: 'Upgrade',
     }),
   );
   await expect(page.getByText('You’re on Enterprise')).toBeVisible({
@@ -316,7 +318,7 @@ test('a declined card on a change: refused, and the organization stays as it was
     .getByRole('button', { name: 'Upgrade to Enterprise' })
     .click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Upgrade to Enterprise' }).click();
+  await dialog.getByRole('button', { name: 'Upgrade' }).click();
   await expect(dialog.getByRole('alert')).toContainText(
     'Your card was declined',
   );

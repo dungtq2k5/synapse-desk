@@ -89,11 +89,18 @@ export async function look(
         ({ name: each }) => !options.widths || options.widths.includes(each),
       )) {
         await page.setViewportSize(size);
-        // No sideways scroll: nothing reaches past the viewport, at any width.
-        expect(
-          await page.evaluate(() => document.documentElement.scrollWidth),
-          `${name} at ${width} is wider than the viewport`,
-        ).toBeLessThanOrEqual(size.width);
+        // Nothing reaches past the viewport, or out of the dialog or card that
+        // holds it, at any width. Checked once per width: a scheme changes
+        // colors, not boxes.
+        if (scheme === SCHEMES[0]) {
+          // After the resize, not during it: a dialog re-centers with a
+          // transition, and a box measured mid-way isn't where it lands.
+          await page.evaluate(settled);
+          expect(
+            await page.evaluate(overflowing),
+            `${name} at ${width}: what overflows`,
+          ).toEqual([]);
+        }
         await page.evaluate(keepNormalized);
         // From the top: a full-page capture draws the fixed sidebar wherever the
         // scroll left it, and focus (an escalation notice) scrolls by timing.
@@ -116,6 +123,82 @@ export async function look(
   } finally {
     if (held) await releaseToasts(page);
   }
+}
+
+/**
+ * Waits for every animation and transition that ends to finish (a spinner's
+ * never does, so it isn't waited for). Runs in the page.
+ */
+async function settled(): Promise<void> {
+  await Promise.all(
+    document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.effect?.getComputedTiming().endTime !== Infinity,
+      )
+      .map((animation) => animation.finished.catch(() => undefined)),
+  );
+}
+
+/**
+ * What overflows, each named by its element and text: the page wider than the
+ * viewport (it scrolls sideways), and any text that ends outside the dialog,
+ * alert dialog or card that holds it. A long name, email or URL that can't
+ * wrap is the usual cause.
+ *
+ * Measured on the rendered TEXT, not on element boxes: an empty helper box (an
+ * OTP input's) may reach past its container on purpose, and text can spill
+ * out of a box that itself fits. Text inside a box that scrolls or clips
+ * sideways (a table's scroll container, a truncated line, screen-reader-only
+ * text) is that box's business and is skipped. Runs in the page.
+ */
+function overflowing(): string[] {
+  const named = (element: Element) =>
+    `${element.tagName.toLowerCase()}${[...element.classList]
+      .slice(0, 4)
+      .map((name) => `.${name}`)
+      .join('')} "${(element.textContent ?? '').trim().slice(0, 50)}"`;
+  const clipped = (from: Element | null, box: Element) => {
+    for (let up = from; up && up !== box; up = up.parentElement) {
+      if (getComputedStyle(up).overflowX !== 'visible') return true;
+    }
+    return false;
+  };
+  /** The first text under `box` whose rendered extent passes `left`..`right`. */
+  const spilling = (box: Element, left: number, right: number) => {
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent?.trim()) continue;
+      range.selectNodeContents(node);
+      const extent = range.getBoundingClientRect();
+      if (extent.width === 0) continue;
+      if (extent.right <= right + 1 && extent.left >= left - 1) continue;
+      if (clipped(node.parentElement, box)) continue;
+      return node.parentElement;
+    }
+    return null;
+  };
+  const found: string[] = [];
+
+  const viewport = document.documentElement.clientWidth;
+  if (document.documentElement.scrollWidth > viewport) {
+    const widest = spilling(document.body, 0, viewport);
+    found.push(
+      `the page is ${document.documentElement.scrollWidth}px wide in ${viewport}px: ${widest ? named(widest) : 'no text past the edge'}`,
+    );
+  }
+
+  for (const box of document.querySelectorAll(
+    '[role="dialog"], [role="alertdialog"], [data-slot="card"]',
+  )) {
+    const edge = box.getBoundingClientRect();
+    if (edge.width === 0) continue;
+    const out = spilling(box, edge.left, edge.right);
+    if (out) found.push(`out of ${named(box).slice(0, 60)}…: ${named(out)}`);
+  }
+  return found;
 }
 
 /**

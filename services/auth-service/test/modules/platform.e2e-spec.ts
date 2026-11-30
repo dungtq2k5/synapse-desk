@@ -627,6 +627,34 @@ describe('Platform (e2e)', () => {
       expect(result.organization!.maxAgentSeats).toBe(100);
     });
 
+    it('the audit row records the domain and both bigint limits, before and after', async () => {
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { maxStorageBytes: 50n * 1024n ** 3n },
+      });
+      fx.audit.record.mockClear();
+
+      await platform.updateOrganization(
+        {
+          organizationId: t.org.id,
+          domain: 'audited-domain.example.test',
+          maxStorageBytes: 100 * 1024 ** 3,
+          monthlyAiTokenBudget: 30_000_000,
+        },
+        ctx,
+      );
+
+      const [[, event]] = fx.audit.record.mock.calls;
+      expect(event.metadata).toMatchObject({
+        before: { domain: null, maxStorageBytes: 50 * 1024 ** 3 },
+        after: {
+          domain: 'audited-domain.example.test',
+          maxStorageBytes: 100 * 1024 ** 3,
+          monthlyAiTokenBudget: 30_000_000,
+        },
+      });
+      expect(() => JSON.stringify(event)).not.toThrow();
+    });
+
     it('a taken domain names the domain, as the tenant’s own update does', async () => {
       const other = await seedTenantWithUser(fx.prisma);
       await fx.prisma.organization.update({

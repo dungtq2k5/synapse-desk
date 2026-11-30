@@ -14,6 +14,7 @@ export * from './configs/inbound-email.config';
 export * from './utils/webhook-signature.util';
 export * from './net/guarded-target';
 export * from './utils/audit-publisher';
+export * from './utils/audit-changes';
 export * from './utils/job-runs';
 export * from './utils/grpc-health';
 export * from './utils/database-check';

@@ -487,6 +487,13 @@ test.describe('Knowledge', () => {
       .fill(query);
   const passages = (page: Page) =>
     expect(page.getByText('3 passages', { exact: true })).toBeVisible();
+  /** Searches, then asks the AI: Enter in the field. */
+  const ask = async (page: Page, query?: string) => {
+    await search(page, query);
+    await page
+      .getByRole('searchbox', { name: 'Search the knowledge base' })
+      .press('Enter');
+  };
 
   test('before a search: the articles', async ({ page }) => {
     await knowledge(page);
@@ -498,17 +505,38 @@ test.describe('Knowledge', () => {
   test('searching', async ({ page }) => {
     await knowledge(page, { search: hang, ask: hang });
     await open(page);
-    await search(page);
+    await ask(page);
     await expect(
       page.getByText('Writing an answer… This takes a few seconds.'),
     ).toBeVisible();
     await look(page, 'knowledge-searching');
   });
 
-  test('results: the answer, its sources, the passages', async ({ page }) => {
+  test('typed, not asked: the passages, the hint and the button', async ({
+    page,
+  }) => {
     await knowledge(page);
     await open(page);
     await search(page);
+    await passages(page);
+    await expect(
+      page.getByText(
+        'Passages update as you type. Press Enter to ask AI about it.',
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Ask AI about this' }),
+    ).toBeVisible();
+    await expect(page.getByRole('region', { name: 'AI answer' })).toHaveCount(
+      0,
+    );
+    await look(page, 'knowledge-typed');
+  });
+
+  test('results: the answer, its sources, the passages', async ({ page }) => {
+    await knowledge(page);
+    await open(page);
+    await ask(page);
     await passages(page);
     await expect(
       page.getByRole('link', {
@@ -524,7 +552,7 @@ test.describe('Knowledge', () => {
       ask: answer('DOC_MISSING', { citations: [] }),
     });
     await open(page);
-    await search(page, 'Can I expense a standing desk for my partner?');
+    await ask(page, 'Can I expense a standing desk for my partner?');
     await expect(
       page.getByRole('button', { name: 'Ask as a conversation' }),
     ).toBeVisible();
@@ -534,7 +562,7 @@ test.describe('Knowledge', () => {
   test('refused', async ({ page }) => {
     await knowledge(page, { ask: answer('REFUSED', { citations: [] }) });
     await open(page);
-    await search(page);
+    await ask(page);
     await expect(page.getByText('I can’t answer that here.')).toBeVisible();
     await passages(page);
     await look(page, 'knowledge-refused');
@@ -543,7 +571,7 @@ test.describe('Knowledge', () => {
   test('the allowance used up: the card steps aside', async ({ page }) => {
     await knowledge(page, { ask: failed(402) });
     await open(page);
-    await search(page);
+    await ask(page);
     await expect(
       page.getByText(/AI answers aren’t available on your plan/),
     ).toBeVisible();
@@ -556,7 +584,7 @@ test.describe('Knowledge', () => {
       search: ok({ chunks: CHUNKS, degraded: 'LEXICAL_ONLY' }),
     });
     await open(page);
-    await search(page);
+    await ask(page);
     await expect(
       page.getByText('Search was limited, so these may be less relevant.'),
     ).toBeVisible();
@@ -576,26 +604,11 @@ test.describe('Knowledge', () => {
     await expect(
       page.getByRole('heading', { name: 'No passages match “parking permit”' }),
     ).toBeVisible();
+    // Nothing asked yet: a miss can still be asked.
     await expect(
-      page.getByRole('button', { name: 'Ask as a conversation' }),
+      page.getByRole('button', { name: 'Ask AI about this' }),
     ).toBeVisible();
     await look(page, 'knowledge-no-results');
-  });
-
-  test('a greeting: no card', async ({ page }) => {
-    await knowledge(page, {
-      search: ok({ chunks: [], degraded: null }),
-      ask: answer('GREETING', { citations: [] }),
-    });
-    await open(page);
-    await search(page, 'hello');
-    await expect(
-      page.getByRole('heading', { name: 'No passages match “hello”' }),
-    ).toBeVisible();
-    await expect(page.getByRole('region', { name: 'AI answer' })).toHaveCount(
-      0,
-    );
-    await look(page, 'knowledge-greeting');
   });
 
   test('the search failed', async ({ page }) => {
@@ -611,7 +624,7 @@ test.describe('Knowledge', () => {
   test('the answer failed alone', async ({ page }) => {
     await knowledge(page, { ask: failed(500) });
     await open(page);
-    await search(page);
+    await ask(page);
     await passages(page);
     await expect(alert(page)).toContainText('Couldn’t get an answer.');
     await look(page, 'knowledge-answer-failed');

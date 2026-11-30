@@ -249,7 +249,7 @@ function JoinForm({
           )}
         </Field>
         <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
-          {busy ? 'Joining…' : `Join ${organization}`}
+          {busy ? 'Joining…' : 'Join organization'}
         </Button>
       </form>
       {expiresAt && (

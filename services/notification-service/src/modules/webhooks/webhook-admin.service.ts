@@ -11,6 +11,7 @@ import {
   type NotificationType,
 } from '@synapsedesk/contracts';
 import {
+  auditChanges,
   AuditPublisher,
   MAX_WEBHOOK_ENDPOINTS,
   MAX_WEBHOOK_URL_LENGTH,
@@ -37,6 +38,7 @@ import type {
   WebhookEndpointResponse,
   WebhookEndpointWithSecretResponse,
 } from '@synapsedesk/grpc-proto';
+import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { WebhookSenderService } from './webhook-sender.service';
 import {
@@ -139,45 +141,36 @@ export class WebhookAdminService {
         ? undefined
         : this.assertEventTypes(request.eventTypes.values);
 
+    const data: Prisma.WebhookEndpointUpdateInput = {
+      ...(request.url === undefined ? {} : { url: request.url }),
+      // The empty string clears it, stored as no description at all.
+      ...(request.description === undefined
+        ? {}
+        : { description: request.description || null }),
+      ...(eventTypes === undefined ? {} : { eventTypes }),
+      ...(request.isActive === undefined
+        ? {}
+        : {
+            isActive: request.isActive,
+            // A tenant's own enable/disable clears OUR reason and the
+            // streak: re-enabling after a fix must not inherit nine strikes
+            // from before it.
+            disabledReason: null,
+            disabledCode: null,
+            consecutiveFailures: 0,
+          }),
+    };
     const row = await this.prisma.scoped(context).webhookEndpoint.update({
       where: { id: current.id },
-      data: {
-        ...(request.url === undefined ? {} : { url: request.url }),
-        // The empty string clears it, stored as no description at all.
-        ...(request.description === undefined
-          ? {}
-          : { description: request.description || null }),
-        ...(eventTypes === undefined ? {} : { eventTypes }),
-        ...(request.isActive === undefined
-          ? {}
-          : {
-              isActive: request.isActive,
-              // A tenant's own enable/disable clears OUR reason and the
-              // streak: re-enabling after a fix must not inherit nine strikes
-              // from before it.
-              disabledReason: null,
-              disabledCode: null,
-              consecutiveFailures: 0,
-            }),
-      },
+      data,
     });
 
     this.audit.record(context, {
       action: AuditAction.WEBHOOK_ENDPOINT_UPDATED,
       resourceType: AuditResourceType.WEBHOOK_ENDPOINT,
       resourceId: row.id,
-      metadata: {
-        before: {
-          url: current.url,
-          eventTypes: current.eventTypes,
-          isActive: current.isActive,
-        },
-        after: {
-          url: row.url,
-          eventTypes: row.eventTypes,
-          isActive: row.isActive,
-        },
-      },
+      // The signing secret is never in `data`: rotating it is its own write.
+      metadata: auditChanges(data, current, row),
     });
 
     return toWebhookEndpointResponse(row);

@@ -85,7 +85,7 @@ describe('assigning a plan', () => {
     ).toBeInTheDocument();
 
     const assign = screen.getByRole('button', {
-      name: 'Assign Riverside agreement',
+      name: 'Assign plan',
     });
     await user.click(assign);
     expect(
@@ -152,7 +152,9 @@ describe('releasing to self-service', () => {
     const user = userEvent.setup();
 
     expect(await screen.findByText('Seats 30 → 25')).toBeInTheDocument();
-    const release = screen.getByRole('button', { name: 'Release Quarry Labs' });
+    const release = screen.getByRole('button', {
+      name: 'Release to self-service',
+    });
     await user.click(release);
     expect(
       await screen.findByText('A reason is required.'),

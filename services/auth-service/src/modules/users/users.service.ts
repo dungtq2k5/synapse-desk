@@ -59,6 +59,7 @@ import {
   normalizeEmail,
 } from '@synapsedesk/core';
 import {
+  auditChanges,
   AuditPublisher,
   requireActor,
   requireTenant,
@@ -88,6 +89,12 @@ import {
 } from './user.mapper';
 import { flattenPermissionCodes } from '../../common/utils';
 import { Prisma } from '../../generated/prisma/client';
+
+/**
+ * A person's fields that an audit row names but never values (the audit
+ * contract's rule for personal data).
+ */
+const PERSONAL_FIELDS = ['dob', 'gender'] as const;
 
 @Injectable()
 export class UsersService {
@@ -156,11 +163,11 @@ export class UsersService {
     context: CallerContext,
   ): Promise<UserResponse> {
     const userId = requireActor(context);
+    const data = this.toProfileData(request);
+    const own = this.prisma.unscoped('own account').user;
+    const existing = await own.findUniqueOrThrow({ where: { id: userId } });
 
-    const user = await this.prisma.unscoped('own account').user.update({
-      where: { id: userId },
-      data: this.toProfileData(request),
-    });
+    const user = await own.update({ where: { id: userId }, data });
 
     this.audit.record(context, {
       action: AuditAction.USER_UPDATED,
@@ -170,7 +177,7 @@ export class UsersService {
       resourceId: userId,
       metadata: {
         self: true,
-        fields: Object.keys(this.toProfileData(request)),
+        ...auditChanges(data, existing, user, { personal: PERSONAL_FIELDS }),
       },
     });
 
@@ -574,30 +581,34 @@ export class UsersService {
 
     // Write, then re-read — see restoreUser for why the include cannot ride
     // along on the write.
+    const data: Prisma.UserUpdateInput = {
+      ...this.toProfileData(request),
+      // Only the OTP flow verifies a number, so a changed or cleared one is
+      // unverified; re-saving the same number keeps its verification.
+      ...(phoneNumber !== undefined && phoneNumber !== existing.phoneNumber
+        ? { phoneNumber, isPhoneVerified: false }
+        : {}),
+    };
     const user = await this.prisma.scoped(context).user.update({
       where: { id: existing.id },
-      data: {
-        ...this.toProfileData(request),
-        // Only the OTP flow verifies a number, so a changed or cleared one is
-        // unverified; re-saving the same number keeps its verification.
-        ...(phoneNumber !== undefined && phoneNumber !== existing.phoneNumber
-          ? { phoneNumber, isPhoneVerified: false }
-          : {}),
+      data,
+      select: {
+        id: true,
+        fullName: true,
+        phoneNumber: true,
+        isPhoneVerified: true,
+        dob: true,
+        gender: true,
       },
-      select: { id: true, fullName: true, phoneNumber: true },
     });
 
     this.audit.record(context, {
       action: AuditAction.USER_UPDATED,
       resourceType: AuditResourceType.USER,
       resourceId: user.id,
-      metadata: {
-        before: {
-          fullName: existing.fullName,
-          phoneNumber: existing.phoneNumber,
-        },
-        after: { fullName: user.fullName, phoneNumber: user.phoneNumber },
-      },
+      metadata: auditChanges(data, existing, user, {
+        personal: PERSONAL_FIELDS,
+      }),
     });
 
     const updated = await this.prisma.scoped(context).user.findUniqueOrThrow({
@@ -1081,9 +1092,11 @@ export class UsersService {
       action: AuditAction.USER_DEPARTMENTS_UPDATED,
       resourceType: AuditResourceType.USER,
       resourceId: target.id,
+      // Which departments, and which is primary: a change of primary alone
+      // keeps the same set and would otherwise record as no change.
       metadata: {
-        before: target.userDepartments.map((ud) => ud.departmentId),
-        after: request.departments.map((d) => d.departmentId),
+        before: departmentsOf(target.userDepartments),
+        after: departmentsOf(user.userDepartments),
       },
     });
 
@@ -1307,7 +1320,10 @@ export class UsersService {
       action: AuditAction.USER_AVATAR_UPDATED,
       resourceType: AuditResourceType.USER,
       resourceId: actorId,
-      metadata: { after: { avatarUrl: request.objectPath } },
+      metadata: {
+        before: { avatarUrl: existing.avatarUrl },
+        after: { avatarUrl: request.objectPath },
+      },
     });
 
     // ONLY if there was one. A first-ever upload has nothing to supersede, and
@@ -1342,7 +1358,10 @@ export class UsersService {
       action: AuditAction.USER_AVATAR_UPDATED,
       resourceType: AuditResourceType.USER,
       resourceId: actorId,
-      metadata: { before: { avatarUrl: existing.avatarUrl } },
+      metadata: {
+        before: { avatarUrl: existing.avatarUrl },
+        after: { avatarUrl: null },
+      },
     });
 
     if (existing.avatarUrl) {
@@ -1465,4 +1484,16 @@ export function formatInZone(instant: Date, zone: string = 'UTC'): string {
     // the rollup windows: fall back, never throw.
     return `${instant.toISOString()} (UTC)`;
   }
+}
+
+/** A person's departments as an audit row records them. */
+function departmentsOf(
+  memberships: { departmentId: string; isPrimary: boolean }[],
+): { departmentIds: string[]; primaryDepartmentId: string | null } {
+  return {
+    departmentIds: memberships.map((membership) => membership.departmentId),
+    primaryDepartmentId:
+      memberships.find((membership) => membership.isPrimary)?.departmentId ??
+      null,
+  };
 }

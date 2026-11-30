@@ -341,10 +341,7 @@ function Billing({ subscription }: { subscription: SubscriptionResponseDto }) {
         action.kind === 'change'
           ? `Everything you use today fits ${plan.name}.`
           : undefined,
-      action:
-        action.kind === 'upgrade'
-          ? `Upgrade to ${plan.name}`
-          : `Change to ${plan.name}`,
+      action: action.kind === 'upgrade' ? 'Upgrade' : 'Change plan',
       rows: comparison(from, to),
     });
   };
@@ -718,18 +715,41 @@ function CurrentPlan({
   );
 }
 
-const ACTION_LABEL = (action: PlanAction, plan: string): string => {
+/**
+ * A plan card's button: short words, since the plan's name is the card's
+ * heading and can be long.
+ */
+const ACTION_LABEL = (action: PlanAction): string => {
   switch (action.kind) {
     case 'current':
       return 'Current plan';
     case 'switch':
       return action.to === 'year' ? 'Switch to yearly' : 'Switch to monthly';
     case 'upgrade':
+      return 'Upgrade';
+    case 'change':
+      return 'Change plan';
+    case 'choose':
+      return 'Choose plan';
+  }
+};
+
+/**
+ * The button's accessible name, when several cards share its words: the
+ * visible words first (so a spoken command matches), then the plan.
+ *
+ * @example ACTION_NAME({ kind: 'upgrade' }, 'Pro') // 'Upgrade to Pro'
+ */
+const ACTION_NAME = (action: PlanAction, plan: string): string | undefined => {
+  switch (action.kind) {
+    case 'upgrade':
       return `Upgrade to ${plan}`;
     case 'change':
-      return `Change to ${plan}`;
+      return `Change plan to ${plan}`;
     case 'choose':
-      return `Choose ${plan}`;
+      return `Choose plan: ${plan}`;
+    default:
+      return undefined;
   }
 };
 
@@ -869,12 +889,13 @@ function PlanCard({
           disabled={action.kind === 'current' || (disabled && !blocked)}
           aria-disabled={blocked || undefined}
           aria-describedby={blocked ? warningId : undefined}
+          aria-label={ACTION_NAME(action, plan.name)}
           onClick={() => {
             if (blocked || disabled) return;
             onChoose(action);
           }}
         >
-          {ACTION_LABEL(action, plan.name)}
+          {ACTION_LABEL(action)}
         </Button>
       )}
     </li>

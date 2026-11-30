@@ -49,7 +49,9 @@ export function Field({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={id}>{label}</Label>
+        <Label htmlFor={id} className="min-w-0 wrap-anywhere">
+          {label}
+        </Label>
         {labelAside}
         {count && <CharacterCount id={`${id}-count`} {...count} />}
       </div>
@@ -58,7 +60,10 @@ export function Field({
         'aria-invalid': error ? true : undefined,
       })}
       {description && (
-        <div id={`${id}-description`} className="text-sm text-muted-foreground">
+        <div
+          id={`${id}-description`}
+          className="text-sm text-muted-foreground wrap-anywhere"
+        >
           {description}
         </div>
       )}
@@ -69,7 +74,7 @@ export function Field({
           className="flex items-start gap-1.5 text-sm text-destructive"
         >
           <CircleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
-          {error}
+          <span className="min-w-0 wrap-anywhere">{error}</span>
         </p>
       )}
     </div>

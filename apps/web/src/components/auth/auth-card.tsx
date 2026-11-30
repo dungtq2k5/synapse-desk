@@ -46,11 +46,13 @@ export function AuthCard({
         <h1
           ref={titleRef}
           tabIndex={titleRef ? -1 : undefined}
-          className="text-2xl font-semibold tracking-tight outline-none"
+          className="text-2xl font-semibold tracking-tight wrap-anywhere outline-none"
         >
           {title}
         </h1>
-        {lead && <p className="text-sm text-muted-foreground">{lead}</p>}
+        {lead && (
+          <p className="text-sm text-muted-foreground wrap-anywhere">{lead}</p>
+        )}
       </header>
       {children}
     </section>

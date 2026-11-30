@@ -48,6 +48,7 @@ import {
 } from '@synapsedesk/contracts';
 import { isUniqueConstraintViolation, withHttpStatus } from '@synapsedesk/core';
 import {
+  auditChanges,
   AuditPublisher,
   formatErrorMsg,
   generateInboundToken,
@@ -536,16 +537,7 @@ export class OrganizationsService {
       action: AuditAction.ORGANIZATION_SETTINGS_UPDATED,
       resourceType: AuditResourceType.ORGANIZATION,
       resourceId: organization.id,
-      metadata: {
-        before: {
-          enforceTwoFactor: existing.enforceTwoFactor,
-          allowedEmailDomains: existing.allowedEmailDomains,
-        },
-        after: {
-          enforceTwoFactor: organization.enforceTwoFactor,
-          allowedEmailDomains: organization.allowedEmailDomains,
-        },
-      },
+      metadata: auditChanges(data, existing, organization),
     });
 
     if (organization.enforceTwoFactor !== existing.enforceTwoFactor) {

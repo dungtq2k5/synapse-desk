@@ -122,7 +122,7 @@ test('accepting an invitation signs in, into the inviting organization', async (
   ).toBeVisible();
   await page.getByLabel('Full name').fill('Kai Moreno');
   await page.getByLabel('Password', { exact: true }).fill('Harbor-Lights-26');
-  await page.getByRole('button', { name: 'Join Harbor Labs' }).click();
+  await page.getByRole('button', { name: 'Join organization' }).click();
 
   await expect(page).toHaveURL(/\/ask$/);
   await expect(page.getByText('Harbor Labs').first()).toBeVisible();

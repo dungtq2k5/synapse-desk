@@ -50,6 +50,7 @@ import { titleFrom } from '@/lib/tickets';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { ALLOWED_ATTACHMENT_MIME_TYPES } from '@synapsedesk/contracts';
+import { PageColumn } from '@/components/shell/page-column';
 
 const MESSAGE_MAX = 20_000;
 /** Where Knowledge leaves a question for "Ask as a conversation". */
@@ -159,7 +160,7 @@ export function AskView() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-188 flex-col gap-6 px-4 py-8 md:py-12">
+    <PageColumn className="gap-6">
       <div className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">
           Ask a question
@@ -331,7 +332,7 @@ export function AskView() {
           ))
         )}
       </ListCard>
-    </div>
+    </PageColumn>
   );
 }
 
