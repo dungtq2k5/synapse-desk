@@ -1,7 +1,6 @@
 // Before the deserializer: loading it evaluates Nest's decorators.
 import 'reflect-metadata';
-import { NatsRequestJSONDeserializer } from '@nestjs/microservices/deserializers';
-import { JSONCodec } from 'nats';
+import { NatsRequestJSONDeserializer } from '@nestjs/microservices';
 import {
   NOTIFICATION_REALTIME_PATTERNS,
   NotificationPriority,
@@ -104,13 +103,24 @@ describe('assertDurableStore', () => {
  * as Nest's own `{pattern, data}` record, and the handler gets its `.data`.
  */
 describe('a raw NATS publish, as the transport decodes it', () => {
-  const codec = JSONCodec();
+  /**
+   * The message `ServerNats` hands its deserializer, carrying what a raw
+   * publisher (jnats included) puts on the wire: UTF-8 JSON, read back the way
+   * `@nats-io`'s `Msg.json()` reads it.
+   */
+  const message = (payload: unknown) => {
+    const data = new TextEncoder().encode(JSON.stringify(payload));
+    return {
+      data,
+      json: (): unknown => JSON.parse(new TextDecoder().decode(data)),
+    };
+  };
   const deserializer = new NatsRequestJSONDeserializer();
 
   /** The `data` a handler subscribed to `channel` would be called with. */
   const handlerReceives = (channel: string, payload: unknown): unknown =>
     (
-      deserializer.deserialize(codec.encode(payload), { channel }) as {
+      deserializer.deserialize(message(payload), { channel }) as {
         data?: unknown;
       }
     ).data;

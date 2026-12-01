@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
-import { JetStreamModule } from '@synapsedesk/nest-common';
+import {
+  ENV_VALIDATION_OPTIONS,
+  JetStreamModule,
+} from '@synapsedesk/nest-common';
 import { ConfigModule } from '@nestjs/config';
 import { envValidationSchema } from './common/configs/env.validation';
 import { PrismaModule } from './modules/prisma/prisma.module';
@@ -20,9 +23,7 @@ import { OpsModule } from './modules/ops/ops.module';
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: envValidationSchema,
-      validationOptions: {
-        allowUnknown: true, // Ignore env vars not declared in the schema
-      },
+      validationOptions: ENV_VALIDATION_OPTIONS,
     }),
     JetStreamModule,
     PrismaModule,

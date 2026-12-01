@@ -81,7 +81,7 @@ export const getGraphqlConfig = (
     introspection: !isProduction,
     // The landing page is a second, unnecessary surface; `/docs` already
     // documents the REST half and introspection serves any real IDE.
-    playground: false,
+    graphiql: false,
 
     // **The one place loaders are constructed**.
     //

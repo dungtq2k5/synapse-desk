@@ -81,10 +81,7 @@ export class RedisIoAdapter extends IoAdapter {
   }
 
   override createIOServer(port: number, options?: ServerOptions): Server {
-    // `IoAdapter.createIOServer` is typed `any` — this is the one place that
-    // untyped return is narrowed, so every caller below sees a real `Server`.
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const server: Server = super.createIOServer(port, options);
+    const server = super.createIOServer(port, options);
 
     // Guarded rather than assumed: if `connect()` was never awaited, running
     // with the in-memory adapter is the WORSE failure — it works in dev and

@@ -3,6 +3,7 @@ export * from './jetstream/jetstream-bootstrap';
 export * from './jetstream/jetstream-consumer';
 export * from './jetstream/jetstream.module';
 export * from './configs/nats.config';
+export * from './configs/env-validation.config';
 export * from './utils/format-error';
 export * from './utils/analytics-range';
 export * from './utils/limit-alert-publisher';

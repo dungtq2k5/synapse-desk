@@ -17,6 +17,7 @@ import {
   toProtoOrgStatus,
 } from '@synapsedesk/grpc-proto';
 import { AppModule } from '../../src/app.module';
+import { GatewayExpressAdapter } from '../../src/common/adapters/gateway-express.adapter';
 import {
   applyApiRouting,
   resolveGlobalPrefix,
@@ -99,9 +100,10 @@ export async function bootstrapE2eTest(
   // would pass against a bootstrap that does not resemble production, which is
   // the failure mode the doc calls "caught by a test rather than by a
   // production outage".
-  const app = moduleRef.createNestApplication<NestExpressApplication>({
-    rawBody: true,
-  });
+  const app = moduleRef.createNestApplication<NestExpressApplication>(
+    new GatewayExpressAdapter(),
+    { rawBody: true },
+  );
   const configService = app.get(ConfigService);
 
   // Everything below mirrors main.ts. A suite that skips ValidationPipe and

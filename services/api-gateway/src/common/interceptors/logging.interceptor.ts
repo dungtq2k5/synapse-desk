@@ -11,6 +11,7 @@ import { tap } from 'rxjs/operators';
 import type { Request, Response } from 'express';
 import { MaybeJwtPayload } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { isSocketFrame } from '../utils/socket-frame.util';
 
 /** What every transport boils down to for logging purposes. */
 type CallDescription = {
@@ -41,6 +42,7 @@ export class LoggingInterceptor implements NestInterceptor {
   constructor(private readonly isProduction: boolean = false) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    if (isSocketFrame(context)) return next.handle();
     const call = this.describe(context);
     const startedAt = Date.now();
 

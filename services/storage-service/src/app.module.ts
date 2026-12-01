@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ENV_VALIDATION_OPTIONS } from '@synapsedesk/nest-common';
 import { ConfigModule } from '@nestjs/config';
 import { envValidationSchema } from './common/configs/env.validation';
 import { FirebaseStorageModule } from './modules/firebase/firebase-storage.module';
@@ -15,7 +16,7 @@ import { OpsModule } from './modules/ops/ops.module';
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: envValidationSchema,
-      validationOptions: { allowUnknown: true },
+      validationOptions: ENV_VALIDATION_OPTIONS,
     }),
     FirebaseStorageModule,
     StorageModule,

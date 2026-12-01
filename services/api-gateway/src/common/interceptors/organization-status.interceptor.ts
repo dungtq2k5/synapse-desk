@@ -18,6 +18,7 @@ import {
 import { ORG_ACCESS_KEY } from '../decorators/org-access.decorator';
 import { OrganizationStatusService } from '../organization-status/organization-status.service';
 import { withDetails } from '../filters/client-safe-message';
+import { isSocketFrame } from '../utils/socket-frame.util';
 
 /**
  * Enforces the tenant lifecycle (api-endpoints-plan).
@@ -50,6 +51,7 @@ export class OrganizationStatusInterceptor implements NestInterceptor {
     context: ExecutionContext,
     next: CallHandler,
   ): Promise<Observable<unknown>> {
+    if (isSocketFrame(context)) return next.handle();
     // `requestOf`, not `switchToHttp()`. This is a GLOBAL interceptor,
     // so it runs on GraphQL operations too, where `switchToHttp()` returns an
     // empty object and `.user` throws. The lifecycle gate is exactly the kind of

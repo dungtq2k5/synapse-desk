@@ -21,11 +21,11 @@
     "protobufjs": "^7.6.6",
     "ts-proto": "^2.18.3"
   },
-  "//dependencies": "Every `@nestjs/*` package on the 11.2 line is pinned at 11.2.9: 11.2.10 and later make `@nestjs/websockets` require `@nestjs/core` from its server provider, a cycle that leaves the app without a socket module whenever `@nestjs/microservices` loads before `@nestjs/core` (the gateway then serves no WebSocket at all). 11.2.9 already carries `multer` 2.5.0. Lift the pin once the gateway's realtime e2e passes on a newer release.",
   "dependencies": {
     "@grpc/grpc-js": "^1.14.6",
-    "@nestjs/common": "11.2.9",
-    "@nestjs/microservices": "11.2.9",
+    "@nats-io/transport-node": "^3.5.0",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/microservices": "^12.6.3",
     "@synapsedesk/contracts": "*",
     "@synapsedesk/nest-common": "*",
     "rxjs": "^7.8.2"

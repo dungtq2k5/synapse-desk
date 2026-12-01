@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
-import { JetStreamModule } from '@synapsedesk/nest-common';
+import {
+  ENV_VALIDATION_OPTIONS,
+  JetStreamModule,
+} from '@synapsedesk/nest-common';
 import { ConfigModule } from '@nestjs/config';
 import { envValidationSchema } from './common/configs/env.validation';
 import { PrismaModule } from './modules/prisma/prisma.module';
@@ -24,7 +27,7 @@ import { InboundRejectionConsumer } from './modules/inbound-email/inbound-reject
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: envValidationSchema,
-      validationOptions: { allowUnknown: true },
+      validationOptions: ENV_VALIDATION_OPTIONS,
     }),
     JetStreamModule,
     // Domain E gained a database when in-app notifications landed.

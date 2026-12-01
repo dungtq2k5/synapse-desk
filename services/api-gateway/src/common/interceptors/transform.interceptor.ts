@@ -10,6 +10,7 @@ import { map, Observable } from 'rxjs';
 import type { Response } from 'express';
 import { RESPONSE_MESSAGE_KEY } from '../decorators/response-message.decorator';
 import type { SuccessResponse } from '../interfaces/http-response.interface';
+import { isSocketFrame } from '../utils/socket-frame.util';
 
 /**
  * Per-request bag on the Express response, for values only known at runtime.
@@ -53,6 +54,7 @@ export class TransformInterceptor<T> implements NestInterceptor<
     context: ExecutionContext,
     next: CallHandler<T>,
   ): Observable<SuccessResponse<T> | T> {
+    if (isSocketFrame(context)) return next.handle();
     if (context.getType<GqlContextType>() === 'graphql') {
       return next.handle();
     }

@@ -12,6 +12,7 @@ import { verify } from 'jsonwebtoken';
 import { AUTH_THROTTLER_TIER } from '../config/throttler.config';
 import { IS_AUTH_ROUTE_KEY } from '../decorators/auth-throttle.decorator';
 import { requestIp } from '../utils/client-ip';
+import { isSocketFrame } from '../utils/socket-frame.util';
 
 /**
  * Routes requests to ONE tier set instead of all of them.
@@ -31,6 +32,12 @@ import { requestIp } from '../utils/client-ip';
  */
 @Injectable()
 export class SmartThrottlerGuard extends ThrottlerGuard {
+  /** A socket frame isn't metered here: the realtime gateway meters its own. */
+  override canActivate(context: ExecutionContext): Promise<boolean> {
+    if (isSocketFrame(context)) return Promise.resolve(true);
+    return super.canActivate(context);
+  }
+
   // Not `logger`: ThrottlerGuard has a protected one of its own (named after
   // itself); this keeps the log context this guard's.
   private readonly log = new Logger(SmartThrottlerGuard.name);

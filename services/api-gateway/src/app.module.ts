@@ -2,6 +2,7 @@ import { OriginMiddleware } from './common/middleware/origin.middleware';
 import { JsonBodyMiddleware } from './common/middleware/json-body.middleware';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ENV_VALIDATION_OPTIONS } from '@synapsedesk/nest-common';
 import { ConfigService, ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { getThrottlerConfig } from './common/config/throttler.config';
@@ -47,9 +48,7 @@ import { MetricsModule } from './modules/metrics/metrics.module';
     ConfigModule.forRoot({
       isGlobal: true, // Makes ConfigService available globally
       validationSchema: envValidationSchema,
-      validationOptions: {
-        allowUnknown: true, // Ignore env variables that are not defined in the validation schema
-      },
+      validationOptions: ENV_VALIDATION_OPTIONS,
     }),
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],

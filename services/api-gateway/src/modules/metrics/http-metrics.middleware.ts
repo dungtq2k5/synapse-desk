@@ -87,13 +87,16 @@ function isPreflight(request: Request): boolean {
  * Nest mounts a middleware bound to a path as an Express route for every method
  * (`all()`), and a refusal there leaves `req.route` pointing at it. A handler's
  * route answers one method (no `@All()` handler; `no-all-routes.spec.ts` holds
- * that), so a route answering several is a middleware's, and its refusal is
- * `refused-before-routing`.
+ * that), so a route answering several, or every one (`all()`, which Express
+ * records as `{ _all: true }`), is a middleware's, and its refusal is
+ * `refused-before-routing`. Nest's own 404 under the prefix is such a route
+ * too, and counts as `unmatched`.
  */
 export function routeOf(request: Request, status: number): string {
   const route = request.route as
     { path?: string; methods?: Record<string, boolean> } | undefined;
-  if (route?.path && Object.keys(route.methods ?? {}).length === 1) {
+  const methods = Object.keys(route?.methods ?? {});
+  if (route?.path && methods.length === 1 && methods[0] !== '_all') {
     return `${request.baseUrl ?? ''}${route.path}`;
   }
 

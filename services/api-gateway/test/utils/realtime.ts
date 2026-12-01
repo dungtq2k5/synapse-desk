@@ -33,6 +33,7 @@ import { ACCESS_COOKIE, buildJwtPayload } from './auth';
 import { signAccessToken } from './tokens';
 import { VALIDATION_PIPE_OPTIONS } from '../../src/common/config/validation.config';
 import { assertRealtimeAttached } from '../../src/modules/realtime/realtime-attached';
+import { GatewayExpressAdapter } from '../../src/common/adapters/gateway-express.adapter';
 
 /**
  * The transports a client may be pinned to.
@@ -126,7 +127,9 @@ export async function bootstrapRealtimeTest(
   configure?.(builder);
 
   const moduleRef = await builder.compile();
-  const app = moduleRef.createNestApplication<NestExpressApplication>();
+  const app = moduleRef.createNestApplication<NestExpressApplication>(
+    new GatewayExpressAdapter(),
+  );
   const configService = app.get(ConfigService);
 
   app.set('trust proxy', 1);

@@ -1,5 +1,6 @@
 import { NestFactory, Reflector } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { GatewayExpressAdapter } from './common/adapters/gateway-express.adapter';
 import {
   apiBasePath,
   applyApiRouting,
@@ -44,9 +45,11 @@ async function bootstrap() {
   // stop it applying -- the same failure, arriving from an unrelated config
   // change. Locally it usually still works; in production every webhook 400s
   // and entitlements stop tracking while the app looks healthy.
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    rawBody: true,
-  });
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule,
+    new GatewayExpressAdapter(),
+    { rawBody: true },
+  );
 
   // One trusted proxy hop (the Ingress): Express reads `X-Forwarded-For` for
   // `req.protocol` and `req.hostname` by it. The client's IP comes from
