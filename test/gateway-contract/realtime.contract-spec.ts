@@ -16,7 +16,8 @@
 
 import { randomUUID } from 'node:crypto';
 import Redis from 'ioredis';
-import { connect, JSONCodec, type NatsConnection } from 'nats';
+import { connect, type NatsConnection } from '@nats-io/transport-node';
+import { encodeJson } from './nats-json';
 import { io, type Socket } from 'socket.io-client';
 import { sign } from 'jsonwebtoken';
 import {
@@ -134,7 +135,7 @@ describe('realtime across replicas, and the cache', () => {
     };
     nats.publish(
       TICKET_PATTERNS.created,
-      JSONCodec().encode({ pattern: TICKET_PATTERNS.created, data: event }),
+      encodeJson({ pattern: TICKET_PATTERNS.created, data: event }),
     );
     await nats.flush();
     await settle();
@@ -196,7 +197,7 @@ describe('realtime across replicas, and the cache', () => {
       };
       nats.publish(
         NOTIFICATION_REALTIME_PATTERNS.read,
-        JSONCodec().encode({
+        encodeJson({
           pattern: NOTIFICATION_REALTIME_PATTERNS.read,
           data: event,
         }),

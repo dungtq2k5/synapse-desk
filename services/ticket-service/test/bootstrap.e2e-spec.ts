@@ -5,7 +5,7 @@ import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { credentials, loadPackageDefinition } from '@grpc/grpc-js';
 import type { GrpcObject, ServiceClientConstructor } from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
-import { connect, NatsConnection } from 'nats';
+import { connect, type NatsConnection } from '@nats-io/transport-node';
 import {
   GRPC_CHANNEL_OPTIONS,
   GRPC_LOADER_OPTIONS,

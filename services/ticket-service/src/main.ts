@@ -23,7 +23,7 @@ import {
   JETSTREAM_STREAMS,
   createNatsTransport,
 } from '@synapsedesk/nest-common';
-import type { NatsConnection } from 'nats';
+import type { NatsConnection } from '@nats-io/transport-node';
 import { AppModule } from './app.module';
 import { AuditConsumer } from './modules/audit/audit.consumer';
 

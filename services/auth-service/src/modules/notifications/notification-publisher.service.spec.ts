@@ -98,16 +98,15 @@ describe('The publish sweep (unit)', () => {
       // The caller is mid-request. A registration that succeeded must not be
       // reported as failed because the welcome email could not be queued.
       // Against the REAL JetStreamPublisher, and against a SYNCHRONOUS throw:
-      // `jetstream()` on a closed connection throws rather than rejecting, so a
-      // publisher that only handled the promise would let this one through into
-      // the request. Stubbing `JetStreamPublisher` itself would assume the
+      // a client that throws rather than rejecting would get past a publisher
+      // that only handled the promise, into the request. Stubbing `JetStreamPublisher` itself would assume the
       // guarantee instead of testing it.
       jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
       const jetstream = new JetStreamPublisher({
-        jetstream: () => {
+        publish: () => {
           throw new Error('connection is closed');
         },
-      } as never);
+      });
       const publisher = new NotificationPublisher(jetstream);
 
       expect(() => publisher.sendEmail(command as never)).not.toThrow();
@@ -123,10 +122,8 @@ describe('The publish sweep (unit)', () => {
         .mockImplementation(() => {});
 
       const publisher = new JetStreamPublisher({
-        jetstream: () => ({
-          publish: () => Promise.reject(new Error('NATS is down')),
-        }),
-      } as never);
+        publish: () => Promise.reject(new Error('NATS is down')),
+      });
 
       publisher.publish(NOTIFICATION_PATTERNS.sendEmail, command, 'id-1');
 
@@ -145,10 +142,8 @@ describe('The publish sweep (unit)', () => {
       process.once('unhandledRejection', unhandled);
 
       const publisher = new JetStreamPublisher({
-        jetstream: () => ({
-          publish: () => Promise.reject(new Error('NATS is down')),
-        }),
-      } as never);
+        publish: () => Promise.reject(new Error('NATS is down')),
+      });
 
       publisher.publish(NOTIFICATION_PATTERNS.sendEmail, command, 'id-1');
 
@@ -198,10 +193,10 @@ describe('The publish sweep (unit)', () => {
       // Real JetStreamPublisher, synchronous throw — see the twin test above.
       jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
       const jetstream = new JetStreamPublisher({
-        jetstream: () => {
+        publish: () => {
           throw new Error('connection is closed');
         },
-      } as never);
+      });
       const publisher = new AuditPublisher(jetstream, {
         get: () => false,
       } as never);

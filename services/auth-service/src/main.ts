@@ -19,7 +19,7 @@ import {
   OPS_PACKAGE_NAMES,
   OPS_PROTO_PATHS,
 } from '@synapsedesk/grpc-proto';
-import type { NatsConnection } from 'nats';
+import type { NatsConnection } from '@nats-io/transport-node';
 import { AppModule } from './app.module';
 
 async function bootstrap() {

@@ -29,7 +29,8 @@
  * every queued notification goes with it. It refuses to run against a server
  * that is not local unless `--force` is passed.
  */
-import { connect } from 'nats';
+import { jetstreamManager } from '@nats-io/jetstream';
+import { connect } from '@nats-io/transport-node';
 
 const url = process.env.NATS_URL ?? 'nats://localhost:4222';
 const force = process.argv.includes('--force');
@@ -47,7 +48,7 @@ if (!isLocal && !force) {
 const connection = await connect({ servers: url });
 
 try {
-  const manager = await connection.jetstreamManager();
+  const manager = await jetstreamManager(connection);
 
   // Read the live list rather than importing JETSTREAM_STREAMS: this script
   // exists to clear state a PREVIOUS build left, and that build may have

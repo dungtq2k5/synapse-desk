@@ -3,7 +3,8 @@ import { waitUntil } from '@synapsedesk/testing/wait';
 import { INestApplication, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MicroserviceOptions } from '@nestjs/microservices';
-import { headers, NatsConnection } from 'nats';
+import { jetstream, jetstreamManager } from '@nats-io/jetstream';
+import { headers, type NatsConnection } from '@nats-io/transport-node';
 import { faker } from '@faker-js/faker';
 import {
   AUDIT_PATTERNS,
@@ -96,13 +97,11 @@ describe('AuditConsumer over NATS (e2e)', () => {
     const message = headers();
     message.set('Nats-Msg-Id', id);
 
-    await nats
-      .jetstream()
-      .publish(
-        AUDIT_PATTERNS.record,
-        new TextEncoder().encode(JSON.stringify(payload)),
-        { headers: message },
-      );
+    await jetstream(nats).publish(
+      AUDIT_PATTERNS.record,
+      new TextEncoder().encode(JSON.stringify(payload)),
+      { headers: message },
+    );
 
     return waitUntil(predicate, timeoutMs);
   }
@@ -136,7 +135,7 @@ describe('AuditConsumer over NATS (e2e)', () => {
     //
     // Deleting only what this suite NAMED, per the rule known-gaps #14 records.
     // The stream itself is left alone.
-    const manager = await nats.jetstreamManager();
+    const manager = await jetstreamManager(nats);
     await manager.consumers
       .delete(JETSTREAM_STREAMS.AUDIT.name, AUDIT_DURABLE)
       .catch(() => undefined);
@@ -174,7 +173,7 @@ describe('AuditConsumer over NATS (e2e)', () => {
 
     // Removed rather than left pending, so the next run starts empty. Without
     // this the consumer is the thing that leaks, not the messages.
-    const manager = await nats.jetstreamManager();
+    const manager = await jetstreamManager(nats);
     await manager.consumers
       .delete(JETSTREAM_STREAMS.AUDIT.name, AUDIT_DURABLE)
       .catch(() => undefined);
@@ -456,7 +455,7 @@ describe('AuditConsumer over NATS (e2e)', () => {
     faults.fail(prisma.auditLog, 'create', new Error('permanently broken'));
 
     const before = (
-      await nats.jetstreamManager().then((m) => m.streams.info('DLQ'))
+      await jetstreamManager(nats).then((m) => m.streams.info('DLQ'))
     ).state.messages;
 
     // `async` with nothing awaited, and it stays: `waitUntil` takes
@@ -468,7 +467,7 @@ describe('AuditConsumer over NATS (e2e)', () => {
 
     // MAX_DELIVER naks, each immediate, then the republish and the term.
     const parked = await waitUntil(async () => {
-      const manager = await nats.jetstreamManager();
+      const manager = await jetstreamManager(nats);
       const info = await manager.streams.info('DLQ');
 
       return info.state.messages > before;
@@ -487,7 +486,7 @@ describe('AuditConsumer over NATS (e2e)', () => {
     // inserted again: the dedupe guard bypassed rather than missing.
     faults.replace(Logger.prototype, 'error', (() => {}) as never);
 
-    const manager = await nats.jetstreamManager();
+    const manager = await jetstreamManager(nats);
     const before = (await manager.streams.info('DLQ')).state.messages;
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -516,7 +515,7 @@ describe('AuditConsumer over NATS (e2e)', () => {
     const warn = faults.replace(Logger.prototype, 'warn', (() => {}) as never);
     faults.replace(Logger.prototype, 'error', (() => {}) as never);
 
-    const manager = await nats.jetstreamManager();
+    const manager = await jetstreamManager(nats);
     const before = (await manager.streams.info('DLQ')).state.messages;
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -546,7 +545,7 @@ describe('AuditConsumer over NATS (e2e)', () => {
       (() => {}) as never,
     );
 
-    const manager = await nats.jetstreamManager();
+    const manager = await jetstreamManager(nats);
     const before = (await manager.streams.info('DLQ')).state.messages;
 
     await publishAndWait(

@@ -1,10 +1,11 @@
 import { Logger } from '@nestjs/common';
 import {
-  connect,
+  JetStreamApiError,
+  jetstreamManager,
   RetentionPolicy,
   StorageType,
-  type NatsConnection,
-} from 'nats';
+} from '@nats-io/jetstream';
+import { connect, type NatsConnection } from '@nats-io/transport-node';
 import { DUPLICATE_WINDOW_MS, JETSTREAM_STREAMS } from './jetstream.config';
 import { assertDurableStore } from '../configs/nats.config';
 
@@ -35,7 +36,7 @@ export async function ensureStream(
 
   await assertDurableStore(monitorUrl);
 
-  const manager = await connection.jetstreamManager();
+  const manager = await jetstreamManager(connection);
   const config = {
     name: spec.name,
     subjects: [...spec.subjects],
@@ -85,8 +86,7 @@ const STREAM_NAME_IN_USE = 10058;
 
 function isStreamNameInUse(error: unknown): boolean {
   return (
-    (error as { api_error?: { err_code?: number } })?.api_error?.err_code ===
-    STREAM_NAME_IN_USE
+    error instanceof JetStreamApiError && error.code === STREAM_NAME_IN_USE
   );
 }
 

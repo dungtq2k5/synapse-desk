@@ -1,11 +1,14 @@
 import { Logger } from '@nestjs/common';
 import {
   AckPolicy,
+  JetStreamApiError,
+  jetstream,
+  jetstreamManager,
+  type ConsumerMessages,
   type JetStreamManager,
   type JsMsg,
-  type NatsConnection,
-  type ConsumerMessages,
-} from 'nats';
+} from '@nats-io/jetstream';
+import type { NatsConnection } from '@nats-io/transport-node';
 import {
   ACK_WAIT_MS,
   dlqSubject,
@@ -47,8 +50,7 @@ const CONSUMER_NAME_IN_USE = 10148;
 
 function isConsumerNameInUse(error: unknown): boolean {
   return (
-    (error as { api_error?: { err_code?: number } })?.api_error?.err_code ===
-    CONSUMER_NAME_IN_USE
+    error instanceof JetStreamApiError && error.code === CONSUMER_NAME_IN_USE
   );
 }
 
@@ -159,7 +161,7 @@ export class PullConsumerRunner<T> {
   async start(): Promise<void> {
     const { connection, stream, durable, filterSubject } = this.options;
 
-    const manager = await connection.jetstreamManager();
+    const manager = await jetstreamManager(connection);
     const config = {
       durable_name: durable,
       filter_subject: filterSubject,
@@ -199,9 +201,7 @@ export class PullConsumerRunner<T> {
       await manager.consumers.update(stream, durable, config);
     }
 
-    const consumer = await connection
-      .jetstream()
-      .consumers.get(stream, durable);
+    const consumer = await jetstream(connection).consumers.get(stream, durable);
     this.messages = await consumer.consume();
 
     // Deliberately NOT awaited: this loop runs for the life of the process, and
@@ -302,7 +302,7 @@ export class PullConsumerRunner<T> {
     const dlq = dlqSubject(this.options.filterSubject);
 
     try {
-      await this.options.connection.jetstream().publish(dlq, message.data);
+      await jetstream(this.options.connection).publish(dlq, message.data);
     } catch (republishError) {
       // Terminating anyway. A message that cannot be parked is still a poison
       // message, and keeping it would block the queue to preserve a copy of the
