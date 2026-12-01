@@ -25,6 +25,27 @@ export enum OrgStatus {
 }
 
 /**
+ * Who set an organization's current status: a Super Admin, the tenant itself
+ * (finishing onboarding, deleting its workspace) or billing (a Stripe
+ * subscription event). Stored beside the status as `status_source`; NULL on a
+ * row whose status predates the column.
+ *
+ * Billing lifts only a restriction billing set (auth-service's entitlement
+ * writer); a restriction of unknown source is not billing's.
+ */
+export enum OrgStatusSource {
+  PLATFORM = 'PLATFORM',
+  TENANT = 'TENANT',
+  BILLING = 'BILLING',
+}
+
+/** The statuses that take access away, as opposed to the ones that grant it. */
+export const RESTRICTING_ORG_STATUSES: readonly OrgStatus[] = [
+  OrgStatus.SUSPENDED_PAST_DUE,
+  OrgStatus.FROZEN,
+];
+
+/**
  * What a tenant may do in each lifecycle state (api-endpoints-plan).
  *
  * The table is the whole policy, declared once so the gateway gate and any

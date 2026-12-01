@@ -4,6 +4,8 @@ import {
   BillingEventSource,
   BillingEventStatus,
   OrgStatus,
+  OrgStatusSource,
+  RESTRICTING_ORG_STATUSES,
   PlanEntitlements,
   STRIPE_DUNNING_EVENTS,
   STRIPE_ENTITLEMENT_EVENTS,
@@ -299,7 +301,6 @@ export class EntitlementWriterService {
         // zeroes the counter. That is correct at a renewal and is why the
         // manual reset endpoint is now break-glass.
         ...(cycleStart ? { billingCycleStart: cycleStart } : {}),
-        ...(status ? { status } : {}),
         // The period facts the billing page reads instead of calling Stripe:
         // state, delivered here like `status`. A missing period end leaves the
         // column as it was, for the reason `periodStartOf` gives.
@@ -308,6 +309,8 @@ export class EntitlementWriterService {
         ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
       },
     });
+
+    if (status) await this.applyStatus(organizationId, status);
 
     // A tenant with no prior row cannot have "changed" — but there is no such
     // tenant on this path, since the organization was resolved by
@@ -318,6 +321,39 @@ export class EntitlementWriterService {
     return GRANT_COLUMNS.some(
       (column) => String(before[column]) !== String(entitlements[column]),
     );
+  }
+
+  /**
+   * Writes the status Stripe implies, unless the tenant is under a restriction
+   * (`RESTRICTING_ORG_STATUSES`) billing didn't set: a Super Admin's freeze, or
+   * the tenant's own delete, stays until a Super Admin lifts it. A restriction
+   * of unknown source (NULL) counts as not billing's.
+   *
+   * The condition is in the `WHERE`, not read beforehand, so a freeze that
+   * lands between this event's read and its write still wins.
+   */
+  private async applyStatus(
+    organizationId: string,
+    status: string,
+  ): Promise<void> {
+    const { count } = await this.prisma
+      .unscoped('cross-tenant job')
+      .organization.updateMany({
+        where: {
+          id: organizationId,
+          OR: [
+            { status: { notIn: [...RESTRICTING_ORG_STATUSES] } },
+            { statusSource: OrgStatusSource.BILLING },
+          ],
+        },
+        data: { status, statusSource: OrgStatusSource.BILLING },
+      });
+
+    if (count === 0) {
+      this.logger.warn(
+        `Kept organization ${organizationId}'s status: a restriction billing didn't set, which Stripe's ${status} does not lift`,
+      );
+    }
   }
 
   /**

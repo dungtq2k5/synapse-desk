@@ -39,6 +39,7 @@ import {
   EmailTemplateName,
   InvitationStatus,
   OrgStatus,
+  OrgStatusSource,
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_DOCUMENT_BYTES,
@@ -869,7 +870,7 @@ export class OrganizationsService {
 
     const organization = await this.prisma.scoped(context).organization.update({
       where: { id: existing.id },
-      data: { status: OrgStatus.ACTIVE },
+      data: { status: OrgStatus.ACTIVE, statusSource: OrgStatusSource.TENANT },
     });
 
     this.audit.record(context, {
@@ -913,7 +914,7 @@ export class OrganizationsService {
       // FROZEN rather than a `deleted_at` stamp: the row must stay resolvable
       // for the platform to finalise or reverse, and FROZEN is the status the
       // rest of the system already reads as "no access".
-      data: { status: OrgStatus.FROZEN },
+      data: { status: OrgStatus.FROZEN, statusSource: OrgStatusSource.TENANT },
     });
 
     let revokedSessionCount = 0;

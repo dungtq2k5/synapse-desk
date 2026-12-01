@@ -43,6 +43,10 @@ model Organization {
   // every writer (the Stripe webhook, the platform, onboarding) moves it.
   // NULL on a row older than the column: unknown, never guessed.
   statusChangedAt     DateTime? @default(now()) @map("status_changed_at") @db.Timestamptz
+  // Who set `status` (`OrgStatusSource`: PLATFORM, TENANT, BILLING), written
+  // with it by every writer. Billing lifts only a restriction it set. NULL on
+  // a row older than the column: unknown, never guessed, and never billing's.
+  statusSource        String?   @map("status_source") @db.VarChar(20)
   enforceTwoFactor    Boolean   @default(false) @map("enforce_two_factor")
   allowedEmailDomains String[]  @map("allowed_email_domains") @db.VarChar(255)
 

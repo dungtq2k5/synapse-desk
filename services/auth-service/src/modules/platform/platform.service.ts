@@ -40,6 +40,7 @@ import {
   ORG_STATUS_TRANSITIONS,
   ORGANIZATION_SORTABLE_FIELDS,
   OrgStatus,
+  OrgStatusSource,
   SystemRoleName,
   USER_SORTABLE_FIELDS,
   FREE_TIER_ORGANIZATION_GRANTS,
@@ -455,7 +456,7 @@ export class PlatformService {
       .unscoped('platform')
       .organization.update({
         where: { id: existing.id },
-        data: { status: to },
+        data: { status: to, statusSource: OrgStatusSource.PLATFORM },
         include: ORGANIZATION_COUNTS,
       });
 

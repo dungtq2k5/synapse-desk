@@ -16,6 +16,7 @@ import {
   SystemRoleName,
   limitAlertStateKey,
   quotaCounterKey,
+  OrgStatusSource,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
 import {
@@ -437,6 +438,12 @@ describe('Platform (e2e)', () => {
               ctx,
             );
             expect(result.organization!.status).toBe(toProtoOrgStatus(to));
+            // Recorded as the platform's, so billing can't lift it.
+            await expect(
+              fx.prisma.organization
+                .findUniqueOrThrow({ where: { id: org.id } })
+                .then((row) => row.statusSource),
+            ).resolves.toBe(OrgStatusSource.PLATFORM);
           } else {
             await expectRpc(
               platform.setOrganizationStatus(
