@@ -28,6 +28,7 @@ import { sign } from 'jsonwebtoken';
 import { io } from 'socket.io-client';
 import {
   CLIENT_EVENTS,
+  CONNECTION_REFUSED_CODES,
   ORG_STATUS_ACCESS,
   OrgStatus,
   REALTIME_EVENTS,
@@ -827,7 +828,102 @@ describe('the tenant lifecycle gate', () => {
     return socket;
   };
 
-  rowFor('Tickets').each([OrgStatus.SUSPENDED_PAST_DUE, OrgStatus.FROZEN])(
+  /**
+   * Opens a socket and waits for the server's answer: `ready`, or the
+   * `connection:refused` frame and the close that follows it.
+   */
+  const handshake = (claims: Record<string, unknown> = {}) =>
+    new Promise<{ ready: boolean; refused?: unknown; reason?: string }>(
+      (resolve, reject) => {
+        const socket = io(`${gateway.wsUrl}${REALTIME_SOCKET.namespace}`, {
+          transports: ['websocket'],
+          reconnection: false,
+          forceNew: true,
+          extraHeaders: headers([], claims),
+        });
+        let refused: unknown;
+        const timer = setTimeout(() => reject(new Error('no answer')), 10_000);
+        socket.once(REALTIME_EVENTS.connectionReady, () => {
+          clearTimeout(timer);
+          resolve({ ready: true });
+          socket.close();
+        });
+        socket.on(REALTIME_EVENTS.connectionRefused, (frame: unknown) => {
+          refused = frame;
+        });
+        socket.once('disconnect', (reason) => {
+          clearTimeout(timer);
+          resolve({ ready: false, refused, reason });
+        });
+        socket.once('connect_error', (error) => {
+          clearTimeout(timer);
+          resolve({ ready: false, reason: `connect_error: ${error.message}` });
+        });
+      },
+    );
+
+  rowFor('Tickets')(
+    "**a frozen workspace is refused at the socket handshake**, with the gate's words and status",
+    async () => {
+      // Over HTTP a frozen workspace may only sign in; over the socket it may
+      // not even connect, or it would keep reading its rooms.
+      tenantIs(OrgStatus.FROZEN);
+
+      const answer = await handshake();
+
+      expect(statusCalls()).toHaveLength(1);
+      expect(answer.ready).toBe(false);
+      expect(answer.refused).toMatchObject({
+        success: false,
+        data: {
+          code: CONNECTION_REFUSED_CODES.organizationUnavailable,
+          organizationStatus: OrgStatus.FROZEN,
+        },
+      });
+      const { message } = answer.refused as { message: string };
+      expect(message.replace(/[.!]$/u, '')).toBe(
+        REFUSAL.FROZEN.replace(/[.!]$/u, ''),
+      );
+    },
+  );
+
+  rowFor('Tickets')(
+    'a closed workspace is refused at the handshake, with no status',
+    async () => {
+      tenantIs(OrgStatus.ACTIVE, true);
+
+      const answer = await handshake();
+
+      expect(answer.ready).toBe(false);
+      expect(answer.refused).toMatchObject({
+        data: { code: CONNECTION_REFUSED_CODES.organizationUnavailable },
+      });
+      expect((answer.refused as { data: object }).data).not.toHaveProperty(
+        'organizationStatus',
+      );
+    },
+  );
+
+  rowFor('Tickets')(
+    "a past-due workspace still connects, and a Super Admin connects whatever a tenant's status",
+    async () => {
+      tenantIs(OrgStatus.SUSPENDED_PAST_DUE);
+      await expect(handshake()).resolves.toEqual({ ready: true });
+
+      tenantIs(OrgStatus.FROZEN);
+      await expect(
+        handshake({
+          sub: 'aaaaaaaa-0000-4000-8000-aaaaaaaaaaaa',
+          organizationId: null,
+          isSuperAdmin: true,
+        }),
+      ).resolves.toEqual({ ready: true });
+    },
+  );
+
+  // Past-due only: a frozen workspace never gets a socket to write on (the
+  // handshake row above).
+  rowFor('Tickets').each([OrgStatus.SUSPENDED_PAST_DUE])(
     '**a %s workspace cannot write over the socket**: `message:send` is refused as HTTP refuses a write',
     async (status) => {
       // The HTTP gate is an interceptor, and no interceptor sees a socket

@@ -37,6 +37,7 @@ import {
   ticketRoom,
   userRoom,
   OrgAccess,
+  OrgStatus,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { SecureGateway } from '../../common/decorators/secure-gateway.decorator';
@@ -76,12 +77,20 @@ import { isAgent, orgAgentsRoom } from './agents';
 import { TicketViewers } from './ticket-viewers.service';
 import { TicketReferences } from '../tickets/ticket-references.service';
 import { socketIp } from '../../common/utils/client-ip';
-import { OrganizationStatusService } from '../../common/organization-status/organization-status.service';
+import {
+  type OrganizationState,
+  OrganizationStatusService,
+} from '../../common/organization-status/organization-status.service';
 import { organizationRefusal } from '../../common/organization-status/organization-refusal';
 
 /** Why a handshake was refused: the label of `websocket_handshakes_refused_total`. */
 type HandshakeRefusal =
-  'flood' | 'failed-handshakes' | 'per-user' | 'unauthenticated';
+  | 'flood'
+  | 'failed-handshakes'
+  | 'per-user'
+  | 'unauthenticated'
+  | 'organization-unavailable'
+  | 'service-unavailable';
 
 /** What a handshake's cookie proves; see `RealtimeGateway.identify`. */
 type HandshakeIdentity =
@@ -189,6 +198,47 @@ export class RealtimeGateway
       if (await this.revokedSessions.isRevoked(payload.sid)) {
         throw new WsException('Session revoked');
       }
+      // The organization's status, read as HTTP reads it for a read: a frozen
+      // or closed workspace is refused here, with the gate's own words.
+      let refusal: HttpException | null;
+      try {
+        refusal = await this.readRefusal(payload);
+      } catch (error) {
+        // Not the caller's fault, and not a reason to sign in again: the
+        // status couldn't be read at all (no cached answer, auth-service
+        // unreachable). HTTP answers this 503; the socket says the same, and
+        // the client retries after a wait.
+        this.metrics.websocketHandshakesRefused.inc({
+          reason: 'service-unavailable',
+        });
+        this.logger.warn(
+          `Refused socket ${client.id}: organization ${payload.organizationId}'s status couldn't be read: ${formatErrorMsg(error)}`,
+        );
+        this.refuse(
+          client,
+          CONNECTION_REFUSED_CODES.serviceUnavailable,
+          clientSafeMessage(error, {
+            isProduction: this.isProduction,
+            logger: this.logger,
+            context: 'the socket handshake',
+          }),
+        );
+        return;
+      }
+      if (refusal) {
+        this.metrics.websocketHandshakesRefused.inc({
+          reason: 'organization-unavailable',
+        });
+        this.logger.warn(
+          `Refused socket ${client.id}: organization ${payload.organizationId} refuses reads`,
+        );
+        client.emit(
+          REALTIME_EVENTS.connectionRefused,
+          organizationRefusedFrame(refusal),
+        );
+        client.disconnect(true);
+        return;
+      }
       // `client.data` is typed `any` by socket.io — this is the one write to
       // it, and `requireUser()` below is the one read, so the unsafety is
       // contained to two lines rather than spread across every handler.
@@ -286,6 +336,41 @@ export class RealtimeGateway
       data: { code },
     } satisfies WsRefusal<ConnectionRefusedPayloadDto>);
     client.disconnect(true);
+  }
+
+  /**
+   * Closes this replica's sockets in an organization whose new status refuses
+   * reads (frozen, or closed), each told why first. Every replica runs it from
+   * `organization.status_changed`, so the local room is the right reach: a
+   * room-wide broadcast would reach each socket once per replica.
+   *
+   * A Super Admin's socket is in no `org:` room, so it stays.
+   */
+  closeOrganization(organizationId: string, state: OrganizationState): void {
+    const refusal = organizationRefusal(state, OrgAccess.READ);
+    if (!refusal) return;
+
+    const room = this.server.local.in(orgRoom(organizationId));
+    room.emit(
+      REALTIME_EVENTS.connectionRefused,
+      organizationRefusedFrame(refusal),
+    );
+    room.disconnectSockets(true);
+    this.logger.log(
+      `Closed organization ${organizationId}'s sockets on this replica: its status refuses reads`,
+    );
+  }
+
+  /** The refusal a tenant's socket gets for reading, or null (a Super Admin passes). */
+  private async readRefusal(
+    payload: JwtPayload,
+  ): Promise<HttpException | null> {
+    if (payload.isSuperAdmin || !payload.organizationId) return null;
+
+    return organizationRefusal(
+      await this.organizationStatus.get(payload.organizationId),
+      OrgAccess.READ,
+    );
   }
 
   /**
@@ -1181,4 +1266,28 @@ export class RealtimeGateway
   relayToRooms(rooms: RealtimeRoom[]) {
     return this.server.local.to(rooms);
   }
+}
+
+/**
+ * `connection:refused` for a workspace whose status refuses reads:
+ * `ORGANIZATION_UNAVAILABLE`, the gate's sentence, and the status (absent for
+ * a closed workspace, as over HTTP).
+ */
+function organizationRefusedFrame(
+  refusal: HttpException,
+): WsRefusal<ConnectionRefusedPayloadDto> {
+  const { details } = refusal as {
+    details?: { organizationStatus?: OrgStatus };
+  };
+
+  return {
+    success: false,
+    message: refusal.message,
+    data: {
+      code: CONNECTION_REFUSED_CODES.organizationUnavailable,
+      ...(details?.organizationStatus && {
+        organizationStatus: details.organizationStatus,
+      }),
+    },
+  };
 }

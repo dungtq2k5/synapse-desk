@@ -743,4 +743,32 @@ describe('Organizations (e2e)', () => {
       );
     });
   });
+
+  // ------------------------------------------- organization.status_changed
+
+  describe('organization.status_changed', () => {
+    it('finishing onboarding publishes ACTIVE', async () => {
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { status: OrgStatus.PENDING_ONBOARDING },
+      });
+      await createDepartment(fx.prisma, t.org.id);
+      await addMember(fx.prisma, t.org.id);
+
+      await organizations.completeOnboarding({}, ctx(t));
+
+      expect(fx.statusChanged).toHaveBeenCalledWith(
+        expect.objectContaining({ id: t.org.id, status: OrgStatus.ACTIVE }),
+      );
+    });
+
+    it("the tenant's own delete publishes FROZEN", async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+
+      await organizations.deleteOrganization({ reason: 'done' }, ctx(t));
+
+      expect(fx.statusChanged).toHaveBeenCalledWith(
+        expect.objectContaining({ id: t.org.id, status: OrgStatus.FROZEN }),
+      );
+    });
+  });
 });

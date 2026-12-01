@@ -19,6 +19,7 @@ import { BillingEventPublisher } from './billing-event.publisher';
 import { StripeService } from './stripe.service';
 import { PlanCatalogService } from './plan-catalog.service';
 import { DunningService } from './dunning.service';
+import { OrganizationStatusPublisher } from '../organizations/organization-status.publisher';
 
 /** What the writer decided, for the response and for the tests. */
 export type WriteOutcome = {
@@ -55,6 +56,7 @@ export class EntitlementWriterService {
     private readonly events: BillingEventPublisher,
     private readonly planCatalog: PlanCatalogService,
     private readonly dunning: DunningService,
+    private readonly statusPublisher: OrganizationStatusPublisher,
   ) {}
 
   /**
@@ -353,7 +355,18 @@ export class EntitlementWriterService {
       this.logger.warn(
         `Kept organization ${organizationId}'s status: a restriction billing didn't set, which Stripe's ${status} does not lift`,
       );
+
+      return;
     }
+
+    this.statusPublisher.publish(
+      await this.prisma
+        .unscoped('cross-tenant job')
+        .organization.findUniqueOrThrow({
+          where: { id: organizationId },
+          select: { id: true, status: true, deletedAt: true },
+        }),
+    );
   }
 
   /**

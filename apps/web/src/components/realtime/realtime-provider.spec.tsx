@@ -143,6 +143,39 @@ describe('the realtime provider', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('ORGANIZATION_UNAVAILABLE never reconnects, and reads the viewer again', () => {
+    // A frozen or closed workspace: reconnecting can't help. The viewer's
+    // status, read again, takes the shell to the frozen page.
+    jest.useFakeTimers();
+    const calls = stubApi({});
+    const { socket, invalidate } = setup();
+
+    act(() => refuse(socket, CONNECTION_REFUSED_CODES.organizationUnavailable));
+    act(() => jest.advanceTimersByTime(60_000));
+
+    expect(socket.connects).toBe(1);
+    expect(calls).toHaveLength(0);
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['/api/v1/users/me'],
+    });
+  });
+
+  it('SERVICE_UNAVAILABLE waits and retries, without asking for the session', () => {
+    // The organization's status couldn't be read: an outage, not a session.
+    jest.useFakeTimers();
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+    const calls = stubApi({});
+    const { socket } = setup();
+
+    act(() => refuse(socket, CONNECTION_REFUSED_CODES.serviceUnavailable));
+    act(() => jest.advanceTimersByTime(999));
+    expect(socket.connects).toBe(1);
+    act(() => jest.advanceTimersByTime(1));
+
+    expect(socket.connects).toBe(2);
+    expect(calls).toHaveLength(0);
+  });
+
   it('being ready again resets the wait', () => {
     jest.useFakeTimers();
     jest.spyOn(Math, 'random').mockReturnValue(0);

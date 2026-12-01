@@ -1,7 +1,10 @@
 import { faker } from '@faker-js/faker';
 import {
   CLIENT_EVENTS,
+  CONNECTION_REFUSED_CODES,
   DOCUMENT_PATTERNS,
+  ORGANIZATION_PATTERNS,
+  OrgStatus,
   REALTIME_EVENTS,
   TICKET_PATTERNS,
   TicketSource,
@@ -238,6 +241,36 @@ describe('Realtime across two gateway replicas (e2e)', () => {
       await settle();
 
       expect([seenOnB(), echoed()]).toEqual([1, 0]);
+    });
+
+    it("**a freeze closes the workspace's sockets on EVERY replica, once each**", async () => {
+      // One event, heard by every replica; each closes its own sockets. The
+      // event reaches a replica whether or not it served the freeze.
+      const frozen = faker.string.uuid();
+      const connect = (fx: RealtimeFixture) =>
+        fx.connectClient({ organizationId: frozen });
+      const sockets = [await connect(a), await connect(b!)];
+      const refusals = sockets.map((socket) =>
+        counter(
+          socket,
+          REALTIME_EVENTS.connectionRefused,
+          (frame: { data?: { code?: string } }) =>
+            frame.data?.code ===
+            CONNECTION_REFUSED_CODES.organizationUnavailable,
+        ),
+      );
+
+      await a.publishOn(ORGANIZATION_PATTERNS.statusChanged, {
+        pattern: ORGANIZATION_PATTERNS.statusChanged,
+        organizationId: frozen,
+        status: OrgStatus.FROZEN,
+        deleted: false,
+        occurredAt: new Date().toISOString(),
+      });
+      await settle();
+
+      expect(refusals.map((seen) => seen())).toEqual([1, 1]);
+      expect(sockets.map((socket) => socket.connected)).toEqual([false, false]);
     });
   });
 });

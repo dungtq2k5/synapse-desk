@@ -1,4 +1,4 @@
-import type { ConnectionRefusedCode } from '@synapsedesk/contracts';
+import type { ConnectionRefusedCode, OrgStatus } from '@synapsedesk/contracts';
 /**
  * @file The `data` half of every SERVER→CLIENT frame this gateway builds itself.
  *
@@ -37,6 +37,11 @@ export class ConnectionReadyPayloadDto {
 /** `connection:refused` — why the socket is about to be disconnected. */
 export class ConnectionRefusedPayloadDto {
   code!: ConnectionRefusedCode;
+  /**
+   * With `ORGANIZATION_UNAVAILABLE`: the organization's status (`FROZEN`).
+   * Absent for a closed workspace, as over HTTP.
+   */
+  organizationStatus?: OrgStatus;
 }
 
 /** `ticket:joined` — confirms an authorized `ticket:join`. */

@@ -195,6 +195,7 @@ describe('JetStream retry constants (unit)', () => {
           'IN_APP_NOTIFICATION_PATTERN',
           'NOTIFICATION_PATTERNS',
           'NOTIFICATION_REALTIME_PATTERNS',
+          'ORGANIZATION_PATTERNS',
           'STORAGE_PATTERNS',
           'TICKET_PATTERNS',
         ]),

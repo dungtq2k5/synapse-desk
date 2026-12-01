@@ -63,6 +63,7 @@ import { LIMIT_ALERT_REDIS } from '../limit-alerts/limit-alerts.module';
 import { SessionsService } from '../sessions/sessions.service';
 import { AuthService } from '../auth/auth.service';
 import { OrganizationsService } from '../organizations/organizations.service';
+import { OrganizationStatusPublisher } from '../organizations/organization-status.publisher';
 import { NotificationPublisher } from '../notifications/notification-publisher.service';
 import { RolesService } from '../roles/roles.service';
 import { toOrganizationResponse } from '../organizations/organization.mapper';
@@ -110,6 +111,7 @@ export class PlatformService {
     private readonly authService: AuthService,
     private readonly notifications: NotificationPublisher,
     private readonly organizations: OrganizationsService,
+    private readonly statusPublisher: OrganizationStatusPublisher,
   ) {}
 
   // ---------------------------------------------------------------- Tenants
@@ -459,6 +461,7 @@ export class PlatformService {
         data: { status: to, statusSource: OrgStatusSource.PLATFORM },
         include: ORGANIZATION_COUNTS,
       });
+    this.statusPublisher.publish(organization);
 
     // Losing access is immediate; regaining it needs no session surgery.
     let revokedSessionCount = 0;
@@ -558,10 +561,13 @@ export class PlatformService {
     const existing = await this.load(request.organizationId);
     const actorId = requireActor(context);
 
-    await this.prisma.unscoped('platform').organization.update({
-      where: { id: existing.id },
-      data: softDeleteData(actorId),
-    });
+    const offboarded = await this.prisma
+      .unscoped('platform')
+      .organization.update({
+        where: { id: existing.id },
+        data: softDeleteData(actorId),
+      });
+    this.statusPublisher.publish(offboarded);
 
     const revokedSessionCount = await this.revokeAllTenantSessions(existing.id);
 
@@ -616,6 +622,7 @@ export class PlatformService {
       existing.id,
       restoreData(),
     );
+    this.statusPublisher.publish(organization);
 
     this.audit.record(context, {
       action: AuditAction.PLATFORM_ORGANIZATION_RESTORED,

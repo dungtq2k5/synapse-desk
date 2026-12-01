@@ -1102,4 +1102,49 @@ describe('Platform (e2e)', () => {
       );
     });
   });
+
+  // ------------------------------------------- organization.status_changed
+
+  describe('organization.status_changed', () => {
+    // Every gateway replica closes a frozen tenant's sockets from this event,
+    // so each write that moves the status or `deleted_at` must publish it.
+    it('a status change publishes the new status', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+
+      await platform.setOrganizationStatus(
+        {
+          organizationId: t.org.id,
+          status: toProtoOrgStatus(OrgStatus.FROZEN),
+          reason: 'abuse',
+        },
+        ctx,
+      );
+
+      expect(fx.statusChanged).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: t.org.id,
+          status: OrgStatus.FROZEN,
+          deletedAt: null,
+        }),
+      );
+    });
+
+    it('offboarding publishes the organization as deleted, and restoring as not', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+
+      await platform.offboardOrganization(
+        { organizationId: t.org.id, reason: 'churned' },
+        ctx,
+      );
+      expect(fx.statusChanged).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: t.org.id, deletedAt: expect.any(Date) }),
+      );
+
+      await platform.restoreOrganization({ organizationId: t.org.id }, ctx);
+      expect(fx.statusChanged).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: t.org.id, deletedAt: null }),
+      );
+      expect(fx.statusChanged).toHaveBeenCalledTimes(2);
+    });
+  });
 });

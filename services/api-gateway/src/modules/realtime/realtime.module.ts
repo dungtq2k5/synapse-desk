@@ -12,6 +12,7 @@ import { PresenceService } from './presence.service';
 import { WsThrottlerService } from './ws-throttler.service';
 import { RevokedSocketSweep } from './revoked-socket.sweep';
 import { TicketViewers } from './ticket-viewers.service';
+import { OrganizationStatusConsumer } from './organization-status.consumer';
 
 /**
  * Imports AuthModule for `JwtService` — the handshake verifies the SAME
@@ -19,7 +20,7 @@ import { TicketViewers } from './ticket-viewers.service';
  * A second verification path would be a second thing to keep in step with key
  * rotation, and the one that gets forgotten is the one nobody exercises.
  *
- * Both consumers are `controllers` rather than providers: their
+ * The consumers are `controllers` rather than providers: their
  * `@EventPattern` handlers are registered by Nest's transport discovery, which
  * only walks controllers.
  */
@@ -32,6 +33,8 @@ import { TicketViewers } from './ticket-viewers.service';
     TicketEventsConsumer,
     NotificationEventsConsumer,
     DocumentEventsConsumer,
+    // Closes a frozen tenant's sockets on this replica.
+    OrganizationStatusConsumer,
   ],
   providers: [
     RealtimeGateway,

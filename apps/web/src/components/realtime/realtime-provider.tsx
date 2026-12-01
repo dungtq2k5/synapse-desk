@@ -1,6 +1,9 @@
 'use client';
 
-import { browserFetch } from '@synapsedesk/api-client';
+import {
+  browserFetch,
+  getUsersControllerGetCurrentUserV1QueryKey,
+} from '@synapsedesk/api-client';
 import {
   CONNECTION_REFUSED_CODES,
   REALTIME_EVENTS,
@@ -76,9 +79,13 @@ export function reconnectDelay(
  *   before the server has checked the cookie and joined the identity rooms.
  * - **A refusal says why** (`connection:refused`, then the disconnect).
  *   `UNAUTHENTICATED`: a call through the browser fetcher refreshes the
- *   cookies (or goes to sign-in), then the socket reconnects once. Anything
- *   else, or a second refusal in a row, waits {@link reconnectDelay} first;
- *   being ready again resets the wait.
+ *   cookies (or goes to sign-in), then the socket reconnects once.
+ *   `ORGANIZATION_UNAVAILABLE` (a frozen or closed workspace): no reconnect;
+ *   `/users/me` is read again, as for an HTTP refusal naming the status, and
+ *   the shell shows what HTTP shows. Anything else (`RATE_LIMITED`,
+ *   `SERVICE_UNAVAILABLE`), or a second refusal in a row, waits
+ *   {@link reconnectDelay} first, without asking for the session; being ready
+ *   again resets the wait.
  * - **Events update the query cache;** they aren't a second store. What the
  *   list needs is invalidated here; a ticket's page handles its own room.
  */
@@ -150,7 +157,16 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       if (reason !== 'io server disconnect') return;
       const code = refusedFor;
       refusedFor = undefined;
-      if (code === CONNECTION_REFUSED_CODES.unauthenticated && !refreshed) {
+      if (code === CONNECTION_REFUSED_CODES.organizationUnavailable) {
+        // Reconnecting can't help. The viewer's status, read again, takes the
+        // app to the frozen page, which unmounts this provider.
+        void queryClient.invalidateQueries({
+          queryKey: getUsersControllerGetCurrentUserV1QueryKey(),
+        });
+      } else if (
+        code === CONNECTION_REFUSED_CODES.unauthenticated &&
+        !refreshed
+      ) {
         void reauthenticate();
       } else {
         reconnectLater();

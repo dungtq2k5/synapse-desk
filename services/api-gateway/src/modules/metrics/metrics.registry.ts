@@ -111,8 +111,10 @@ export class MetricsRegistry {
 
   /**
    * Socket handshakes refused, by `reason`: one of the three limits (`flood`,
-   * `failed-handshakes`, `per-user`) or `unauthenticated`. What an alert on
-   * the shed would read.
+   * `failed-handshakes`, `per-user`), `unauthenticated`,
+   * `organization-unavailable` (a frozen or closed workspace), or
+   * `service-unavailable` (the status couldn't be read). What an alert on the
+   * shed would read.
    */
   readonly websocketHandshakesRefused: Counter<'reason'>;
 
@@ -208,7 +210,7 @@ export class MetricsRegistry {
     this.websocketHandshakesRefused = this.counter({
       name: 'websocket_handshakes_refused_total',
       help: 'WebSocket handshakes refused, by reason.',
-      // A fixed set of four, never an address or a user.
+      // A fixed set of six, never an address or a user.
       labelNames: ['reason'],
     });
 

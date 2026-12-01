@@ -20,6 +20,8 @@ import {
   TicketSource,
   TicketStatus,
   type TicketViewersPayload,
+  CONNECTION_REFUSED_CODES,
+  ORGANIZATION_PATTERNS,
 } from '@synapsedesk/contracts';
 import {
   ACCESS_COOKIE,
@@ -250,6 +252,145 @@ describe('the real-time relay (e2e)', () => {
           });
         }),
       ).resolves.toBeUndefined();
+    });
+  });
+
+  // ------------------------------------- a workspace whose status refuses reads
+
+  describe('a workspace that refuses reads (gap 76)', () => {
+    /** The `connection:refused` frame, and that the server then closed it. */
+    const refusalOf = (socket: ReturnType<typeof fx.connectRaw>) =>
+      new Promise<unknown>((resolve, reject) => {
+        let frame: unknown;
+        const timer = setTimeout(() => reject(new Error('still open')), 5_000);
+        socket.on(REALTIME_EVENTS.connectionRefused, (refused: unknown) => {
+          frame = refused;
+        });
+        socket.on('disconnect', (reason) => {
+          clearTimeout(timer);
+          if (reason === 'io server disconnect') resolve(frame);
+          else reject(new Error(`closed by ${reason}`));
+        });
+      });
+
+    const statusIs = (status: OrgStatus, deleted = false) =>
+      fx.stubs.organization.getOrganizationStatus.mockReturnValue(
+        of({ status: toProtoOrgStatus(status), deleted }),
+      );
+
+    // The fixture's default, back after each row: an override would outlive it.
+    afterEach(() => statusIs(OrgStatus.ACTIVE));
+
+    const cookieFor = (organizationId: string) =>
+      `${ACCESS_COOKIE}=${signAccessToken(buildJwtPayload({ organizationId }))}`;
+
+    it('**refuses a frozen workspace at the handshake, saying why**', async () => {
+      statusIs(OrgStatus.FROZEN);
+
+      const frame = await refusalOf(
+        fx.connectRaw(cookieFor(faker.string.uuid())),
+      );
+
+      expect(frame).toEqual({
+        success: false,
+        message: 'This workspace is frozen. Contact support to restore access.',
+        data: {
+          code: CONNECTION_REFUSED_CODES.organizationUnavailable,
+          organizationStatus: OrgStatus.FROZEN,
+        },
+      });
+    });
+
+    it('refuses a closed workspace, with no status, as HTTP does', async () => {
+      statusIs(OrgStatus.ACTIVE, true);
+
+      const frame = await refusalOf(
+        fx.connectRaw(cookieFor(faker.string.uuid())),
+      );
+
+      expect(frame).toEqual({
+        success: false,
+        message:
+          'This workspace has been closed. Contact support if this is unexpected.',
+        data: { code: CONNECTION_REFUSED_CODES.organizationUnavailable },
+      });
+    });
+
+    it("**closes an open socket when its workspace is frozen**, and no other workspace's", async () => {
+      const frozen = faker.string.uuid();
+      const member = await fx.connectClient({ organizationId: frozen });
+      const neighbour = await fx.connectClient({
+        organizationId: faker.string.uuid(),
+      });
+      const refused = refusalOf(member);
+
+      await fx.publishOn(ORGANIZATION_PATTERNS.statusChanged, {
+        pattern: ORGANIZATION_PATTERNS.statusChanged,
+        organizationId: frozen,
+        status: OrgStatus.FROZEN,
+        deleted: false,
+        occurredAt: new Date().toISOString(),
+      });
+
+      await expect(refused).resolves.toMatchObject({
+        data: {
+          code: CONNECTION_REFUSED_CODES.organizationUnavailable,
+          organizationStatus: OrgStatus.FROZEN,
+        },
+      });
+      expect(neighbour.connected).toBe(true);
+    });
+
+    it('**a status that cannot be read is SERVICE_UNAVAILABLE**, retryable, not a reason to sign in again', async () => {
+      // No cached answer and auth-service unreachable: HTTP answers 503 for
+      // this, and the socket says the same.
+      fx.stubs.organization.getOrganizationStatus.mockReturnValue(
+        throwError(() =>
+          grpcError(
+            GrpcStatus.UNAVAILABLE,
+            'connect ECONNREFUSED 10.0.0.9:50051',
+          ),
+        ),
+      );
+
+      const frame = await refusalOf(
+        fx.connectRaw(cookieFor(faker.string.uuid())),
+      );
+
+      expect(frame).toEqual({
+        success: false,
+        message:
+          'A service this request depends on is unavailable. Try again shortly!',
+        data: { code: CONNECTION_REFUSED_CODES.serviceUnavailable },
+      });
+    });
+
+    it('a past-due workspace still connects, and a change to past-due closes nothing', async () => {
+      statusIs(OrgStatus.SUSPENDED_PAST_DUE);
+      const organizationId = faker.string.uuid();
+      const member = await fx.connectClient({ organizationId });
+
+      await fx.publishOn(ORGANIZATION_PATTERNS.statusChanged, {
+        pattern: ORGANIZATION_PATTERNS.statusChanged,
+        organizationId,
+        status: OrgStatus.SUSPENDED_PAST_DUE,
+        deleted: false,
+        occurredAt: new Date().toISOString(),
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      expect(member.connected).toBe(true);
+    });
+
+    it('a Super Admin still connects while the gate would refuse a tenant', async () => {
+      statusIs(OrgStatus.FROZEN);
+
+      const superAdmin = await fx.connectClient({
+        isSuperAdmin: true,
+        organizationId: null,
+      });
+
+      expect(superAdmin.connected).toBe(true);
     });
   });
 
@@ -586,14 +727,12 @@ describe('the real-time relay (e2e)', () => {
       expect(ack).toMatchObject({ success: true, data: { messageId } });
     });
 
+    // Past-due only: a frozen tenant never gets a socket to write on (see
+    // "a workspace that refuses reads").
     it.each([
       [
         OrgStatus.SUSPENDED_PAST_DUE,
         'This workspace is suspended for non-payment. It is read-only until billing is settled!',
-      ],
-      [
-        OrgStatus.FROZEN,
-        'This workspace is frozen. Contact support to restore access!',
       ],
     ])(
       '**a %s tenant cannot write over the socket**, refused as HTTP refuses it',
@@ -619,6 +758,10 @@ describe('the real-time relay (e2e)', () => {
           error: refusal,
           details: { organizationStatus },
         });
+        // The fixture's default back: the handshake reads it too.
+        fx.stubs.organization.getOrganizationStatus.mockReturnValue(
+          of({ status: toProtoOrgStatus(OrgStatus.ACTIVE), deleted: false }),
+        );
       },
     );
 

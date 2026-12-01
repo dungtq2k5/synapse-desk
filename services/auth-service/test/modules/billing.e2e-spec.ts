@@ -886,6 +886,39 @@ describe('Billing and entitlements (e2e)', () => {
       });
     });
 
+    it('9a3. A status billing writes is published; one it keeps is not', async () => {
+      // Every gateway replica closes a frozen tenant's sockets from
+      // `organization.status_changed`.
+      const written = await subscribedOrganization('cus_status_written');
+      await deliver(
+        subscriptionEvent({
+          customerId: 'cus_status_written',
+          subscriptionId: 'sub_status_written',
+          subscriptionStatus: 'canceled',
+        }),
+      );
+      expect(fx.statusChanged).toHaveBeenCalledWith({
+        id: written.id,
+        status: OrgStatus.FROZEN,
+        deletedAt: null,
+      });
+
+      fx.statusChanged.mockClear();
+      await createOrganization(fx.prisma, {
+        stripeCustomerId: 'cus_status_kept',
+        status: OrgStatus.FROZEN,
+        statusSource: OrgStatusSource.PLATFORM,
+      });
+      await deliver(
+        subscriptionEvent({
+          customerId: 'cus_status_kept',
+          subscriptionId: 'sub_status_kept',
+          subscriptionStatus: 'active',
+        }),
+      );
+      expect(fx.statusChanged).not.toHaveBeenCalled();
+    });
+
     it('9b. Treats a DELETED subscription as terminal regardless of its status field', async () => {
       const organization = await subscribedOrganization('cus_cancelled');
 
