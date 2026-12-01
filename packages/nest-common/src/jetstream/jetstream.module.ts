@@ -7,12 +7,16 @@ import {
   OnApplicationShutdown,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { headers, type NatsConnection } from 'nats';
+import { jetstream, type JetStreamClient } from '@nats-io/jetstream';
+import { headers, type NatsConnection } from '@nats-io/transport-node';
 import { connectJetStream } from './jetstream-bootstrap';
 import { formatErrorMsg } from '../utils/format-error';
 
 /** The raw JetStream connection, separate from Nest's core NATS transport. */
 export const JETSTREAM_CONNECTION = Symbol('JETSTREAM_CONNECTION');
+
+/** The JetStream client over {@link JETSTREAM_CONNECTION}: what publishes. */
+export const JETSTREAM_CLIENT = Symbol('JETSTREAM_CLIENT');
 
 /**
  * Fire-and-forget publisher for the durable subjects (ADR 0041).
@@ -32,8 +36,8 @@ export class JetStreamPublisher {
   private readonly logger = new Logger(JetStreamPublisher.name);
 
   constructor(
-    @Inject(JETSTREAM_CONNECTION)
-    private readonly connection: NatsConnection,
+    @Inject(JETSTREAM_CLIENT)
+    private readonly client: Pick<JetStreamClient, 'publish'>,
   ) {}
 
   /**
@@ -45,16 +49,15 @@ export class JetStreamPublisher {
   publish(subject: string, payload: unknown, messageId: string): void {
     // **`try` AND `.catch()`, because they cover different throws.** The
     // `.catch()` handles a rejected publish; the `try` handles a SYNCHRONOUS
-    // one — `jetstream()` on a closed connection, or a payload that will not
-    // serialize. Only the second escaped, and it escaped into the caller's
+    // one — a payload that will not serialize, or a client that throws rather
+    // than rejecting. Only the second escaped, and it escaped into the caller's
     // request, which is the one thing a fire-and-forget publisher promises not
     // to do.
     try {
       const message = headers();
       message.set('Nats-Msg-Id', messageId);
 
-      void this.connection
-        .jetstream()
+      void this.client
         .publish(subject, new TextEncoder().encode(JSON.stringify(payload)), {
           headers: message,
         })
@@ -90,9 +93,14 @@ export class JetStreamPublisher {
       useFactory: (configService: ConfigService) =>
         connectJetStream(configService.getOrThrow<string>('NATS_URL')),
     },
+    {
+      provide: JETSTREAM_CLIENT,
+      inject: [JETSTREAM_CONNECTION],
+      useFactory: (connection: NatsConnection) => jetstream(connection),
+    },
     JetStreamPublisher,
   ],
-  exports: [JETSTREAM_CONNECTION, JetStreamPublisher],
+  exports: [JETSTREAM_CONNECTION, JETSTREAM_CLIENT, JetStreamPublisher],
 })
 export class JetStreamModule implements OnApplicationShutdown {
   constructor(

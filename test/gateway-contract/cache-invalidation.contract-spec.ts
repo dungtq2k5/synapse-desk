@@ -9,7 +9,8 @@
  * infrastructure, not into the gateway's process.
  */
 
-import { connect, JSONCodec, type NatsConnection } from 'nats';
+import { connect, type NatsConnection } from '@nats-io/transport-node';
+import { encodeJson } from './nats-json';
 import Redis from 'ioredis';
 import {
   BILLING_PATTERNS,
@@ -36,10 +37,7 @@ describe('cache invalidation — one gateway, the four scope-drop rules', () => 
   let redis: Redis;
 
   const publish = (subject: string, event: Record<string, unknown>) => {
-    nats.publish(
-      subject,
-      JSONCodec().encode({ pattern: subject, data: event }),
-    );
+    nats.publish(subject, encodeJson({ pattern: subject, data: event }));
   };
 
   const warm = async (scope: string) => {
@@ -137,7 +135,7 @@ describe('cache invalidation — one gateway, the four scope-drop rules', () => 
     // No `organizationId` at all.
     nats.publish(
       TICKET_PATTERNS.created,
-      JSONCodec().encode({
+      encodeJson({
         pattern: TICKET_PATTERNS.created,
         data: { ticketId: '44444444-4444-4444-8444-444444444444' },
       }),

@@ -139,6 +139,8 @@
     "@bufbuild/buf": "^1.75.0",
     "@eslint/js": "^10.0.1",
     "@faker-js/faker": "^10.6.0",
+    "@nats-io/jetstream": "^3.5.0",
+    "@nats-io/transport-node": "^3.5.0",
     "@playwright/test": "1.64.1",
     "@prettier/plugin-xml": "^3.4.2",
     "@prisma/adapter-pg": "^7.10.1",

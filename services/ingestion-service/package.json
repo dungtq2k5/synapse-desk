@@ -48,7 +48,6 @@
     "js-tiktoken": "^1.0.21",
     "jszip": "^3.10.2",
     "mammoth": "^1.13.0",
-    "nats": "^2.29.3",
     "pdfjs-dist": "^6.4.299",
     "read-excel-file": "^9.3.20",
     "reflect-metadata": "^0.2.2",

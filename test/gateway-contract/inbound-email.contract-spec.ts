@@ -34,7 +34,7 @@
  * exactly one and nothing else to move: "exactly once" is two claims.
  */
 
-import { connect, JSONCodec, type NatsConnection } from 'nats';
+import { connect, type NatsConnection } from '@nats-io/transport-node';
 import { OrgStatus } from '@synapsedesk/contracts';
 import { toProtoOrgStatus } from '@synapsedesk/grpc-proto';
 import { API } from './client';
@@ -74,7 +74,7 @@ describe('the inbound-email webhook', () => {
     nats = await connect({ servers: natsUrl });
     nats.subscribe('email.inbound_rejected', {
       callback: (_error, message) => {
-        rejections.push(JSONCodec<Record<string, any>>().decode(message.data));
+        rejections.push(message.json<Record<string, any>>());
       },
     });
     await nats.flush();
