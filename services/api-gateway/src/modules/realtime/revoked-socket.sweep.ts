@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  OnApplicationBootstrap,
-  OnApplicationShutdown,
-} from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import {
   CONNECTION_REFUSED_CODES,
   type MaybeJwtPayload,
@@ -11,6 +6,7 @@ import {
 import type { Socket } from 'socket.io';
 import { RevokedSessionsService } from '../../common/redis/revoked-sessions.service';
 import { RealtimeGateway } from './realtime.gateway';
+import { ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 /**
  * Disconnects the sockets of a revoked session.
@@ -24,9 +20,7 @@ import { RealtimeGateway } from './realtime.gateway';
  * consumer.
  */
 @Injectable()
-export class RevokedSocketSweep
-  implements OnApplicationBootstrap, OnApplicationShutdown
-{
+export class RevokedSocketSweep implements OnApplicationBootstrap {
   /** How long a revoked session's socket can stay connected, at most. */
   static readonly INTERVAL_MS = 5_000;
 
@@ -36,7 +30,14 @@ export class RevokedSocketSweep
   constructor(
     private readonly gateway: RealtimeGateway,
     private readonly revokedSessions: RevokedSessionsService,
-  ) {}
+    coordinator: ShutdownCoordinator,
+  ) {
+    // Stopped with the work (`ShutdownCoordinator`), before the Redis it reads
+    // closes.
+    coordinator.register('work', 'revoked-socket sweep', () =>
+      clearInterval(this.timer),
+    );
+  }
 
   onApplicationBootstrap(): void {
     // `unref`: a pending sweep never holds the process open on shutdown.
@@ -44,10 +45,6 @@ export class RevokedSocketSweep
       () => void this.sweep(),
       RevokedSocketSweep.INTERVAL_MS,
     ).unref();
-  }
-
-  onApplicationShutdown(): void {
-    clearInterval(this.timer);
   }
 
   /** One pass: refuses every connected socket whose family is revoked. */

@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
-import { ENV_VALIDATION_OPTIONS } from '@synapsedesk/nest-common';
+import {
+  ENV_VALIDATION_OPTIONS,
+  ShutdownModule,
+  ShutdownTrigger,
+} from '@synapsedesk/nest-common';
 import { ConfigModule } from '@nestjs/config';
 import { envValidationSchema } from './common/configs/env.validation';
 import { FirebaseStorageModule } from './modules/firebase/firebase-storage.module';
@@ -13,6 +17,8 @@ import { OpsModule } from './modules/ops/ops.module';
  */
 @Module({
   imports: [
+    // The shutdown order, one owner (`ShutdownCoordinator`).
+    ShutdownModule,
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: envValidationSchema,
@@ -23,5 +29,7 @@ import { OpsModule } from './modules/ops/ops.module';
     DeleteConsumerModule,
     OpsModule,
   ],
+  // Starts the shutdown from the first hook Nest calls: AppModule's own.
+  providers: [ShutdownTrigger],
 })
 export class AppModule {}

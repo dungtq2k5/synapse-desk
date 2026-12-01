@@ -2,7 +2,12 @@ import { OriginMiddleware } from './common/middleware/origin.middleware';
 import { JsonBodyMiddleware } from './common/middleware/json-body.middleware';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { ENV_VALIDATION_OPTIONS } from '@synapsedesk/nest-common';
+import {
+  ENV_VALIDATION_OPTIONS,
+  ShutdownCoordinator,
+  ShutdownModule,
+  ShutdownTrigger,
+} from '@synapsedesk/nest-common';
 import { ConfigService, ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { getThrottlerConfig } from './common/config/throttler.config';
@@ -45,13 +50,15 @@ import { MetricsModule } from './modules/metrics/metrics.module';
 
 @Module({
   imports: [
+    // The shutdown order, one owner (`ShutdownCoordinator`).
+    ShutdownModule,
     ConfigModule.forRoot({
       isGlobal: true, // Makes ConfigService available globally
       validationSchema: envValidationSchema,
       validationOptions: ENV_VALIDATION_OPTIONS,
     }),
     ThrottlerModule.forRootAsync({
-      inject: [ConfigService],
+      inject: [ConfigService, ShutdownCoordinator],
       useFactory: getThrottlerConfig,
     }),
 
@@ -119,6 +126,8 @@ import { MetricsModule } from './modules/metrics/metrics.module';
     GraphqlApiModule,
   ],
   providers: [
+    // Starts the shutdown from the first hook Nest calls: AppModule's own.
+    ShutdownTrigger,
     // Global, so a route added later is rate-limited by DEFAULT. Registering it
     // per-controller would mean the one someone forgets is the one with no
     // limit — and that is reliably the interesting one.

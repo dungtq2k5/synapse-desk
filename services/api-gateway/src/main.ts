@@ -24,12 +24,11 @@ import {
 import { AllHttpExceptionFilter } from './common/filters/all-http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
-import { MicroserviceOptions } from '@nestjs/microservices';
 import { NodeEnv } from '@synapsedesk/contracts';
-import { createNatsTransport } from '@synapsedesk/nest-common';
 import { RedisIoAdapter } from './common/adapters/redis-io.adapter';
 import { VALIDATION_PIPE_OPTIONS } from './common/config/validation.config';
 import { recordHttpMetrics } from './modules/metrics/http-metrics.middleware';
+import { connectGatewayServers } from './modules/realtime/gateway-servers';
 
 async function bootstrap() {
   const logger = new Logger(AppModule.name);
@@ -137,9 +136,8 @@ async function bootstrap() {
   //
   // `startAllMicroservices` before `listen`, so a client connecting the instant
   // the port opens cannot find a socket layer with no event source behind it.
-  app.connectMicroservice<MicroserviceOptions>(
-    createNatsTransport(configService),
-  );
+  // The NATS relay, and the listeners in the shutdown order.
+  connectGatewayServers(app, configService);
   await app.startAllMicroservices();
 
   // `/docs` and `/docs-json`, when config allows. Before `listen`

@@ -1,7 +1,7 @@
-import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 /**
  * How long a readiness probe will wait on Redis before calling it down.
@@ -30,11 +30,11 @@ const PROBE_TIMEOUT_MS = 1_000;
  * See `docs/decisions/0010-readiness-probes-do-not-cascade.md`.
  */
 @Injectable()
-export class RedisHealthService implements OnApplicationShutdown {
+export class RedisHealthService {
   private readonly logger = new Logger(RedisHealthService.name);
   private readonly redis: Redis;
 
-  constructor(configService: ConfigService) {
+  constructor(configService: ConfigService, coordinator: ShutdownCoordinator) {
     this.redis = new Redis(configService.getOrThrow<string>('REDIS_URL'), {
       // One attempt, then answer. A retrying client turns a down dependency
       // into a slow probe, which reads as a timeout rather than as the clean
@@ -57,6 +57,11 @@ export class RedisHealthService implements OnApplicationShutdown {
     this.redis.on('error', (error) =>
       this.logger.debug(`Redis health probe error: ${formatErrorMsg(error)}`),
     );
+    // Closed with the stores, last (`ShutdownCoordinator`). `disconnect`, not
+    // `quit`: a client whose server is unreachable cannot finish a QUIT.
+    coordinator.register('stores', 'health redis', () =>
+      this.redis.disconnect(),
+    );
   }
 
   /** UP only on a real PONG within {@link PROBE_TIMEOUT_MS}. */
@@ -77,13 +82,5 @@ export class RedisHealthService implements OnApplicationShutdown {
       this.logger.warn(`Redis is unreachable: ${formatErrorMsg(error)}`);
       return false;
     }
-  }
-
-  onApplicationShutdown(): void {
-    // `disconnect` rather than `quit`, and synchronous as a result: a client
-    // whose server is unreachable cannot complete a QUIT handshake, and awaiting
-    // one would hold SIGTERM open for exactly the outage this class exists to
-    // report.
-    this.redis.disconnect();
   }
 }

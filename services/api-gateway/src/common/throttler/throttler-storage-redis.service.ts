@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { ThrottlerStorage } from '@nestjs/throttler';
 import Redis, { type RedisOptions } from 'ioredis';
 
@@ -17,14 +17,12 @@ type ThrottlerStorageRecord = Awaited<
  * own, unchanged, so a deploy neither resets nor doubles anyone's counters or
  * blocks. Its script credits wyattjoh's rate-limit-redis.
  *
- * Built from a URL only, and it always closes the client it built on
- * shutdown: a client passed in would leak past `app.close()` (see
- * `redis-clients.spec.ts`).
+ * Built from a URL only, and it closes the client it built (`close()`, which
+ * the shutdown order calls with the stores): a client passed in would leak
+ * past `app.close()` (see `redis-clients.spec.ts`).
  */
 @Injectable()
-export class ThrottlerStorageRedisService
-  implements ThrottlerStorage, OnModuleDestroy
-{
+export class ThrottlerStorageRedisService implements ThrottlerStorage {
   readonly redis: Redis;
 
   constructor(url: string, options: RedisOptions = {}) {
@@ -75,7 +73,8 @@ export class ThrottlerStorageRedisService
     };
   }
 
-  onModuleDestroy(): void {
+  /** Closes the client this storage built; the shutdown order calls it. */
+  close(): void {
     this.redis.disconnect(false);
   }
 }

@@ -1,7 +1,7 @@
-import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createServer, type Server } from 'node:http';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 import { MetricsRegistry } from './metrics.registry';
 import { JobMetricsCollector } from './job-metrics.collector';
 
@@ -24,7 +24,7 @@ import { JobMetricsCollector } from './job-metrics.collector';
  * second Nest app would bring all of them plus a second DI container.
  */
 @Injectable()
-export class MetricsServer implements OnApplicationShutdown {
+export class MetricsServer {
   private readonly logger = new Logger(MetricsServer.name);
 
   private server?: Server;
@@ -33,7 +33,11 @@ export class MetricsServer implements OnApplicationShutdown {
     private readonly metrics: MetricsRegistry,
     private readonly jobs: JobMetricsCollector,
     private readonly configService: ConfigService,
-  ) {}
+    coordinator: ShutdownCoordinator,
+  ) {
+    // Stops accepting with the other listeners (`ShutdownCoordinator`).
+    coordinator.register('accepting', 'metrics server', () => this.close());
+  }
 
   /**
    * Started explicitly from `main.ts`, not from a lifecycle hook.
@@ -90,8 +94,9 @@ export class MetricsServer implements OnApplicationShutdown {
     }
   }
 
-  async onApplicationShutdown(): Promise<void> {
-    if (!this.server) return;
+  /** Stops the metrics listener, letting a scrape in flight finish. */
+  async close(): Promise<void> {
+    if (!this.server?.listening) return;
 
     await new Promise<void>((resolve) => this.server!.close(() => resolve()));
   }

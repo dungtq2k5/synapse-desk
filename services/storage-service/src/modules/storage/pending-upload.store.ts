@@ -1,6 +1,7 @@
-import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { StoragePurpose } from '@synapsedesk/contracts';
 import Redis from 'ioredis';
+import { ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 export const STORAGE_REDIS = Symbol('STORAGE_REDIS');
 
@@ -54,21 +55,15 @@ export type PendingUpload = {
  * provisioning a whole database for what is architecturally a cache entry.
  */
 @Injectable()
-export class PendingUploadStore implements OnModuleDestroy {
-  constructor(@Inject(STORAGE_REDIS) private readonly redis: Redis) {}
-
-  /**
-   * Closes the connection when the app shuts down.
-   *
-   * The store owns this rather than the provider factory because a `useFactory`
-   * provider gets no lifecycle hooks — Nest only calls them on class providers.
-   * Without it the client stays open after `app.close()`, which in production
-   * is a leaked connection per restart and in tests is a run that finishes
-   * every assertion and then hangs forever with no output. The second is how
-   * this was found.
-   */
-  onModuleDestroy(): void {
-    this.redis.disconnect();
+export class PendingUploadStore {
+  constructor(
+    @Inject(STORAGE_REDIS) private readonly redis: Redis,
+    coordinator: ShutdownCoordinator,
+  ) {
+    // Closed with the stores, last (`ShutdownCoordinator`).
+    coordinator.register('stores', 'storage redis', () =>
+      this.redis.disconnect(),
+    );
   }
 
   /**

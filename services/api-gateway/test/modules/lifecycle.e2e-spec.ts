@@ -1,0 +1,84 @@
+import { ShutdownCoordinator } from '@synapsedesk/nest-common';
+import { expectShutdownOrder } from '@synapsedesk/testing/shutdown';
+import { RedisHealthService } from '../../src/modules/health/redis-health.service';
+import { bootstrapRealtimeTest, RealtimeFixture } from '../utils';
+
+/**
+ * The gateway's shutdown order, through the real `app.close()` of an app
+ * built as `main.ts` builds it (listening, the Redis socket adapter, the NATS
+ * relay): readiness red, the grace period, the listeners stop accepting, the
+ * work stops, then the Redis clients (gap 78).
+ */
+describe('the shutdown order (e2e)', () => {
+  let fx: RealtimeFixture | undefined;
+
+  const readyUrl = () => `${new URL(fx!.wsUrl).origin}/health/ready`;
+  const started = async (graceMs = 0) => {
+    fx = await bootstrapRealtimeTest();
+    fx.app.get(ShutdownCoordinator).graceMs = graceMs;
+    return fx;
+  };
+
+  afterEach(async () => {
+    await fx?.close();
+    fx = undefined;
+  });
+
+  it('**closes in the stated order**', async () => {
+    const coordinator = (await started()).app.get(ShutdownCoordinator);
+
+    await fx!.close();
+
+    expectShutdownOrder(coordinator.completed, [
+      'readiness:readiness red',
+      'accepting:realtime closing',
+      'accepting:socket server',
+      'accepting:http server',
+      'accepting:event relay',
+      'accepting:metrics server',
+      'work:revoked-socket sweep',
+      'work:ticket-viewers refresh',
+      'stores:redis',
+      'stores:health redis',
+      'stores:throttler redis',
+      'stores:socket redis',
+    ]);
+    // The socket server's flag is set before the socket server closes.
+    expect(coordinator.completed.indexOf('accepting:realtime closing')).toBe(
+      coordinator.completed.indexOf('accepting:socket server') - 1,
+    );
+  });
+
+  it('**`/health/ready` answers 503 through the grace period, before the port closes**', async () => {
+    await started(800);
+    expect((await fetch(readyUrl())).status).toBe(200);
+    const url = readyUrl();
+
+    const closing = fx!.close();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Still listening, and saying not ready: the load balancer stops sending.
+    expect((await fetch(url)).status).toBe(503);
+    await closing;
+    fx = undefined;
+
+    await expect(fetch(url)).rejects.toThrow();
+  });
+
+  it('**a request in flight when shutdown starts completes**', async () => {
+    await started();
+    jest
+      .spyOn(fx!.app.get(RedisHealthService), 'isReachable')
+      .mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        return true;
+      });
+
+    const inFlight = fetch(readyUrl());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await fx!.close();
+    fx = undefined;
+
+    // Answered, not cut, with what it was computing when shutdown began.
+    await expect(inFlight).resolves.toMatchObject({ status: 200 });
+  });
+});

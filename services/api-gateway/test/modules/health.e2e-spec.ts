@@ -5,6 +5,7 @@ import { ServiceRegistry } from '../../src/modules/health/service-registry.servi
 import { RedisHealthService } from '../../src/modules/health/redis-health.service';
 import { DrainState } from '../../src/modules/health/drain-state.service';
 import { compareAlphabetically } from '@synapsedesk/core';
+import { ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 /**
  * `/health` and `/health/ready`.
@@ -113,20 +114,21 @@ describe('Health probes (e2e)', () => {
     });
   });
 
-  it('2b. **`onApplicationShutdown` is what sets it** — not a side effect', async () => {
-    // The gateway's readiness used to go red only because
-    // `RedisHealthService.onApplicationShutdown` disconnected its client, which
-    // is late, indirect, and only lands if a probe arrives in the window. The
-    // five gRPC services all call `startDraining()` explicitly from their ops
-    // modules; this asserts the gateway's own hook, on a THROWAWAY instance so
-    // the fixture's app is not shut down under the rest of the suite.
+  it("2b. **the shutdown order's readiness step is what sets it** — not a side effect", async () => {
+    // The gateway's readiness used to go red only because a Redis client
+    // closing on shutdown failed the probe, which is late, indirect, and only
+    // lands if a probe arrives in the window. `HealthModule` registers the
+    // step; this runs it, on a THROWAWAY coordinator so the fixture's app is
+    // not shut down under the rest of the suite.
     const drain = new DrainState();
     expect(drain.isDraining()).toBe(false);
 
     const { HealthModule } =
       await import('../../src/modules/health/health.module');
 
-    new HealthModule(drain).onApplicationShutdown();
+    const coordinator = new ShutdownCoordinator(0);
+    new HealthModule(drain, coordinator);
+    await coordinator.run();
 
     expect(drain.isDraining()).toBe(true);
   });

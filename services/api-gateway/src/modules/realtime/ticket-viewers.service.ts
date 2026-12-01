@@ -1,10 +1,5 @@
-import {
-  Injectable,
-  Logger,
-  OnApplicationBootstrap,
-  OnApplicationShutdown,
-} from '@nestjs/common';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 import { RedisService } from '../../common/redis/redis.service';
 
 /**
@@ -25,9 +20,7 @@ import { RedisService } from '../../common/redis/redis.service';
  * @example await viewers.join('t1', socket.id, 'u1'); await viewers.viewerIds('t1')
  */
 @Injectable()
-export class TicketViewers
-  implements OnApplicationBootstrap, OnApplicationShutdown
-{
+export class TicketViewers implements OnApplicationBootstrap {
   static readonly TTL_MS = 90_000;
   /** A third of the TTL: two refreshes can miss. */
   static readonly REFRESH_MS = 30_000;
@@ -37,7 +30,16 @@ export class TicketViewers
   private readonly local = new Map<string, Map<string, string>>();
   private timer: NodeJS.Timeout | undefined;
 
-  constructor(private readonly redis: RedisService) {}
+  constructor(
+    private readonly redis: RedisService,
+    coordinator: ShutdownCoordinator,
+  ) {
+    // Stopped with the work (`ShutdownCoordinator`), before the Redis it
+    // refreshes closes.
+    coordinator.register('work', 'ticket-viewers refresh', () =>
+      clearInterval(this.timer),
+    );
+  }
 
   onApplicationBootstrap(): void {
     // `unref`: a pending refresh never holds the process open on shutdown.
@@ -45,10 +47,6 @@ export class TicketViewers
       () => void this.refresh(),
       TicketViewers.REFRESH_MS,
     ).unref();
-  }
-
-  onApplicationShutdown(): void {
-    clearInterval(this.timer);
   }
 
   /** Records a socket viewing a ticket. */

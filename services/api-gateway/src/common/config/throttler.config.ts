@@ -10,6 +10,7 @@
 import { ConfigService } from '@nestjs/config';
 import { ThrottlerModuleOptions } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from '../throttler/throttler-storage-redis.service';
+import { ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 /**
  * The strict tier, applied ONLY to routes marked `@AuthThrottle()`.
@@ -143,6 +144,7 @@ export const ROUTE_THROTTLE = {
  */
 export const getThrottlerConfig = (
   configService: ConfigService,
+  coordinator: ShutdownCoordinator,
 ): ThrottlerModuleOptions => ({
   throttlers: [
     {
@@ -170,16 +172,30 @@ export const getThrottlerConfig = (
    * The URL is handed over rather than a pre-built `new Redis(...)`.
    *
    * That is not a style choice. `ThrottlerStorageRedisService` builds its
-   * client from the URL and closes it in `onModuleDestroy`; a shared instance
-   * would outlive shutdown: harmless in a long-lived pod, but it is exactly
-   * what makes a test process hang after `app.close()` with no visible cause.
+   * client from the URL and closes it with the stores (`ShutdownCoordinator`);
+   * a shared instance would outlive shutdown: harmless in a long-lived pod, but
+   * it is exactly what makes a test process hang after `app.close()` with no
+   * visible cause.
    */
-  storage: new ThrottlerStorageRedisService(
-    configService.getOrThrow<string>('REDIS_URL'),
-    {
-      // Bounded rather than infinite: a hung Redis must surface as an error the
-      // guard can decide about, not as a request that never returns.
-      maxRetriesPerRequest: 3,
-    },
+  storage: closedWithTheStores(
+    new ThrottlerStorageRedisService(
+      configService.getOrThrow<string>('REDIS_URL'),
+      {
+        // Bounded rather than infinite: a hung Redis must surface as an error
+        // the guard can decide about, not as a request that never returns.
+        maxRetriesPerRequest: 3,
+      },
+    ),
+    coordinator,
   ),
 });
+
+/** Registers the storage's close with the stores, and hands it back. */
+function closedWithTheStores(
+  storage: ThrottlerStorageRedisService,
+  coordinator: ShutdownCoordinator,
+): ThrottlerStorageRedisService {
+  coordinator.register('stores', 'throttler redis', () => storage.close());
+
+  return storage;
+}

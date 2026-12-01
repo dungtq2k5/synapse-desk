@@ -109,4 +109,8 @@ export const envValidationSchema = Joi.object({
 
   // Mirrors every audit event AuditPublisher sends to the log as well.
   AUDIT_LOG_TO_CONSOLE: Joi.boolean().default(true),
+
+  // How long readiness is red before the servers stop accepting at shutdown
+  // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
+  SHUTDOWN_GRACE_MS: Joi.number().integer().min(0).default(5000),
 });

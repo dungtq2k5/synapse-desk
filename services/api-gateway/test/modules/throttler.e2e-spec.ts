@@ -34,6 +34,11 @@ describe('SmartThrottlerGuard (e2e)', () => {
    */
   const TIGHT_GENERAL_LIMIT = 3;
 
+  // This suite's own storage, outside the app's shutdown order: closed below.
+  const storage = new ThrottlerStorageRedisService(redisUrl(), {
+    maxRetriesPerRequest: 3,
+  });
+
   beforeAll(async () => {
     await flushTestRedis();
 
@@ -48,19 +53,17 @@ describe('SmartThrottlerGuard (e2e)', () => {
           // Left generous: the routes under test override it per-route.
           { name: AUTH_THROTTLER_TIER, ttl: 900_000, limit: 10_000 },
         ],
-        // The url overload, not a pre-built client: that is what makes the
-        // storage own the connection and close it on shutdown, so the suite
-        // exits instead of hanging on an open handle.
-        storage: new ThrottlerStorageRedisService(redisUrl(), {
-          maxRetriesPerRequest: 3,
-        }),
+        storage,
       } satisfies ThrottlerModuleOptions);
     });
   });
 
   beforeEach(() => flushTestRedis());
 
-  afterAll(() => fx.close());
+  afterAll(async () => {
+    await fx.close();
+    storage.close();
+  });
 
   /** A login that would succeed if it reached the handler. */
   function stubSuccessfulLogin() {

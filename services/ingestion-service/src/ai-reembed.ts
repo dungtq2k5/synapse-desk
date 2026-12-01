@@ -45,7 +45,11 @@
  */
 
 import { Logger, Module } from '@nestjs/common';
-import { ENV_VALIDATION_OPTIONS } from '@synapsedesk/nest-common';
+import {
+  ENV_VALIDATION_OPTIONS,
+  ShutdownModule,
+  ShutdownTrigger,
+} from '@synapsedesk/nest-common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { QdrantClient } from '@qdrant/js-client-rest';
@@ -86,6 +90,8 @@ export const LONGEST_WAIT_MS = 5 * 60_000;
 
 @Module({
   imports: [
+    // Closes the stores on `app.close()`, as in the service.
+    ShutdownModule,
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: envValidationSchema,
@@ -93,6 +99,7 @@ export const LONGEST_WAIT_MS = 5 * 60_000;
     }),
     PrismaModule,
   ],
+  providers: [ShutdownTrigger],
 })
 class ReembedModule {}
 

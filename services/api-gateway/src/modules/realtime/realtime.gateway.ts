@@ -1,8 +1,4 @@
-import {
-  BeforeApplicationShutdown,
-  HttpException,
-  Logger,
-} from '@nestjs/common';
+import { HttpException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, TokenExpiredError } from '@nestjs/jwt';
 import {
@@ -39,7 +35,7 @@ import {
   OrgAccess,
   OrgStatus,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 import { SecureGateway } from '../../common/decorators/secure-gateway.decorator';
 import { clientSafeMessage } from '../../common/filters/client-safe-message';
 import { WsThrottlerService } from './ws-throttler.service';
@@ -113,17 +109,18 @@ type HandshakeIdentity =
  */
 @SecureGateway(REALTIME_SOCKET.namespace)
 export class RealtimeGateway
-  implements OnGatewayConnection, OnGatewayDisconnect, BeforeApplicationShutdown
+  implements OnGatewayConnection, OnGatewayDisconnect
 {
   // A NAMESPACE, not the root `Server`: Nest injects `/ws`, whose `sockets` is
   // the map of THIS process's own sockets.
   @WebSocketServer() server!: Namespace;
 
   /**
-   * Set once the application starts shutting down. The adapter's Redis is
-   * closing then, so a `ticket:viewers` broadcast would fail inside the adapter,
-   * where no caller can catch it. The departing sockets' entries lapse on their
-   * own (`TicketViewers.TTL_MS`).
+   * Set as the servers stop accepting (the first `accepting` step of the
+   * shutdown order, before the socket server closes). The adapter's Redis closes
+   * after that, so a `ticket:viewers` broadcast from a departing socket would
+   * fail inside the adapter, where no caller can catch it. The departing
+   * sockets' entries lapse on their own (`TicketViewers.TTL_MS`).
    */
   private closing = false;
 
@@ -144,7 +141,13 @@ export class RealtimeGateway
     private readonly viewers: TicketViewers,
     private readonly references: TicketReferences,
     private readonly organizationStatus: OrganizationStatusService,
+    coordinator: ShutdownCoordinator,
   ) {
+    // Registered before the adapter's socket-server step (this gateway is built
+    // before `main.ts` makes the adapter), so it runs first.
+    coordinator.register('accepting', 'realtime closing', () => {
+      this.closing = true;
+    });
     this.ACCESS_COOKIE_NAME =
       this.configService.getOrThrow<string>('JWT_ACCESS_NAME');
     this.isProduction =
@@ -541,10 +544,6 @@ export class RealtimeGateway
     await this.updateViewers(id, payload, client, () =>
       this.viewers.leave(id, client.id),
     );
-  }
-
-  beforeApplicationShutdown(): void {
-    this.closing = true;
   }
 
   /**

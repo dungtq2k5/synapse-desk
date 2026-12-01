@@ -1,7 +1,7 @@
-import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 import { quotaCounterKey } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 export const QUOTA_REDIS = Symbol('QUOTA_REDIS');
 
@@ -17,19 +17,17 @@ export const QUOTA_REDIS = Symbol('QUOTA_REDIS');
  * reason this exists is that the alternative was a Postgres scan.
  */
 @Injectable()
-export class QuotaCounterService implements OnModuleDestroy {
+export class QuotaCounterService {
   private readonly logger = new Logger(QuotaCounterService.name);
 
-  constructor(@Inject(QUOTA_REDIS) private readonly redis: Redis) {}
-
-  /**
-   * `useFactory` providers get no lifecycle hooks, so the class that holds the
-   * client owns closing it. Without this the connection survives `app.close()`
-   * — a leak per restart in production, and a test run that finishes every
-   * assertion and then hangs.
-   */
-  onModuleDestroy(): void {
-    this.redis.disconnect();
+  constructor(
+    @Inject(QUOTA_REDIS) private readonly redis: Redis,
+    coordinator: ShutdownCoordinator,
+  ) {
+    // Closed with the stores, last (`ShutdownCoordinator`).
+    coordinator.register('stores', 'quota redis', () =>
+      this.redis.disconnect(),
+    );
   }
 
   /**

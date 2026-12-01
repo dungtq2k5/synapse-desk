@@ -32,7 +32,7 @@ describe('ThrottlerStorageRedisService', () => {
       100,
       60_000,
     );
-    service.onModuleDestroy();
+    service.close();
   });
 
   it('answers in seconds, rounded up, as the throttler reads it', async () => {
@@ -47,7 +47,7 @@ describe('ThrottlerStorageRedisService', () => {
       isBlocked: true,
       timeToBlockExpire: 60,
     });
-    service.onModuleDestroy();
+    service.close();
   });
 
   it('runs the package’s script byte for byte', () => {

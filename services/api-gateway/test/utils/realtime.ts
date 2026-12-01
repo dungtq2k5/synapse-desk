@@ -1,10 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  MicroserviceOptions,
-  ClientProxy,
-  ClientProxyFactory,
-} from '@nestjs/microservices';
+import { ClientProxy, ClientProxyFactory } from '@nestjs/microservices';
 import { Test, TestingModuleBuilder } from '@nestjs/testing';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
@@ -37,6 +33,7 @@ import { signAccessToken } from './tokens';
 import { VALIDATION_PIPE_OPTIONS } from '../../src/common/config/validation.config';
 import { assertRealtimeAttached } from '../../src/modules/realtime/realtime-attached';
 import { GatewayExpressAdapter } from '../../src/common/adapters/gateway-express.adapter';
+import { connectGatewayServers } from '../../src/modules/realtime/gateway-servers';
 
 /**
  * The transports a client may be pinned to.
@@ -163,9 +160,8 @@ export async function bootstrapRealtimeTest(
   await redisIoAdapter.connect();
   app.useWebSocketAdapter(redisIoAdapter);
 
-  app.connectMicroservice<MicroserviceOptions>(
-    createNatsTransport(configService),
-  );
+  // The NATS relay, and the listeners in the shutdown order.
+  connectGatewayServers(app, configService);
   await app.startAllMicroservices();
   await app.listen(0);
   // As main.ts does: a socket server that didn't attach fails here, by name,

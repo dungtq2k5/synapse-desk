@@ -30,5 +30,6 @@ data:
   NATS_MONITOR_URL: 'http://nats:8222'
   NATS_URL: 'nats://nats:4222'
   NODE_ENV: 'production'
+  SHUTDOWN_GRACE_MS: '5000'
   SUPPORT_EMAIL: 'REPLACE_ME'
   WEBHOOK_ALLOW_PRIVATE_TARGETS: 'false'

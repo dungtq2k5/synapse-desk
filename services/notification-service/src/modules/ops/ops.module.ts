@@ -1,4 +1,4 @@
-import { Module, OnApplicationShutdown } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClientProxy } from '@nestjs/microservices';
 import { readBuildInfo } from '@synapsedesk/contracts';
@@ -7,6 +7,7 @@ import {
   NATS_CLIENT,
   natsProbe,
   postgresProbe,
+  ShutdownCoordinator,
 } from '@synapsedesk/nest-common';
 import { BUILD_INFO, OpsGrpcController } from '@synapsedesk/grpc-proto';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -42,11 +43,15 @@ import { PrismaService } from '../prisma/prisma.service';
     },
   ],
 })
-export class OpsModule implements OnApplicationShutdown {
-  constructor(private readonly health: GrpcHealthService) {}
-
-  /** Readiness goes red before the port closes — see auth-service's copy. */
-  onApplicationShutdown(): void {
-    this.health.startDraining();
+export class OpsModule {
+  /**
+   * Readiness goes red first (`ShutdownCoordinator`), and stays red through the
+   * grace period while the port still answers: the probe sees NOT_SERVING and
+   * the load balancer stops sending before the servers stop accepting.
+   */
+  constructor(health: GrpcHealthService, coordinator: ShutdownCoordinator) {
+    coordinator.register('readiness', 'readiness red', () =>
+      health.startDraining(),
+    );
   }
 }

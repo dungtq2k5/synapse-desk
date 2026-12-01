@@ -1,8 +1,9 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import Redis from 'ioredis';
 import { REVOKED_SESSION_KEY_PREFIX } from '@synapsedesk/contracts';
+import { ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 /**
  * Tells the gateway a session family is gone, so its access tokens stop
@@ -23,7 +24,7 @@ import { REVOKED_SESSION_KEY_PREFIX } from '@synapsedesk/contracts';
  * device would keep working with no error anywhere.
  */
 @Injectable()
-export class RevokedSessions implements OnModuleDestroy {
+export class RevokedSessions {
   private readonly logger = new Logger(RevokedSessions.name);
 
   private readonly redis: Redis;
@@ -35,7 +36,7 @@ export class RevokedSessions implements OnModuleDestroy {
    */
   private readonly ttlSeconds: number;
 
-  constructor(config: ConfigService) {
+  constructor(config: ConfigService, coordinator: ShutdownCoordinator) {
     this.redis = new Redis(config.getOrThrow<string>('REDIS_URL'), {
       // Two retries, then fail: `mark` logs a failure rather than waiting.
       maxRetriesPerRequest: 2,
@@ -50,9 +51,14 @@ export class RevokedSessions implements OnModuleDestroy {
       probe.sign({}),
     );
     this.ttlSeconds = exp - iat;
+    // Closed with the stores, last (`ShutdownCoordinator`).
+    coordinator.register('stores', 'revoked-sessions redis', () =>
+      this.close(),
+    );
   }
 
-  async onModuleDestroy(): Promise<void> {
+  /** Closes the connection; the coordinator calls it at shutdown. */
+  async close(): Promise<void> {
     await this.redis.quit();
   }
 

@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import {
   ENV_VALIDATION_OPTIONS,
   JetStreamModule,
+  ShutdownModule,
+  ShutdownTrigger,
 } from '@synapsedesk/nest-common';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './modules/auth/auth.module';
@@ -20,6 +22,8 @@ import { OpsModule } from './modules/ops/ops.module';
 
 @Module({
   imports: [
+    // The shutdown order, one owner (`ShutdownCoordinator`).
+    ShutdownModule,
     ConfigModule.forRoot({
       isGlobal: true, // Makes ConfigService available without re-importing
       validationSchema: envValidationSchema,
@@ -39,5 +43,7 @@ import { OpsModule } from './modules/ops/ops.module';
     BillingModule,
     OpsModule,
   ],
+  // Starts the shutdown from the first hook Nest calls: AppModule's own.
+  providers: [ShutdownTrigger],
 })
 export class AppModule {}

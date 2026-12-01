@@ -1,10 +1,11 @@
-import { Module, OnApplicationShutdown } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { HealthController } from './health.controller';
 import { VersionController } from './version.controller';
 import { VersionResolver } from './version.resolver';
 import { ServiceRegistry } from './service-registry.service';
 import { RedisHealthService } from './redis-health.service';
 import { DrainState } from './drain-state.service';
+import { ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 @Module({
   controllers: [HealthController, VersionController],
@@ -14,15 +15,15 @@ import { DrainState } from './drain-state.service';
   // into the one that hangs.
   providers: [VersionResolver, ServiceRegistry, RedisHealthService, DrainState],
 })
-export class HealthModule implements OnApplicationShutdown {
-  constructor(private readonly drain: DrainState) {}
-
+export class HealthModule {
   /**
-   * Readiness goes red before the listener closes — the same hook the five gRPC
-   * services carry in their `OpsModule`s, in the one place the gateway has for
-   * it. See `DrainState` for why the gateway is the instance where it matters.
+   * Readiness goes red first (`ShutdownCoordinator`), and stays red through the
+   * grace period while the listener still answers: `/health/ready` is 503
+   * before the port closes, so the load balancer stops sending first.
    */
-  onApplicationShutdown(): void {
-    this.drain.startDraining();
+  constructor(drain: DrainState, coordinator: ShutdownCoordinator) {
+    coordinator.register('readiness', 'readiness red', () =>
+      drain.startDraining(),
+    );
   }
 }

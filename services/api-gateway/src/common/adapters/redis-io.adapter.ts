@@ -4,6 +4,7 @@ import { IoAdapter } from '@nestjs/platform-socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { Server, ServerOptions } from 'socket.io';
+import { ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 /**
  * Socket.IO over Redis pub/sub, so a broadcast reaches clients on EVERY replica.
@@ -38,12 +39,23 @@ export class RedisIoAdapter extends IoAdapter {
   private pubClient: Redis | null = null;
   private subClient: Redis | null = null;
   private adapterConstructor?: ReturnType<typeof createAdapter>;
+  /** The servers this adapter made, for the shutdown order to close. */
+  private readonly servers: Server[] = [];
+  private serversClosed = false;
 
   constructor(
     app: INestApplicationContext,
     private readonly configService: ConfigService,
   ) {
     super(app);
+    // The shutdown order (`ShutdownCoordinator`): the socket server stops
+    // accepting with the other listeners, its Redis pair closes with the
+    // stores, after every server it serves is gone.
+    const coordinator = app.get(ShutdownCoordinator);
+    coordinator.register('accepting', 'socket server', () =>
+      this.closeServers(),
+    );
+    coordinator.register('stores', 'socket redis', () => this.disconnect());
   }
 
   /**
@@ -96,7 +108,20 @@ export class RedisIoAdapter extends IoAdapter {
       );
     }
 
+    this.servers.push(server);
+
     return server;
+  }
+
+  /**
+   * Closes every socket server this adapter made, and with each the HTTP
+   * listener it is attached to (in-flight requests finish). Once only: Nest's
+   * own `close(server)` comes later and then has nothing to do.
+   */
+  async closeServers(): Promise<void> {
+    if (this.serversClosed) return;
+    this.serversClosed = true;
+    for (const server of this.servers) await super.close(server);
   }
 
   /**
@@ -143,6 +168,7 @@ export class RedisIoAdapter extends IoAdapter {
     // to closed sockets, which surfaces as an ioredis "Connection is closed"
     // thrown from a close handler — asynchronously, after the process has moved
     // on, where nothing is left to catch it.
+    if (this.serversClosed) return;
     await super.close(server);
     await this.disconnect();
   }

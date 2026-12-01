@@ -23,12 +23,13 @@ spec:
       labels:
         app.kubernetes.io/name: api-gateway
     spec:
-      # Longer than (readiness periodSeconds x failureThreshold) plus the
-      # in-flight drain. `HealthModule.onApplicationShutdown` flips readiness to
-      # 503 immediately, so the endpoint is removed while requests finish —
-      # there is no `preStop` sleep here on purpose, because a sleep delays
-      # SIGTERM and hopes the endpoint update wins the race instead of saying
-      # unready.
+      # Longer than the shutdown order needs (`ShutdownCoordinator`): on SIGTERM
+      # readiness turns 503 first and stays 503 for SHUTDOWN_GRACE_MS (5 s)
+      # while the listener still answers, so the endpoint is removed before the
+      # servers stop accepting; then in-flight requests finish (up to 10 s), and
+      # the stores close last. There is no `preStop` sleep on purpose: the
+      # wait is the app's, so readiness says unready instead of hoping the
+      # endpoint update wins the race.
       terminationGracePeriodSeconds: 45
       # Nothing in this pod talks to the Kubernetes API, so the token that
       # would otherwise be mounted at

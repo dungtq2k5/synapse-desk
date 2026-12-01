@@ -40,6 +40,7 @@ data:
   PORT: '3000'
   RAG_SERVICE_URL: 'rag-service:50255'
   RESEND_BASE_URL: 'https://api.resend.com'
+  SHUTDOWN_GRACE_MS: '5000'
   SWAGGER_ENABLED: 'false'
   TENANT_SELECTION_NAME: 'sd_tenant_selection'
   THROTTLER_AUTH_LIMIT: '30'
