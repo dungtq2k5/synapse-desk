@@ -1,4 +1,8 @@
-import { BeforeApplicationShutdown, Logger } from '@nestjs/common';
+import {
+  BeforeApplicationShutdown,
+  HttpException,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, TokenExpiredError } from '@nestjs/jwt';
 import {
@@ -32,10 +36,14 @@ import {
   ticketInternalRoom,
   ticketRoom,
   userRoom,
+  OrgAccess,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { SecureGateway } from '../../common/decorators/secure-gateway.decorator';
-import { clientSafeMessage } from '../../common/filters/client-safe-message';
+import {
+  clientSafeError,
+  clientSafeMessage,
+} from '../../common/filters/client-safe-message';
 import { WsThrottlerService } from './ws-throttler.service';
 import {
   WsAck,
@@ -68,6 +76,8 @@ import { isAgent, orgAgentsRoom } from './agents';
 import { TicketViewers } from './ticket-viewers.service';
 import { TicketReferences } from '../tickets/ticket-references.service';
 import { socketIp } from '../../common/utils/client-ip';
+import { OrganizationStatusService } from '../../common/organization-status/organization-status.service';
+import { organizationRefusal } from '../../common/organization-status/organization-refusal';
 
 /** Why a handshake was refused: the label of `websocket_handshakes_refused_total`. */
 type HandshakeRefusal =
@@ -125,6 +135,7 @@ export class RealtimeGateway
     private readonly revokedSessions: RevokedSessionsService,
     private readonly viewers: TicketViewers,
     private readonly references: TicketReferences,
+    private readonly organizationStatus: OrganizationStatusService,
   ) {
     this.ACCESS_COOKIE_NAME =
       this.configService.getOrThrow<string>('JWT_ACCESS_NAME');
@@ -662,6 +673,25 @@ export class RealtimeGateway
     return { kind: 'verified', payload };
   }
 
+  /**
+   * Refuses a write from a tenant whose lifecycle state forbids writing
+   * (suspended for non-payment, frozen, closed), with the refusal HTTP gives:
+   * the HTTP gate is an interceptor, and a socket frame reaches no
+   * interceptor of ours (see `isSocketFrame`). A Super Admin belongs to no
+   * tenant and passes, as over HTTP.
+   */
+  private async requireWritableOrganization(
+    payload: JwtPayload,
+  ): Promise<void> {
+    if (payload.isSuperAdmin || !payload.organizationId) return;
+
+    const refusal = organizationRefusal(
+      await this.organizationStatus.get(payload.organizationId),
+      OrgAccess.WRITE,
+    );
+    if (refusal) throw refusal;
+  }
+
   /** The verified payload this socket authenticated with. */
   private requireUser(client: Socket): JwtPayload {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
@@ -709,12 +739,20 @@ export class RealtimeGateway
       // the moment someone is reading the log to find out what was refused.
       this.logger.warn(`${event} refused for socket ${client.id}: ${message}`);
 
+      // A refusal raised as an HttpException (the organization gate's 403)
+      // keeps its status and details, as the HTTP envelope does.
+      const http =
+        error instanceof HttpException
+          ? clientSafeError(error, { isProduction: this.isProduction })
+          : undefined;
+
       return {
         success: false,
-        statusCode: 400,
+        statusCode: http?.statusCode ?? 400,
         path: client.nsp?.name ?? '/',
         timestamp: new Date().toISOString(),
         error: message,
+        ...(http?.details && { details: http.details }),
       };
     }
   }
@@ -890,6 +928,7 @@ export class RealtimeGateway
   > {
     const payload = this.requireUser(client);
     await this.requireEventBudget(client, CLIENT_EVENTS.messageSend);
+    await this.requireWritableOrganization(payload);
 
     const dto = await this.validateBody(MessageSendDto, body);
 

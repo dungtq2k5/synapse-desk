@@ -1,4 +1,8 @@
-import { MessageAnswerStatus, SortOrder } from '@synapsedesk/grpc-proto';
+import {
+  MessageAnswerStatus,
+  SortOrder,
+  toProtoOrgStatus,
+} from '@synapsedesk/grpc-proto';
 import { Logger } from '@nestjs/common';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { faker } from '@faker-js/faker';
@@ -6,6 +10,7 @@ import { status as GrpcStatus } from '@grpc/grpc-js';
 import {
   CLIENT_EVENTS,
   DOCUMENT_PATTERNS,
+  OrgStatus,
   REALTIME_EVENTS,
   ReassignmentReason,
   TICKET_PATTERNS,
@@ -580,6 +585,42 @@ describe('the real-time relay (e2e)', () => {
       );
       expect(ack).toMatchObject({ success: true, data: { messageId } });
     });
+
+    it.each([
+      [
+        OrgStatus.SUSPENDED_PAST_DUE,
+        'This workspace is suspended for non-payment. It is read-only until billing is settled!',
+      ],
+      [
+        OrgStatus.FROZEN,
+        'This workspace is frozen. Contact support to restore access!',
+      ],
+    ])(
+      '**a %s tenant cannot write over the socket**, refused as HTTP refuses it',
+      async (organizationStatus, refusal) => {
+        // The organization gate is an HTTP interceptor; a socket write reaches
+        // ticket-service, which has no gate of its own, unless the gateway
+        // refuses it here.
+        fx.stubs.organization.getOrganizationStatus.mockReturnValue(
+          of({ status: toProtoOrgStatus(organizationStatus), deleted: false }),
+        );
+        // A tenant of its own: the gate caches each tenant's status.
+        const author = await fx.connectClient({
+          sub: authorId,
+          organizationId: faker.string.uuid(),
+        });
+
+        const ack = await sendFrom(author);
+
+        expect(fx.stubs.message.createMessage).not.toHaveBeenCalled();
+        expect(ack).toMatchObject({
+          success: false,
+          statusCode: 403,
+          error: refusal,
+          details: { organizationStatus },
+        });
+      },
+    );
 
     it('2. the sender receives EXACTLY ONE message:new', async () => {
       // The double-delivery trap: emitting from the handler "for

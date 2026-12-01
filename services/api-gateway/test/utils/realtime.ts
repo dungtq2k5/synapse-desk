@@ -9,10 +9,12 @@ import { Test, TestingModuleBuilder } from '@nestjs/testing';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import Redis from 'ioredis';
+import { of } from 'rxjs';
 import { io, Socket as ClientSocket } from 'socket.io-client';
 import type { Server } from 'node:http';
 import {
   JwtPayload,
+  OrgStatus,
   REALTIME_SOCKET,
   TicketDomainEvent,
 } from '@synapsedesk/contracts';
@@ -21,6 +23,7 @@ import {
   AUTH_GRPC_CLIENT,
   RAG_GRPC_CLIENT,
   TICKET_GRPC_CLIENT,
+  toProtoOrgStatus,
 } from '@synapsedesk/grpc-proto';
 import { AppModule } from '../../src/app.module';
 import {
@@ -110,6 +113,11 @@ export async function bootstrapRealtimeTest(
   configure?: (builder: TestingModuleBuilder) => void,
 ): Promise<RealtimeFixture> {
   const { stubs, clientGrpc } = stubGrpcServices();
+  // The tenant lifecycle gate's default, as in `bootstrap.ts`: an ACTIVE
+  // tenant. A test about the gate overrides it.
+  stubs.organization.getOrganizationStatus.mockReturnValue(
+    of({ status: toProtoOrgStatus(OrgStatus.ACTIVE), deleted: false }),
+  );
 
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AUTH_GRPC_CLIENT)

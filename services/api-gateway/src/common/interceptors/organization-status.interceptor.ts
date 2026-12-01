@@ -1,7 +1,6 @@
 import {
   CallHandler,
   ExecutionContext,
-  ForbiddenException,
   Injectable,
   NestInterceptor,
 } from '@nestjs/common';
@@ -9,15 +8,10 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { requestOf } from '../utils/execution-request.util';
 import { Observable } from 'rxjs';
-import {
-  ORG_STATUS_ACCESS,
-  OrgAccess,
-  OrgStatus,
-  isFullJwtPayload,
-} from '@synapsedesk/contracts';
+import { OrgAccess, isFullJwtPayload } from '@synapsedesk/contracts';
 import { ORG_ACCESS_KEY } from '../decorators/org-access.decorator';
 import { OrganizationStatusService } from '../organization-status/organization-status.service';
-import { withDetails } from '../filters/client-safe-message';
+import { organizationRefusal } from '../organization-status/organization-refusal';
 import { isSocketFrame } from '../utils/socket-frame.util';
 
 /**
@@ -74,22 +68,11 @@ export class OrganizationStatusInterceptor implements NestInterceptor {
     const kind = this.resolveKind(context, request);
     if (kind === OrgAccess.AUTH) return next.handle();
 
-    const state = await this.organizationStatus.get(user.organizationId);
-
-    if (state.deleted) {
-      throw new ForbiddenException(
-        'This workspace has been closed. Contact support if this is unexpected.',
-      );
-    }
-
-    const allowed = ORG_STATUS_ACCESS[state.status] ?? [];
-    if (!allowed.includes(kind)) {
-      // The status rides as data, so a client tells this refusal from a
-      // permission 403 without reading the sentence.
-      throw withDetails(new ForbiddenException(explain(state.status)), {
-        organizationStatus: state.status,
-      });
-    }
+    const refusal = organizationRefusal(
+      await this.organizationStatus.get(user.organizationId),
+      kind,
+    );
+    if (refusal) throw refusal;
 
     return next.handle();
   }
@@ -111,19 +94,5 @@ export class OrganizationStatusInterceptor implements NestInterceptor {
     return request.method === 'GET' || request.method === 'HEAD'
       ? OrgAccess.READ
       : OrgAccess.WRITE;
-  }
-}
-
-/** Says which state the tenant is in and what to do about it. */
-function explain(status: OrgStatus): string {
-  switch (status) {
-    case OrgStatus.SUSPENDED_PAST_DUE:
-      return 'This workspace is suspended for non-payment. It is read-only until billing is settled.';
-    case OrgStatus.FROZEN:
-      return 'This workspace is frozen. Contact support to restore access.';
-    case OrgStatus.PENDING_ONBOARDING:
-      return 'This workspace has not finished onboarding yet.';
-    default:
-      return 'This workspace cannot perform that action in its current state.';
   }
 }
