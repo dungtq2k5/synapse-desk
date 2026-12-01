@@ -16,7 +16,6 @@
     "@as-integrations/express5": "^1.1.2",
     "@grpc/grpc-js": "^1.14.6",
     "@grpc/proto-loader": "^0.8.1",
-    "@nest-lab/throttler-storage-redis": "^1.2.0",
     "@nestjs/apollo": "^13.4.5",
     "@nestjs/common": "11.2.9",
     "@nestjs/config": "^4.0.4",

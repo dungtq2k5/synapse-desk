@@ -9,7 +9,7 @@
 
 import { ConfigService } from '@nestjs/config';
 import { ThrottlerModuleOptions } from '@nestjs/throttler';
-import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
+import { ThrottlerStorageRedisService } from '../throttler/throttler-storage-redis.service';
 
 /**
  * The strict tier, applied ONLY to routes marked `@AuthThrottle()`.
@@ -169,11 +169,9 @@ export const getThrottlerConfig = (
   /**
    * The URL is handed over rather than a pre-built `new Redis(...)`.
    *
-   * That is not a style choice. `ThrottlerStorageRedisService` closes the
-   * connection in `onModuleDestroy` ONLY when it constructed the client itself
-   * — it sets `disconnectRequired` in the url/options branches and not in the
-   * "caller supplied an instance" one. Passing an instance therefore leaks the
-   * connection past shutdown: harmless in a long-lived pod, but it is exactly
+   * That is not a style choice. `ThrottlerStorageRedisService` builds its
+   * client from the URL and closes it in `onModuleDestroy`; a shared instance
+   * would outlive shutdown: harmless in a long-lived pod, but it is exactly
    * what makes a test process hang after `app.close()` with no visible cause.
    */
   storage: new ThrottlerStorageRedisService(

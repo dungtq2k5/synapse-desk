@@ -5,7 +5,7 @@ import { ThrottlerModuleOptions } from '@nestjs/throttler';
 // The token is a plain string ('THROTTLER:MODULE_OPTIONS'); hardcoding it here
 // instead would silently stop overriding anything if the library renamed it.
 import { THROTTLER_OPTIONS } from '@nestjs/throttler/dist/throttler.constants';
-import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
+import { ThrottlerStorageRedisService } from '../../src/common/throttler/throttler-storage-redis.service';
 import { AUTH_THROTTLER_TIER } from '../../src/common/config/throttler.config';
 import {
   API,
@@ -51,7 +51,7 @@ describe('SmartThrottlerGuard (e2e)', () => {
         // The url overload, not a pre-built client: that is what makes the
         // storage own the connection and close it on shutdown, so the suite
         // exits instead of hanging on an open handle.
-        storage: new ThrottlerStorageRedisService(process.env.REDIS_URL, {
+        storage: new ThrottlerStorageRedisService(redisUrl(), {
           maxRetriesPerRequest: 3,
         }),
       } satisfies ThrottlerModuleOptions);
@@ -325,3 +325,13 @@ describe('SmartThrottlerGuard (e2e)', () => {
     });
   });
 });
+
+/** The test Redis, from `.env.test`. */
+function redisUrl(): string {
+  const url = process.env.REDIS_URL;
+  if (!url)
+    throw new Error(
+      'REDIS_URL is not set: run through npm run test:e2e:gateway',
+    );
+  return url;
+}

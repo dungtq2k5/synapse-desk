@@ -46,7 +46,7 @@ describe('Redis connections', () => {
       .map((path) => path.slice(SRC.length + 1))
       .sort();
 
-  it('**only the shared provider and its three exceptions construct a client**', () => {
+  it('**only the shared provider and its exceptions construct a client**', () => {
     // Sorted, so this reads as a set rather than as an order somebody has to
     // preserve.
     expect(constructors()).toEqual([
@@ -58,6 +58,12 @@ describe('Redis connections', () => {
       // The shared connection. Everything that can share, shares.
       'common/redis/redis.service.ts',
 
+      // The throttler's own, built from the URL it's handed and closed on
+      // shutdown (vendored from @nest-lab/throttler-storage-redis). Its own
+      // options: a bounded retry, so a hung Redis reaches the guard as an
+      // error. See the next row for why it's handed a URL.
+      'common/throttler/throttler-storage-redis.service.ts',
+
       // The OPPOSITE options, deliberately: one attempt, a command timeout, and
       // no offline queue. On the shared client the probe would buffer its
       // command through an outage and report UP the moment Redis returned,
@@ -67,11 +73,10 @@ describe('Redis connections', () => {
   });
 
   it('and the throttler is handed a URL, never an instance', () => {
-    // The third exception, and the only one that does NOT appear above —
-    // because it constructs nothing itself. `ThrottlerStorageRedisService`
-    // closes the connection only when it built it, so passing an instance leaks
-    // it past shutdown: harmless in a pod, and exactly what makes a test
-    // process hang after `app.close()` with no visible cause.
+    // `ThrottlerStorageRedisService` closes the connection it builds, so it is
+    // built from the URL: an instance passed in would leak past shutdown,
+    // harmless in a pod, and exactly what makes a test process hang after
+    // `app.close()` with no visible cause.
     //
     // Asserted so that "consolidate the last one" does not look like tidying.
     const source = readFileSync(
