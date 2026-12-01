@@ -25,7 +25,14 @@
 import { status as GrpcStatus } from '@grpc/grpc-js';
 import Redis from 'ioredis';
 import { sign } from 'jsonwebtoken';
-import { ORG_STATUS_ACCESS, OrgStatus } from '@synapsedesk/contracts';
+import { io } from 'socket.io-client';
+import {
+  CLIENT_EVENTS,
+  ORG_STATUS_ACCESS,
+  OrgStatus,
+  REALTIME_EVENTS,
+  REALTIME_SOCKET,
+} from '@synapsedesk/contracts';
 import { toProtoOrgStatus } from '@synapsedesk/grpc-proto';
 import { API, Session } from './client';
 import { type Gateway, GATEWAY_ENV, startGateway } from './gateway';
@@ -799,6 +806,66 @@ describe('the tenant lifecycle gate', () => {
 
       expect(response.status).toBe(403);
       expect(await total()).toBe(before + 1);
+    },
+  );
+
+  // ------------------------------------------------------------ socket writes
+
+  /** A socket connected as a browser connects: websocket, cookie, `/ws`. */
+  const connectSocket = async () => {
+    const socket = io(`${gateway.wsUrl}${REALTIME_SOCKET.namespace}`, {
+      transports: ['websocket'],
+      reconnection: false,
+      forceNew: true,
+      extraHeaders: headers(['ticket.read.all']),
+    });
+    await new Promise<void>((resolve, reject) => {
+      socket.once(REALTIME_EVENTS.connectionReady, () => resolve());
+      socket.once('connect_error', reject);
+    });
+
+    return socket;
+  };
+
+  rowFor('Tickets').each([OrgStatus.SUSPENDED_PAST_DUE, OrgStatus.FROZEN])(
+    '**a %s workspace cannot write over the socket**: `message:send` is refused as HTTP refuses a write',
+    async (status) => {
+      // The HTTP gate is an interceptor, and no interceptor sees a socket
+      // frame; ticket-service has no gate of its own. So the socket write is
+      // refused by the gateway, or not at all.
+      tenantIs(status);
+      const socket = await connectSocket();
+
+      try {
+        const ack: unknown = await socket.emitWithAck(
+          CLIENT_EVENTS.messageSend,
+          {
+            ticketId: '88888888-8888-4888-8888-888888888888',
+            content: 'The printer is still on fire.',
+            clientMessageId: 'dddddddd-3333-4333-8333-dddddddddddd',
+          },
+        );
+
+        expect(statusCalls()).toHaveLength(1);
+        expect(peers.ticket.calls()).toHaveLength(0);
+        // The two gateways' failure acks differ in shape (Node's error
+        // envelope, `error`; Java's `{success, message, data}`), so the row
+        // holds what both carry: a refusal, in the gate's words. Node's 403
+        // and `details` are pinned by its realtime e2e rows.
+        const refusal = ack as {
+          success?: boolean;
+          error?: string;
+          message?: string;
+        };
+        expect(refusal.success).toBe(false);
+        // The sentence, either closing mark: the envelope writes `!`.
+        const sentence = (text: string) => text.replace(/[.!]$/u, '');
+        expect(sentence(refusal.error ?? refusal.message ?? '')).toBe(
+          sentence(REFUSAL[status]),
+        );
+      } finally {
+        socket.close();
+      }
     },
   );
 });

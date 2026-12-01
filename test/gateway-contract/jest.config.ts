@@ -1,4 +1,13 @@
+import vm from 'node:vm';
 import type { Config } from 'jest';
+
+// The root's `jest.vm-modules.ts` check, inline: this config is in the root
+// typecheck, which refuses the `.ts` import extension the other configs use.
+if (!('SourceTextModule' in vm)) {
+  throw new Error(
+    "Jest here needs Node's --experimental-vm-modules: run it through `npm run test:contract`.",
+  );
+}
 
 /**
  * The gateway contract harness.

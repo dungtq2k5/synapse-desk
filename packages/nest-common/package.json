@@ -11,12 +11,12 @@
     "clean": "rimraf dist *.tsbuildinfo",
     "lint": "eslint \"src/**/*.ts\""
   },
-  "//dependencies": "Every `@nestjs/*` package on the 11.2 line is pinned at 11.2.9: 11.2.10 and later make `@nestjs/websockets` require `@nestjs/core` from its server provider, a cycle that leaves the app without a socket module whenever `@nestjs/microservices` loads before `@nestjs/core` (the gateway then serves no WebSocket at all). 11.2.9 already carries `multer` 2.5.0. Lift the pin once the gateway's realtime e2e passes on a newer release.",
   "dependencies": {
     "@grpc/grpc-js": "^1.14.6",
-    "@nestjs/common": "11.2.9",
-    "@nestjs/config": "^4.0.4",
-    "@nestjs/microservices": "11.2.9",
+    "@nats-io/transport-node": "^3.5.0",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/config": "^12.1.1",
+    "@nestjs/microservices": "^12.6.3",
     "@synapsedesk/contracts": "*",
     "@synapsedesk/core": "*",
     "ioredis": "^6.0.0",
@@ -27,6 +27,7 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
+    "joi": "^18.3.2",
     "reflect-metadata": "^0.2.2",
     "typescript": "^6.0.3"
   }

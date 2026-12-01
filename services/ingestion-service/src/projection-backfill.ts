@@ -26,6 +26,7 @@
  */
 
 import { Logger, Module } from '@nestjs/common';
+import { ENV_VALIDATION_OPTIONS } from '@synapsedesk/nest-common';
 import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { PROJECTION_LAG_MS } from '@synapsedesk/contracts';
@@ -38,7 +39,7 @@ import { ChunkUsageProjection } from './modules/scheduled/chunk-usage.projection
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: envValidationSchema,
-      validationOptions: { allowUnknown: true },
+      validationOptions: ENV_VALIDATION_OPTIONS,
     }),
     PrismaModule,
   ],

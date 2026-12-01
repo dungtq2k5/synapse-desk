@@ -37,6 +37,10 @@ describe('every TypeScript directory is inside a typecheck', () => {
       "tooling config, excluded by the root tsconfig's own header: jest " +
       'evaluates it as ESM with an explicit .ts import extension, which tsc ' +
       'rejects (TS5097) unless a flag that would break `nest build` is set',
+    'jest.vm-modules.ts':
+      'tooling beside `jest.config.base.ts`, imported only by the Jest configs ' +
+      'with the same explicit .ts extension, and left out of the root program ' +
+      'for the same reason',
   };
 
   /**

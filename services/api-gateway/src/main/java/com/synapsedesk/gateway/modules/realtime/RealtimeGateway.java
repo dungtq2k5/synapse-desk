@@ -11,6 +11,8 @@ import com.synapsedesk.gateway.common.config.JwtProperties;
 import com.synapsedesk.gateway.common.contracts.RealtimeEvents;
 import com.synapsedesk.gateway.common.dto.UserReferenceResponseDto;
 import com.synapsedesk.gateway.common.grpc.CallerMetadata;
+import com.synapsedesk.gateway.common.lifecycle.LifecyclePolicy;
+import com.synapsedesk.gateway.common.lifecycle.OrgAccess;
 import com.synapsedesk.gateway.common.metrics.GatewayMetrics;
 import com.synapsedesk.gateway.common.runtime.RuntimeParticipant;
 import com.synapsedesk.gateway.modules.tickets.TicketReferences;
@@ -28,6 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import synapsedesk.ticket.Common.NewAttachment;
 import synapsedesk.ticket.Message.CreateMessageRequest;
 import synapsedesk.ticket.Message.CreateMessageResponse;
@@ -88,6 +91,7 @@ public class RealtimeGateway implements RuntimeParticipant {
   private volatile boolean started;
 
   private final RevokedSessions revokedSessions;
+  private final LifecyclePolicy lifecycle;
 
   public RealtimeGateway(
     SocketIOServer server,
@@ -103,7 +107,8 @@ public class RealtimeGateway implements RuntimeParticipant {
     MessageServiceGrpc.MessageServiceBlockingStub messages,
     TicketViewers viewers,
     TicketReferences references,
-    RevokedSessions revokedSessions
+    RevokedSessions revokedSessions,
+    LifecyclePolicy lifecycle
   ) {
     this.server = server;
     this.jwtVerifier = jwtVerifier;
@@ -118,6 +123,7 @@ public class RealtimeGateway implements RuntimeParticipant {
     this.viewers = viewers;
     this.references = references;
     this.revokedSessions = revokedSessions;
+    this.lifecycle = lifecycle;
 
     // On the `/ws` namespace specifically — `SocketIOServer.addConnectListener`
     // attaches to the DEFAULT namespace ("/"), which this gateway never
@@ -559,6 +565,7 @@ public class RealtimeGateway implements RuntimeParticipant {
         RealtimeEvents.CLIENT_EVENTS_MESSAGE_SEND,
         principal.sub()
       );
+      requireWritableOrganization(principal);
 
       if (
         body == null ||
@@ -619,9 +626,30 @@ public class RealtimeGateway implements RuntimeParticipant {
           )
         )
       );
+    } catch (ResponseStatusException refused) {
+      // The organization gate's refusal: its reason, the words HTTP sends,
+      // rather than `getMessage()`'s "403 FORBIDDEN \"…\"".
+      ack.sendAckData(WsResponse.fail(refused.getReason()));
     } catch (RuntimeException refused) {
       ack.sendAckData(WsResponse.fail(refused.getMessage()));
     }
+  }
+
+  /**
+   * Refuses a write from a tenant whose lifecycle state forbids writing
+   * (suspended for non-payment, frozen, closed), with the refusal HTTP gives:
+   * the REST interceptor and the GraphQL aspect never see a socket event. A
+   * Super Admin belongs to no tenant and passes, as over HTTP.
+   */
+  private void requireWritableOrganization(JwtPrincipal principal) {
+    if (
+      principal.isSuperAdmin() ||
+      principal.organizationId() == null ||
+      principal.organizationId().isEmpty()
+    ) {
+      return;
+    }
+    lifecycle.require(principal.organizationId(), OrgAccess.WRITE);
   }
 
   /**

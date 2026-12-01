@@ -1,4 +1,7 @@
 import type { Config } from 'jest';
+import { requireVmModules } from './jest.vm-modules.ts';
+
+requireVmModules();
 
 /**
  * Shared jest setup, spread by each workspace's own `jest.config.ts`.
@@ -80,25 +83,12 @@ const baseConfig: Config = {
       '<rootDir>/../../packages/grpc-proto/src/$1',
   },
 
-  // These ship ESM-only builds, so they must be transformed rather than skipped.
-  // `jose` is here transitively, not because anything imports it directly:
-  // firebase-admin -> jwks-rsa -> jose, and jose v6 publishes a single
-  // `default` export condition pointing at ESM. Node 22 resolves that from CJS
-  // on its own (which is why the service runs); jest does not, and fails with
-  // `Unexpected token 'export'` from a file three dependencies deep.
-  //
-  // The parsing stack needs nothing here. `mammoth`, `turndown` and
-  // `turndown-plugin-gfm` are real CommonJS; `js-tiktoken` and
-  // `@langchain/textsplitters` declare `type: module` but ship a `.cjs` entry
-  // that jest resolves through the `require` condition above.
-  //
-  // `pdfjs-dist` is the one exception and is deliberately NOT listed. It is
-  // ESM-only AND uses `import.meta.url`, which cannot survive a transform to
-  // CommonJS at all — so `document-parser.service.ts` loads it through Node's
-  // real `require`, bypassing jest's registry entirely. See `loadPdfjs` there.
-  transformIgnorePatterns: [
-    'node_modules/(?!.*(@scure|otplib|@otplib|@noble|@faker-js|jose))',
-  ],
+  // `node_modules` is never transformed. Under `--experimental-vm-modules`
+  // (see `jest.vm-modules.ts`) Jest loads an ESM-only package as the ES module
+  // it ships, and transforming one to CommonJS breaks it (`exports is not
+  // defined`). `pdfjs-dist` still goes through Node's real `require`, for the
+  // reason `document-parser.service.ts`'s `loadPdfjs` gives.
+  transformIgnorePatterns: ['/node_modules/'],
 
   // Generated Prisma/proto clients are not worth covering and slow the run down.
   coveragePathIgnorePatterns: ['/node_modules/', '/generated/'],

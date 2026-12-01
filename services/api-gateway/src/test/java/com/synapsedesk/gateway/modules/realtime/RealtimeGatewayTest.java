@@ -72,6 +72,13 @@ class RealtimeGatewayTest {
       synapsedesk.ticket.MessageServiceGrpc.MessageServiceBlockingStub.class
     );
 
+  private final com.synapsedesk.gateway.common.lifecycle.OrganizationStatusService statuses =
+    mock(
+      com.synapsedesk.gateway.common.lifecycle.OrganizationStatusService.class
+    );
+  private final com.synapsedesk.gateway.common.lifecycle.LifecyclePolicy lifecycle =
+    new com.synapsedesk.gateway.common.lifecycle.LifecyclePolicy(statuses);
+
   private final ArgumentCaptor<ConnectListener> connectCaptor =
     ArgumentCaptor.forClass(ConnectListener.class);
   private final ArgumentCaptor<DisconnectListener> disconnectCaptor =
@@ -82,6 +89,14 @@ class RealtimeGatewayTest {
   @BeforeEach
   void wireListeners() {
     when(wsThrottler.allowHandshake(any())).thenReturn(true);
+    // The tenant lifecycle gate's default: an ACTIVE tenant. A row about the
+    // gate overrides it.
+    when(statuses.get(any())).thenReturn(
+      new com.synapsedesk.gateway.common.lifecycle.OrganizationStatusService.State(
+        "ACTIVE",
+        false
+      )
+    );
     when(wsThrottler.allowEvent(any(), any())).thenReturn(true);
     when(wsThrottler.allowFailed(any())).thenReturn(true);
     when(wsThrottler.allowUser(any())).thenReturn(true);
@@ -107,7 +122,8 @@ class RealtimeGatewayTest {
       messagesStub,
       viewers,
       references,
-      revokedSessions
+      revokedSessions,
+      lifecycle
     );
     verify(realtimeNamespace).addConnectListener(connectCaptor.capture());
     verify(realtimeNamespace).addDisconnectListener(disconnectCaptor.capture());
@@ -892,6 +908,52 @@ class RealtimeGatewayTest {
     );
 
     verify(messagesStub, never()).createMessage(any());
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource(
+    delimiter = '|',
+    value = {
+      "SUSPENDED_PAST_DUE|This workspace is suspended for non-payment. It is read-only until billing is settled.",
+      "FROZEN|This workspace is frozen. Contact support to restore access.",
+    }
+  )
+  void messageSendFromATenantThatMayNotWriteIsRefusedAsHttpRefusesIt(
+    String status,
+    String refusal
+  ) throws Exception {
+    // The REST interceptor and the GraphQL aspect never see a socket event,
+    // and ticket-service has no gate of its own.
+    JwtPrincipal principal = new JwtPrincipal(
+      "u1",
+      "o1",
+      false,
+      List.of(),
+      List.of(),
+      true,
+      false
+    );
+    when(statuses.get("o1")).thenReturn(
+      new com.synapsedesk.gateway.common.lifecycle.OrganizationStatusService.State(
+        status,
+        false
+      )
+    );
+    SocketIOClient client = authenticatedClient(principal);
+    when(ticketAccess.canWrite("t1", principal, client)).thenReturn(true);
+    AckRequest ack = mock(AckRequest.class);
+
+    capturedListener(
+      RealtimeEvents.CLIENT_EVENTS_MESSAGE_SEND,
+      MessageSendBody.class
+    ).onData(
+      client,
+      new MessageSendBody("t1", "hello", "cm1", false, false, List.of()),
+      ack
+    );
+
+    verify(messagesStub, never()).createMessage(any());
+    verify(ack).sendAckData(WsResponse.fail(refusal));
   }
 
   @Test

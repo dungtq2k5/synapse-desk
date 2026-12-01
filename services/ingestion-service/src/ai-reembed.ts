@@ -45,6 +45,7 @@
  */
 
 import { Logger, Module } from '@nestjs/common';
+import { ENV_VALIDATION_OPTIONS } from '@synapsedesk/nest-common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { QdrantClient } from '@qdrant/js-client-rest';
@@ -88,7 +89,7 @@ export const LONGEST_WAIT_MS = 5 * 60_000;
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: envValidationSchema,
-      validationOptions: { allowUnknown: true },
+      validationOptions: ENV_VALIDATION_OPTIONS,
     }),
     PrismaModule,
   ],

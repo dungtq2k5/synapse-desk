@@ -1,4 +1,7 @@
 import type { Config } from 'jest';
+import { requireVmModules } from '../../jest.vm-modules.ts';
+
+requireVmModules();
 
 /**
  * The system harness.
@@ -15,7 +18,8 @@ import type { Config } from 'jest';
 const config: Config = {
   displayName: 'system',
   rootDir: '.',
-  testEnvironment: 'node',
+  // Node's own, plus its fetch dispatcher: see fetch-environment.cjs.
+  testEnvironment: '<rootDir>/fetch-environment.cjs',
   testRegex: String.raw`\.system-spec\.ts$`,
   transform: {
     '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.json' }],
