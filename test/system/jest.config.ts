@@ -1,4 +1,7 @@
 import type { Config } from 'jest';
+import { requireVmModules } from '../../jest.vm-modules.ts';
+
+requireVmModules();
 
 /**
  * The system harness.

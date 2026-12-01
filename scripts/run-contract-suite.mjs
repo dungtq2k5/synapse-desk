@@ -47,7 +47,13 @@ if (build.status !== 0) {
   process.exit(build.status ?? 1);
 }
 
-const JEST = ['jest', '--config', 'test/gateway-contract/jest.config.ts'];
+// Under `--experimental-vm-modules`: see `jest.vm-modules.ts`.
+const JEST = [
+  '--experimental-vm-modules',
+  'node_modules/jest/bin/jest.js',
+  '--config',
+  'test/gateway-contract/jest.config.ts',
+];
 const SHARDS = Number(process.env.CONTRACT_SHARDS ?? 1);
 // Every gateway a row starts writes its whole output here (see `gateway.ts`), so a
 // failure leaves the gateway's side of the story behind as well as the test's.
@@ -68,7 +74,7 @@ if (SHARDS > 1) {
           const output = [];
           const log = createWriteStream(join(logs, `shard-${index + 1}.log`));
           const child = spawn(
-            'npx', // NOSONAR
+            process.execPath,
             [
               ...JEST,
               `--shard=${index + 1}/${SHARDS}`,
@@ -96,10 +102,10 @@ if (SHARDS > 1) {
   process.exit(Math.max(...results));
 }
 
-const jest = spawnSync(
-  'npx', // NOSONAR
-  [...JEST, ...process.argv.slice(2)],
-  { cwd: ROOT, stdio: 'inherit', env: ENV },
-);
+const jest = spawnSync(process.execPath, [...JEST, ...process.argv.slice(2)], {
+  cwd: ROOT,
+  stdio: 'inherit',
+  env: ENV,
+});
 
 process.exit(jest.status ?? 1);
