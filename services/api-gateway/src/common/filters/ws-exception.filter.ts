@@ -1,9 +1,7 @@
-import { ArgumentsHost, Catch, HttpException, Logger } from '@nestjs/common';
-import { BaseWsExceptionFilter, WsException } from '@nestjs/websockets';
+import { ArgumentsHost, Catch, Logger } from '@nestjs/common';
+import { BaseWsExceptionFilter } from '@nestjs/websockets';
 import { Socket } from 'socket.io';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
-import { ErrorResponse } from '../interfaces/http-response.interface';
-import { clientSafeMessage } from './client-safe-message';
+import { wsRefusal } from './ws-refusal';
 
 /**
  * The terminal error handler for every gateway, mirroring
@@ -27,37 +25,19 @@ export class AllWsExceptionsFilter extends BaseWsExceptionFilter {
   override catch(exception: unknown, host: ArgumentsHost): void {
     const client = host.switchToWs().getClient<Socket>();
 
-    // A socket frame has no HTTP status, but the client's error handling is
-    // written against one — so an HttpException keeps its own, and everything
-    // else reports 400: the frame was accepted and its CONTENTS were the
-    // problem, which is what 400 means.
-    const statusCode =
-      exception instanceof HttpException ? exception.getStatus() : 400;
-
-    // Everything a handler did not raise itself goes through
-    // `clientSafeMessage`: a gRPC error IS an `Error`, and its message names
-    // the peer's address when grpc-js generated it. `NODE_ENV` is read here
-    // rather than injected because this filter is built with `new` inside
-    // `SecureGateway`, which reads `CORS` the same way.
-    const message =
-      exception instanceof WsException
-        ? exception.getError()
-        : exception instanceof HttpException // NOSONAR
-          ? exception.getResponse()
-          : clientSafeMessage(exception, {
-              isProduction: process.env.NODE_ENV === 'production',
-              logger: this.logger,
-              context: 'a real-time handler',
-            });
-
-    client.emit('exception', {
-      success: false,
-      statusCode,
-      // The namespace the client connected on — the nearest equivalent to a
-      // request path, and the only routing information a frame carries.
-      path: client.nsp?.name ?? '/',
-      timestamp: new Date().toISOString(),
-      error: formatErrorMsg(message),
-    } satisfies ErrorResponse);
+    // The same envelope and mapping as an ack's refusal (`wsRefusal`).
+    // `NODE_ENV` is read here rather than injected because this filter is
+    // built with `new` inside `SecureGateway`, which reads `CORS` the same way.
+    client.emit(
+      'exception',
+      wsRefusal(exception, {
+        // The namespace the client connected on — the nearest equivalent to a
+        // request path, and the only routing information a frame carries.
+        path: client.nsp?.name ?? '/',
+        isProduction: process.env.NODE_ENV === 'production',
+        logger: this.logger,
+        context: 'a real-time handler',
+      }),
+    );
   }
 }

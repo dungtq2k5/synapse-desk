@@ -944,21 +944,15 @@ describe('the tenant lifecycle gate', () => {
 
         expect(statusCalls()).toHaveLength(1);
         expect(peers.ticket.calls()).toHaveLength(0);
-        // The two gateways' failure acks differ in shape (Node's error
-        // envelope, `error`; Java's `{success, message, data}`), so the row
-        // holds what both carry: a refusal, in the gate's words. Node's 403
-        // and `details` are pinned by its realtime e2e rows.
-        const refusal = ack as {
-          success?: boolean;
-          error?: string;
-          message?: string;
-        };
-        expect(refusal.success).toBe(false);
-        // The sentence, either closing mark: the envelope writes `!`.
-        const sentence = (text: string) => text.replace(/[.!]$/u, '');
-        expect(sentence(refusal.error ?? refusal.message ?? '')).toBe(
-          sentence(REFUSAL[status]),
-        );
+        // The whole envelope HTTP sends for the same refusal (gap 77).
+        expect(ack).toEqual({
+          success: false,
+          statusCode: 403,
+          path: REALTIME_SOCKET.namespace,
+          timestamp: expect.any(String),
+          error: enveloped(REFUSAL[status]),
+          details: { organizationStatus: status },
+        });
       } finally {
         socket.close();
       }

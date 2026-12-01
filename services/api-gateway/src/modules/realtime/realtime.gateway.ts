@@ -41,10 +41,7 @@ import {
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { SecureGateway } from '../../common/decorators/secure-gateway.decorator';
-import {
-  clientSafeError,
-  clientSafeMessage,
-} from '../../common/filters/client-safe-message';
+import { clientSafeMessage } from '../../common/filters/client-safe-message';
 import { WsThrottlerService } from './ws-throttler.service';
 import {
   WsAck,
@@ -82,6 +79,7 @@ import {
   OrganizationStatusService,
 } from '../../common/organization-status/organization-status.service';
 import { organizationRefusal } from '../../common/organization-status/organization-refusal';
+import { wsRefusal } from '../../common/filters/ws-refusal';
 
 /** Why a handshake was refused: the label of `websocket_handshakes_refused_total`. */
 type HandshakeRefusal =
@@ -804,16 +802,14 @@ export class RealtimeGateway
     try {
       return await run();
     } catch (error) {
-      // `clientSafeMessage` for everything a handler did not raise itself: a
-      // gRPC transport failure from `message:send` names the peer's address.
-      const message =
-        error instanceof WsException
-          ? formatErrorMsg(error.getError())
-          : clientSafeMessage(error, {
-              isProduction: this.isProduction,
-              logger: this.logger,
-              context: event,
-            });
+      // The envelope and mapping HTTP uses (`wsRefusal`): a peer's gRPC error
+      // gets HTTP's status and client-safe text, never the peer's address.
+      const refusal = wsRefusal(error, {
+        path: client.nsp?.name ?? '/',
+        isProduction: this.isProduction,
+        logger: this.logger,
+        context: event,
+      });
 
       // Logged here because the exception filter never sees it — the throw is
       // caught, so an unexpected failure would otherwise be invisible.
@@ -822,23 +818,11 @@ export class RealtimeGateway
       // this helper, and naming one of them here reported a refused
       // `presence:update` as a refused `message:send` — misdirection at exactly
       // the moment someone is reading the log to find out what was refused.
-      this.logger.warn(`${event} refused for socket ${client.id}: ${message}`);
+      this.logger.warn(
+        `${event} refused for socket ${client.id}: ${refusal.error}`,
+      );
 
-      // A refusal raised as an HttpException (the organization gate's 403)
-      // keeps its status and details, as the HTTP envelope does.
-      const http =
-        error instanceof HttpException
-          ? clientSafeError(error, { isProduction: this.isProduction })
-          : undefined;
-
-      return {
-        success: false,
-        statusCode: http?.statusCode ?? 400,
-        path: client.nsp?.name ?? '/',
-        timestamp: new Date().toISOString(),
-        error: message,
-        ...(http?.details && { details: http.details }),
-      };
+      return refusal;
     }
   }
 

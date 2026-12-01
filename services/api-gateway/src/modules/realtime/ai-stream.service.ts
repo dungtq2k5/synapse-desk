@@ -25,7 +25,7 @@ import {
   RequestContext,
 } from '@synapsedesk/contracts';
 import type { ErrorResponse } from '../../common/interfaces/http-response.interface';
-import { clientSafeMessage } from '../../common/filters/client-safe-message';
+import { wsRefusal } from '../../common/filters/ws-refusal';
 import { WsResponse } from '../../common/interfaces/ws-response.interface';
 import { MessagesService } from '../tickets/messages.service';
 import { TicketsService } from '../tickets/tickets.service';
@@ -221,7 +221,7 @@ export class AiStreamService implements OnModuleInit {
           // written as though it were complete is worse than no answer: it
           // enters the permanent thread, is indistinguishable from a finished
           // one, and the user reads a policy that stops mid-sentence.
-          this.fail(client, streamId, ticketId, this.clientText(error));
+          this.fail(client, streamId, ticketId, error);
         },
         complete: () => {
           this.forget(client, streamId);
@@ -229,12 +229,10 @@ export class AiStreamService implements OnModuleInit {
             // A stream that ended without a completion frame. Reachable if
             // rag-service dies mid-generation, and silent otherwise — the
             // client would sit on a pending stream forever.
-            this.fail(
-              client,
-              streamId,
-              ticketId,
-              'The answer stream ended unexpectedly',
-            );
+            this.fail(client, streamId, ticketId, {
+              statusCode: 502,
+              error: 'The answer stream ended unexpectedly',
+            });
           }
         },
       });
@@ -294,7 +292,10 @@ export class AiStreamService implements OnModuleInit {
       // The buffered frames are already unread; adding to them helps nobody.
       // The stream is dropped, and the answer still lands as a message.
       this.cancel(client, streamId);
-      this.fail(client, streamId, ticketId, 'The stream fell too far behind');
+      this.fail(client, streamId, ticketId, {
+        statusCode: 502,
+        error: 'The stream fell too far behind',
+      });
       return;
     }
 
@@ -406,17 +407,8 @@ export class AiStreamService implements OnModuleInit {
       // because from the client's point of view that is what happened — there
       // is no message id to reconcile against and no row for the room to
       // announce.
-      this.fail(client, streamId, ticketId, this.clientText(error));
+      this.fail(client, streamId, ticketId, error);
     }
-  }
-
-  /** What the client may read about a failed stream; see `clientSafeMessage`. */
-  private clientText(error: unknown): string {
-    return clientSafeMessage(error, {
-      isProduction: this.isProduction,
-      logger: this.logger,
-      context: REALTIME_EVENTS.aiStreamError,
-    });
   }
 
   private done(
@@ -438,26 +430,42 @@ export class AiStreamService implements OnModuleInit {
     } satisfies WsResponse<AiStreamDonePayloadDto>);
   }
 
+  /**
+   * `ai:stream:error`: the error envelope with the stream's ids beside it.
+   *
+   * A failure with a cause goes through `wsRefusal`, the mapping every socket
+   * refusal and HTTP use: a peer that can't be reached is 503, an unexpected
+   * failure HTTP's 500. The stream's own two conditions (it ended without a
+   * completion, or the client fell too far behind) are a 502 in fixed words.
+   */
   private fail(
     client: Socket,
     streamId: string,
     ticketId: string,
-    reason: string,
+    failure: unknown,
   ): void {
-    this.logger.warn(`Stream ${streamId} failed: ${reason}`);
+    const path = client.nsp?.name ?? '/';
+    const envelope = isStreamCondition(failure)
+      ? {
+          success: false as const,
+          statusCode: failure.statusCode,
+          path,
+          timestamp: new Date().toISOString(),
+          error: failure.error,
+        }
+      : wsRefusal(failure, {
+          path,
+          isProduction: this.isProduction,
+          logger: this.logger,
+          context: REALTIME_EVENTS.aiStreamError,
+        });
+    this.logger.warn(`Stream ${streamId} failed: ${envelope.error}`);
 
     client.emit(REALTIME_EVENTS.aiStreamError, {
-      success: false,
-      statusCode: 502,
-      path: client.nsp?.name ?? '/',
-      timestamp: new Date().toISOString(),
-      error: reason,
+      ...envelope,
       // Outside the `ErrorResponse` envelope's own fields, so a client can tell
       // WHICH pending stream just died rather than clearing all of them.
       data: { streamId, ticketId },
-      // `ErrorResponse & { data }` rather than `WsResponse`: this is the failure
-      // arm, so it carries the same shape the exception filter and every REST
-      // error use, plus the one field that says which stream it was about.
     } satisfies ErrorResponse & { data: AiStreamErrorPayloadDto });
   }
 
@@ -634,4 +642,17 @@ function bufferedFrames(client: Socket): number | null {
   };
 
   return Array.isArray(writeBuffer) ? writeBuffer.length : null;
+}
+
+/** One of the stream's own conditions, in fixed words: not an error with a cause. */
+type StreamCondition = { statusCode: number; error: string };
+
+function isStreamCondition(failure: unknown): failure is StreamCondition {
+  return (
+    typeof failure === 'object' &&
+    failure !== null &&
+    !(failure instanceof Error) &&
+    'statusCode' in failure &&
+    'error' in failure
+  );
 }

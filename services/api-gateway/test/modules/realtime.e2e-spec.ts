@@ -915,12 +915,34 @@ describe('the real-time relay (e2e)', () => {
 
       const ack = (await sendFrom(author)) as { error?: string };
 
-      expect(ack).toMatchObject({ success: false });
+      // And HTTP's status for it, 503, not a 400 for every peer error.
+      expect(ack).toMatchObject({ success: false, statusCode: 503 });
       expect(ack.error).toBe(
         'A service this request depends on is unavailable. Try again shortly!',
       );
       expect(ack.error).not.toMatch(/ECONNREFUSED|127\.0\.0\.1/u);
     });
+
+    it.each([
+      [GrpcStatus.NOT_FOUND, 404],
+      [GrpcStatus.ALREADY_EXISTS, 409],
+      [GrpcStatus.PERMISSION_DENIED, 403],
+    ])(
+      "**a peer's gRPC code %s reaches the ack as HTTP's %s**, through the same mapping",
+      async (code, statusCode) => {
+        fx.stubs.message.createMessage.mockReturnValue(
+          throwError(() => grpcError(code, 'Refused by ticket-service')),
+        );
+        const author = await fx.connectClient({
+          sub: authorId,
+          organizationId,
+        });
+
+        const ack = await sendFrom(author);
+
+        expect(ack).toMatchObject({ success: false, statusCode });
+      },
+    );
   });
 
   /**
@@ -1582,10 +1604,32 @@ describe('the real-time relay (e2e)', () => {
       subject.error(failure);
 
       const frame = await failed;
+      // HTTP's status for it, through the mapping every socket refusal uses.
+      expect(frame.statusCode).toBe(503);
       expect(frame.error).toBe(
         'A service this request depends on is unavailable. Try again shortly!',
       );
       expect(frame.error).not.toMatch(/ECONNREFUSED|127\.0\.0\.1/u);
+    });
+
+    it('**7c. a stream that ends without its answer is a 502**, in its own words', async () => {
+      // The stream's own condition, not an error with a cause.
+      const author = await fx.connectClient({ sub: authorId, organizationId });
+      const { subject } = controllable();
+      const failed = waitForEvent<ErrorFrame>(
+        author,
+        REALTIME_EVENTS.aiStreamError,
+      );
+
+      await askFrom(author);
+      subject.next(token('Carry-over is '));
+      subject.complete();
+
+      await expect(failed).resolves.toMatchObject({
+        success: false,
+        statusCode: 502,
+        error: 'The answer stream ended unexpectedly',
+      });
     });
 
     it('8. **a cancel for a stream this socket does not own is IGNORED**', async () => {
