@@ -21,8 +21,8 @@ export default defineConfig(
       '**/generated/**',
       // Tooling config, the same class each app's lint glob already omits:
       // jest configs import with the explicit `.ts` extension jest's ESM
-      // loading needs, which no lint project parses, and the sequencer is
-      // plain CommonJS.
+      // loading needs, which no lint project parses, and the sequencer and
+      // the fetch environment are plain CommonJS.
       'test/system/jest*.config.ts',
       // And each workspace's own: a service's config spreads this one, and
       // resolves these patterns from its own folder.
@@ -35,6 +35,7 @@ export default defineConfig(
       'apps/*/.next/**',
       'apps/*/next-env.d.ts',
       'test/system/sequencer.cjs',
+      'test/system/fetch-environment.cjs',
     ],
   },
   eslint.configs.recommended,
