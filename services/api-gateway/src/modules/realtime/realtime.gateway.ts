@@ -80,6 +80,7 @@ import {
 } from '../../common/organization-status/organization-status.service';
 import { organizationRefusal } from '../../common/organization-status/organization-refusal';
 import { wsRefusal } from '../../common/filters/ws-refusal';
+import { VALIDATION_PIPE_OPTIONS } from '../../common/config/validation.config';
 
 /** Why a handshake was refused: the label of `websocket_handshakes_refused_total`. */
 type HandshakeRefusal =
@@ -858,27 +859,27 @@ export class RealtimeGateway
    * object, which no DTO class expresses; and four of the seven handlers return
    * `void`, so only three are bound by the ack contract at all.
    *
-   * `whitelist` + `forbidNonWhitelisted` mirror the HTTP configuration.
+   * `VALIDATION_PIPE_OPTIONS` is the HTTP configuration itself.
    */
   private async validateBody<T extends object>(
     Dto: new () => T,
     body: unknown,
   ): Promise<T> {
-    const instance = plainToInstance(Dto, body ?? {}, {
-      enableImplicitConversion: true,
-    });
+    // The HTTP body rules: no primitive is converted (`'yes'` isn't a
+    // boolean), and the pipe's own options.
+    const instance = plainToInstance(Dto, body ?? {});
 
-    const errors = await validate(instance, {
-      whitelist: true,
-      forbidNonWhitelisted: true,
-    });
+    const errors = await validate(instance, VALIDATION_PIPE_OPTIONS);
 
     if (errors.length > 0) {
       // The first constraint message, not the whole tree: a socket error frame
       // is read by a developer in a console, and the full nested structure is
-      // less useful than the one sentence naming the offending field.
+      // less useful than the one sentence naming the offending field. A null
+      // is refused for being null (`@OptionalNonNull`), as over HTTP, whatever
+      // else its type check says.
       const first = errors[0];
       const detail =
+        first.constraints?.notNull ??
         Object.values(first.constraints ?? {})[0] ??
         `${first.property} is invalid`;
 

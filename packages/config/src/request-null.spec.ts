@@ -91,6 +91,13 @@ describe('a null on a gateway request field', () => {
 
   it('**3. the scans reach real files, and can see each kind of violation**', () => {
     expect(requestFiles().length).toBeGreaterThan(30);
+    // The socket payloads follow the same rule as an HTTP body.
+    expect(requestFiles()).toEqual(
+      expect.arrayContaining([
+        'services/api-gateway/src/modules/realtime/dto/message-send.dto.ts',
+        'services/api-gateway/src/modules/realtime/dto/presence-update.dto.ts',
+      ]),
+    );
     expect(
       mismatches(
         [

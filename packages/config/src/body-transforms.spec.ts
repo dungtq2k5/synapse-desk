@@ -79,6 +79,10 @@ describe('a gateway body class', () => {
         ).exec(source);
         bodies.add(built ? built[1] : `<unresolved: ${variable}>`);
       }
+      // A socket payload: the realtime gateway's `validateBody(X, body)`.
+      for (const [, name] of source.matchAll(/validateBody\(\s*(\w+)\s*,/g)) {
+        bodies.add(name);
+      }
     }
     return { bodies, queries };
   }
@@ -126,6 +130,18 @@ describe('a gateway body class', () => {
     expect(findings(readListed(gatewayFiles()))).toEqual([]);
   });
 
+  it('**1b. nothing converts a primitive implicitly** (`enableImplicitConversion`)', () => {
+    // The socket payloads were built with it, which made `'yes'` a boolean
+    // where the same field over HTTP is a 400. The pipe never sets it.
+    const offenders = readListed(gatewayFiles())
+      .filter(({ text }) =>
+        /enableImplicitConversion\s*:\s*true/.test(code(text)),
+      )
+      .map(({ path }) => path);
+
+    expect(offenders).toEqual([]);
+  });
+
   it('**2. is never also a query class**', () => {
     const { bodies, queries } = bodyRoots(readListed(gatewayFiles()));
     expect([...bodies].filter((name) => queries.has(name))).toEqual([]);
@@ -136,6 +152,10 @@ describe('a gateway body class', () => {
     expect(bodies.size).toBeGreaterThan(50);
     // The hand-validated inbound mail is a root, found from its `validate` call.
     expect(bodies).toContain('InboundEmailDto');
+    // And the socket payloads, found from `validateBody`.
+    for (const socketPayload of ['MessageSendDto', 'PresenceUpdateDto']) {
+      expect(bodies).toContain(socketPayload);
+    }
 
     const fixture = [
       {
@@ -154,6 +174,8 @@ describe('a gateway body class', () => {
           '  await validate(dto, VALIDATION_PIPE_OPTIONS); } }',
           'class OtherDto { @Transform(({ value }) => Number(value)) readonly n!: number; }',
           'class D { a(@Body() other: OtherDto) {} }',
+          'class G { f() { return this.validateBody(SocketDto, body); } }',
+          'class SocketDto { @Type(() => Boolean) readonly on?: boolean; }',
         ].join('\n'),
       },
     ];
@@ -162,6 +184,7 @@ describe('a gateway body class', () => {
         'BaseDto: @ToBoolean(',
         'ItemDto: @Type(() => Number)',
         'OtherDto: @Transform(',
+        'SocketDto: @Type(() => Boolean)',
       ].sort(),
     );
   });

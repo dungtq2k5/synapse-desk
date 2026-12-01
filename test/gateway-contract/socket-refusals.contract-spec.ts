@@ -16,6 +16,8 @@ import { sign } from 'jsonwebtoken';
 import { io, type Socket } from 'socket.io-client';
 import {
   CLIENT_EVENTS,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_MESSAGE_CONTENT_LENGTH,
   OrgStatus,
   REALTIME_EVENTS,
   REALTIME_SOCKET,
@@ -234,6 +236,135 @@ describe('a refused socket call', () => {
         statusCode: 400,
         error: 'A valid ticketId is required!',
       });
+    },
+  );
+
+  /**
+   * A socket payload follows the HTTP body rules (no primitive is converted;
+   * an explicit null is refused for being null), and the ack carries the
+   * first constraint's message; Java's validation answers the same, word for
+   * word (part 2b). Two of these are Node's wording quirks, kept rather than
+   * fixed: a bare string where an object belongs, and a nested attachment
+   * named only as `attachments`.
+   */
+  const VALIDATION: [string, string, (base: object) => unknown, string][] = [
+    [
+      'an unknown presence state',
+      CLIENT_EVENTS.presenceUpdate,
+      () => ({ state: 'dancing' }),
+      'state must be one of the following values: online, away, busy, offline!',
+    ],
+    [
+      'no presence state',
+      CLIENT_EVENTS.presenceUpdate,
+      () => ({}),
+      'state must be one of the following values: online, away, busy, offline!',
+    ],
+    [
+      'a presence field nobody declared',
+      CLIENT_EVENTS.presenceUpdate,
+      () => ({ state: 'online', mood: 'ok' }),
+      'property mood should not exist!',
+    ],
+    [
+      'a bare string for presence',
+      CLIENT_EVENTS.presenceUpdate,
+      () => 'online',
+      'an unknown value was passed to the validate function!',
+    ],
+    [
+      'an empty message',
+      CLIENT_EVENTS.messageSend,
+      (base) => ({ ...base, content: '' }),
+      'content must be longer than or equal to 1 characters!',
+    ],
+    [
+      'a message over the limit',
+      CLIENT_EVENTS.messageSend,
+      (base) => ({
+        ...base,
+        content: 'x'.repeat(MAX_MESSAGE_CONTENT_LENGTH + 1),
+      }),
+      `content must be shorter than or equal to ${MAX_MESSAGE_CONTENT_LENGTH} characters!`,
+    ],
+    [
+      'no clientMessageId',
+      CLIENT_EVENTS.messageSend,
+      (base) => ({ ...base, clientMessageId: undefined }),
+      'clientMessageId must be a UUID!',
+    ],
+    [
+      'an explicit null invokeAi',
+      CLIENT_EVENTS.messageSend,
+      (base) => ({ ...base, invokeAi: null }),
+      "invokeAi can't be null; leave it out instead!",
+    ],
+    [
+      'a boolean given as a string',
+      CLIENT_EVENTS.messageSend,
+      (base) => ({ ...base, isInternalNote: 'yes' }),
+      'isInternalNote must be a boolean value!',
+    ],
+    [
+      'too many attachments',
+      CLIENT_EVENTS.messageSend,
+      (base) => ({
+        ...base,
+        attachments: Array.from(
+          { length: MAX_ATTACHMENTS_PER_MESSAGE + 1 },
+          () => ({
+            objectPath: 'a',
+            fileName: 'b',
+          }),
+        ),
+      }),
+      `attachments must contain no more than ${MAX_ATTACHMENTS_PER_MESSAGE} elements!`,
+    ],
+    [
+      'an attachment with no path',
+      CLIENT_EVENTS.messageSend,
+      (base) => ({ ...base, attachments: [{ objectPath: '', fileName: 'b' }] }),
+      'attachments is invalid!',
+    ],
+    [
+      'a message field nobody declared',
+      CLIENT_EVENTS.messageSend,
+      (base) => ({ ...base, mood: 'ok' }),
+      'property mood should not exist!',
+    ],
+    [
+      'a stream id that is not a UUID',
+      CLIENT_EVENTS.aiStreamCancel,
+      () => ({ streamId: 'x' }),
+      'A valid streamId is required!',
+    ],
+    [
+      'no stream id',
+      CLIENT_EVENTS.aiStreamCancel,
+      () => ({}),
+      'A valid streamId is required!',
+    ],
+  ];
+
+  rowFor('Tickets').each(VALIDATION)(
+    '**%s** is refused as Node refuses it',
+    async (_, event, body, error) => {
+      const { socket } = await connect();
+      const base = {
+        ticketId: randomUUID(),
+        content: 'The printer is still on fire.',
+        clientMessageId: randomUUID(),
+      };
+
+      expectEnvelope(
+        (await socket.emitWithAck(event, body(base))) as Record<
+          string,
+          unknown
+        >,
+        { statusCode: 400, error },
+      );
+      // Refused before any peer is asked.
+      expect(peers.ticket.calls()).toHaveLength(0);
     },
   );
 });
