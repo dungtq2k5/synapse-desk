@@ -7,6 +7,7 @@ import {
 import { CircleAlertIcon, Trash2Icon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Field } from '@/components/auth/field';
+import { useRealtime } from '@/components/realtime/realtime-provider';
 import { serverMessage } from '@/components/ticket/use-directory';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
@@ -21,6 +22,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { leaveFor } from '@/lib/leave';
 import { toastError } from '@/lib/toast';
 
 const REASON_MAX = 500;
@@ -90,17 +92,22 @@ function DeleteOrganizationDialog({
   const [reason, setReason] = useState('');
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
+  const realtime = useRealtime();
   const mismatchId = useId();
   const matches = typed === organization.name;
   const ready = reason.trim().length > 0 && matches;
 
   const remove = async () => {
     setBusy(true);
+    // Before the request: its answer closes this socket too, and a live one
+    // would answer that close with a sign-in redirect ahead of ours.
+    realtime.pause();
     try {
       await organizationsControllerRequestOffboardV1({ reason: reason.trim() });
       // Every session ended with that answer, this one too.
-      window.location.assign(afterDeleting(organization.name));
+      leaveFor(afterDeleting(organization.name));
     } catch (error) {
+      realtime.resume();
       setBusy(false);
       toastError('Couldn’t delete the organization', serverMessage(error));
     }

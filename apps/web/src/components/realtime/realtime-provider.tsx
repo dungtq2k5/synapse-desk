@@ -15,15 +15,35 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { toast } from 'sonner';
 
-type Realtime = { socket: Socket | null; ready: boolean };
+type Realtime = {
+  socket: Socket | null;
+  ready: boolean;
+  /**
+   * Closes the socket on purpose and keeps it closed: no reconnect, no
+   * session re-read, no "Live updates paused". Called before an action that
+   * ends the viewer's own session or workspace, whose answer closes the
+   * socket from the server too; left reacting, that close re-reads
+   * `/users/me`, the 401 navigates to sign-in, and it beats the action's own
+   * navigation.
+   */
+  pause: () => void;
+  /** Undoes {@link Realtime.pause}, for an action that failed. */
+  resume: () => void;
+};
 
-const RealtimeContext = createContext<Realtime>({ socket: null, ready: false });
+const RealtimeContext = createContext<Realtime>({
+  socket: null,
+  ready: false,
+  pause: () => undefined,
+  resume: () => undefined,
+});
 
 /** The tab's socket, and whether the server has said it may talk yet. */
 export function useRealtime(): Realtime {
@@ -104,6 +124,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         }),
   );
   const [ready, setReady] = useState(false);
+  const paused = useRef(false);
 
   useEffect(() => {
     if (!socket) return;
@@ -117,7 +138,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
     const reconnectLater = () => {
       clearTimeout(retry);
-      retry = setTimeout(() => socket.connect(), reconnectDelay(attempt));
+      retry = setTimeout(() => {
+        if (!paused.current) socket.connect();
+      }, reconnectDelay(attempt));
       attempt += 1;
     };
 
@@ -126,7 +149,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       try {
         // Refreshes on a 401; a refresh that fails navigates to sign-in.
         await browserFetch('/api/v1/users/me', { method: 'GET' });
-        socket.connect();
+        if (!paused.current) socket.connect();
       } catch {
         // Signed out, or offline.
         reconnectLater();
@@ -145,6 +168,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     });
     socket.on('disconnect', (reason) => {
       setReady(false);
+      // Closed on purpose (`pause`): nothing to tell, nothing to retry.
+      if (paused.current) return;
       if (everReady) {
         toast.info('Live updates paused', {
           id: LOST_TOAST,
@@ -181,7 +206,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     // The transport failed: socket.io retries on its own backoff while it's
     // still active, and only an inactive socket needs this one.
     socket.on('connect_error', () => {
-      if (!socket.active) reconnectLater();
+      if (!socket.active && !paused.current) reconnectLater();
     });
 
     socket.on(REALTIME_EVENTS.ticketCreated, lists);
@@ -201,7 +226,21 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     };
   }, [socket, queryClient]);
 
-  const value = useMemo(() => ({ socket, ready }), [socket, ready]);
+  const value = useMemo(
+    () => ({
+      socket,
+      ready,
+      pause: () => {
+        paused.current = true;
+        socket?.disconnect();
+      },
+      resume: () => {
+        paused.current = false;
+        socket?.connect();
+      },
+    }),
+    [socket, ready],
+  );
   return (
     <RealtimeContext.Provider value={value}>
       {children}

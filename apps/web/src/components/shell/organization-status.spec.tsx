@@ -21,6 +21,12 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/components/realtime/realtime-provider', () => ({
   RealtimeProvider: ({ children }: { children: ReactNode }) => children,
   useRealtimeEvent: () => undefined,
+  useRealtime: () => ({
+    socket: null,
+    ready: false,
+    pause: () => undefined,
+    resume: () => undefined,
+  }),
 }));
 jest.mock('@/lib/leave', () => ({ leaveFor: jest.fn() }));
 

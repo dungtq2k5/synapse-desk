@@ -20,6 +20,7 @@ import {
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ClosingActions } from '@/components/closing-actions';
+import { useRealtime } from '@/components/realtime/realtime-provider';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -61,6 +62,7 @@ export function SessionsSection() {
   const queryClient = useQueryClient();
   const sessions = useSessionsControllerListV1();
   const [busy, setBusy] = useState<string | null>(null);
+  const realtime = useRealtime();
   const [confirming, setConfirming] = useState(false);
   const list = sessions.data?.data ?? [];
 
@@ -85,12 +87,15 @@ export function SessionsSection() {
 
   const signOutEverywhere = async () => {
     setBusy('everywhere');
+    // Before the request: it ends this session's socket too (see `pause`).
+    realtime.pause();
     try {
       const answer = await authControllerLogoutAllV1();
       leaveFor(
         `/login?signed-out-everywhere=${answer.data?.revokedSessionCount ?? 1}`,
       );
     } catch {
+      realtime.resume();
       setBusy(null);
       setConfirming(false);
       toastError(
