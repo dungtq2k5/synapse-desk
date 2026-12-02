@@ -17,6 +17,7 @@ import { type Gateway, GATEWAY_ENV, startGateway } from './gateway';
 import { type Peers, startPeers, TEST_KEYS } from './peers';
 import { readRunState } from './run-state';
 import { rowFor } from './pending';
+import { trackRedis } from './started';
 
 describe('REST responses carry names', () => {
   let gateway: Gateway;
@@ -92,7 +93,7 @@ describe('REST responses carry names', () => {
       REDIS_URL: redisUrl,
       NATS_URL: natsUrl,
     });
-    redis = new Redis(redisUrl);
+    redis = trackRedis(new Redis(redisUrl));
   }, 90_000);
 
   afterAll(async () => {

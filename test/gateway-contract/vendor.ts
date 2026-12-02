@@ -31,6 +31,7 @@ import {
   type ServerResponse,
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { once, track } from './started';
 
 /** One recorded request: what arrived, and the credential that came with it. */
 export type RecordedRequest = {
@@ -104,13 +105,15 @@ export class FakeVendor {
     });
 
     this.baseUrl = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+    track(this);
   }
 
-  stop(): Promise<void> {
+  /** Safe to call twice: the shared teardown calls it after the spec's own. */
+  readonly stop = once(() => {
     this.server.closeAllConnections();
 
-    return new Promise((resolve) => this.server.close(() => resolve()));
-  }
+    return new Promise<void>((resolve) => this.server.close(() => resolve()));
+  });
 
   /** `vendor.on('GET', '/emails/receiving/abc').reply(200, { … })`. */
   on(method: string, path: string): VendorProgram {

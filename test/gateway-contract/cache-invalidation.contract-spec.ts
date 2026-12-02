@@ -22,6 +22,7 @@ import { toProtoOrgStatus } from '@synapsedesk/grpc-proto';
 import { type Gateway, startGateway } from './gateway';
 import { type Peers, startPeers } from './peers';
 import { readRunState } from './run-state';
+import { trackNats, trackRedis } from './started';
 
 const ORGANIZATION = '99999999-9999-4999-8999-999999999999';
 const SETTLE_MS = 800;
@@ -59,8 +60,8 @@ describe('cache invalidation — one gateway, the four scope-drop rules', () => 
       REDIS_URL: redisUrl,
       NATS_URL: natsUrl,
     });
-    nats = await connect({ servers: natsUrl });
-    redis = new Redis(redisUrl);
+    nats = trackNats(await connect({ servers: natsUrl }));
+    redis = trackRedis(new Redis(redisUrl));
   }, 90_000);
 
   afterAll(async () => {

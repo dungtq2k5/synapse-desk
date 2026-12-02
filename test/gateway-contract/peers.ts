@@ -37,6 +37,7 @@ import {
   RAG_PROTO_PATHS,
   TICKET_PROTO_PATHS,
 } from '@synapsedesk/grpc-proto';
+import { once, track } from './started';
 
 /** One recorded call: what arrived, and the caller context that came with it. */
 export type Recorded = {
@@ -101,11 +102,14 @@ export class FakePeer {
     });
 
     this.address = `127.0.0.1:${port}`;
+    track(this);
   }
 
-  stop(): Promise<void> {
-    return new Promise((resolve) => this.server.tryShutdown(() => resolve()));
-  }
+  /** Safe to call twice: the shared teardown calls it after the spec's own. */
+  readonly stop = once(
+    () =>
+      new Promise<void>((resolve) => this.server.tryShutdown(() => resolve())),
+  );
 
   /** `peers.auth.on('UserService/GetUser').reply({ … })`. */
   on(method: string): Program {
