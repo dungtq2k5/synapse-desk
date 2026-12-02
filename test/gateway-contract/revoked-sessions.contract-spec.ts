@@ -25,6 +25,7 @@ import { type Gateway, GATEWAY_ENV, startGateway } from './gateway';
 import { type Peers, startPeers, TEST_KEYS } from './peers';
 import { readRunState } from './run-state';
 import { rowFor } from './pending';
+import { trackRedis } from './started';
 
 describe('revoked sessions', () => {
   const ORGANIZATION = 'aaaaaaaa-5555-4555-8555-aaaaaaaaaaaa';
@@ -91,7 +92,7 @@ describe('revoked sessions', () => {
 
   beforeAll(async () => {
     const { redisUrl, natsUrl } = readRunState();
-    redis = new Redis(redisUrl);
+    redis = trackRedis(new Redis(redisUrl));
     peers = await startPeers();
     gateway = await startGateway({
       ...peers.env,

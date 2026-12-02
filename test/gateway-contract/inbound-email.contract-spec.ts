@@ -51,6 +51,7 @@ import { type Peers, startPeers } from './peers';
 import { readRunState } from './run-state';
 import { signStandardWebhook } from './standard-webhooks';
 import { FakeVendor } from './vendor';
+import { trackNats } from './started';
 
 describe('the inbound-email webhook', () => {
   const ORGANIZATION = '99999999-9999-4999-8999-999999999999';
@@ -71,7 +72,7 @@ describe('the inbound-email webhook', () => {
     await vendor.start();
     // Listening BEFORE the gateway starts: a refusal publishes one event and a
     // late subscriber would never see it.
-    nats = await connect({ servers: natsUrl });
+    nats = trackNats(await connect({ servers: natsUrl }));
     nats.subscribe('email.inbound_rejected', {
       callback: (_error, message) => {
         rejections.push(message.json<Record<string, any>>());

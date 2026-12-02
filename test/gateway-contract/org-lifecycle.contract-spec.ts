@@ -41,6 +41,7 @@ import { type Peers, startPeers, TEST_KEYS } from './peers';
 import { readRunState } from './run-state';
 import { rowFor } from './pending';
 import { allowFailOpen } from './fail-open';
+import { trackRedis } from './started';
 
 describe('the tenant lifecycle gate', () => {
   let gateway: Gateway;
@@ -96,7 +97,7 @@ describe('the tenant lifecycle gate', () => {
   beforeAll(async () => {
     const { redisUrl, natsUrl } = readRunState();
     peers = await startPeers();
-    redis = new Redis(redisUrl);
+    redis = trackRedis(new Redis(redisUrl));
     gateway = await startGateway({
       ...peers.env,
       REDIS_URL: redisUrl,

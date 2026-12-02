@@ -24,9 +24,11 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  writeFileSync,
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
+import { once, track } from './started';
 
 export const REPO_ROOT = join(__dirname, '../..');
 
@@ -76,6 +78,21 @@ const LAUNCH_ATTEMPTS = 3;
  */
 const PORT_TAKEN =
   /was already in use|Address already in use|SocketIO server start failed at port/u;
+
+/**
+ * Where this run keeps the first launch failure that wasn't a taken port, or
+ * none outside a run (`GATEWAY_CONTRACT_RUN`, set by `globalSetup`).
+ *
+ * Such a failure (a missing env key, a broken build) fails every launch after
+ * it the same way, and each would spend a whole boot finding out. So the
+ * first is written down, and every later launch in the run, in any file,
+ * fails at once with its output.
+ */
+function launchFailureFile(): string | undefined {
+  const run = process.env.GATEWAY_CONTRACT_RUN;
+
+  return run ? join(dirname(run), 'launch-failure.txt') : undefined;
+}
 
 /** A launch that failed only because a port was taken in the window `freePort` leaves. */
 class PortTaken extends Error {
@@ -242,6 +259,12 @@ export async function startGateway(
   // Resolved once, before any port is asked for: an absent jar is a build
   // problem, never a reason to retry a launch.
   const jar = javaJar();
+  const remembered = launchFailureFile();
+  if (remembered && existsSync(remembered)) {
+    throw new Error(
+      `Not launched: an earlier gateway launch in this run failed, and this one would too.\n${readFileSync(remembered, 'utf8')}`,
+    );
+  }
 
   // A port is asked for and released, so another process can take it before the
   // gateway binds it (see `freePort`). Rare when one suite runs alone, routine when
@@ -288,9 +311,10 @@ export async function startGateway(
       wsUrl: `http://127.0.0.1:${wsPort}`,
       metricsUrl: `http://127.0.0.1:${metricsPort}`,
       output: () => output.join(''),
-      stop: () => stop(child),
+      stop: once(() => stop(child)),
     };
     started.push({ gateway, read: 0 });
+    track(gateway);
 
     try {
       await waitUntilReady(baseUrl, child, output);
@@ -307,6 +331,9 @@ export async function startGateway(
             '\n',
         );
         continue;
+      }
+      if (!(failure instanceof PortTaken) && remembered) {
+        writeFileSync(remembered, (failure as Error).message);
       }
       throw failure;
     }

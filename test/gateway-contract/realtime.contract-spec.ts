@@ -38,6 +38,7 @@ import { type Gateway, GATEWAY_ENV, startGateway } from './gateway';
 import { type Peers, startPeers, TEST_KEYS } from './peers';
 import { readRunState } from './run-state';
 import { rowFor } from './pending';
+import { trackNats, trackRedis } from './started';
 
 describe('realtime across replicas, and the cache', () => {
   const ORGANIZATION = '55555555-5555-4555-8555-555555555555';
@@ -154,8 +155,8 @@ describe('realtime across replicas, and the cache', () => {
     const env = { ...peers.env, REDIS_URL: redisUrl, NATS_URL: natsUrl };
     first = await startGateway(env);
     second = await startGateway(env);
-    nats = await connect({ servers: natsUrl });
-    redis = new Redis(redisUrl);
+    nats = trackNats(await connect({ servers: natsUrl }));
+    redis = trackRedis(new Redis(redisUrl));
   }, 120_000);
 
   afterAll(async () => {

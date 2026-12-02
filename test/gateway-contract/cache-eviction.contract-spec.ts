@@ -23,6 +23,7 @@ import { type Gateway, GATEWAY_ENV, startGateway } from './gateway';
 import { type Peers, startPeers, TEST_KEYS } from './peers';
 import { readRunState } from './run-state';
 import { rowFor } from './pending';
+import { trackRedis } from './started';
 
 const USER = 'cccccccc-2222-4222-8222-cccccccccccc';
 const OTHER_TENANT = 'cccccccc-9999-4999-8999-cccccccccccc';
@@ -69,7 +70,7 @@ describe('a write evicts the cached read it changes', () => {
       REDIS_URL: redisUrl,
       NATS_URL: natsUrl,
     });
-    redis = new Redis(redisUrl);
+    redis = trackRedis(new Redis(redisUrl));
   }, 90_000);
 
   afterAll(async () => {
