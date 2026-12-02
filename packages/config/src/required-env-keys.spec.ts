@@ -3,26 +3,34 @@ import { readRepoFiles, repoFiles } from '@synapsedesk/testing/repo-files';
 import { stripComments } from '@synapsedesk/testing/strip-comments';
 
 /**
- * Every variable a service requires is set in its demo env example
- * (`deploy/demo/env/<service>.env.example`), so the demo stack boots.
+ * Every env file a process starts from sets every variable that process
+ * requires, so it boots:
  *
- * The scan runs from each service's schema toward the demo file. A required
+ * - each demo env example (`deploy/demo/env/<service>.env.example`), for its
+ *   service;
+ * - the contract harness's `test/gateway-contract/gateway.env`, for the
+ *   gateway it launches. A launch's own values (ports, peer URLs) are
+ *   assigned over the file, but the file still sets each key, so a key the
+ *   harness forgets to assign has a value rather than a dead launch.
+ *
+ * The scan runs from each service's schema toward the file. A required
  * variable is one the service refuses to start without:
  *
  * - a Joi schema (`env.validation.ts`): a key whose own rule says `.required()`.
  *   One required only under a condition (`.when(…, { then: Joi.required() })`)
- *   depends on a choice the demo file makes, so it isn't counted;
+ *   depends on a choice the env file makes, so it isn't counted;
  * - the Java gateway's `application.yaml`: a `${VAR}` placeholder with no
  *   `:default`;
  * - rag-service's `config.py`: an `os.environ["VAR"]` read, never `.get(...)`.
  *
- * A key with a default is optional and may stay out of the demo file. The
- * demo file must SET a required key: a commented line doesn't count.
+ * A key with a default is optional and may stay out of the file. The file
+ * must SET a required key: a commented line doesn't count.
  *
  * @example a new `.required()` key in ticket-service's schema fails here until
- *   `deploy/demo/env/ticket-service.env.example` sets it.
+ *   `deploy/demo/env/ticket-service.env.example` sets it; a new required key
+ *   in the gateway's schema, until `gateway.env` sets it too.
  */
-describe('the demo env examples', () => {
+describe('the env files a process starts from', () => {
   /** Required by a schema, yet never needed by the demo's running services: each with why. */
   const DEV_ONLY: Readonly<Record<string, string>> = {
     SHADOW_DATABASE_URL:
@@ -79,6 +87,11 @@ describe('the demo env examples', () => {
     return byService;
   };
 
+  /** The env files a process starts from that aren't demo files, and the service each starts. */
+  const STARTS: Readonly<Record<string, string>> = {
+    'test/gateway-contract/gateway.env': 'api-gateway',
+  };
+
   /** service -> the keys its demo example sets. */
   const demo = (): Map<string, Set<string>> =>
     new Map(
@@ -123,6 +136,23 @@ describe('the demo env examples', () => {
         .filter((key) => !(key in DEV_ONLY) && !files.get(service)?.has(key))
         .map((key) => `${service}: ${key}`),
     );
+
+    expect(missing).toEqual([]);
+  });
+
+  it('**every key a service requires is set in each other env file it starts from**', () => {
+    const schemas = required();
+    const missing = Object.entries(STARTS).flatMap(([file, service]) => {
+      const [{ text }] = readRepoFiles(file);
+      const set = new Set(Object.keys(parseEnvFile(text)));
+      const keys = schemas.get(service);
+      // A start whose service has no schema read would be vacuously green.
+      expect(keys?.size).toBeGreaterThanOrEqual(4);
+
+      return [...keys!]
+        .filter((key) => !(key in DEV_ONLY) && !set.has(key))
+        .map((key) => `${file}: ${key}`);
+    });
 
     expect(missing).toEqual([]);
   });
