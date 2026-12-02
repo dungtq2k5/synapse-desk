@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import {
   ENV_VALIDATION_OPTIONS,
   JetStreamModule,
+  ShutdownModule,
+  ShutdownTrigger,
 } from '@synapsedesk/nest-common';
 import { ConfigModule } from '@nestjs/config';
 import { envValidationSchema } from './common/configs/env.validation';
@@ -24,6 +26,8 @@ import { InboundRejectionConsumer } from './modules/inbound-email/inbound-reject
 
 @Module({
   imports: [
+    // The shutdown order, one owner (`ShutdownCoordinator`).
+    ShutdownModule,
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: envValidationSchema,
@@ -66,6 +70,8 @@ import { InboundRejectionConsumer } from './modules/inbound-email/inbound-reject
     InboundRejectionConsumer,
   ],
   providers: [
+    // Starts the shutdown from the first hook Nest calls: AppModule's own.
+    ShutdownTrigger,
     // A provider, not a controller: ADR 0041 moved its three subjects to
     // JetStream, which Nest's core-only transport cannot route to. `main.ts`
     // runs a `PullConsumerRunner` per subject and calls it directly.

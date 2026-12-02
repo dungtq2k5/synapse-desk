@@ -584,6 +584,7 @@ describe('the environment contract', () => {
       BUILD_TIME: ['readBuildInfo'],
       DATABASE_URL: ['runDatabaseCheck'],
       NATS_URL: ['createNatsTransport', 'JetStreamModule'],
+      SHUTDOWN_GRACE_MS: ['ShutdownModule'],
     };
 
     const CONFIG_CALL =

@@ -3,7 +3,7 @@ package com.synapsedesk.gateway.modules.realtime;
 import com.corundumstudio.socketio.SocketIOClient;
 import com.synapsedesk.gateway.common.auth.JwtPrincipal;
 import com.synapsedesk.gateway.common.contracts.RealtimeEvents;
-import com.synapsedesk.gateway.common.error.GrpcStatusMapping;
+import com.synapsedesk.gateway.common.error.ErrorEnvelope;
 import com.synapsedesk.gateway.common.grpc.CallerMetadata;
 import io.grpc.Context;
 import io.grpc.Status;
@@ -16,6 +16,8 @@ import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import synapsedesk.auth.Common.PageRequest;
 import synapsedesk.auth.Common.SortOrder;
@@ -46,8 +48,10 @@ import synapsedesk.ticket.TicketServiceGrpc;
  * plain {@code Iterator}, with no cancel hook — cancellation here is a {@code
  * Context.CancellableContext} attached on the WORKER thread before the call,
  * cancelled from any other thread; the blocked {@code hasNext()}/{@code
- * next()} then throws a {@code CANCELLED StatusRuntimeException}, which this
- * class treats as the intentional-stop path, never a failure to report.
+ * next()} then throws a {@code CANCELLED StatusRuntimeException}. Every
+ * cancel here removes the stream's entry first, so a CANCELLED with no entry
+ * is the intentional stop, and one with the entry still present is the peer's,
+ * reported like any other failure.
  *
  * <p><b>Backpressure is measured in bytes, because that is what
  * netty-socketio actually exposes.</b> netty-socketio/Netty expose no frame
@@ -57,6 +61,10 @@ import synapsedesk.ticket.TicketServiceGrpc;
  */
 @Component
 public class AiStreamService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(
+    AiStreamService.class
+  );
 
   private static final int TRANSCRIPT_TURNS = 40;
   private static final long UNARY_DEADLINE_SECONDS = 5;
@@ -228,18 +236,22 @@ public class AiStreamService {
         );
       }
     } catch (StatusRuntimeException grpcFailure) {
-      if (grpcFailure.getStatus().getCode() == Status.Code.CANCELLED) {
+      if (
+        grpcFailure.getStatus().getCode() == Status.Code.CANCELLED &&
+        !isLive(client, streamId)
+      ) {
         // Cancelled BY this class (wedge, `ai:stream:cancel`, or a
-        // disconnect) — the entry is already gone, and cancelling is not a
-        // failure to report.
+        // disconnect): each removes the entry before cancelling, and
+        // cancelling is not a failure to report. A peer's CANCELLED, with the
+        // entry still here, is one, mapped as HTTP maps it.
         return;
       }
 
       forget(client, streamId);
-      fail(client, streamId, ticketId, clientText(grpcFailure));
+      fail(client, streamId, ticketId, grpcFailure);
     } catch (RuntimeException failure) {
       forget(client, streamId);
-      fail(client, streamId, ticketId, clientText(failure));
+      fail(client, streamId, ticketId, failure);
     } finally {
       cancellable.detach(previous);
     }
@@ -354,7 +366,7 @@ public class AiStreamService {
         )
       );
     } catch (RuntimeException failure) {
-      fail(client, streamId, ticketId, clientText(failure));
+      fail(client, streamId, ticketId, failure);
     }
   }
 
@@ -463,20 +475,58 @@ public class AiStreamService {
     );
   }
 
+  /** The stream's own condition (ended early, fell behind): a 502 in its words. */
   private void fail(
     SocketIOClient client,
     String streamId,
     String ticketId,
-    String message
+    String condition
   ) {
+    send(
+      client,
+      ErrorEnvelope.of(502, SocketRefusals.pathOf(client), condition),
+      streamId,
+      ticketId
+    );
+  }
+
+  /** Anything else, mapped as HTTP maps it ({@link SocketRefusals}). */
+  private void fail(
+    SocketIOClient client,
+    String streamId,
+    String ticketId,
+    RuntimeException failure
+  ) {
+    send(
+      client,
+      SocketRefusals.of(failure, SocketRefusals.pathOf(client)),
+      streamId,
+      ticketId
+    );
+  }
+
+  private void send(
+    SocketIOClient client,
+    ErrorEnvelope envelope,
+    String streamId,
+    String ticketId
+  ) {
+    LOG.warn("Stream {} failed: {}", streamId, envelope.error());
     client.sendEvent(
       RealtimeEvents.REALTIME_EVENTS_AI_STREAM_ERROR,
-      new WsResponse<>(
-        false,
-        message,
+      AiStreamErrorFrame.of(
+        envelope,
         new AiStreamErrorPayload(streamId, ticketId)
       )
     );
+  }
+
+  private boolean isLive(SocketIOClient client, String streamId) {
+    Map<String, LiveStream> forSocket = streamsBySession.get(
+      client.getSessionId()
+    );
+
+    return forSocket != null && forSocket.containsKey(streamId);
   }
 
   private void forget(SocketIOClient client, String streamId) {
@@ -525,17 +575,6 @@ public class AiStreamService {
 
   private static String frameAnswerStatus(AnswerStatus status) {
     return status.name().replace("ANSWER_STATUS_", "");
-  }
-
-  private static String clientText(RuntimeException failure) {
-    if (failure instanceof StatusRuntimeException grpc) {
-      return GrpcStatusMapping.resolve(
-        grpc.getStatus().getCode(),
-        grpc.getStatus().getDescription()
-      ).message();
-    }
-
-    return "The answer stream failed";
   }
 
   private MessageServiceGrpc.MessageServiceBlockingStub messagesWith(

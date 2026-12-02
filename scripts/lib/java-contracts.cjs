@@ -38,6 +38,7 @@ const GROUPS = [
       'DOCUMENT_PATTERNS',
       'BILLING_PATTERNS',
       'EMAIL_INBOUND_PATTERNS',
+      'ORGANIZATION_PATTERNS',
     ],
   },
   {

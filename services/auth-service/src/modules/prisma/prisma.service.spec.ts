@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
+import { ShutdownCoordinator } from '@synapsedesk/nest-common';
 import { PrismaService } from './prisma.service';
 
 describe('PrismaService', () => {
@@ -17,6 +18,7 @@ describe('PrismaService', () => {
             getOrThrow: () => 'postgresql://user:pass@localhost:5432/test',
           },
         },
+        { provide: ShutdownCoordinator, useValue: new ShutdownCoordinator(0) },
       ],
     }).compile();
 

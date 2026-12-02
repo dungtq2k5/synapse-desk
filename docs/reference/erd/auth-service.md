@@ -8,6 +8,7 @@ erDiagram
     String domain "❓"
     String status
     DateTime status_changed_at "❓"
+    String status_source "❓"
     Boolean enforce_two_factor
     String allowed_email_domains
     String inbound_token "❓"

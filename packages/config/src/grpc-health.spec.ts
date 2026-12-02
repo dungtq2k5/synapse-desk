@@ -157,20 +157,30 @@ describe('GrpcHealthService', () => {
       // is a hand-written array — exactly the kind that stops being true.
       //
       // So the expected set is DERIVED from the filesystem: any app whose
-      // `main.ts` calls `createMicroservice` is a gRPC service and must be
-      // probeable. A new service is covered the moment it exists, which is
-      // precisely when the omission would otherwise be made.
+      // startup (`main.ts`, or the `create-app.ts` it calls) serves
+      // `Transport.GRPC` is a gRPC service and must be probeable. A new service
+      // is covered the moment it exists, which is precisely when the omission
+      // would otherwise be made.
       const grpcServices = readdirSync(join(REPO_ROOT, 'services'))
-        .filter((app) => {
-          const main = join(REPO_ROOT, 'services', app, 'src/main.ts');
-          return (
-            existsSync(main) &&
-            readFileSync(main, 'utf8').includes('createMicroservice')
-          );
-        })
+        .filter((app) =>
+          ['src/main.ts', 'src/create-app.ts'].some((file) => {
+            const path = join(REPO_ROOT, 'services', app, file);
+            return (
+              existsSync(path) &&
+              readFileSync(path, 'utf8').includes('Transport.GRPC')
+            );
+          }),
+        )
         .sort();
 
-      expect(grpcServices.length).toBeGreaterThan(0);
+      // All five gRPC services, not just whichever one a stale marker caught.
+      expect(grpcServices).toEqual([
+        'auth-service',
+        'ingestion-service',
+        'notification-service',
+        'storage-service',
+        'ticket-service',
+      ]);
       expect(
         grpcServices.filter(
           (service) =>

@@ -10,6 +10,7 @@ import {
   OrgStatus,
   quotaCounterKey,
   UsageUnavailableReason,
+  OrgStatusSource,
 } from '@synapsedesk/contracts';
 import { LIMIT_ALERT_REDIS } from '../../src/modules/limit-alerts/limit-alerts.module';
 import {
@@ -358,6 +359,11 @@ describe('Organizations (e2e)', () => {
       const result = await organizations.completeOnboarding({}, ctx(t));
 
       expect(result.status).toBe(toProtoOrgStatus(OrgStatus.ACTIVE));
+      await expect(
+        fx.prisma.organization
+          .findUniqueOrThrow({ where: { id: t.org.id } })
+          .then((row) => row.statusSource),
+      ).resolves.toBe(OrgStatusSource.TENANT);
     });
 
     it('5c. a step still open refuses finishing, names it, and changes nothing', async () => {
@@ -544,6 +550,8 @@ describe('Organizations (e2e)', () => {
       // FROZEN rather than a `deleted_at` stamp: the row must stay resolvable for
       // the platform to finalise or reverse.
       expect(org.status).toBe(OrgStatus.FROZEN);
+      // The tenant's own: billing can't lift it.
+      expect(org.statusSource).toBe(OrgStatusSource.TENANT);
 
       expect(
         await fx.prisma.deviceSession.count({
@@ -732,6 +740,34 @@ describe('Organizations (e2e)', () => {
       await expectRpc(
         organizations.updateOrganization({ slug: 'Not A Slug!' }, ctx(t)),
         status.INVALID_ARGUMENT,
+      );
+    });
+  });
+
+  // ------------------------------------------- organization.status_changed
+
+  describe('organization.status_changed', () => {
+    it('finishing onboarding publishes ACTIVE', async () => {
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { status: OrgStatus.PENDING_ONBOARDING },
+      });
+      await createDepartment(fx.prisma, t.org.id);
+      await addMember(fx.prisma, t.org.id);
+
+      await organizations.completeOnboarding({}, ctx(t));
+
+      expect(fx.statusChanged).toHaveBeenCalledWith(
+        expect.objectContaining({ id: t.org.id, status: OrgStatus.ACTIVE }),
+      );
+    });
+
+    it("the tenant's own delete publishes FROZEN", async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+
+      await organizations.deleteOrganization({ reason: 'done' }, ctx(t));
+
+      expect(fx.statusChanged).toHaveBeenCalledWith(
+        expect.objectContaining({ id: t.org.id, status: OrgStatus.FROZEN }),
       );
     });
   });

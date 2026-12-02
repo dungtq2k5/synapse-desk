@@ -288,4 +288,8 @@ export const envValidationSchema = Joi.object({
         'SUPER_ADMIN_TOTP_SECRET must be base32 (A-Z, 2-7), at least 16 characters.',
     })
     .when('NODE_ENV', { is: 'production', then: Joi.forbidden() }),
+
+  // How long readiness is red before the servers stop accepting at shutdown
+  // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
+  SHUTDOWN_GRACE_MS: Joi.number().integer().min(0).default(5000),
 });

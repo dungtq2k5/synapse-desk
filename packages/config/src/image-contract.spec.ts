@@ -228,13 +228,19 @@ describe('the image contract (static half)', () => {
     // image doesn't have it, and the service dies at start with "No driver
     // (HTTP) has been selected", as notification-service's did on its first
     // container run.
-    const mains = readListed(repoFiles('services/*/src/main.ts')).filter(
-      ({ text }) => /NestFactory\.create\s*[<(]/.test(stripComments(text)),
+    // The bootstrap lives in `create-app.ts` where a service has one.
+    const mains = readListed(
+      repoFiles('services/*/src/main.ts', 'services/*/src/create-app.ts'),
+    ).filter(({ text }) =>
+      /NestFactory\.create\s*[<(]/.test(stripComments(text)),
     );
     expect(mains.length).toBeGreaterThanOrEqual(3);
 
     const offenders = mains.flatMap(({ path: file }) => {
-      const manifestPath = file.replace(/src\/main\.ts$/, 'package.json');
+      const manifestPath = file.replace(
+        /src\/(?:main|create-app)\.ts$/,
+        'package.json',
+      );
       const [{ text }] = readListed([manifestPath]);
       const manifest = JSON.parse(text) as {
         dependencies?: Record<string, string>;

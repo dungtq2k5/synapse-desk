@@ -26,7 +26,11 @@
  */
 
 import { Logger, Module } from '@nestjs/common';
-import { ENV_VALIDATION_OPTIONS } from '@synapsedesk/nest-common';
+import {
+  ENV_VALIDATION_OPTIONS,
+  ShutdownModule,
+  ShutdownTrigger,
+} from '@synapsedesk/nest-common';
 import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { PROJECTION_LAG_MS } from '@synapsedesk/contracts';
@@ -36,6 +40,8 @@ import { ChunkUsageProjection } from './modules/scheduled/chunk-usage.projection
 
 @Module({
   imports: [
+    // Closes the stores on `app.close()`, as in the service.
+    ShutdownModule,
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: envValidationSchema,
@@ -43,7 +49,7 @@ import { ChunkUsageProjection } from './modules/scheduled/chunk-usage.projection
     }),
     PrismaModule,
   ],
-  providers: [ChunkUsageProjection],
+  providers: [ShutdownTrigger, ChunkUsageProjection],
 })
 class ProjectionBackfillModule {}
 

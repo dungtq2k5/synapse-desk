@@ -21,6 +21,7 @@ export * from './configs/ai-models.config';
 export * from './configs/ai-pricing.config';
 export * from './configs/ai-settings.config';
 export * from './contracts/billing.contract';
+export * from './contracts/organization.contract';
 export * from './configs/qdrant.config';
 export * from './configs/chunking.config';
 export * from './configs/ocr.config';

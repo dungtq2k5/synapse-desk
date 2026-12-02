@@ -156,4 +156,8 @@ export const envValidationSchema = Joi.object({
   INGESTION_OFFLINE_MODEL: Joi.boolean()
     .default(false)
     .when('NODE_ENV', { is: 'production', then: Joi.invalid(true) }),
+
+  // How long readiness is red before the servers stop accepting at shutdown
+  // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
+  SHUTDOWN_GRACE_MS: Joi.number().integer().min(0).default(5000),
 });

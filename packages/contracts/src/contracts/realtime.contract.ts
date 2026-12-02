@@ -225,10 +225,19 @@ export const REALTIME_EVENTS = {
  *   may help.
  * - `RATE_LIMITED`: the address's handshake budget is spent. Only waiting
  *   helps.
+ * - `ORGANIZATION_UNAVAILABLE`: the organization's status refuses reads
+ *   (frozen, or closed), at the handshake or when it changes. Reconnecting
+ *   won't help; `data.organizationStatus` names the status (absent for a
+ *   closed workspace, as over HTTP) and `message` is the gate's sentence.
+ * - `SERVICE_UNAVAILABLE`: the organization's status couldn't be read (no
+ *   cached answer, and auth-service unreachable), as HTTP's 503 for the same
+ *   case. Retrying after a wait helps; signing in again doesn't.
  */
 export const CONNECTION_REFUSED_CODES = {
   unauthenticated: 'UNAUTHENTICATED',
   rateLimited: 'RATE_LIMITED',
+  organizationUnavailable: 'ORGANIZATION_UNAVAILABLE',
+  serviceUnavailable: 'SERVICE_UNAVAILABLE',
 } as const;
 
 export type ConnectionRefusedCode =

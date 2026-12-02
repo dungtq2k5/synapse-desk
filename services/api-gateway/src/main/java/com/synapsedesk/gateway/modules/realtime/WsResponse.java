@@ -9,8 +9,4 @@ public record WsResponse<T>(boolean success, String message, T data) {
   public static <T> WsResponse<T> ok(String message, T data) {
     return new WsResponse<>(true, message, data);
   }
-
-  public static WsResponse<Void> fail(String message) {
-    return new WsResponse<>(false, message, null);
-  }
 }

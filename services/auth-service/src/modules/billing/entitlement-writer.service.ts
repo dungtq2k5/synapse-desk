@@ -4,6 +4,8 @@ import {
   BillingEventSource,
   BillingEventStatus,
   OrgStatus,
+  OrgStatusSource,
+  RESTRICTING_ORG_STATUSES,
   PlanEntitlements,
   STRIPE_DUNNING_EVENTS,
   STRIPE_ENTITLEMENT_EVENTS,
@@ -17,6 +19,7 @@ import { BillingEventPublisher } from './billing-event.publisher';
 import { StripeService } from './stripe.service';
 import { PlanCatalogService } from './plan-catalog.service';
 import { DunningService } from './dunning.service';
+import { OrganizationStatusPublisher } from '../organizations/organization-status.publisher';
 
 /** What the writer decided, for the response and for the tests. */
 export type WriteOutcome = {
@@ -53,6 +56,7 @@ export class EntitlementWriterService {
     private readonly events: BillingEventPublisher,
     private readonly planCatalog: PlanCatalogService,
     private readonly dunning: DunningService,
+    private readonly statusPublisher: OrganizationStatusPublisher,
   ) {}
 
   /**
@@ -299,7 +303,6 @@ export class EntitlementWriterService {
         // zeroes the counter. That is correct at a renewal and is why the
         // manual reset endpoint is now break-glass.
         ...(cycleStart ? { billingCycleStart: cycleStart } : {}),
-        ...(status ? { status } : {}),
         // The period facts the billing page reads instead of calling Stripe:
         // state, delivered here like `status`. A missing period end leaves the
         // column as it was, for the reason `periodStartOf` gives.
@@ -309,6 +312,8 @@ export class EntitlementWriterService {
       },
     });
 
+    if (status) await this.applyStatus(organizationId, status);
+
     // A tenant with no prior row cannot have "changed" — but there is no such
     // tenant on this path, since the organization was resolved by
     // `stripeCustomerId` above. `true` is the safe answer for the impossible
@@ -317,6 +322,50 @@ export class EntitlementWriterService {
 
     return GRANT_COLUMNS.some(
       (column) => String(before[column]) !== String(entitlements[column]),
+    );
+  }
+
+  /**
+   * Writes the status Stripe implies, unless the tenant is under a restriction
+   * (`RESTRICTING_ORG_STATUSES`) billing didn't set: a Super Admin's freeze, or
+   * the tenant's own delete, stays until a Super Admin lifts it. A restriction
+   * of unknown source (NULL) counts as not billing's.
+   *
+   * The condition is in the `WHERE`, not read beforehand, so a freeze that
+   * lands between this event's read and its write still wins.
+   */
+  private async applyStatus(
+    organizationId: string,
+    status: string,
+  ): Promise<void> {
+    const { count } = await this.prisma
+      .unscoped('cross-tenant job')
+      .organization.updateMany({
+        where: {
+          id: organizationId,
+          OR: [
+            { status: { notIn: [...RESTRICTING_ORG_STATUSES] } },
+            { statusSource: OrgStatusSource.BILLING },
+          ],
+        },
+        data: { status, statusSource: OrgStatusSource.BILLING },
+      });
+
+    if (count === 0) {
+      this.logger.warn(
+        `Kept organization ${organizationId}'s status: a restriction billing didn't set, which Stripe's ${status} does not lift`,
+      );
+
+      return;
+    }
+
+    this.statusPublisher.publish(
+      await this.prisma
+        .unscoped('cross-tenant job')
+        .organization.findUniqueOrThrow({
+          where: { id: organizationId },
+          select: { id: true, status: true, deletedAt: true },
+        }),
     );
   }
 

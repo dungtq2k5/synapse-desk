@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { obliterateQueues } from '@synapsedesk/testing/queues';
 import { AppModule } from '../../src/app.module';
+import { OrganizationStatusPublisher } from '../../src/modules/organizations/organization-status.publisher';
 import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
 import { PrismaService } from '../../src/modules/prisma/prisma.service';
 import { DatabaseSeeder } from '../../src/modules/prisma/database.seeder';
@@ -43,6 +44,8 @@ export type E2eFixture = {
     sendSms: jest.SpyInstance;
   };
   audit: { record: jest.SpyInstance; recordSystem: jest.SpyInstance };
+  /** `organization.status_changed`, stubbed like the publishers above. */
+  statusChanged: jest.SpyInstance;
   /**
    * Spies on the storage-service boundary.
    *
@@ -135,6 +138,10 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
       .spyOn(auditPublisher, 'recordSystem')
       .mockImplementation(() => {}),
   };
+
+  const statusChanged = jest
+    .spyOn(moduleRef.get(OrganizationStatusPublisher), 'publish')
+    .mockImplementation(() => {});
 
   const storageReference = moduleRef.get(StorageReferenceService);
   const storage = {
@@ -293,6 +300,7 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
     storage.confirmAvatar.mockClear();
     storage.resolveReadUrls.mockClear();
     storage.emitSuperseded.mockClear();
+    statusChanged.mockClear();
   };
 
   const close = async (): Promise<void> => {
@@ -303,5 +311,14 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
     await moduleRef.close();
   };
 
-  return { moduleRef, prisma, notifications, audit, storage, reset, close };
+  return {
+    moduleRef,
+    prisma,
+    notifications,
+    audit,
+    statusChanged,
+    storage,
+    reset,
+    close,
+  };
 }

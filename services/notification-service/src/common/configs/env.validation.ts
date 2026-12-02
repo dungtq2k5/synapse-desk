@@ -148,4 +148,8 @@ export const envValidationSchema = Joi.object({
     .valid('true', 'false')
     .optional()
     .when('NODE_ENV', { is: 'development', otherwise: Joi.invalid('true') }),
+
+  // How long readiness is red before the servers stop accepting at shutdown
+  // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
+  SHUTDOWN_GRACE_MS: Joi.number().integer().min(0).default(5000),
 });

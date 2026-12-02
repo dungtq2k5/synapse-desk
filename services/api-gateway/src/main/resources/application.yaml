@@ -94,6 +94,9 @@ metrics:
 realtime:
   port: ${WS_PORT}
 
+shutdown:
+  grace-ms: ${SHUTDOWN_GRACE_MS}
+
 cors:
   origins: ${CORS}
 

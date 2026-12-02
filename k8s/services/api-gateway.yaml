@@ -24,8 +24,14 @@ spec:
       labels:
         app.kubernetes.io/name: api-gateway
     spec:
-      # Longer than (readiness periodSeconds x failureThreshold) plus the
-      # in-flight drain, and the NATS consumers' and socket server's stop after it.
+      # Longer than the shutdown order needs (`ShutdownGrace`): on SIGTERM
+      # readiness turns 503 first and stays 503 for SHUTDOWN_GRACE_MS (5 s)
+      # while both listeners still answer, so the endpoint is removed before
+      # they stop accepting; then the socket server closes, in-flight HTTP
+      # requests finish (Spring's graceful drain, up to its 30 s default), the
+      # NATS consumers stop, and Redis closes last. There is no `preStop` sleep
+      # on purpose: the wait is the app's, so readiness says unready instead of
+      # hoping the endpoint update wins the race.
       terminationGracePeriodSeconds: 45
       # Nothing in this pod talks to the Kubernetes API, so the token that
       # would otherwise be mounted is a credential with no reader and a real

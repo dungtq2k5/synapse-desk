@@ -40,6 +40,10 @@ import org.mockito.InOrder;
  */
 class RealtimeGatewayTest {
 
+  private static final String T1 = "11111111-1111-4111-8111-111111111111";
+  private static final String CM1 = "22222222-2222-4222-8222-222222222222";
+  private static final String S1 = "33333333-3333-4333-8333-333333333333";
+
   private final SocketIOServer server = mock(SocketIOServer.class);
   private final SocketIONamespace realtimeNamespace = mock(
     SocketIONamespace.class
@@ -123,7 +127,8 @@ class RealtimeGatewayTest {
       viewers,
       references,
       revokedSessions,
-      lifecycle
+      lifecycle,
+      statuses
     );
     verify(realtimeNamespace).addConnectListener(connectCaptor.capture());
     verify(realtimeNamespace).addDisconnectListener(disconnectCaptor.capture());
@@ -332,6 +337,149 @@ class RealtimeGatewayTest {
     verify(metrics, never()).socketOpened();
   }
 
+  /** A verified handshake for {@code u1} in {@code o1}, or a Super Admin's. */
+  private SocketIOClient handshakeAs(boolean superAdmin) {
+    when(jwtVerifier.identify("ok")).thenReturn(
+      new JwtVerifier.Handshake.Verified(
+        new JwtPrincipal(
+          "u1",
+          superAdmin ? null : "o1",
+          superAdmin,
+          List.of(),
+          List.of(),
+          true,
+          false,
+          "family-1"
+        )
+      )
+    );
+    return clientWithCookie("access_token=ok");
+  }
+
+  private ConnectionRefusedPayload refusedWith(
+    SocketIOClient client,
+    String message
+  ) {
+    ArgumentCaptor<Object> frame = ArgumentCaptor.forClass(Object.class);
+    verify(client).sendEvent(
+      eq(RealtimeEvents.REALTIME_EVENTS_CONNECTION_REFUSED),
+      frame.capture()
+    );
+    verify(client).disconnect();
+    WsResponse<?> sent = (WsResponse<?>) frame.getValue();
+    assertThat(sent.success()).isFalse();
+    assertThat(sent.message()).isEqualTo(message);
+    return (ConnectionRefusedPayload) sent.data();
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource(
+    delimiter = '|',
+    value = {
+      "FROZEN|false|This workspace is frozen. Contact support to restore access.|FROZEN",
+      "ACTIVE|true|This workspace has been closed. Contact support if this is unexpected.|",
+    }
+  )
+  void aWorkspaceThatRefusesReadsIsRefusedAtTheHandshakeWithItsStatus(
+    String status,
+    boolean deleted,
+    String message,
+    String organizationStatus
+  ) {
+    when(statuses.get("o1")).thenReturn(
+      new com.synapsedesk.gateway.common.lifecycle.OrganizationStatusService.State(
+        status,
+        deleted
+      )
+    );
+    SocketIOClient client = handshakeAs(false);
+
+    connectCaptor.getValue().onConnect(client);
+
+    assertThat(refusedWith(client, message)).isEqualTo(
+      new ConnectionRefusedPayload(
+        RealtimeEvents.CONNECTION_REFUSED_CODES_ORGANIZATION_UNAVAILABLE,
+        organizationStatus
+      )
+    );
+    verify(metrics).handshakeRefused("organization-unavailable");
+    verify(metrics, never()).socketOpened();
+  }
+
+  @Test
+  void anUnreadableStatusIsAServiceUnavailableNotASignIn() {
+    when(statuses.get("o1")).thenThrow(
+      io.grpc.Status.UNAVAILABLE.withDescription("down").asRuntimeException()
+    );
+    SocketIOClient client = handshakeAs(false);
+
+    connectCaptor.getValue().onConnect(client);
+
+    assertThat(
+      refusedWith(
+        client,
+        "A service this request depends on is unavailable. Try again shortly!"
+      )
+    ).isEqualTo(
+      new ConnectionRefusedPayload(
+        RealtimeEvents.CONNECTION_REFUSED_CODES_SERVICE_UNAVAILABLE,
+        null
+      )
+    );
+    verify(metrics).handshakeRefused("service-unavailable");
+  }
+
+  @Test
+  void aPastDueWorkspaceAndASuperAdminConnect() {
+    when(statuses.get("o1")).thenReturn(
+      new com.synapsedesk.gateway.common.lifecycle.OrganizationStatusService.State(
+        "SUSPENDED_PAST_DUE",
+        false
+      )
+    );
+    connectCaptor.getValue().onConnect(handshakeAs(false));
+    connectCaptor.getValue().onConnect(handshakeAs(true));
+
+    verify(metrics, org.mockito.Mockito.times(2)).socketOpened();
+  }
+
+  @Test
+  void aStatusThatRefusesReadsClosesThisReplicasSocketsInTheOrganization() {
+    SocketIOClient member = mock(SocketIOClient.class);
+    com.corundumstudio.socketio.BroadcastOperations room = mock(
+      com.corundumstudio.socketio.BroadcastOperations.class
+    );
+    when(server.getRoomOperations("org:o1")).thenReturn(room);
+    when(room.getClients()).thenReturn(List.of(member));
+
+    gateway.closeOrganization(
+      "o1",
+      new com.synapsedesk.gateway.common.lifecycle.OrganizationStatusService.State(
+        "SUSPENDED_PAST_DUE",
+        false
+      )
+    );
+    verify(member, never()).disconnect();
+
+    gateway.closeOrganization(
+      "o1",
+      new com.synapsedesk.gateway.common.lifecycle.OrganizationStatusService.State(
+        "FROZEN",
+        false
+      )
+    );
+    // Told why first, then closed; never the room-wide send (cluster-wide).
+    InOrder order = org.mockito.Mockito.inOrder(member);
+    order
+      .verify(member)
+      .sendEvent(
+        eq(RealtimeEvents.REALTIME_EVENTS_CONNECTION_REFUSED),
+        any(Object.class)
+      );
+    order.verify(member).disconnect();
+    verify(room, never()).sendEvent(any(), any());
+  }
+
   @Test
   void disconnectDecrementsOnlyWhenAuthenticationHadCompleted() {
     SocketIOClient authenticated = mock(SocketIOClient.class);
@@ -523,8 +671,8 @@ class RealtimeGatewayTest {
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_PRESENCE_UPDATE,
-      PresenceUpdateBody.class
-    ).onData(client, new PresenceUpdateBody("busy"), ack);
+      Object.class
+    ).onData(client, Map.of("state", "busy"), ack);
 
     verify(broadcast).broadcastToRoom(
       eq("org:o1"),
@@ -548,16 +696,16 @@ class RealtimeGatewayTest {
     );
     SocketIOClient client = authenticatedClient(principal);
     when(client.getAllRooms()).thenReturn(
-      java.util.Set.of("ticket:t1", "user:u1")
+      java.util.Set.of("ticket:" + T1, "user:u1")
     );
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_TYPING_START,
-      TicketIdBody.class
-    ).onData(client, new TicketIdBody("t1"), mock(AckRequest.class));
+      Object.class
+    ).onData(client, Map.of("ticketId", T1), mock(AckRequest.class));
 
     verify(broadcast).relayExcludingSender(
-      eq("ticket:t1"),
+      eq("ticket:" + T1),
       eq(RealtimeEvents.REALTIME_EVENTS_TYPING),
       any(),
       eq(client)
@@ -580,8 +728,8 @@ class RealtimeGatewayTest {
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_TYPING_START,
-      TicketIdBody.class
-    ).onData(client, new TicketIdBody("t1"), mock(AckRequest.class));
+      Object.class
+    ).onData(client, Map.of("ticketId", T1), mock(AckRequest.class));
 
     verify(broadcast, never()).relayExcludingSender(any(), any(), any(), any());
   }
@@ -598,15 +746,12 @@ class RealtimeGatewayTest {
       false
     );
     SocketIOClient client = authenticatedClient(principal);
-    when(client.getAllRooms()).thenReturn(java.util.Set.of("ticket:t1"));
+    when(client.getAllRooms()).thenReturn(java.util.Set.of("ticket:" + T1));
 
-    com.corundumstudio.socketio.listener.DataListener<TicketIdBody> listener =
-      capturedListener(
-        RealtimeEvents.CLIENT_EVENTS_TYPING_START,
-        TicketIdBody.class
-      );
-    listener.onData(client, new TicketIdBody("t1"), mock(AckRequest.class));
-    listener.onData(client, new TicketIdBody("t1"), mock(AckRequest.class));
+    com.corundumstudio.socketio.listener.DataListener<Object> listener =
+      capturedListener(RealtimeEvents.CLIENT_EVENTS_TYPING_START, Object.class);
+    listener.onData(client, Map.of("ticketId", T1), mock(AckRequest.class));
+    listener.onData(client, Map.of("ticketId", T1), mock(AckRequest.class));
 
     verify(broadcast, times(1)).relayExcludingSender(
       any(),
@@ -628,15 +773,12 @@ class RealtimeGatewayTest {
       false
     );
     SocketIOClient client = authenticatedClient(principal);
-    when(client.getAllRooms()).thenReturn(java.util.Set.of("ticket:t1"));
+    when(client.getAllRooms()).thenReturn(java.util.Set.of("ticket:" + T1));
 
-    com.corundumstudio.socketio.listener.DataListener<TicketIdBody> stop =
-      capturedListener(
-        RealtimeEvents.CLIENT_EVENTS_TYPING_STOP,
-        TicketIdBody.class
-      );
-    stop.onData(client, new TicketIdBody("t1"), mock(AckRequest.class));
-    stop.onData(client, new TicketIdBody("t1"), mock(AckRequest.class));
+    com.corundumstudio.socketio.listener.DataListener<Object> stop =
+      capturedListener(RealtimeEvents.CLIENT_EVENTS_TYPING_STOP, Object.class);
+    stop.onData(client, Map.of("ticketId", T1), mock(AckRequest.class));
+    stop.onData(client, Map.of("ticketId", T1), mock(AckRequest.class));
 
     verify(broadcast, times(2)).relayExcludingSender(
       any(),
@@ -659,15 +801,15 @@ class RealtimeGatewayTest {
       false
     );
     SocketIOClient client = authenticatedClient(principal);
-    when(ticketAccess.canRead("t1", principal, client)).thenReturn(true);
+    when(ticketAccess.canRead(T1, principal, client)).thenReturn(true);
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_TICKET_JOIN,
-      TicketIdBody.class
-    ).onData(client, new TicketIdBody("t1"), mock(AckRequest.class));
+      Object.class
+    ).onData(client, Map.of("ticketId", T1), mock(AckRequest.class));
 
-    verify(client).joinRoom("ticket:t1");
-    verify(client, never()).joinRoom("ticket:t1:internal");
+    verify(client).joinRoom("ticket:" + T1);
+    verify(client, never()).joinRoom("ticket:" + T1 + ":internal");
     verify(client).sendEvent(
       eq(RealtimeEvents.REALTIME_EVENTS_TICKET_JOINED),
       any()
@@ -686,12 +828,12 @@ class RealtimeGatewayTest {
       false
     );
     SocketIOClient client = authenticatedClient(principal);
-    when(ticketAccess.canRead("t1", principal, client)).thenReturn(false);
+    when(ticketAccess.canRead(T1, principal, client)).thenReturn(false);
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_TICKET_JOIN,
-      TicketIdBody.class
-    ).onData(client, new TicketIdBody("t1"), mock(AckRequest.class));
+      Object.class
+    ).onData(client, Map.of("ticketId", T1), mock(AckRequest.class));
 
     verify(client, never()).joinRoom(any());
     verify(client, never()).sendEvent(
@@ -713,15 +855,15 @@ class RealtimeGatewayTest {
       false
     );
     SocketIOClient client = authenticatedClient(principal);
-    when(ticketAccess.canRead("t1", principal, client)).thenReturn(true);
+    when(ticketAccess.canRead(T1, principal, client)).thenReturn(true);
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_TICKET_JOIN,
-      TicketIdBody.class
-    ).onData(client, new TicketIdBody("t1"), mock(AckRequest.class));
+      Object.class
+    ).onData(client, Map.of("ticketId", T1), mock(AckRequest.class));
 
-    verify(client).joinRoom("ticket:t1");
-    verify(client).joinRoom("ticket:t1:internal");
+    verify(client).joinRoom("ticket:" + T1);
+    verify(client).joinRoom("ticket:" + T1 + ":internal");
   }
 
   @Test
@@ -747,15 +889,15 @@ class RealtimeGatewayTest {
     );
     SocketIOClient agentClient = authenticatedClient(agent);
     SocketIOClient memberClient = authenticatedClient(endUser);
-    when(ticketAccess.canRead(eq("t1"), any(), any())).thenReturn(true);
-    when(viewers.viewerIds("t1")).thenReturn(List.of("a1"));
+    when(ticketAccess.canRead(eq(T1), any(), any())).thenReturn(true);
+    when(viewers.viewerIds(T1)).thenReturn(List.of("a1"));
     when(references.users(any(), any())).thenReturn(Map.of());
     var join = capturedListener(
       RealtimeEvents.CLIENT_EVENTS_TICKET_JOIN,
-      TicketIdBody.class
+      Object.class
     );
 
-    join.onData(memberClient, new TicketIdBody("t1"), mock(AckRequest.class));
+    join.onData(memberClient, Map.of("ticketId", T1), mock(AckRequest.class));
     verify(viewers, never()).join(any(), any(), any());
     verify(broadcast, never()).broadcastToRoom(
       any(),
@@ -763,16 +905,16 @@ class RealtimeGatewayTest {
       any()
     );
 
-    join.onData(agentClient, new TicketIdBody("t1"), mock(AckRequest.class));
-    verify(viewers).join("t1", agentClient.getSessionId(), "a1");
+    join.onData(agentClient, Map.of("ticketId", T1), mock(AckRequest.class));
+    verify(viewers).join(T1, agentClient.getSessionId(), "a1");
     // An unresolved name is null, not an error.
     verify(broadcast).broadcastToRoom(
-      "ticket:t1:internal",
+      "ticket:" + T1 + ":internal",
       RealtimeEvents.REALTIME_EVENTS_TICKET_VIEWERS,
       WsResponse.ok(
         "Viewers changed",
         new TicketViewersPayload(
-          "t1",
+          T1,
           List.of(new TicketViewersPayload.Viewer("a1", null))
         )
       )
@@ -792,7 +934,7 @@ class RealtimeGatewayTest {
     );
     SocketIOClient client = authenticatedClient(agent);
     when(viewers.disconnect(client.getSessionId())).thenReturn(
-      List.of("t1", "t2")
+      List.of(T1, "t2")
     );
     when(viewers.viewerIds(any())).thenReturn(List.of());
     when(references.users(any(), any())).thenReturn(Map.of());
@@ -800,7 +942,7 @@ class RealtimeGatewayTest {
     disconnectCaptor.getValue().onDisconnect(client);
 
     verify(broadcast).broadcastToRoom(
-      eq("ticket:t1:internal"),
+      eq("ticket:" + T1 + ":internal"),
       eq(RealtimeEvents.REALTIME_EVENTS_TICKET_VIEWERS),
       any()
     );
@@ -826,11 +968,11 @@ class RealtimeGatewayTest {
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_TICKET_LEAVE,
-      TicketIdBody.class
-    ).onData(client, new TicketIdBody("t1"), mock(AckRequest.class));
+      Object.class
+    ).onData(client, Map.of("ticketId", T1), mock(AckRequest.class));
 
-    verify(client).leaveRoom("ticket:t1");
-    verify(client).leaveRoom("ticket:t1:internal");
+    verify(client).leaveRoom("ticket:" + T1);
+    verify(client).leaveRoom("ticket:" + T1 + ":internal");
     verify(ticketAccess, never()).canRead(any(), any(), any());
   }
 
@@ -848,7 +990,7 @@ class RealtimeGatewayTest {
     );
     SocketIOClient client = authenticatedClient(principal);
     AckRequest ack = mock(AckRequest.class);
-    when(ticketAccess.canWrite("t1", principal, client)).thenReturn(true);
+    when(ticketAccess.canWrite(T1, principal, client)).thenReturn(true);
 
     synapsedesk.ticket.Message.MessageResponse persisted =
       synapsedesk.ticket.Message.MessageResponse.newBuilder()
@@ -862,10 +1004,23 @@ class RealtimeGatewayTest {
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_MESSAGE_SEND,
-      MessageSendBody.class
+      Object.class
     ).onData(
       client,
-      new MessageSendBody("t1", "hello", "cm1", false, false, List.of()),
+      Map.of(
+        "ticketId",
+        T1,
+        "content",
+        "hello",
+        "clientMessageId",
+        CM1,
+        "isInternalNote",
+        false,
+        "invokeAi",
+        false,
+        "attachments",
+        List.of()
+      ),
       ack
     );
 
@@ -896,14 +1051,27 @@ class RealtimeGatewayTest {
       false
     );
     SocketIOClient client = authenticatedClient(principal);
-    when(ticketAccess.canWrite("t1", principal, client)).thenReturn(false);
+    when(ticketAccess.canWrite(T1, principal, client)).thenReturn(false);
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_MESSAGE_SEND,
-      MessageSendBody.class
+      Object.class
     ).onData(
       client,
-      new MessageSendBody("t1", "hello", "cm1", false, false, List.of()),
+      Map.of(
+        "ticketId",
+        T1,
+        "content",
+        "hello",
+        "clientMessageId",
+        CM1,
+        "isInternalNote",
+        false,
+        "invokeAi",
+        false,
+        "attachments",
+        List.of()
+      ),
       mock(AckRequest.class)
     );
 
@@ -940,20 +1108,49 @@ class RealtimeGatewayTest {
       )
     );
     SocketIOClient client = authenticatedClient(principal);
-    when(ticketAccess.canWrite("t1", principal, client)).thenReturn(true);
+    when(ticketAccess.canWrite(T1, principal, client)).thenReturn(true);
     AckRequest ack = mock(AckRequest.class);
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_MESSAGE_SEND,
-      MessageSendBody.class
+      Object.class
     ).onData(
       client,
-      new MessageSendBody("t1", "hello", "cm1", false, false, List.of()),
+      Map.of(
+        "ticketId",
+        T1,
+        "content",
+        "hello",
+        "clientMessageId",
+        CM1,
+        "isInternalNote",
+        false,
+        "invokeAi",
+        false,
+        "attachments",
+        List.of()
+      ),
       ack
     );
 
     verify(messagesStub, never()).createMessage(any());
-    verify(ack).sendAckData(WsResponse.fail(refusal));
+    // The envelope HTTP sends: 403, the gate's words, the status as data.
+    ArgumentCaptor<Object> sent = ArgumentCaptor.forClass(Object.class);
+    verify(ack).sendAckData(sent.capture());
+    assertThat(sent.getValue()).isInstanceOfSatisfying(
+      com.synapsedesk.gateway.common.error.ErrorEnvelope.class,
+      envelope -> {
+        assertThat(envelope.success()).isFalse();
+        assertThat(envelope.statusCode()).isEqualTo(403);
+        assertThat(envelope.error()).isEqualTo(
+          com.synapsedesk.gateway.common.error.ErrorMessages.format(refusal)
+        );
+        assertThat(envelope.details()).containsEntry(
+          "organizationStatus",
+          status
+        );
+      }
+    );
   }
 
   @Test
@@ -969,7 +1166,7 @@ class RealtimeGatewayTest {
       false
     );
     SocketIOClient client = authenticatedClient(principal);
-    when(ticketAccess.canWrite("t1", principal, client)).thenReturn(true);
+    when(ticketAccess.canWrite(T1, principal, client)).thenReturn(true);
     when(messagesStub.createMessage(any())).thenReturn(
       synapsedesk.ticket.Message.CreateMessageResponse.newBuilder()
         .setMessage(
@@ -978,25 +1175,32 @@ class RealtimeGatewayTest {
         .build()
     );
     when(
-      aiStreams.start(
-        eq(client),
-        eq("t1"),
-        eq("hello"),
-        eq(principal),
-        eq("m1")
-      )
-    ).thenReturn("stream-1");
+      aiStreams.start(eq(client), eq(T1), eq("hello"), eq(principal), eq("m1"))
+    ).thenReturn(S1);
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_MESSAGE_SEND,
-      MessageSendBody.class
+      Object.class
     ).onData(
       client,
-      new MessageSendBody("t1", "hello", "cm1", false, true, List.of()),
+      Map.of(
+        "ticketId",
+        T1,
+        "content",
+        "hello",
+        "clientMessageId",
+        CM1,
+        "isInternalNote",
+        false,
+        "invokeAi",
+        true,
+        "attachments",
+        List.of()
+      ),
       mock(AckRequest.class)
     );
 
-    verify(aiStreams).start(client, "t1", "hello", principal, "m1");
+    verify(aiStreams).start(client, T1, "hello", principal, "m1");
   }
 
   @Test
@@ -1012,14 +1216,14 @@ class RealtimeGatewayTest {
     );
     SocketIOClient client = authenticatedClient(principal);
     AckRequest ack = mock(AckRequest.class);
-    when(aiStreams.cancel(client, "stream-1")).thenReturn(true);
+    when(aiStreams.cancel(client, S1)).thenReturn(true);
 
     capturedListener(
       RealtimeEvents.CLIENT_EVENTS_AI_STREAM_CANCEL,
-      StreamIdBody.class
-    ).onData(client, new StreamIdBody("stream-1"), ack);
+      Object.class
+    ).onData(client, Map.of("streamId", S1), ack);
 
-    verify(aiStreams).cancel(client, "stream-1");
+    verify(aiStreams).cancel(client, S1);
     verify(ack).sendAckData((Object[]) any());
   }
 

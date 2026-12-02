@@ -39,6 +39,7 @@ import {
   EmailTemplateName,
   InvitationStatus,
   OrgStatus,
+  OrgStatusSource,
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_DOCUMENT_BYTES,
@@ -70,6 +71,7 @@ import {
   SLUG_PATTERN,
 } from '../../common/configs/app.config';
 import { toOrganizationResponse } from './organization.mapper';
+import { OrganizationStatusPublisher } from './organization-status.publisher';
 
 /** A slug taken by another organization (the profile's "address"). */
 export const SLUG_TAKEN_MESSAGE =
@@ -127,6 +129,7 @@ export class OrganizationsService {
     // The Redis the AI allowance counter lives in (`quota:{org}:{cycle}`): the
     // same address and database every service that charges it uses.
     @Inject(LIMIT_ALERT_REDIS) private readonly redis: Redis,
+    private readonly statusPublisher: OrganizationStatusPublisher,
   ) {}
 
   async getCurrentOrganization(
@@ -869,8 +872,9 @@ export class OrganizationsService {
 
     const organization = await this.prisma.scoped(context).organization.update({
       where: { id: existing.id },
-      data: { status: OrgStatus.ACTIVE },
+      data: { status: OrgStatus.ACTIVE, statusSource: OrgStatusSource.TENANT },
     });
+    this.statusPublisher.publish(organization);
 
     this.audit.record(context, {
       action: AuditAction.ORGANIZATION_ONBOARDING_COMPLETED,
@@ -908,13 +912,14 @@ export class OrganizationsService {
       select: { id: true },
     });
 
-    await this.prisma.scoped(context).organization.update({
+    const frozen = await this.prisma.scoped(context).organization.update({
       where: { id: existing.id },
       // FROZEN rather than a `deleted_at` stamp: the row must stay resolvable
       // for the platform to finalise or reverse, and FROZEN is the status the
       // rest of the system already reads as "no access".
-      data: { status: OrgStatus.FROZEN },
+      data: { status: OrgStatus.FROZEN, statusSource: OrgStatusSource.TENANT },
     });
+    this.statusPublisher.publish(frozen);
 
     let revokedSessionCount = 0;
     for (const member of members) {

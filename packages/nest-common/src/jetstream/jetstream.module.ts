@@ -1,16 +1,10 @@
-import {
-  Global,
-  Inject,
-  Injectable,
-  Logger,
-  Module,
-  OnApplicationShutdown,
-} from '@nestjs/common';
+import { Global, Inject, Injectable, Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { jetstream, type JetStreamClient } from '@nats-io/jetstream';
 import { headers, type NatsConnection } from '@nats-io/transport-node';
 import { connectJetStream } from './jetstream-bootstrap';
 import { formatErrorMsg } from '../utils/format-error';
+import { ShutdownCoordinator } from '../shutdown/shutdown.coordinator';
 
 /** The raw JetStream connection, separate from Nest's core NATS transport. */
 export const JETSTREAM_CONNECTION = Symbol('JETSTREAM_CONNECTION');
@@ -102,19 +96,20 @@ export class JetStreamPublisher {
   ],
   exports: [JETSTREAM_CONNECTION, JETSTREAM_CLIENT, JetStreamPublisher],
 })
-export class JetStreamModule implements OnApplicationShutdown {
-  constructor(
-    @Inject(JETSTREAM_CONNECTION)
-    private readonly connection: NatsConnection,
-  ) {}
-
+export class JetStreamModule {
   /**
    * `drain()` rather than `close()`: it flushes what is already in flight and
    * lets in-progress consumer fetches finish, which is the difference between a
    * clean redeploy and a handful of messages redelivered because their acks
-   * never left the process.
+   * never left the process. In the `messaging` phase, after every consumer
+   * runner has stopped (`work`) and before the stores close.
    */
-  async onApplicationShutdown(): Promise<void> {
-    await this.connection.drain();
+  constructor(
+    @Inject(JETSTREAM_CONNECTION) connection: NatsConnection,
+    coordinator: ShutdownCoordinator,
+  ) {
+    coordinator.register('messaging', 'jetstream drain', () =>
+      connection.isClosed() ? undefined : connection.drain(),
+    );
   }
 }

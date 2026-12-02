@@ -4,6 +4,7 @@ import com.synapsedesk.gateway.common.error.RefusalException;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -65,22 +66,37 @@ public class LifecyclePolicy {
   public void require(String organizationId, OrgAccess kind) {
     if (kind == OrgAccess.AUTH) return;
 
-    OrganizationStatusService.State state = statuses.get(organizationId);
+    ResponseStatusException refusal = refusal(
+      statuses.get(organizationId),
+      kind
+    );
+    if (refusal != null) throw refusal;
+  }
 
+  /**
+   * The refusal a tenant in {@code state} gets for a {@code kind} of thing, or
+   * null when it may. Also what the socket handshake and the status event use.
+   */
+  public static @Nullable ResponseStatusException refusal(
+    OrganizationStatusService.State state,
+    OrgAccess kind
+  ) {
     if (state.deleted()) {
-      throw refused(
+      return refused(
         "This workspace has been closed. Contact support if this is unexpected."
       );
     }
-    if (!ACCESS.getOrDefault(state.status(), Set.of()).contains(kind)) {
-      // The status as data, so a client tells this refusal from a permission
-      // 403 without reading the sentence.
-      throw new RefusalException(
-        HttpStatus.FORBIDDEN,
-        explain(state.status()),
-        Map.of("organizationStatus", state.status())
-      );
-    }
+    if (
+      ACCESS.getOrDefault(state.status(), Set.of()).contains(kind)
+    ) return null;
+
+    // The status as data, so a client tells this refusal from a permission
+    // 403 without reading the sentence.
+    return new RefusalException(
+      HttpStatus.FORBIDDEN,
+      explain(state.status()),
+      Map.of("organizationStatus", state.status())
+    );
   }
 
   /** The route's category when it declares none: READ for a GET or HEAD, else WRITE. */

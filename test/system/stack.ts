@@ -95,6 +95,16 @@ function signalPid(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
+/** Whether any process of a recorded group is still running. */
+function groupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** How long the whole stack has to come up. */
 const READY_TIMEOUT_MS = 120_000;
 const POLL_INTERVAL_MS = 500;
@@ -351,10 +361,13 @@ export async function stopService(pkg: string): Promise<void> {
 
   signalPid(entry.pid, 'SIGTERM');
 
+  // Until the process has EXITED, not until it says not ready: readiness turns
+  // red first and the service keeps working through the grace period and its
+  // drain (`ShutdownCoordinator`), so "not ready" is not yet "stopped".
   await waitFor(
-    async () => !(await isReady(spec)),
-    20_000,
-    () => `${pkg} is still answering on ${spec.port} after SIGTERM`,
+    () => Promise.resolve(!groupAlive(entry.pid)),
+    45_000,
+    () => `${pkg} is still running 45 s after SIGTERM`,
   );
 }
 

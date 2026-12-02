@@ -1,4 +1,4 @@
-import { Module, OnApplicationShutdown } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClientProxy, ClientsModule } from '@nestjs/microservices';
 import { readBuildInfo } from '@synapsedesk/contracts';
@@ -7,6 +7,7 @@ import {
   GrpcHealthService,
   NATS_CLIENT,
   natsProbe,
+  ShutdownCoordinator,
 } from '@synapsedesk/nest-common';
 import { BUILD_INFO, OpsGrpcController } from '@synapsedesk/grpc-proto';
 import { FirebaseStorageModule } from '../firebase/firebase-storage.module';
@@ -63,11 +64,15 @@ import { FirebaseStorageService } from '../firebase/firebase-storage.service';
     },
   ],
 })
-export class OpsModule implements OnApplicationShutdown {
-  constructor(private readonly health: GrpcHealthService) {}
-
-  /** Readiness goes red before the port closes — see auth-service's copy. */
-  onApplicationShutdown(): void {
-    this.health.startDraining();
+export class OpsModule {
+  /**
+   * Readiness goes red first (`ShutdownCoordinator`), and stays red through the
+   * grace period while the port still answers: the probe sees NOT_SERVING and
+   * the load balancer stops sending before the servers stop accepting.
+   */
+  constructor(health: GrpcHealthService, coordinator: ShutdownCoordinator) {
+    coordinator.register('readiness', 'readiness red', () =>
+      health.startDraining(),
+    );
   }
 }

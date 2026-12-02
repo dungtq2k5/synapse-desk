@@ -1,4 +1,4 @@
-import { Inject, Module, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -6,6 +6,7 @@ import { BillingModule } from '../billing/billing.module';
 import { BillingSnapshotJob } from './billing-snapshot.job';
 import { BillingSnapshotStore, FINANCE_REDIS } from './billing-snapshot.store';
 import { FinanceService } from './finance.service';
+import { ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 /**
  * The platform finance surface.
@@ -41,17 +42,15 @@ import { FinanceService } from './finance.service';
   ],
   exports: [FinanceService, BillingSnapshotJob, BillingSnapshotStore],
 })
-export class FinanceModule implements OnModuleDestroy {
-  constructor(@Inject(FINANCE_REDIS) private readonly redis: Redis) {}
-
+export class FinanceModule {
   /**
-   * The connection this module OPENED is the connection it closes.
-   *
-   * A `useFactory` that news up a client gives Nest nothing to shut down, and
-   * the socket then outlives `app.close()` — in a test run that means the
-   * process never exits.
+   * The connection this module OPENED is the connection it closes: with the
+   * stores, last (`ShutdownCoordinator`).
    */
-  async onModuleDestroy(): Promise<void> {
-    await this.redis.quit();
+  constructor(
+    @Inject(FINANCE_REDIS) redis: Redis,
+    coordinator: ShutdownCoordinator,
+  ) {
+    coordinator.register('stores', 'finance redis', () => redis.quit());
   }
 }

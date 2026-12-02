@@ -320,13 +320,21 @@ describe('The notification feed (e2e)', () => {
       // Asserted via EXPLAIN, because the alternative is that badge polling
       // silently degrades into a table scan on the largest table in the system
       // and nothing surfaces it but latency.
+      //
+      // With sequential scans priced out (`SET LOCAL`, this transaction only):
+      // on three rows with fresh statistics a scan IS the cheaper plan, so the
+      // row would otherwise depend on when autovacuum last analyzed the table.
+      // What it proves is that the partial index can answer this query.
       await seed(3);
 
-      const plan = await fx.prisma.$queryRawUnsafe<{ 'QUERY PLAN': string }[]>(
-        `EXPLAIN SELECT COUNT(*) FROM notifications
-           WHERE recipient_id = '${ME}'
-             AND read_at IS NULL AND archived_at IS NULL`,
-      );
+      const plan = await fx.prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe('SET LOCAL enable_seqscan = off');
+        return tx.$queryRawUnsafe<{ 'QUERY PLAN': string }[]>(
+          `EXPLAIN SELECT COUNT(*) FROM notifications
+             WHERE recipient_id = '${ME}'
+               AND read_at IS NULL AND archived_at IS NULL`,
+        );
+      });
       const text = plan.map((row) => row['QUERY PLAN']).join('\n');
 
       expect(text).toContain('notifications_unread_idx');

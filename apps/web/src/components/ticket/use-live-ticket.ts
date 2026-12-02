@@ -363,7 +363,10 @@ export function useLiveTicket(
               invokeAi: true,
               attachments: send.attachments,
             })) as Frame<SendAck>;
-          if (!ack.success || !ack.data) throw new Error(ack.message);
+          // A refusal is the error envelope; the catch below shows the reply
+          // as not sent, whatever the gateway said.
+          if (!ack.success || !ack.data)
+            throw new Error('message:send refused');
           settle({ state: 'sending', messageId: ack.data.messageId });
           noteSkipped(ack.data.messageId, {
             by: 'send',

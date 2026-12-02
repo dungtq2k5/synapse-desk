@@ -35,6 +35,9 @@ public final class Subjects {
   public static final String NOTIFICATION_REALTIME_READ = "notification.read";
   public static final String NOTIFICATION_REALTIME_UPDATED = "notification.updated";
 
+  /** {@code ORGANIZATION_PATTERNS} in `packages/contracts`. */
+  public static final String ORGANIZATION_STATUS_CHANGED = "organization.status_changed";
+
   /** {@code STORAGE_PATTERNS} in `packages/contracts`. */
   public static final String STORAGE_OBJECT_SUPERSEDED = "storage.object.superseded";
 

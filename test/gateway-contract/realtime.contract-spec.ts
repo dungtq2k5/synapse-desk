@@ -23,6 +23,8 @@ import { sign } from 'jsonwebtoken';
 import {
   NOTIFICATION_REALTIME_PATTERNS,
   CLIENT_EVENTS,
+  CONNECTION_REFUSED_CODES,
+  ORGANIZATION_PATTERNS,
   orgRoom,
   OrgStatus,
   REALTIME_EVENTS,
@@ -404,6 +406,59 @@ describe('realtime across replicas, and the cache', () => {
 
       expect([firstRead.status, secondRead.status]).toEqual([200, 200]);
       expect(peers.auth.calls('RoleService/ListPermissions')).toHaveLength(1);
+    },
+  );
+
+  rowFor('Tickets')(
+    "**a freeze closes the workspace's sockets on EVERY replica**, each told why",
+    async () => {
+      // Published by auth-service as `organization.status_changed`; every
+      // replica hears it and closes its own sockets in `org:{id}`. Last in the
+      // file: it closes this tenant's sockets.
+      const sockets = [
+        await connectClient(first, ALICE, AGENT),
+        await connectClient(second, BOB, AGENT),
+      ];
+      const refused = sockets.map(
+        (socket) =>
+          new Promise<unknown>((resolve) =>
+            socket.once(REALTIME_EVENTS.connectionRefused, resolve),
+          ),
+      );
+      const closed = sockets.map(
+        (socket) =>
+          new Promise<string>((resolve) => socket.once('disconnect', resolve)),
+      );
+
+      const event = {
+        pattern: ORGANIZATION_PATTERNS.statusChanged,
+        organizationId: ORGANIZATION,
+        status: OrgStatus.FROZEN,
+        deleted: false,
+        occurredAt: new Date().toISOString(),
+      };
+      nats.publish(
+        ORGANIZATION_PATTERNS.statusChanged,
+        encodeJson({
+          pattern: ORGANIZATION_PATTERNS.statusChanged,
+          data: event,
+        }),
+      );
+      await nats.flush();
+
+      for (const frame of await Promise.all(refused)) {
+        expect(frame).toMatchObject({
+          success: false,
+          data: {
+            code: CONNECTION_REFUSED_CODES.organizationUnavailable,
+            organizationStatus: OrgStatus.FROZEN,
+          },
+        });
+      }
+      await expect(Promise.all(closed)).resolves.toEqual([
+        'io server disconnect',
+        'io server disconnect',
+      ]);
     },
   );
 });

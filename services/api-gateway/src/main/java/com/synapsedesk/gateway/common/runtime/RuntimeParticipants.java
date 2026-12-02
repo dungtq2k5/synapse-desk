@@ -23,8 +23,10 @@ import org.springframework.stereotype.Component;
  * replica, and gating on them would take all of them out at once (ADR 0010).
  *
  * <p><b>Stop in reverse.</b> Whichever participant started last has the least
- * depending on it, so stopping in reverse means "stop consuming, then drop
- * sockets": a relay never fires into a room whose sockets are mid-teardown.
+ * depending on it. The socket server is already stopped by then: it closes with
+ * the listeners, before the HTTP drain (the realtime module's shutdown grace),
+ * so here its stop
+ * is a no-op and only the consumers have anything left to close.
  *
  * <p>Phase {@link #PHASE}: stopped after the web server has stopped serving (its
  * drain and stop are {@code DEFAULT_PHASE - 1024} and {@code - 2048}) and before

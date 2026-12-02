@@ -189,7 +189,7 @@ class AiStreamServiceTest {
   }
 
   /** The `ai:stream:error` frame a stream that threw sends, for its message. */
-  private WsResponse<?> errorFrameFor(RuntimeException failure) {
+  private AiStreamErrorFrame errorFrameFor(RuntimeException failure) {
     SocketIOClient client = client();
     when(rag.chat(any())).thenThrow(failure);
 
@@ -202,30 +202,58 @@ class AiStreamServiceTest {
       ),
       payload.capture()
     );
-    return (WsResponse<?>) payload.getValue();
+    return (AiStreamErrorFrame) payload.getValue();
   }
 
   @Test
   void anInternalFailureReachesTheClientAsAGenericMessage() {
-    WsResponse<?> frame = errorFrameFor(
+    AiStreamErrorFrame frame = errorFrameFor(
       Status.UNKNOWN.withDescription(
         "Unexpected <class 'NameError'>: name '_attachments_of' is not defined"
       ).asRuntimeException()
     );
 
     assertThat(frame.success()).isFalse();
-    assertThat(frame.message()).isEqualTo("Internal server error!");
+    assertThat(frame.statusCode()).isEqualTo(500);
+    assertThat(frame.error()).isEqualTo("Internal server error!");
+    assertThat(frame.data()).isEqualTo(
+      new AiStreamErrorPayload(frame.data().streamId(), "t1")
+    );
+  }
+
+  @Test
+  void aPeerThatIsDownIsA503AsOverHttp() {
+    AiStreamErrorFrame frame = errorFrameFor(
+      Status.UNAVAILABLE.withDescription("connect refused").asRuntimeException()
+    );
+
+    assertThat(frame.statusCode()).isEqualTo(503);
+    assertThat(frame.error()).isEqualTo(
+      "A service this request depends on is unavailable. Try again shortly!"
+    );
+  }
+
+  @Test
+  void aPeersCancelledIsReportedNotSwallowed() {
+    // Not cancelled by this class (the stream is still live), so a failure.
+    AiStreamErrorFrame frame = errorFrameFor(
+      Status.CANCELLED.withDescription("rag shut down").asRuntimeException()
+    );
+
+    assertThat(frame.success()).isFalse();
+    assertThat(frame.statusCode()).isGreaterThanOrEqualTo(400);
   }
 
   @Test
   void aMarkedRefusalKeepsItsMessage() {
-    WsResponse<?> frame = errorFrameFor(
+    AiStreamErrorFrame frame = errorFrameFor(
       Status.INVALID_ARGUMENT.withDescription(
         "[http:422] The question is too long"
       ).asRuntimeException()
     );
 
-    assertThat(frame.message()).isEqualTo("The question is too long!");
+    assertThat(frame.statusCode()).isEqualTo(422);
+    assertThat(frame.error()).isEqualTo("The question is too long!");
   }
 
   @Test

@@ -21,7 +21,9 @@ public final class RealtimeEvents {
   public static final String CLIENT_EVENTS_TYPING_STOP = "typing:stop";
 
   /** {@code CONNECTION_REFUSED_CODES} in `packages/contracts`. */
+  public static final String CONNECTION_REFUSED_CODES_ORGANIZATION_UNAVAILABLE = "ORGANIZATION_UNAVAILABLE";
   public static final String CONNECTION_REFUSED_CODES_RATE_LIMITED = "RATE_LIMITED";
+  public static final String CONNECTION_REFUSED_CODES_SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE";
   public static final String CONNECTION_REFUSED_CODES_UNAUTHENTICATED = "UNAUTHENTICATED";
 
   /** {@code REALTIME_EVENTS} in `packages/contracts`. */

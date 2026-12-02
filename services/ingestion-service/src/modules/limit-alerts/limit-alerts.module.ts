@@ -1,9 +1,10 @@
-import { Inject, Module, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Module } from '@nestjs/common';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 import {
   JetStreamPublisher,
   LimitAlertPublisher,
+  ShutdownCoordinator,
 } from '@synapsedesk/nest-common';
 import { PrismaModule } from '../prisma/prisma.module';
 import { IngestionGenerationStore } from './generation.store';
@@ -52,17 +53,15 @@ export const LIMIT_ALERT_REDIS = Symbol('LIMIT_ALERT_REDIS');
   ],
   exports: [LimitAlertPublisher],
 })
-export class LimitAlertsModule implements OnModuleDestroy {
-  constructor(@Inject(LIMIT_ALERT_REDIS) private readonly redis: Redis) {}
-
+export class LimitAlertsModule {
   /**
-   * The connection this module OPENED is the connection it closes.
-   *
-   * A `useFactory` that news up a client gives Nest nothing to shut down — the
-   * socket outlives `app.close()`, which in a test run means the process never
-   * exits and in production means a rolling restart leaves connections behind.
+   * The connection this module OPENED is the connection it closes: with the
+   * stores, last (`ShutdownCoordinator`).
    */
-  async onModuleDestroy(): Promise<void> {
-    await this.redis.quit();
+  constructor(
+    @Inject(LIMIT_ALERT_REDIS) redis: Redis,
+    coordinator: ShutdownCoordinator,
+  ) {
+    coordinator.register('stores', 'limit-alert redis', () => redis.quit());
   }
 }

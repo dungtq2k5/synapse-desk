@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type { CallerContext } from '@synapsedesk/contracts';
@@ -6,6 +6,7 @@ import {
   tenantExtension,
   type TenantRule,
   type UnscopedReason,
+  ShutdownCoordinator,
 } from '@synapsedesk/nest-common';
 import { Prisma, PrismaClient } from '../../generated/prisma/client';
 
@@ -38,16 +39,16 @@ export const TENANT_RULES = {
  * The two clients are generated from two schemas and are not interchangeable.
  */
 @Injectable()
-export class PrismaService
-  extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
-{
-  constructor(configService: ConfigService) {
+export class PrismaService extends PrismaClient implements OnModuleInit {
+  constructor(configService: ConfigService, coordinator: ShutdownCoordinator) {
     super({
       adapter: new PrismaPg({
         connectionString: configService.getOrThrow<string>('DATABASE_URL'),
       }),
     });
+    // Closed after the servers stop accepting and the work has stopped, and
+    // before the Redis clients (`ShutdownCoordinator`).
+    coordinator.register('database', 'prisma', () => this.$disconnect());
   }
 
   /**
@@ -73,9 +74,5 @@ export class PrismaService
 
   async onModuleInit() {
     await this.$connect();
-  }
-
-  async onModuleDestroy() {
-    await this.$disconnect();
   }
 }

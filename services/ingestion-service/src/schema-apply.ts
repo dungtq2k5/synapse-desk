@@ -24,7 +24,11 @@
  */
 
 import { Logger, Module } from '@nestjs/common';
-import { ENV_VALIDATION_OPTIONS } from '@synapsedesk/nest-common';
+import {
+  ENV_VALIDATION_OPTIONS,
+  ShutdownModule,
+  ShutdownTrigger,
+} from '@synapsedesk/nest-common';
 import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { envValidationSchema } from './common/configs/env.validation';
@@ -33,6 +37,8 @@ import { DatabaseSeeder } from './modules/prisma/database.seeder';
 
 @Module({
   imports: [
+    // Closes the stores on `app.close()`, as in the service.
+    ShutdownModule,
     ConfigModule.forRoot({
       isGlobal: true,
       validationSchema: envValidationSchema,
@@ -40,6 +46,7 @@ import { DatabaseSeeder } from './modules/prisma/database.seeder';
     }),
     PrismaModule,
   ],
+  providers: [ShutdownTrigger],
 })
 class SchemaApplyModule {}
 

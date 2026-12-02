@@ -4,6 +4,7 @@ import { status } from '@grpc/grpc-js';
 import {
   BillingEventStatus,
   OrgStatus,
+  OrgStatusSource,
   NOTIFICATION_TYPES,
   NotificationPriority,
   STRIPE_PORTAL_MARKER,
@@ -790,10 +791,14 @@ describe('Billing and entitlements (e2e)', () => {
       );
 
       await expect(
-        fx.prisma.organization
-          .findUniqueOrThrow({ where: { id: organization.id } })
-          .then((row) => row.status),
-      ).resolves.toBe(OrgStatus.ACTIVE);
+        fx.prisma.organization.findUniqueOrThrow({
+          where: { id: organization.id },
+          select: { status: true, statusSource: true },
+        }),
+      ).resolves.toEqual({
+        status: OrgStatus.ACTIVE,
+        statusSource: OrgStatusSource.BILLING,
+      });
     });
 
     it('9. Reaches its handler while the tenant is FROZEN', async () => {
@@ -801,9 +806,12 @@ describe('Billing and entitlements (e2e)', () => {
       // endpoint's job is to WRITE it — so gating on it would make suspension a
       // one-way door: a frozen tenant whose payment succeeds could never
       // receive the event that reactivates them.
+      //
+      // Frozen BY BILLING: a freeze billing set, which its own payment lifts.
       const organization = await createOrganization(fx.prisma, {
         stripeCustomerId: 'cus_frozen',
         status: OrgStatus.FROZEN,
+        statusSource: OrgStatusSource.BILLING,
       });
 
       const outcome = await deliver(
@@ -819,6 +827,96 @@ describe('Billing and entitlements (e2e)', () => {
           .findUniqueOrThrow({ where: { id: organization.id } })
           .then((row) => row.status),
       ).resolves.toBe(OrgStatus.ACTIVE);
+    });
+
+    it.each([
+      ['a Super Admin', OrgStatusSource.PLATFORM, OrgStatus.FROZEN],
+      ["the tenant's own delete", OrgStatusSource.TENANT, OrgStatus.FROZEN],
+      ['a Super Admin', OrgStatusSource.PLATFORM, OrgStatus.SUSPENDED_PAST_DUE],
+      ['an unknown source (older than the column)', null, OrgStatus.FROZEN],
+    ])(
+      '**9a. A restriction set by %s stays when Stripe reports active** (%s, %s)',
+      async (_, statusSource, status) => {
+        // Billing lifts only what billing set: a freeze for abuse, or a
+        // workspace its owner deleted, is not undone by a payment.
+        const customerId = `cus_kept_${String(statusSource)}_${status}`;
+        const organization = await createOrganization(fx.prisma, {
+          stripeCustomerId: customerId,
+          status,
+          statusSource,
+        });
+
+        const outcome = await deliver(
+          subscriptionEvent({ customerId, subscriptionStatus: 'active' }),
+        );
+
+        expect(outcome.status).toBe(BillingEventStatus.PROCESSED);
+        await expect(
+          fx.prisma.organization.findUniqueOrThrow({
+            where: { id: organization.id },
+            select: { status: true, statusSource: true },
+          }),
+        ).resolves.toEqual({ status, statusSource });
+      },
+    );
+
+    it('9a2. Billing still restricts a tenant whose ACTIVE it did not set', async () => {
+      // The rule is about LIFTING: billing may suspend or freeze anyone.
+      const organization = await createOrganization(fx.prisma, {
+        stripeCustomerId: 'cus_tenant_active',
+        status: OrgStatus.ACTIVE,
+        statusSource: OrgStatusSource.TENANT,
+      });
+
+      await deliver(
+        subscriptionEvent({
+          customerId: 'cus_tenant_active',
+          subscriptionStatus: 'past_due',
+        }),
+      );
+
+      await expect(
+        fx.prisma.organization.findUniqueOrThrow({
+          where: { id: organization.id },
+          select: { status: true, statusSource: true },
+        }),
+      ).resolves.toEqual({
+        status: OrgStatus.SUSPENDED_PAST_DUE,
+        statusSource: OrgStatusSource.BILLING,
+      });
+    });
+
+    it('9a3. A status billing writes is published; one it keeps is not', async () => {
+      // Every gateway replica closes a frozen tenant's sockets from
+      // `organization.status_changed`.
+      const written = await subscribedOrganization('cus_status_written');
+      await deliver(
+        subscriptionEvent({
+          customerId: 'cus_status_written',
+          subscriptionId: 'sub_status_written',
+          subscriptionStatus: 'canceled',
+        }),
+      );
+      expect(fx.statusChanged).toHaveBeenCalledWith({
+        id: written.id,
+        status: OrgStatus.FROZEN,
+        deletedAt: null,
+      });
+
+      fx.statusChanged.mockClear();
+      await createOrganization(fx.prisma, {
+        stripeCustomerId: 'cus_status_kept',
+        status: OrgStatus.FROZEN,
+        statusSource: OrgStatusSource.PLATFORM,
+      });
+      await deliver(
+        subscriptionEvent({
+          customerId: 'cus_status_kept',
+          subscriptionId: 'sub_status_kept',
+          subscriptionStatus: 'active',
+        }),
+      );
+      expect(fx.statusChanged).not.toHaveBeenCalled();
     });
 
     it('9b. Treats a DELETED subscription as terminal regardless of its status field', async () => {

@@ -19,3 +19,5 @@ export * from './utils/audit-changes';
 export * from './utils/job-runs';
 export * from './utils/grpc-health';
 export * from './utils/database-check';
+export * from './shutdown/shutdown.coordinator';
+export * from './shutdown/shutdown.module';

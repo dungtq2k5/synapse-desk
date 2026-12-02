@@ -16,6 +16,7 @@ import {
   SystemRoleName,
   limitAlertStateKey,
   quotaCounterKey,
+  OrgStatusSource,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
 import {
@@ -437,6 +438,12 @@ describe('Platform (e2e)', () => {
               ctx,
             );
             expect(result.organization!.status).toBe(toProtoOrgStatus(to));
+            // Recorded as the platform's, so billing can't lift it.
+            await expect(
+              fx.prisma.organization
+                .findUniqueOrThrow({ where: { id: org.id } })
+                .then((row) => row.statusSource),
+            ).resolves.toBe(OrgStatusSource.PLATFORM);
           } else {
             await expectRpc(
               platform.setOrganizationStatus(
@@ -1093,6 +1100,51 @@ describe('Platform (e2e)', () => {
         }),
         status.NOT_FOUND,
       );
+    });
+  });
+
+  // ------------------------------------------- organization.status_changed
+
+  describe('organization.status_changed', () => {
+    // Every gateway replica closes a frozen tenant's sockets from this event,
+    // so each write that moves the status or `deleted_at` must publish it.
+    it('a status change publishes the new status', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+
+      await platform.setOrganizationStatus(
+        {
+          organizationId: t.org.id,
+          status: toProtoOrgStatus(OrgStatus.FROZEN),
+          reason: 'abuse',
+        },
+        ctx,
+      );
+
+      expect(fx.statusChanged).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: t.org.id,
+          status: OrgStatus.FROZEN,
+          deletedAt: null,
+        }),
+      );
+    });
+
+    it('offboarding publishes the organization as deleted, and restoring as not', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+
+      await platform.offboardOrganization(
+        { organizationId: t.org.id, reason: 'churned' },
+        ctx,
+      );
+      expect(fx.statusChanged).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: t.org.id, deletedAt: expect.any(Date) }),
+      );
+
+      await platform.restoreOrganization({ organizationId: t.org.id }, ctx);
+      expect(fx.statusChanged).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: t.org.id, deletedAt: null }),
+      );
+      expect(fx.statusChanged).toHaveBeenCalledTimes(2);
     });
   });
 });

@@ -23,6 +23,7 @@ import {
 import { RevokedSessions } from '../../src/modules/sessions/revoked-sessions';
 import { SessionsService } from '../../src/modules/sessions/sessions.service';
 import { AuthService } from '../../src/modules/auth/auth.service';
+import { ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 describe('Sessions (e2e)', () => {
   let fx: E2eFixture;
@@ -612,11 +613,14 @@ describe('Sessions (e2e)', () => {
       // REDIS_DB steers the BullMQ-facing clients; the gateway never reads it.
       const config = fx.moduleRef.get(ConfigService);
       const elsewhere = new Redis(process.env.REDIS_URL!, { db: 1 });
-      const revoked = new RevokedSessions({
-        get: (key: string) => (key === 'REDIS_DB' ? 1 : config.get(key)),
-        getOrThrow: (key: string) =>
-          key === 'REDIS_DB' ? 1 : config.getOrThrow(key),
-      } as unknown as ConfigService);
+      const revoked = new RevokedSessions(
+        {
+          get: (key: string) => (key === 'REDIS_DB' ? 1 : config.get(key)),
+          getOrThrow: (key: string) =>
+            key === 'REDIS_DB' ? 1 : config.getOrThrow(key),
+        } as unknown as ConfigService,
+        new ShutdownCoordinator(0),
+      );
       const familyId = randomUUID();
 
       try {
@@ -627,7 +631,7 @@ describe('Sessions (e2e)', () => {
           await elsewhere.exists(`${REVOKED_SESSION_KEY_PREFIX}${familyId}`),
         ).toBe(0);
       } finally {
-        await revoked.onModuleDestroy();
+        await revoked.close();
         await elsewhere.quit();
       }
     });

@@ -10,9 +10,12 @@ import com.synapsedesk.gateway.common.auth.RevokedSessions;
 import com.synapsedesk.gateway.common.config.JwtProperties;
 import com.synapsedesk.gateway.common.contracts.RealtimeEvents;
 import com.synapsedesk.gateway.common.dto.UserReferenceResponseDto;
+import com.synapsedesk.gateway.common.error.ErrorEnvelope;
+import com.synapsedesk.gateway.common.error.RefusalException;
 import com.synapsedesk.gateway.common.grpc.CallerMetadata;
 import com.synapsedesk.gateway.common.lifecycle.LifecyclePolicy;
 import com.synapsedesk.gateway.common.lifecycle.OrgAccess;
+import com.synapsedesk.gateway.common.lifecycle.OrganizationStatusService;
 import com.synapsedesk.gateway.common.metrics.GatewayMetrics;
 import com.synapsedesk.gateway.common.runtime.RuntimeParticipant;
 import com.synapsedesk.gateway.modules.tickets.TicketReferences;
@@ -26,6 +29,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
@@ -92,6 +96,7 @@ public class RealtimeGateway implements RuntimeParticipant {
 
   private final RevokedSessions revokedSessions;
   private final LifecyclePolicy lifecycle;
+  private final OrganizationStatusService statuses;
 
   public RealtimeGateway(
     SocketIOServer server,
@@ -108,7 +113,8 @@ public class RealtimeGateway implements RuntimeParticipant {
     TicketViewers viewers,
     TicketReferences references,
     RevokedSessions revokedSessions,
-    LifecyclePolicy lifecycle
+    LifecyclePolicy lifecycle,
+    OrganizationStatusService statuses
   ) {
     this.server = server;
     this.jwtVerifier = jwtVerifier;
@@ -124,6 +130,7 @@ public class RealtimeGateway implements RuntimeParticipant {
     this.references = references;
     this.revokedSessions = revokedSessions;
     this.lifecycle = lifecycle;
+    this.statuses = statuses;
 
     // On the `/ws` namespace specifically — `SocketIOServer.addConnectListener`
     // attaches to the DEFAULT namespace ("/"), which this gateway never
@@ -132,37 +139,41 @@ public class RealtimeGateway implements RuntimeParticipant {
     realtimeNamespace.addDisconnectListener(this::onDisconnect);
     realtimeNamespace.addEventListener(
       RealtimeEvents.CLIENT_EVENTS_PRESENCE_UPDATE,
-      PresenceUpdateBody.class,
+      Object.class,
       this::onPresenceUpdate
     );
     realtimeNamespace.addEventListener(
       RealtimeEvents.CLIENT_EVENTS_TYPING_START,
-      TicketIdBody.class,
-      (client, body, ack) -> relayTyping(client, body, true)
+      Object.class,
+      (client, body, ack) ->
+        orException(client, () -> relayTyping(client, body, true))
     );
     realtimeNamespace.addEventListener(
       RealtimeEvents.CLIENT_EVENTS_TYPING_STOP,
-      TicketIdBody.class,
-      (client, body, ack) -> relayTyping(client, body, false)
+      Object.class,
+      (client, body, ack) ->
+        orException(client, () -> relayTyping(client, body, false))
     );
     realtimeNamespace.addEventListener(
       RealtimeEvents.CLIENT_EVENTS_TICKET_JOIN,
-      TicketIdBody.class,
-      (client, body, ack) -> onTicketJoin(client, body)
+      Object.class,
+      (client, body, ack) ->
+        orException(client, () -> onTicketJoin(client, body))
     );
     realtimeNamespace.addEventListener(
       RealtimeEvents.CLIENT_EVENTS_TICKET_LEAVE,
-      TicketIdBody.class,
-      (client, body, ack) -> onTicketLeave(client, body)
+      Object.class,
+      (client, body, ack) ->
+        orException(client, () -> onTicketLeave(client, body))
     );
     realtimeNamespace.addEventListener(
       RealtimeEvents.CLIENT_EVENTS_MESSAGE_SEND,
-      MessageSendBody.class,
+      Object.class,
       this::onMessageSend
     );
     realtimeNamespace.addEventListener(
       RealtimeEvents.CLIENT_EVENTS_AI_STREAM_CANCEL,
-      StreamIdBody.class,
+      Object.class,
       this::onAiStreamCancel
     );
   }
@@ -232,6 +243,44 @@ public class RealtimeGateway implements RuntimeParticipant {
       if (revokedSessions.isRevoked(principal.sid())) {
         throw new IllegalStateException("Session revoked");
       }
+      // The organization's status, read as HTTP reads it for a read: a frozen
+      // or closed workspace is refused here, with the gate's own words.
+      ResponseStatusException organizationRefusal;
+      try {
+        organizationRefusal = readRefusal(principal);
+      } catch (RuntimeException unreadable) {
+        // Not the caller's fault, and not a reason to sign in again: the
+        // status couldn't be read at all (no cached answer, auth-service
+        // unreachable). HTTP answers this 503; the socket says the same, and
+        // the client retries after a wait.
+        metrics.handshakeRefused("service-unavailable");
+        LOG.warn(
+          "Refused socket {}: organization {}'s status couldn't be read: {}",
+          client.getSessionId(),
+          principal.organizationId(),
+          unreadable.getMessage()
+        );
+        refuse(
+          client,
+          RealtimeEvents.CONNECTION_REFUSED_CODES_SERVICE_UNAVAILABLE,
+          SocketRefusals.of(unreadable, SocketRefusals.pathOf(client)).error()
+        );
+        return;
+      }
+      if (organizationRefusal != null) {
+        metrics.handshakeRefused("organization-unavailable");
+        LOG.warn(
+          "Refused socket {}: organization {} refuses reads",
+          client.getSessionId(),
+          principal.organizationId()
+        );
+        client.sendEvent(
+          RealtimeEvents.REALTIME_EVENTS_CONNECTION_REFUSED,
+          organizationRefusedFrame(organizationRefusal)
+        );
+        client.disconnect();
+        return;
+      }
       client.getHandshakeData().setAuthToken(principal);
 
       client.joinRoom(RealtimeRooms.userRoom(principal.sub()));
@@ -287,7 +336,7 @@ public class RealtimeGateway implements RuntimeParticipant {
   static void refuse(SocketIOClient client, String code, String message) {
     client.sendEvent(
       RealtimeEvents.REALTIME_EVENTS_CONNECTION_REFUSED,
-      new WsResponse<>(false, message, new ConnectionRefusedPayload(code))
+      new WsResponse<>(false, message, new ConnectionRefusedPayload(code, null))
     );
     client.disconnect();
   }
@@ -361,7 +410,7 @@ public class RealtimeGateway implements RuntimeParticipant {
    */
   private void onPresenceUpdate(
     SocketIOClient client,
-    PresenceUpdateBody body,
+    Object body,
     AckRequest ack
   ) {
     try {
@@ -370,7 +419,7 @@ public class RealtimeGateway implements RuntimeParticipant {
         RealtimeEvents.CLIENT_EVENTS_PRESENCE_UPDATE,
         principal.sub()
       );
-      String state = requireState(body);
+      String state = SocketPayloads.presenceState(body);
 
       // A platform-level account has no tenant, so there is no org room to
       // announce into and no colleagues to announce to. Accepted, not
@@ -403,7 +452,7 @@ public class RealtimeGateway implements RuntimeParticipant {
         )
       );
     } catch (RuntimeException refused) {
-      ack.sendAckData(WsResponse.fail(refused.getMessage()));
+      ack.sendAckData(refusal(client, refused));
     }
   }
 
@@ -427,7 +476,7 @@ public class RealtimeGateway implements RuntimeParticipant {
    * caller a ticket exists but is not theirs turns room-joining into a
    * cross-tenant existence oracle.
    */
-  private void onTicketJoin(SocketIOClient client, TicketIdBody body) {
+  private void onTicketJoin(SocketIOClient client, Object body) {
     JwtPrincipal principal = requireUser(client);
     if (
       !wsThrottler.allowEvent(
@@ -435,16 +484,13 @@ public class RealtimeGateway implements RuntimeParticipant {
         principal.sub()
       )
     ) {
-      return;
+      throw new SocketRefusal("Too many requests");
     }
 
-    String ticketId = body != null ? body.ticketId() : null;
-    if (ticketId == null) {
-      return;
-    }
+    String ticketId = SocketPayloads.ticketId(body);
 
     if (!ticketAccess.canRead(ticketId, principal, client)) {
-      return;
+      throw new SocketRefusal("No ticket with that id");
     }
 
     client.joinRoom(RealtimeRooms.ticketRoom(ticketId));
@@ -471,7 +517,7 @@ public class RealtimeGateway implements RuntimeParticipant {
   }
 
   /** No authorization check — leaving a room you are not in is a no-op. */
-  private void onTicketLeave(SocketIOClient client, TicketIdBody body) {
+  private void onTicketLeave(SocketIOClient client, Object body) {
     JwtPrincipal principal = requireUser(client);
     if (
       !wsThrottler.allowEvent(
@@ -479,13 +525,10 @@ public class RealtimeGateway implements RuntimeParticipant {
         principal.sub()
       )
     ) {
-      return;
+      throw new SocketRefusal("Too many requests");
     }
 
-    String ticketId = body != null ? body.ticketId() : null;
-    if (ticketId == null) {
-      return;
-    }
+    String ticketId = SocketPayloads.ticketId(body);
 
     client.leaveRoom(RealtimeRooms.ticketRoom(ticketId));
     // Both halves, unconditionally — an agent whose permission was revoked
@@ -556,7 +599,7 @@ public class RealtimeGateway implements RuntimeParticipant {
    */
   private void onMessageSend(
     SocketIOClient client,
-    MessageSendBody body,
+    Object raw,
     AckRequest ack
   ) {
     try {
@@ -567,17 +610,10 @@ public class RealtimeGateway implements RuntimeParticipant {
       );
       requireWritableOrganization(principal);
 
-      if (
-        body == null ||
-        body.ticketId() == null ||
-        body.content() == null ||
-        body.clientMessageId() == null
-      ) {
-        throw new IllegalArgumentException("A valid message is required");
-      }
+      MessageSendBody body = SocketPayloads.messageSend(raw);
 
       if (!ticketAccess.canWrite(body.ticketId(), principal, client)) {
-        throw new IllegalStateException("No ticket with that id");
+        throw new SocketRefusal("No ticket with that id");
       }
 
       CreateMessageRequest.Builder wire = CreateMessageRequest.newBuilder()
@@ -626,13 +662,91 @@ public class RealtimeGateway implements RuntimeParticipant {
           )
         )
       );
-    } catch (ResponseStatusException refused) {
-      // The organization gate's refusal: its reason, the words HTTP sends,
-      // rather than `getMessage()`'s "403 FORBIDDEN \"…\"".
-      ack.sendAckData(WsResponse.fail(refused.getReason()));
     } catch (RuntimeException refused) {
-      ack.sendAckData(WsResponse.fail(refused.getMessage()));
+      // The envelope and mapping HTTP uses (`SocketRefusals`): the gate's 403
+      // with its details, a peer's error with HTTP's status and safe text.
+      ack.sendAckData(refusal(client, refused));
     }
+  }
+
+  /**
+   * Closes this replica's sockets in an organization whose new status refuses
+   * reads (frozen, or closed), each told why first. Every replica runs it from
+   * `organization.status_changed`, so this replica's own room members are the
+   * right reach (iterated, never {@code sendEvent} on the room: see
+   * {@link RealtimeRelay}). A Super Admin's socket is in
+   * no `org:` room, so it stays.
+   */
+  public void closeOrganization(
+    String organizationId,
+    OrganizationStatusService.State state
+  ) {
+    ResponseStatusException refusal = LifecyclePolicy.refusal(
+      state,
+      OrgAccess.READ
+    );
+    if (refusal == null) return;
+
+    WsResponse<ConnectionRefusedPayload> frame = organizationRefusedFrame(
+      refusal
+    );
+    for (SocketIOClient client : List.copyOf(
+      server
+        .getRoomOperations(RealtimeRooms.orgRoom(organizationId))
+        .getClients()
+    )) {
+      client.sendEvent(
+        RealtimeEvents.REALTIME_EVENTS_CONNECTION_REFUSED,
+        frame
+      );
+      client.disconnect();
+    }
+    LOG.info(
+      "Closed organization {}'s sockets on this replica: its status refuses reads",
+      organizationId
+    );
+  }
+
+  /** The refusal a tenant's socket gets for reading, or null (a Super Admin passes). */
+  private @Nullable ResponseStatusException readRefusal(
+    JwtPrincipal principal
+  ) {
+    if (
+      principal.isSuperAdmin() ||
+      principal.organizationId() == null ||
+      principal.organizationId().isEmpty()
+    ) {
+      return null;
+    }
+
+    return LifecyclePolicy.refusal(
+      statuses.get(principal.organizationId()),
+      OrgAccess.READ
+    );
+  }
+
+  /**
+   * `connection:refused` for a workspace whose status refuses reads:
+   * `ORGANIZATION_UNAVAILABLE`, the gate's sentence, and the status (absent
+   * for a closed workspace, as over HTTP).
+   */
+  private static WsResponse<ConnectionRefusedPayload> organizationRefusedFrame(
+    ResponseStatusException refusal
+  ) {
+    Object status =
+      refusal instanceof RefusalException withDetails &&
+      withDetails.details() != null
+        ? withDetails.details().get("organizationStatus")
+        : null;
+
+    return new WsResponse<>(
+      false,
+      refusal.getReason(),
+      new ConnectionRefusedPayload(
+        RealtimeEvents.CONNECTION_REFUSED_CODES_ORGANIZATION_UNAVAILABLE,
+        status == null ? null : status.toString()
+      )
+    );
   }
 
   /**
@@ -679,7 +793,7 @@ public class RealtimeGateway implements RuntimeParticipant {
 
   private void onAiStreamCancel(
     SocketIOClient client,
-    StreamIdBody body,
+    Object body,
     AckRequest ack
   ) {
     try {
@@ -689,19 +803,16 @@ public class RealtimeGateway implements RuntimeParticipant {
         principal.sub()
       );
 
-      String streamId = body != null ? body.streamId() : null;
-      if (streamId == null) {
-        throw new IllegalArgumentException("A valid streamId is required");
-      }
+      String streamId = SocketPayloads.streamId(body);
 
       ack.sendAckData(
         WsResponse.ok(
-          "Cancelled",
+          "Stream cancelled",
           new CancelledPayload(aiStreams.cancel(client, streamId))
         )
       );
     } catch (RuntimeException refused) {
-      ack.sendAckData(WsResponse.fail(refused.getMessage()));
+      ack.sendAckData(refusal(client, refused));
     }
   }
 
@@ -720,7 +831,7 @@ public class RealtimeGateway implements RuntimeParticipant {
 
   private void relayTyping(
     SocketIOClient client,
-    TicketIdBody body,
+    Object body,
     boolean isTyping
   ) {
     JwtPrincipal principal = requireUser(client);
@@ -734,10 +845,7 @@ public class RealtimeGateway implements RuntimeParticipant {
       return;
     }
 
-    String ticketId = body != null ? body.ticketId() : null;
-    if (ticketId == null) {
-      return;
-    }
+    String ticketId = SocketPayloads.ticketId(body);
 
     // Membership is the authorization — a socket can only reach a room it
     // was admitted to at join time.
@@ -778,25 +886,37 @@ public class RealtimeGateway implements RuntimeParticipant {
     return true;
   }
 
-  private String requireState(PresenceUpdateBody body) {
-    if (body == null || body.state() == null) {
-      throw new IllegalArgumentException("A valid state is required");
-    }
-
-    return body.state();
-  }
-
   private void requireEventBudget(String event, String subject) {
     if (!wsThrottler.allowEvent(event, subject)) {
-      throw new IllegalStateException("Too many requests");
+      throw new SocketRefusal("Too many requests");
     }
+  }
+
+  /**
+   * Runs a handler with no ack, sending a refusal as the `exception` frame:
+   * the same envelope as an ack's refusal.
+   */
+  private static void orException(SocketIOClient client, Runnable handler) {
+    try {
+      handler.run();
+    } catch (RuntimeException refused) {
+      client.sendEvent("exception", refusal(client, refused));
+    }
+  }
+
+  /** A refusal as the client receives it: the envelope HTTP sends. */
+  private static ErrorEnvelope refusal(
+    SocketIOClient client,
+    RuntimeException failure
+  ) {
+    return SocketRefusals.of(failure, SocketRefusals.pathOf(client));
   }
 
   /** The verified payload this socket authenticated with. */
   private JwtPrincipal requireUser(SocketIOClient client) {
     Object token = client.getHandshakeData().getAuthToken();
     if (!(token instanceof JwtPrincipal principal)) {
-      throw new IllegalStateException("Unauthorized client");
+      throw new SocketRefusal("Unauthorized client");
     }
 
     return principal;
