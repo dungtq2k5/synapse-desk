@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useInConsole } from '@/components/platform/console-context';
 import { SidebarMenuButton } from '@/components/ui/sidebar';
+import { useRealtime } from '@/components/realtime/realtime-provider';
 import { useViewer } from '@/hooks/use-viewer';
 import { leaveFor } from '@/lib/leave';
 import { toastError } from '@/lib/toast';
@@ -29,11 +30,15 @@ import { UserAvatar } from './user-avatar';
 
 /** Signs out and goes to sign-in; a failure is a toast with Try again. */
 export function useSignOut(): () => Promise<void> {
+  const realtime = useRealtime();
   const signOut = async () => {
+    // Before the request: it ends this session's socket too (see `pause`).
+    realtime.pause();
     try {
       await authControllerLogoutV1({});
       leaveFor('/login?signed-out');
     } catch {
+      realtime.resume();
       toastError('Couldn’t sign out', 'Check your connection and try again.', {
         label: 'Try again',
         onClick: () => void signOut(),

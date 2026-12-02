@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { fail, ok, stubApi, type Reply } from '@/test/api';
@@ -12,6 +12,15 @@ import { TwoStepSection } from './two-step-section';
 const push = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 jest.mock('@/lib/leave', () => ({ leaveFor: jest.fn() }));
+const realtime = { pause: jest.fn(), resume: jest.fn() };
+jest.mock('@/components/realtime/realtime-provider', () => ({
+  useRealtime: () => realtime,
+}));
+beforeEach(() => {
+  realtime.pause.mockClear();
+  realtime.resume.mockClear();
+  jest.mocked(leaveFor).mockClear();
+});
 jest.mock('sonner', () => ({
   toast: { success: jest.fn(), error: jest.fn() },
 }));
@@ -414,6 +423,31 @@ describe('the sessions section', () => {
       within(confirm).getByRole('button', { name: 'Sign out everywhere' }),
     );
     expect(leaveFor).toHaveBeenCalledWith('/login?signed-out-everywhere=3');
+    // Realtime stopped first: the answer closes this socket too, and a live
+    // one would answer that with a sign-in redirect ahead of ours.
+    const post = calls.findIndex((call) => call.method === 'POST');
+    expect(realtime.pause.mock.invocationCallOrder[0]).toBeLessThan(
+      (globalThis.fetch as jest.Mock).mock.invocationCallOrder[post],
+    );
+    expect(realtime.resume).not.toHaveBeenCalled();
+  });
+
+  it('signing out everywhere that fails brings live updates back', async () => {
+    const { user } = wrap(<SessionsSection />, {
+      ...LIST,
+      'POST /api/v1/auth/logout/all': fail(503, 'Unavailable'),
+    });
+    await screen.findByRole('listitem', { name: 'Chrome on macOS' });
+    await user.click(
+      screen.getByRole('button', { name: 'Sign out everywhere' }),
+    );
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Sign out everywhere',
+      }),
+    );
+    await waitFor(() => expect(realtime.resume).toHaveBeenCalledTimes(1));
+    expect(leaveFor).not.toHaveBeenCalled();
   });
 });
 

@@ -25,6 +25,12 @@ jest.mock('@/lib/leave', () => ({ leaveFor: jest.fn() }));
 jest.mock('@/components/realtime/realtime-provider', () => ({
   RealtimeProvider: ({ children }: { children: ReactNode }) => children,
   useRealtimeEvent: () => undefined,
+  useRealtime: () => ({
+    socket: null,
+    ready: false,
+    pause: () => undefined,
+    resume: () => undefined,
+  }),
 }));
 
 /** A viewport that is phone-sized or not, and can change while mounted. */

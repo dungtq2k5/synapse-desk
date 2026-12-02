@@ -160,6 +160,54 @@ describe('the realtime provider', () => {
     });
   });
 
+  it('paused before an action that ends the session, a server close does nothing; resumed, it connects again', async () => {
+    // Deleting the organization, signing out (everywhere): the answer closes
+    // this socket from the server. Left reacting, the close re-reads
+    // `/users/me`, whose 401 sends the page to sign-in ahead of the action's
+    // own navigation.
+    jest.useFakeTimers();
+    const calls = stubApi({});
+    function Handle() {
+      const { pause, resume } = useRealtime();
+      return (
+        <>
+          <button type="button" onClick={pause}>
+            Pause
+          </button>
+          <button type="button" onClick={resume}>
+            Resume
+          </button>
+        </>
+      );
+    }
+    const { socket, invalidate } = setup(<Handle />);
+    act(() => socket.receive(REALTIME_EVENTS.connectionReady, {}));
+
+    act(() => screen.getByRole('button', { name: 'Pause' }).click());
+    expect(socket.disconnects).toBe(1);
+    for (const code of [
+      CONNECTION_REFUSED_CODES.organizationUnavailable,
+      CONNECTION_REFUSED_CODES.unauthenticated,
+      undefined,
+    ]) {
+      act(() => refuse(socket, code));
+    }
+    act(() => socket.receive('connect_error'));
+    act(() => jest.advanceTimersByTime(60_000));
+    await act(async () => {});
+
+    expect(socket.connects).toBe(1);
+    expect(calls).toHaveLength(0);
+    expect(invalidate).not.toHaveBeenCalledWith({
+      queryKey: ['/api/v1/users/me'],
+    });
+    expect(toast.info).not.toHaveBeenCalled();
+
+    // The action failed: live again.
+    act(() => screen.getByRole('button', { name: 'Resume' }).click());
+    expect(socket.connects).toBe(2);
+  });
+
   it('SERVICE_UNAVAILABLE waits and retries, without asking for the session', () => {
     // The organization's status couldn't be read: an outage, not a session.
     jest.useFakeTimers();
