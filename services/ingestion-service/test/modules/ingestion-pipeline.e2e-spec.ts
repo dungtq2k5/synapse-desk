@@ -1831,6 +1831,69 @@ describe('The ingestion pipeline (e2e)', () => {
     });
   });
 
+  describe('a closing worker (known gap 79)', () => {
+    it('27. **stops between batches: the written batch stays, and the next run calls the provider only for the rest**', async () => {
+      downloadObject.mockResolvedValue(markdownFixture(40));
+      const charge = faults.spy(fx.moduleRef.get(AiLedgerService), 'charge');
+      const closing = new AbortController();
+      const real = fx.embeddings.embedBatch.bind(fx.embeddings);
+      // The shutdown begins while the first batch is in flight.
+      faults.replace(
+        fx.embeddings,
+        'embedBatch',
+        async (texts: string[], model: string) => {
+          closing.abort();
+          return real(texts, model);
+        },
+      );
+      const data = await queueDocument();
+
+      await expect(
+        processor.process(data, false, closing.signal),
+      ).resolves.toBe(INGESTION_OUTCOMES.INTERRUPTED);
+
+      const total = await fx.prisma.documentChunk.count({
+        where: { documentId: data.documentId },
+      });
+      expect(total).toBeGreaterThan(EMBEDDING_BATCH_SIZE);
+      expect(
+        await fx.prisma.documentChunk.count({
+          where: { documentId: data.documentId, vectorPointId: { not: null } },
+        }),
+      ).toBe(EMBEDDING_BATCH_SIZE);
+      expect(fx.embeddings.calls).toHaveLength(1);
+      expect(charge).toHaveBeenCalledTimes(1);
+      const job = await fx.prisma.ingestionJob.findUniqueOrThrow({
+        where: { id: data.ingestionJobId },
+      });
+      expect(job.status).toBe(IngestionJobStatus.QUEUED);
+      expect(job.waitingReason).toBe(IngestionWaitingReason.RETRYING);
+
+      // The replacement stays; with no signal on this run, its abort is moot.
+      fx.embeddings.reset();
+      await expect(processor.process(data)).resolves.toBe('INDEXED');
+
+      const resumed = fx.embeddings.calls.flatMap((batch) => batch.texts);
+      expect(resumed).toHaveLength(total - EMBEDDING_BATCH_SIZE);
+    });
+
+    it('28. **cuts a rate-limit wait short, with nothing charged**', async () => {
+      const charge = faults.spy(fx.moduleRef.get(AiLedgerService), 'charge');
+      const closing = new AbortController();
+      fx.embeddings.failNext = new RateLimited(60_000);
+      const data = await queueDocument();
+
+      const startedAt = Date.now();
+      const run = processor.process(data, false, closing.signal);
+      await waitFor(() => fx.embeddings.calls.length === 1);
+      closing.abort();
+
+      await expect(run).resolves.toBe(INGESTION_OUTCOMES.INTERRUPTED);
+      expect(Date.now() - startedAt).toBeLessThan(10_000);
+      expect(charge).not.toHaveBeenCalled();
+    });
+  });
+
   describe('replacing a document', () => {
     /** `markdownFixture` with every chunk's text changed by `word`. */
     const variant = (sections: number, word: string): Buffer =>

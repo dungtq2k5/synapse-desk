@@ -185,6 +185,19 @@ class ProviderFailure extends Error {
   }
 }
 
+/**
+ * Raised when the worker began closing: between two embedding batches, or
+ * during a rate-limit wait. Neither point has an unbilled call in flight, so
+ * stopping there repeats no provider call; the batches already written stay.
+ */
+class WorkerClosing extends Error {
+  constructor() {
+    super(
+      'The worker shut down between embedding batches; the job resumes where it stopped.',
+    );
+  }
+}
+
 /** The code a reader acts on, for an error the processor caught. */
 function errorCodeOf(error: unknown): IngestionErrorCode {
   if (error instanceof DocumentTooComplex) return IngestionErrorCode.TOO_LONG;
@@ -252,10 +265,14 @@ export class IngestionProcessor {
    * @param lastAttempt whether this is BullMQ's last attempt at the job. Only
    *   the last attempt's failure purges the staged version; an earlier one
    *   leaves it for the retry to reuse.
+   * @param closing aborted when the worker begins closing: the run stops at
+   *   the next embedding batch, or cuts a rate-limit wait short, and returns
+   *   `'INTERRUPTED'`.
    */
   async process(
     data: IngestionJobData,
     lastAttempt = true,
+    closing?: AbortSignal,
   ): Promise<IngestionOutcome> {
     const { documentId, ingestionJobId, organizationId } = data;
     // The stage the job is in, for `failed_stage` if it fails.
@@ -361,7 +378,7 @@ export class IngestionProcessor {
         IngestionJobStatus.EMBEDDING,
         this.prisma.scoped(systemContext(organizationId)),
       );
-      await this.embedAndUpsert(data, scope);
+      await this.embedAndUpsert(data, scope, closing);
 
       // Once more before the swap: a cancellation that landed while the
       // batches were embedding stops here, and the live version stays.
@@ -388,6 +405,17 @@ export class IngestionProcessor {
       await this.conflicts.enqueue(documentId);
       return INGESTION_OUTCOMES.INDEXED;
     } catch (error) {
+      if (error instanceof WorkerClosing) {
+        // Back to QUEUED like a retry, and the staged version kept: the next
+        // run pays only for the batches not yet embedded.
+        await this.waitForRetry(data, error, stage);
+        this.logger.log(
+          `Ingestion of ${documentId} stopped between batches: the worker is closing`,
+        );
+
+        return INGESTION_OUTCOMES.INTERRUPTED;
+      }
+
       if (error instanceof JobNoLongerRunnableError) {
         // Returned, not rethrown: `attempts: 3` means a throw here is two more
         // re-runs and a failed-set entry that reads like a genuine failure.
@@ -834,6 +862,10 @@ export class IngestionProcessor {
    * whose upsert never happened — which is what keeps Postgres from claiming
    * vectors that are not there, and what lets the next run skip the chunks
    * that have one.
+   *
+   * **A closing worker stops between batches,** never inside one: a batch's
+   * provider call is billed, and a cut after it means the retry calls and
+   * charges again.
    */
   private async embedAndUpsert(
     data: IngestionJobData,
@@ -843,6 +875,7 @@ export class IngestionProcessor {
       departmentIds: string[];
       isDeleted: boolean;
     },
+    closing?: AbortSignal,
   ): Promise<void> {
     const db = this.prisma.scoped(systemContext(data.organizationId));
     const settings = await this.aiSettings.settingsFor(data.organizationId);
@@ -860,6 +893,7 @@ export class IngestionProcessor {
     });
 
     for (let start = 0; start < pending.length; start += EMBEDDING_BATCH_SIZE) {
+      if (closing?.aborted) throw new WorkerClosing();
       const batch = pending.slice(start, start + EMBEDDING_BATCH_SIZE);
 
       const decision = await this.ledger.checkBudget(
@@ -873,6 +907,7 @@ export class IngestionProcessor {
       const result = await this.embedWaitingOutRateLimits(
         batch.map((chunk) => chunk.contentText),
         settings.embeddingModel,
+        closing,
       );
 
       // CHARGE first, awaited. One INCRBY, and the only thing standing between
@@ -1053,10 +1088,14 @@ export class IngestionProcessor {
    * batch. Per batch, so the bound counts consecutive waits: any batch that
    * succeeds starts the count again. Past the bound, or on any other error, the
    * attempt fails as a `ProviderFailure`.
+   *
+   * A closing worker cuts the wait short: a rate-limited call isn't billed,
+   * so stopping there loses nothing.
    */
   private async embedWaitingOutRateLimits(
     texts: string[],
     model: string,
+    closing?: AbortSignal,
   ): Promise<EmbeddingResult> {
     for (let waits = 0; ; waits += 1) {
       try {
@@ -1071,7 +1110,12 @@ export class IngestionProcessor {
         this.logger.warn(
           `Embedding rate limited; waiting ${cause.waitMs} ms (${waits + 1}/${EMBEDDING_RATE_LIMIT_WAITS})`,
         );
-        await setTimeout(cause.waitMs);
+        try {
+          await setTimeout(cause.waitMs, undefined, { signal: closing });
+        } catch {
+          // Only the signal rejects this timer.
+          throw new WorkerClosing();
+        }
       }
     }
   }
