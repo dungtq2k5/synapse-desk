@@ -406,9 +406,11 @@ export class IngestionProcessor {
       return INGESTION_OUTCOMES.INDEXED;
     } catch (error) {
       if (error instanceof WorkerClosing) {
-        // Back to QUEUED like a retry, and the staged version kept: the next
-        // run pays only for the batches not yet embedded.
-        await this.waitForRetry(data, error, stage);
+        // Back to plain QUEUED, with no error and no waiting reason: nothing
+        // went wrong with the file, and the web reads RETRYING as "a
+        // problem". The staged version stays, so the next run pays only for
+        // the batches not yet embedded.
+        await this.requeueInterrupted(data);
         this.logger.log(
           `Ingestion of ${documentId} stopped between batches: the worker is closing`,
         );
@@ -1154,6 +1156,36 @@ export class IngestionProcessor {
       // As in `fail()`: the original error is the one being rethrown.
       this.logger.error(
         `Could not record the retry of ${data.documentId}: ${formatErrorMsg(writeError)}`,
+      );
+    }
+  }
+
+  /**
+   * Puts a job stopped by a closing worker back to `QUEUED` as if it had not
+   * started yet: no error, no waiting reason. The document keeps its status.
+   * A job canceled meanwhile isn't written.
+   */
+  private async requeueInterrupted(data: IngestionJobData): Promise<void> {
+    try {
+      await this.prisma
+        .scoped(systemContext(data.organizationId))
+        .ingestionJob.updateMany({
+          where: {
+            id: data.ingestionJobId,
+            status: { notIn: [...TERMINAL_INGESTION_STATUSES] },
+          },
+          data: {
+            status: IngestionJobStatus.QUEUED,
+            waitingReason: null,
+            errorLog: null,
+            errorCode: null,
+            failedStage: null,
+          },
+        });
+    } catch (writeError) {
+      // The job is re-queued either way; the next run's first move rewrites it.
+      this.logger.error(
+        `Could not requeue the interrupted ${data.documentId}: ${formatErrorMsg(writeError)}`,
       );
     }
   }

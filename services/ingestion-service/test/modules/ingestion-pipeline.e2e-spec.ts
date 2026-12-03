@@ -1866,8 +1866,15 @@ describe('The ingestion pipeline (e2e)', () => {
       const job = await fx.prisma.ingestionJob.findUniqueOrThrow({
         where: { id: data.ingestionJobId },
       });
-      expect(job.status).toBe(IngestionJobStatus.QUEUED);
-      expect(job.waitingReason).toBe(IngestionWaitingReason.RETRYING);
+      // Plain QUEUED: a shutdown isn't a problem with the file, and the web
+      // reads RETRYING and an error code as one.
+      expect(job).toMatchObject({
+        status: IngestionJobStatus.QUEUED,
+        waitingReason: null,
+        errorLog: null,
+        errorCode: null,
+        failedStage: null,
+      });
 
       // The replacement stays; with no signal on this run, its abort is moot.
       fx.embeddings.reset();
