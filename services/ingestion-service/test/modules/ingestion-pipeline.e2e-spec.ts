@@ -17,6 +17,7 @@ import {
   UNKNOWN_EXTENSION,
   QDRANT_PAYLOAD_FIELDS,
   SupersededReason,
+  quotaCounterKey,
 } from '@synapsedesk/contracts';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -51,7 +52,11 @@ import { RateLimited } from '../../src/modules/embeddings/embedding.contract';
 import { DocumentEventPublisher } from '../../src/modules/events/document-event.publisher';
 import { DocumentFlagsService } from '../../src/modules/document-flags/document-flags.service';
 import { OcrService } from '../../src/modules/ingestion/ocr.service';
-import { QdrantService } from '../../src/modules/qdrant/qdrant.service';
+import {
+  ChunkPoint,
+  QdrantService,
+} from '../../src/modules/qdrant/qdrant.service';
+import { QuotaReconciliationJob } from '../../src/modules/scheduled/quota-reconciliation.job';
 import { PrismaService } from '../../src/modules/prisma/prisma.service';
 import { StorageReferenceService } from '../../src/modules/storage-client/storage-reference.service';
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
@@ -1293,6 +1298,81 @@ describe('The ingestion pipeline (e2e)', () => {
       for (const call of fx.embeddings.calls) {
         expect(call.texts.length).toBeLessThanOrEqual(EMBEDDING_BATCH_SIZE);
       }
+    });
+  });
+
+  describe('the billing key (known gap 79)', () => {
+    const counterNow = async () =>
+      BigInt(
+        (await redis.get(
+          quotaCounterKey(tenant.organizationId, CYCLE_START),
+        )) ?? '0',
+      );
+    const billedSum = async () =>
+      (
+        await fx.prisma.aiGeneration.aggregate({
+          where: { billed: true },
+          _sum: { estimatedCostMicros: true },
+        })
+      )._sum.estimatedCostMicros ?? 0n;
+
+    it('29. **a batch cut after its charge is retried without a second charge; every provider call stays on the ledger**', async () => {
+      downloadObject.mockResolvedValue(markdownFixture(40));
+      // The cut: the second batch is charged and recorded, then its upsert
+      // fails, and BullMQ's next attempt embeds it again.
+      const upsert = qdrant.upsertChunks.bind(qdrant);
+      let upserts = 0;
+      faults.replace(qdrant, 'upsertChunks', (points: ChunkPoint[]) => {
+        upserts += 1;
+        if (upserts === 2) return Promise.reject(new Error('qdrant blinked'));
+        return upsert(points);
+      });
+      const data = await queueDocument();
+
+      await expect(processor.process(data, false)).rejects.toThrow(
+        'qdrant blinked',
+      );
+      await expect(processor.process(data)).resolves.toBe('INDEXED');
+
+      const calls = fx.embeddings.calls.length;
+      const batches = calls - 1;
+      expect(batches).toBeGreaterThan(1);
+      await waitFor(
+        async () => (await fx.prisma.aiGeneration.count()) === calls,
+      );
+      expect(
+        await fx.prisma.aiGeneration.count({ where: { billed: true } }),
+      ).toBe(batches);
+      expect(
+        await fx.prisma.aiGeneration.count({ where: { billed: false } }),
+      ).toBe(1);
+
+      const billed = await billedSum();
+      expect(await counterNow()).toBe(billed);
+      await fx.moduleRef
+        .get(QuotaReconciliationJob)
+        .reconcile(tenant.organizationId, CYCLE_START);
+      expect(await counterNow()).toBe(billed);
+    });
+
+    it('30. **A real second version is charged again**', async () => {
+      const data = await queueDocument();
+      await expect(processor.process(data)).resolves.toBe('INDEXED');
+      const first = await counterNow();
+
+      // A reindex of the same file: a new job, so new keys.
+      await expect(processor.process(await requeue(data))).resolves.toBe(
+        'INDEXED',
+      );
+
+      await waitFor(
+        async () =>
+          (await fx.prisma.aiGeneration.count()) === fx.embeddings.calls.length,
+      );
+      expect(await counterNow()).toBe(first * 2n);
+      expect(
+        await fx.prisma.aiGeneration.count({ where: { billed: false } }),
+      ).toBe(0);
     });
   });
 

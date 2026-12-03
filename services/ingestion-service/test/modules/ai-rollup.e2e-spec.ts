@@ -90,6 +90,17 @@ describe('The AI generation rollup (e2e)', () => {
       expect(Number(rows[0].costMicros)).toBe(500);
     });
 
+    it('1a. **An unbilled repeat counts as a generation, never as cost** (known gap 79)', async () => {
+      await generation({ billingKey: 'embedding:job:model:0' });
+      await generation({ billingKey: 'embedding:job:model:0', billed: false });
+
+      await runOver('2026-03-01', '2026-03-04');
+
+      const rows = await statsFor('2026-03-02');
+      expect(rows[0].generations).toBe(2);
+      expect(Number(rows[0].costMicros)).toBe(250);
+    });
+
     it('2. A backfill matches day-by-day runs', async () => {
       // The ONLY window in which a bug in this job can ever be corrected: once
       // retention has eaten the raw rows there is nothing left to recompute

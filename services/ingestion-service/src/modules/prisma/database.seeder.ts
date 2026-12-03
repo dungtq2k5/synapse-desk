@@ -193,6 +193,15 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
         ON "ai_generations" USING GIN ("cited_chunk_ids");
     `);
 
+    // At most one BILLED row per billing key (`AiLedgerService.record`). A
+    // repeat of a unit is still written, unbilled: the index refuses the
+    // second billed row, never the row, because the call happened.
+    await this.db.$executeRawUnsafe(`
+      CREATE UNIQUE INDEX IF NOT EXISTS "ai_generations_billed_key"
+        ON "ai_generations" ("organization_id", "billing_key")
+        WHERE "billed" AND "billing_key" IS NOT NULL;
+    `);
+
     // At most one LIVE ingestion job per document.
     //
     // `superseded_by_id` closes the double-click on ONE row and leaves the

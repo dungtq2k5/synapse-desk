@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { waitUntil } from '@synapsedesk/testing/wait';
 import { status } from '@grpc/grpc-js';
@@ -33,6 +34,7 @@ import {
   TenantFixture,
 } from '../factories';
 import { AiLedgerService } from '../../src/modules/ai-ledger/ai-ledger.service';
+import { QuotaReconciliationJob } from '../../src/modules/scheduled/quota-reconciliation.job';
 import { DiscardedDraftSweep } from '../../src/modules/scheduled/discarded-draft.sweep';
 import {
   QUOTA_REDIS,
@@ -49,6 +51,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
 
   let fx: E2eFixture;
   let ledger: AiLedgerService;
+  let reconciliation: QuotaReconciliationJob;
   let counter: QuotaCounterService;
   let redis: Redis;
   let authReference: AuthReferenceService;
@@ -88,6 +91,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
   beforeAll(async () => {
     fx = await bootstrapE2eTest();
     ledger = fx.moduleRef.get(AiLedgerService);
+    reconciliation = fx.moduleRef.get(QuotaReconciliationJob);
     counter = fx.moduleRef.get(QuotaCounterService);
     redis = fx.moduleRef.get<Redis>(QUOTA_REDIS);
     authReference = fx.moduleRef.get(AuthReferenceService);
@@ -617,7 +621,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
         tenant.organizationId,
         CYCLE_START,
       );
-      const trueSpend = await ledger.reconcile(
+      const trueSpend = await reconciliation.reconcile(
         tenant.organizationId,
         CYCLE_START,
       );
@@ -641,7 +645,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
         },
       });
 
-      await ledger.reconcile(tenant.organizationId, CYCLE_START);
+      await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
 
       expect(
         await counter.spentMicros(tenant.organizationId, CYCLE_START),
@@ -659,9 +663,80 @@ describe('The AI ledger and quota gate (e2e)', () => {
         },
       });
 
-      expect(await ledger.reconcile(tenant.organizationId, CYCLE_START)).toBe(
-        0n,
+      expect(
+        await reconciliation.reconcile(tenant.organizationId, CYCLE_START),
+      ).toBe(0n);
+    });
+  });
+
+  // ------------------------------------------------------- the billing key
+
+  describe('the billing key (known gap 79)', () => {
+    const KEY = 'embedding:job-1:model:0';
+    const billed = (key: string) =>
+      fx.prisma.aiGeneration.findMany({
+        where: { billingKey: key },
+        orderBy: { billed: 'desc' },
+      });
+
+    it('1. **a unit charged twice moves the counter once**', async () => {
+      await ledger.charge(tenant.organizationId, 300n, context(), KEY);
+      await ledger.charge(tenant.organizationId, 300n, context(), KEY);
+
+      expect(
+        await counter.spentMicros(tenant.organizationId, CYCLE_START),
+      ).toBe(300n);
+    });
+
+    it('2. **a unit recorded twice keeps both rows, the second unbilled, with one line naming the key**', async () => {
+      const warn = faults.spy(Logger.prototype, 'warn');
+
+      ledger.record(entry({ billingKey: KEY }));
+      await waitForRows(1);
+      ledger.record(entry({ billingKey: KEY }));
+      await waitForRows(2);
+
+      const rows = await billed(KEY);
+      expect(rows.map((row) => row.billed)).toEqual([true, false]);
+      expect(rows[1].estimatedCostMicros).toBe(rows[0].estimatedCostMicros);
+      const lines = warn.mock.calls
+        .map(([line]) => String(line))
+        .filter((line) => line.includes('already booked'));
+      expect(lines).toEqual([expect.stringContaining(KEY)]);
+    });
+
+    it('3. Different units, and calls with no key, are each charged and billed', async () => {
+      await ledger.chargeAndRecord(entry({ billingKey: KEY }), context());
+      await ledger.chargeAndRecord(
+        entry({ billingKey: 'embedding:job-1:model:32' }),
+        context(),
       );
+      await ledger.chargeAndRecord(entry(), context());
+      await ledger.chargeAndRecord(entry(), context());
+      await waitForRows(4);
+
+      expect(
+        await fx.prisma.aiGeneration.count({ where: { billed: true } }),
+      ).toBe(4);
+      const spent = await counter.spentMicros(
+        tenant.organizationId,
+        CYCLE_START,
+      );
+      expect(
+        await reconciliation.reconcile(tenant.organizationId, CYCLE_START),
+      ).toBe(spent);
+    });
+
+    it('4. **Reconciliation sums billed cost only**', async () => {
+      ledger.record(entry({ billingKey: KEY }));
+      await waitForRows(1);
+      ledger.record(entry({ billingKey: KEY }));
+      await waitForRows(2);
+      const [first] = await billed(KEY);
+
+      await expect(
+        reconciliation.reconcile(tenant.organizationId, CYCLE_START),
+      ).resolves.toBe(first.estimatedCostMicros);
     });
   });
 

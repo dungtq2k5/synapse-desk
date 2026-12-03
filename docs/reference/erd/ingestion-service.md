@@ -108,6 +108,8 @@ erDiagram
     Int attachment_count
     String outcome "❓"
     String resulting_message_id "❓"
+    String billing_key "❓"
+    Boolean billed
     DateTime created_at
     }
 

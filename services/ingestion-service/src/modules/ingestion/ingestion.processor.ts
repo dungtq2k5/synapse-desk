@@ -37,7 +37,10 @@ import {
 } from '../prisma/prisma.service';
 import { ConflictCheckQueueService } from './conflict-check-queue.service';
 import { StorageReferenceService } from '../storage-client/storage-reference.service';
-import { AiLedgerService } from '../ai-ledger/ai-ledger.service';
+import {
+  AiLedgerService,
+  embeddingBillingKey,
+} from '../ai-ledger/ai-ledger.service';
 import { AiSettingsService } from '../ai-settings/ai-settings.service';
 import { QdrantService, ChunkPoint } from '../qdrant/qdrant.service';
 import { DocumentEventPublisher } from '../events/document-event.publisher';
@@ -891,7 +894,7 @@ export class IngestionProcessor {
         vectorPointId: null,
       },
       orderBy: { chunkIndex: 'asc' },
-      select: { id: true, contentText: true },
+      select: { id: true, chunkIndex: true, contentText: true },
     });
 
     for (let start = 0; start < pending.length; start += EMBEDDING_BATCH_SIZE) {
@@ -914,15 +917,25 @@ export class IngestionProcessor {
 
       // CHARGE first, awaited. One INCRBY, and the only thing standing between
       // a burst of concurrent jobs and all of them passing a stale gate.
+      //
+      // **Keyed to the batch:** a retry that repeats this batch (a cut after
+      // the charge, before the write-back) finds the key and pays nothing
+      // more, while its call still goes on the ledger, unbilled.
       const costMicros = estimateCostMicros(
         settings.embeddingModel,
         result.promptTokens,
         0,
       );
+      const billingKey = embeddingBillingKey(
+        data.ingestionJobId,
+        settings.embeddingModel,
+        batch[0].chunkIndex,
+      );
       await this.ledger.charge(
         data.organizationId,
         costMicros,
         systemContext(data.organizationId),
+        billingKey,
       );
 
       // RECORD second, fire-and-forget. The embedding already happened and
@@ -936,6 +949,7 @@ export class IngestionProcessor {
         completionTokens: 0,
         latencyMs: Date.now() - startedAt,
         status: AiGenerationStatus.SUCCESS,
+        billingKey,
       });
 
       const points: ChunkPoint[] = batch.map((chunk, index) => ({
