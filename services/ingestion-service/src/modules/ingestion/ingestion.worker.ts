@@ -8,6 +8,7 @@ import {
   INGESTION_OUTCOMES,
   type IngestionOutcome,
 } from '../../common/configs/ingestion.config';
+import { closingSignal } from './closing-signal';
 
 /**
  * The BullMQ half — retries, concurrency and nothing else.
@@ -43,7 +44,7 @@ export class IngestionWorker extends WorkerHost {
     // Held, not failed, while the configured model has no complete collection.
     await this.qdrant.holdUnlessReady(job, token);
 
-    const closing = this.closingSignal();
+    const closing = closingSignal(this.worker);
     let outcome: IngestionOutcome;
     try {
       // `attemptsMade` counts the attempts that already failed, so this one is
@@ -73,22 +74,5 @@ export class IngestionWorker extends WorkerHost {
     if (outcome === INGESTION_OUTCOMES.DEFERRED) {
       this.logger.debug(`Job ${job.id} deferred; awaiting the cycle roll`);
     }
-  }
-
-  /**
-   * Aborted once the worker begins closing (BullMQ emits `closing` at the
-   * start of `close()`, before it waits for the current jobs), so the run
-   * stops at its next batch instead of running into the forced close.
-   */
-  private closingSignal(): { signal: AbortSignal; release: () => void } {
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    if (this.worker.closing) abort();
-    this.worker.on('closing', abort);
-
-    return {
-      signal: controller.signal,
-      release: () => this.worker.off('closing', abort),
-    };
   }
 }

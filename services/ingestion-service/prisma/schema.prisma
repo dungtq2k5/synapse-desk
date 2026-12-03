@@ -191,10 +191,45 @@ model DocumentChunk {
   document Document       @relation(fields: [documentId], references: [id], onDelete: Cascade)
   flags    DocumentFlag[]
 
+  verdicts      ConflictVerdict[] @relation("verdictChunk")
+  otherVerdicts ConflictVerdict[] @relation("verdictOtherChunk")
+
   @@unique([documentId, chunkIndex, isStaged])
   @@index([documentId])
   @@index([organizationId])
   @@map("document_chunks")
+}
+
+/// The conflict check's judge, kept per pair of passages as it answers.
+///
+/// **A pair is judged, and paid for, once.** A check that stops partway (the
+/// AI cap, a judge failure, a closing worker) keeps what it judged, and the
+/// next run judges only the pairs it hasn't. The two chunk ids name the pair:
+/// a live chunk's id changes only with a new version, whose rows are new, so a
+/// new version is judged again by construction. Deleted with either chunk.
+model ConflictVerdict {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  organizationId String @map("organization_id") @db.Uuid
+
+  /// The checked document's passage.
+  chunkId String @map("chunk_id") @db.Uuid
+
+  /// The other document's passage.
+  otherChunkId String @map("other_chunk_id") @db.Uuid
+
+  conflicting Boolean
+  confidence  Float
+  detail      String  @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  chunk      DocumentChunk @relation("verdictChunk", fields: [chunkId], references: [id], onDelete: Cascade)
+  otherChunk DocumentChunk @relation("verdictOtherChunk", fields: [otherChunkId], references: [id], onDelete: Cascade)
+
+  @@unique([chunkId, otherChunkId])
+  @@index([otherChunkId])
+  @@map("conflict_verdicts")
 }
 
 /// RDM Table 20. The job is observable so a stuck 200-page PDF is locatable.

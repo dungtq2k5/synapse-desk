@@ -55,6 +55,18 @@ erDiagram
     }
 
 
+  "conflict_verdicts" {
+    String id "🗝️"
+    String organization_id
+    String chunk_id
+    String other_chunk_id
+    Boolean conflicting
+    Float confidence
+    String detail
+    DateTime created_at
+    }
+
+
   "ingestion_jobs" {
     String id "🗝️"
     String organization_id
@@ -164,6 +176,8 @@ erDiagram
 
     "department_documents" }o--|| documents : "document"
     "document_chunks" }o--|| documents : "document"
+    "conflict_verdicts" }o--|| document_chunks : "chunk"
+    "conflict_verdicts" }o--|| document_chunks : "otherChunk"
     "ingestion_jobs" }o--|| documents : "document"
     "document_flags" }o--|| documents : "document"
     "document_flags" }o--|o documents : "relatedDocument"
