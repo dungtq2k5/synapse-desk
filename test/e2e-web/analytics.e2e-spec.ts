@@ -8,7 +8,7 @@ import {
 import { PrismaClient as TicketPrisma } from '../../services/ticket-service/src/generated/prisma/client';
 import { expect, test, type Page } from './coverage';
 import { WEB_URL } from './ingress';
-import { REPO_ROOT } from '../system/services';
+import { REPO_ROOT } from '../system/utils/services';
 import {
   databaseUrl,
   documentFlag,

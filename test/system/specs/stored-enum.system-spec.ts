@@ -12,9 +12,9 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Session, expectOk } from './client';
-import { ticketDb } from './db';
-import { DEMO_PASSWORD, manifest, seededActors } from './seeded-actor';
+import { Session, expectOk } from '../utils/client';
+import { ticketDb } from '../utils/db';
+import { DEMO_PASSWORD, manifest, seededActors } from '../utils/seeded-actor';
 
 describe('A stored enum value outside its set', () => {
   it('**the service logs the value, and the gateway answers its error**', async () => {

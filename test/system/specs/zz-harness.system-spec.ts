@@ -17,11 +17,11 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripComments } from '@synapsedesk/testing/strip-comments';
-import { Session, expectOk } from './client';
-import { DEMO_PASSWORD, seededActors } from './seeded-actor';
-import { notificationDb } from './db';
-import { REPO_ROOT, SERVICES } from './services';
-import { probeReady, stopService } from './stack';
+import { Session, expectOk } from '../utils/client';
+import { DEMO_PASSWORD, seededActors } from '../utils/seeded-actor';
+import { notificationDb } from '../utils/db';
+import { REPO_ROOT, SERVICES } from '../utils/services';
+import { probeReady, stopService } from '../utils/stack';
 
 const NOTIFICATION_PKG = '@synapsedesk/notification-service';
 
@@ -119,7 +119,9 @@ describe('The harness', () => {
     // Through the SHARED strip, because this file's own copy regressed the
     // character class within a week of `cors-contract` writing the safe one —
     // the measurement lives on `stripComments`.
-    const stack = stripComments(readFileSync(`${__dirname}/stack.ts`, 'utf8'));
+    const stack = stripComments(
+      readFileSync(`${__dirname}/../utils/stack.ts`, 'utf8'),
+    );
 
     expect(stack).not.toMatch(/pkill/);
     // The PROPERTY — a negated pid, the group-kill — not the parameter's name:

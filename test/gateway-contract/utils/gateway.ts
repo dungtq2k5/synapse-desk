@@ -11,7 +11,7 @@
  * - **Readiness by polling `/health/ready`**, never a sleep. It gates on
  *   Redis and the drain flag, so it answers with the fake peers absent.
  * - **Teardown by process GROUP.** `spawn` with `detached: true` and
- *   `kill(-pid)`, the lesson `test/system/stack.ts` records: kill the parent
+ *   `kill(-pid)`, the lesson `test/system/utils/stack.ts` records: kill the parent
  *   of a shell and the child keeps the port.
  */
 

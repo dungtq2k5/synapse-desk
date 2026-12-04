@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { expect, test, type Page, type Route } from '../coverage';
-import { REPO_ROOT } from '../../system/services';
+import { REPO_ROOT } from '../../system/utils/services';
 import { expectClosingRows } from './closing';
 import { look, tabsThrough } from './look';
 import {

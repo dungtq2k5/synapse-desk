@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { expect, test, type Page } from './coverage';
-import { REPO_ROOT } from '../system/services';
+import { REPO_ROOT } from '../system/utils/services';
 import {
   documentFlag,
   sessionAs,

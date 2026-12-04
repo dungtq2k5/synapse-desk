@@ -1,7 +1,7 @@
 /**
  * @file The client a row uses: `fetch`, a cookie jar, and the raw response.
  *
- * Shaped after `test/system/client.ts`, with one difference that matters here:
+ * Shaped after `test/system/utils/client.ts`, with one difference that matters here:
  * every row asserts the WHOLE envelope and the headers, so `request` returns
  * the status, the parsed body **and** the headers rather than a convenience
  * shape. A harness that hid `set-cookie` could not pin a cookie's `Max-Age`,

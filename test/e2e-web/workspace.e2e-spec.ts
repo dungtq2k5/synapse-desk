@@ -6,7 +6,7 @@ import {
   type BrowserContext,
   type Page,
 } from './coverage';
-import { REPO_ROOT } from '../system/services';
+import { REPO_ROOT } from '../system/utils/services';
 import { sessionAs, signInAs, tenant, type Person } from './screens/tenant';
 import { api, clearThrottles } from './support';
 import { chooseMenuItem, expectFocusOn, pressOn, typeInto } from './keyboard';

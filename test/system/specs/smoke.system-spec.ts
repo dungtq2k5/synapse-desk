@@ -13,9 +13,9 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { ops } from './client';
-import { REPO_ROOT, SERVICES, targetIsLocal } from './services';
-import { portsStillHeld } from './stack';
+import { ops } from '../utils/client';
+import { REPO_ROOT, SERVICES, targetIsLocal } from '../utils/services';
+import { portsStillHeld } from '../utils/stack';
 import { compareAlphabetically } from '@synapsedesk/core';
 
 /**

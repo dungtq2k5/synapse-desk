@@ -9,7 +9,7 @@
 import { join } from 'node:path';
 
 /** Where the repository root is, from this file. */
-export const REPO_ROOT = join(__dirname, '../..');
+export const REPO_ROOT = join(__dirname, '../../..');
 
 /** How a service says it is ready. */
 export type Probe =

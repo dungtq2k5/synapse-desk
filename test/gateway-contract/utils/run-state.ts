@@ -3,7 +3,7 @@
  *
  * **Three module registries, one run.** `globalSetup`, each test worker and
  * `globalTeardown` do not share memory, so anything setup starts has to be
- * written down — the same reason `test/system/stack.ts` keeps a PID table.
+ * written down — the same reason `test/system/utils/stack.ts` keeps a PID table.
  *
  * **A path per run, not a fixed one**, which is where this differs from that
  * table. Two invocations of this suite must be able to overlap (§9's row that

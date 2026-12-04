@@ -1,10 +1,10 @@
 import { cpSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import systemSetup from '../system/global-setup';
-import systemTeardown from '../system/global-teardown';
-import { REPO_ROOT, type ServiceSpec } from '../system/services';
-import { startStack } from '../system/stack';
+import systemSetup from '../system/utils/global-setup';
+import systemTeardown from '../system/utils/global-teardown';
+import { REPO_ROOT, type ServiceSpec } from '../system/utils/services';
+import { startStack } from '../system/utils/stack';
 import { startBrowserServer, stopBrowserServer } from './browser-server';
 import { writeWebCoverage } from './coverage-report';
 import { useAuthEmulator } from './firebase';

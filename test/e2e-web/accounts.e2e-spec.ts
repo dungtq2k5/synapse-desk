@@ -7,7 +7,7 @@ import {
   type Page,
 } from './coverage';
 import { join } from 'node:path';
-import { REPO_ROOT } from '../system/services';
+import { REPO_ROOT } from '../system/utils/services';
 import { emailCode, invitationLink, markVerified, resetLink } from './emailed';
 import { emulatorIdToken } from './firebase';
 import { WEB_URL } from './ingress';

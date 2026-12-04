@@ -1,5 +1,5 @@
 /**
- * What Node's two date validators do with a value, measured on Node and shared by the
+ * @file What Node's two date validators do with a value, measured on Node and shared by the
  * specs that hold a date field to one of them.
  */
 

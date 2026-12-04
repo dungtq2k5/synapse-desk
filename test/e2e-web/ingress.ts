@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { parse } from 'dotenv';
-import { REPO_ROOT } from '../system/services';
+import { REPO_ROOT } from '../system/utils/services';
 
 /** Where the browser goes: one origin, as in the cluster. */
 export const INGRESS_PORT = 5173;

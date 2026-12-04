@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { config } from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient as AuthPrisma } from '../../services/auth-service/src/generated/prisma/client';
+import { PrismaClient as AuthPrisma } from '../../../services/auth-service/src/generated/prisma/client';
 import { REPO_ROOT } from './services';
 
 /** The one password every demo user shares — `seed-demo/steps/auth.step.ts`. */

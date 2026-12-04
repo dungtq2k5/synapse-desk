@@ -387,7 +387,7 @@ describe('the schema contract', () => {
     });
 
     it("**the system suite's setup applies the schema to the dev databases**", () => {
-      expect(stripComments(read('test/system/global-setup.ts'))).toMatch(
+      expect(stripComments(read('test/system/utils/global-setup.ts'))).toMatch(
         /'db:apply'/,
       );
     });

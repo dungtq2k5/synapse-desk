@@ -20,9 +20,9 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { Session, expectOk } from './client';
-import { DEMO_PASSWORD, seededActors, type Actor } from './seeded-actor';
-import { notificationDb } from './db';
+import { Session, expectOk } from '../utils/client';
+import { DEMO_PASSWORD, seededActors, type Actor } from '../utils/seeded-actor';
+import { notificationDb } from '../utils/db';
 
 /** Distinguishes this run's rows from the seeded ones. */
 const RUN = randomUUID().slice(0, 8);

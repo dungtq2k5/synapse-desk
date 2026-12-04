@@ -14,8 +14,8 @@
 
 import { config } from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient as NotificationPrisma } from '../../services/notification-service/src/generated/prisma/client';
-import { PrismaClient as TicketPrisma } from '../../services/ticket-service/src/generated/prisma/client';
+import { PrismaClient as NotificationPrisma } from '../../../services/notification-service/src/generated/prisma/client';
+import { PrismaClient as TicketPrisma } from '../../../services/ticket-service/src/generated/prisma/client';
 import { REPO_ROOT } from './services';
 
 /**

@@ -11,7 +11,7 @@ import { hash } from 'bcrypt';
 import { generateSecret } from 'otplib';
 import { PrismaClient as AuthPrisma } from '../../services/auth-service/src/generated/prisma/client';
 import { encryptSecret } from '../../services/auth-service/src/common/utils/secrets';
-import { REPO_ROOT } from '../system/services';
+import { REPO_ROOT } from '../system/utils/services';
 import { WEB_URL } from './ingress';
 import { databaseUrl } from './screens/tenant';
 import { api, clearThrottles, DEMO_PASSWORD, totp } from './support';

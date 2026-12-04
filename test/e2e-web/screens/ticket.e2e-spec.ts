@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, test, type Page, type WebSocketRoute } from '../coverage';
 import { CLIENT_EVENTS, REALTIME_EVENTS } from '@synapsedesk/contracts';
 import { api } from '../support';
-import { REPO_ROOT } from '../../system/services';
+import { REPO_ROOT } from '../../system/utils/services';
 import { look, tabsThrough } from './look';
 import { sessionAs, signInAs, tenant, type Person } from './tenant';
 

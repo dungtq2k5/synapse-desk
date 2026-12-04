@@ -21,8 +21,8 @@
 import { ConfigService } from '@nestjs/config';
 import { EMBEDDING_DIMENSION, EMBEDDING_MODEL } from '@synapsedesk/contracts';
 import { config } from 'dotenv';
-import { GeminiEmbeddingClient } from '../../services/ingestion-service/src/modules/embeddings/gemini-embedding.client';
-import { REPO_ROOT } from './services';
+import { GeminiEmbeddingClient } from '../../../services/ingestion-service/src/modules/embeddings/gemini-embedding.client';
+import { REPO_ROOT } from '../utils/services';
 
 /**
  * The AI key, or `undefined` when the AI dependency isn't configured at all.

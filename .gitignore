@@ -95,7 +95,7 @@ graphify-out/
 .mcp.json
 .sonar-config.json
 
-# The test stack's own Firebase-emulator key (test/system/providers.ts).
+# The test stack's own Firebase-emulator key (test/system/utils/providers.ts).
 test/system/.firebase/
 
 # Playwright: traces, screenshots and the CI report of a run, and the web

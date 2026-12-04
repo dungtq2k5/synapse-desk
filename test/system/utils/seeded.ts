@@ -10,7 +10,7 @@
 
 import { config } from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient as AuthPrisma } from '../../services/auth-service/src/generated/prisma/client';
+import { PrismaClient as AuthPrisma } from '../../../services/auth-service/src/generated/prisma/client';
 import { manifest } from './seeded-actor';
 import { REPO_ROOT } from './services';
 

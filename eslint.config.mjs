@@ -34,8 +34,8 @@ export default defineConfig(
       // Next.js's own generated types and build output.
       'apps/*/.next/**',
       'apps/*/next-env.d.ts',
-      'test/system/sequencer.cjs',
-      'test/system/fetch-environment.cjs',
+      'test/system/utils/sequencer.cjs',
+      'test/system/utils/fetch-environment.cjs',
     ],
   },
   eslint.configs.recommended,
