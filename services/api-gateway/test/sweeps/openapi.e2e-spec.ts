@@ -629,7 +629,7 @@ describe('The OpenAPI document', () => {
     it('4. **every route documents 500**', () => {
       // The global exception filter applies to every route in the gateway with
       // no way to opt out, so a document that omits it describes a different
-      // API than the one running. 429 is the paired-with-@SkipThrottle case
+      // API than the one running. 429 is the paired-with-@SkipEveryTier case
       // below — it used to be asserted here, unconditionally, which is how the
       // two webhook routes came to document a status they cannot produce.
       const missing = operations()
@@ -642,7 +642,7 @@ describe('The OpenAPI document', () => {
     /**
      * **429 is documented exactly where the throttler actually runs.**
      *
-     * `@ApiFilterErrors(['401'], { throttled: false })` and `@SkipThrottle()`
+     * `@ApiFilterErrors(['401'], { throttled: false })` and `@SkipEveryTier()`
      * are two statements of one fact, and nothing in the type system ties them
      * together — so this asserts the pairing in BOTH directions against the
      * controllers' real decorators.
@@ -652,20 +652,20 @@ describe('The OpenAPI document', () => {
      * in the same silent way. It reads the decorator, which is the thing the
      * guard reads.
      */
-    describe('4b. 429 tracks @SkipThrottle', () => {
+    describe('4b. 429 tracks @SkipEveryTier', () => {
       /**
-       * A real `@SkipThrottle()` decorator: at the start of a line.
+       * A real `@SkipEveryTier()` decorator: at the start of a line.
        *
        * **Anchored because the unanchored version counts prose.** Both webhook
        * controllers explain the pairing in a comment that names the decorator,
-       * and a bare `/@SkipThrottle\(/` scored those as two uses each — a scan
+       * and a bare `/@SkipEveryTier\(/` scored those as two uses each — a scan
        * that reads documentation ABOUT the code as the code.
        */
-      const DECORATOR = /^[ \t]*@(?:SkipThrottle|SkipEveryTier)\(\)/gm;
+      const DECORATOR = /^[ \t]*@SkipEveryTier\(\)/gm;
       const ON_A_CLASS =
-        /^[ \t]*@(?:SkipThrottle|SkipEveryTier)\(\)[\s\S]{0,400}?export class (\w+)/m;
+        /^[ \t]*@SkipEveryTier\(\)[\s\S]{0,400}?export class (\w+)/m;
 
-      /** Controller class names carrying a class-level `@SkipThrottle()`. */
+      /** Controller class names carrying a class-level `@SkipEveryTier()`. */
       const skipThrottled = (): Set<string> => {
         const names = new Set<string>();
 
@@ -690,8 +690,8 @@ describe('The OpenAPI document', () => {
         ]);
       });
 
-      it('**and every @SkipThrottle occurrence is class-level**', () => {
-        // A method-level `@SkipThrottle()` would be invisible to the scan
+      it('**and every @SkipEveryTier occurrence is class-level**', () => {
+        // A method-level `@SkipEveryTier()` would be invisible to the scan
         // above, so its route would be expected to carry a 429 it cannot
         // produce — the original bug, one level down. Fail loudly and ask for
         // the scan to be extended rather than reporting a false pass.
@@ -742,7 +742,7 @@ describe('The OpenAPI document', () => {
           .sort(compareAlphabetically);
 
         expect(without).toEqual([
-          // Resend's inbound webhook. `@SkipThrottle()`: a delivery
+          // Resend's inbound webhook. `@SkipEveryTier()`: a delivery
           // rate-limited mid-burst would drop a customer's mail, and the
           // signature is what bounds this route's callers, not a counter.
           '/api/v1/webhooks/email/resend',

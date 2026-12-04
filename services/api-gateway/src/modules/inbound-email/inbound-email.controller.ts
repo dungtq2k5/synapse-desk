@@ -6,7 +6,7 @@ import {
   Req,
   type RawBodyRequest,
 } from '@nestjs/common';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipEveryTier } from '../../common/decorators/skip-every-tier.decorator';
 import { ApiExtension, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import {
@@ -34,7 +34,7 @@ import { ResendWebhookAcknowledgementResponseDto } from './dto/rest/inbound-emai
  * | **Auth guard** | There is no JWT. Resend's webhook signature is the credential, checked before anything else runs |
  * | **Lifecycle gate** | The interceptor reads status off the caller's identity, and the tenant is resolved FROM the mail. The service re-applies the check once the tenant is known, or a suspended tenant quietly accumulates tickets |
  * | **Tenant scoping** | There is no tenant context until the address is parsed |
- * | **Rate limiting** | `@SkipThrottle`. A webhook retry burst is Resend doing its job; throttling it drops mail |
+ * | **Rate limiting** | `@SkipEveryTier`. A webhook retry burst is Resend doing its job; throttling it drops mail |
  *
  * **No `@Body()`.** The handler reads the raw bytes the signature covers and
  * builds the mail from Resend's API, so the global `ValidationPipe` never runs
@@ -45,7 +45,7 @@ import { ResendWebhookAcknowledgementResponseDto } from './dto/rest/inbound-emai
  */
 @ApiTags('Webhooks')
 @Controller('webhooks')
-@SkipThrottle()
+@SkipEveryTier()
 export class InboundEmailController {
   constructor(private readonly resendInbound: ResendInboundService) {}
 

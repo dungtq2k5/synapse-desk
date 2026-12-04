@@ -318,11 +318,11 @@ export const WRONG_PASSWORD_OR_CODE = 'The password or code is wrong.';
  *
  * ```ts
  * ＠ApiFilterErrors(['404'])                       // 404, 429, 500
- * ＠ApiFilterErrors(['401'], { throttled: false })  // 401, 500 — see @SkipThrottle
+ * ＠ApiFilterErrors(['401'], { throttled: false })  // 401, 500 — see @SkipEveryTier
  * ```
  *
  * Only `429` can be turned off, and **`throttled: false` must mirror
- * `@SkipThrottle()` on the same route** — nothing in the type system enforces
+ * `@SkipEveryTier()` on the same route** — nothing in the type system enforces
  * that, so `openapi.e2e-spec.ts` asserts the pairing in both directions.
  *
  * `'429'` and `'500'` are deliberately absent from {@link ApiErrorStatus}:
@@ -334,7 +334,7 @@ export function ApiFilterErrors(
   options: {
     /**
      * Whether the global throttler reaches this route. `false` ONLY for a route
-     * carrying `@SkipThrottle()` — it removes the documented `429`.
+     * carrying `@SkipEveryTier()` — it removes the documented `429`.
      */
     throttled?: boolean;
     /**

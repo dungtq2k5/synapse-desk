@@ -8,7 +8,7 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipEveryTier } from '../../common/decorators/skip-every-tier.decorator';
 import type { RawBodyRequest } from '@nestjs/common';
 import type { Request } from 'express';
 import { CurrentOrigin } from '../../common/decorators/current-origin.decorator';
@@ -30,7 +30,7 @@ import { StripeWebhookAcknowledgementResponseDto } from './dto/rest/billing-resp
  * | **Auth guard** | There is no JWT. The request is authenticated by Stripe's signature, which is a STRONGER claim than a bearer token, not a weaker one. No `@UseGuards(JwtAuthGuard)` here is the bypass — this gateway has no global auth guard, so an unguarded controller is genuinely unauthenticated |
  * | **Lifecycle gate** | The gate reads `organizations.status`; this endpoint's job is to WRITE it. A `SUSPENDED_PAST_DUE` tenant whose payment succeeds must be able to receive the event that reactivates them, or suspension is a one-way door. The bypass is automatic — the interceptor passes through any request with no identity — and it is asserted by a test rather than left to that coincidence |
  * | **Tenant scoping** | There is no tenant context. The tenant is resolved FROM the payload, and an unresolvable customer is stored with `organization_id = NULL` rather than dropped |
- * | **Per-tenant rate limiting** | `@SkipThrottle`. Throttling by tenant would drop a retry storm that is Stripe correctly doing its job — and a dropped retry is an entitlement that never lands |
+ * | **Per-tenant rate limiting** | `@SkipEveryTier`. Throttling by tenant would drop a retry storm that is Stripe correctly doing its job — and a dropped retry is an entitlement that never lands |
  *
  * **Always 200, even for an event this system could not apply.** Stripe retries
  * on any non-2xx, so returning 500 for an unmappable price id would turn one
@@ -40,7 +40,7 @@ import { StripeWebhookAcknowledgementResponseDto } from './dto/rest/billing-resp
  */
 @ApiTags('Webhooks')
 @Controller('webhooks')
-@SkipThrottle()
+@SkipEveryTier()
 export class WebhooksController {
   private readonly logger = new Logger(WebhooksController.name);
 
@@ -70,7 +70,7 @@ export class WebhooksController {
   @ApiWrappedResponse(StripeWebhookAcknowledgementResponseDto, {
     description: 'Event accepted. The body carries an acknowledgement only.',
   })
-  // `throttled: false` mirrors the class's `@SkipThrottle()` — Stripe's retry
+  // `throttled: false` mirrors the class's `@SkipEveryTier()` — Stripe's retry
   // storm is never rate-limited, so a documented 429 describes a response this
   // route cannot produce. 500 stays: it is the one non-2xx Stripe should retry.
   @ApiFilterErrors(['400'], { throttled: false })
