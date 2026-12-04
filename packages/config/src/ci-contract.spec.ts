@@ -200,9 +200,15 @@ describe('the CI contract', () => {
         script: 'proto:lint',
         why: 'buf naming rules; the proto package has no version suffix to fall back on',
       },
+      // The unit suite, as CI runs it: its two halves, one job each (the
+      // `//test` note in package.json says why).
       {
-        script: 'test',
-        why: 'the unit suites, including every contract spec in this directory',
+        script: 'test:apps',
+        why: "the web's unit suites",
+      },
+      {
+        script: 'test:rest',
+        why: 'every other unit suite, including every contract spec in this directory',
       },
       {
         script: 'test:contract',
@@ -270,6 +276,8 @@ describe('the CI contract', () => {
       expect(invoked('- run: npm run lint', 'lint')).toBe(true);
       expect(invoked('- run: npm test', 'test')).toBe(true);
       expect(invoked('- run: npm run test:e2e:gateway', 'test')).toBe(false);
+      expect(invoked('- run: npm run test:apps', 'test:apps')).toBe(true);
+      expect(invoked('- run: npm run test:rest', 'test:apps')).toBe(false);
     });
   });
 

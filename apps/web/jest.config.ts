@@ -25,6 +25,10 @@ const config: Config = {
   },
   // The standalone build carries its own copy of this package's manifest.
   modulePathIgnorePatterns: ['<rootDir>/.next/'],
+  // The API client resolves to its built `dist/`: instrumenting it (a 500 KB
+  // generated file among them) is work no report shows, since only this
+  // project's own files are reported.
+  coveragePathIgnorePatterns: ['/node_modules/', '/packages/api-client/dist/'],
 };
 
 /**
