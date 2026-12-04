@@ -179,6 +179,61 @@ describe('the gateway while its Redis is down, hung or late (known gap 80)', () 
   );
 
   rowFor('Ops')(
+    '**Redis hung: readiness answers 503 within the probe timeout, and is ready again once Redis is**',
+    async () => {
+      const ready = () =>
+        new Session(first.baseUrl).get<{
+          data: { ready: boolean; dependencies: { redis: string } };
+        }>('/health/ready');
+      expect((await ready()).status).toBe(200);
+
+      redis!.pause();
+      try {
+        const startedAt = Date.now();
+        const response = await ready();
+
+        expect(Date.now() - startedAt).toBeLessThan(3_000);
+        expect(response.status).toBe(503);
+        expect(response.body.data.ready).toBe(false);
+        expect(['DOWN', 'UNKNOWN']).toContain(
+          response.body.data.dependencies.redis,
+        );
+      } finally {
+        redis!.unpause();
+      }
+
+      const deadline = Date.now() + 10_000;
+      let back = await ready();
+      while (back.status !== 200 && Date.now() < deadline) {
+        await sleep(250);
+        back = await ready();
+      }
+      expect(back.status).toBe(200);
+      expect(back.body.data.dependencies.redis).toBe('UP');
+    },
+  );
+
+  rowFor('Ops')(
+    '**the probes never wait on the limiter**: liveness answers at once with Redis hung, and nothing fails open',
+    async () => {
+      const before = first.output().length;
+      redis!.pause();
+      try {
+        const startedAt = Date.now();
+        const response = await new Session(first.baseUrl).get('/health');
+
+        expect(response.status).toBe(200);
+        expect(Date.now() - startedAt).toBeLessThan(500);
+      } finally {
+        redis!.unpause();
+      }
+      expect(first.output().slice(before)).not.toMatch(
+        /Rate-limit storage unavailable/u,
+      );
+    },
+  );
+
+  rowFor('Ops')(
     '**Redis hung: the limiter fails open within about a second, and says so**',
     async () => {
       allowFailOpen('Rate-limit storage unavailable');

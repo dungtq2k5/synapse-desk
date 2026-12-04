@@ -6,8 +6,10 @@ import { ServiceRegistry } from './service-registry.service';
 import { RedisHealthService } from './redis-health.service';
 import { DrainState } from './drain-state.service';
 import { ShutdownCoordinator } from '@synapsedesk/nest-common';
+import { RedisModule } from '../../common/redis/redis.module';
 
 @Module({
+  imports: [RedisModule],
   controllers: [HealthController, VersionController],
   // `RedisHealthService` owns its own connection rather than reusing the
   // throttler's or the adapter's — see the class note. A shared client queues

@@ -1,7 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { getStorageToken } from '@nestjs/throttler';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
+import { RedisService } from '../../common/redis/redis.service';
+import type { ThrottlerStorageRedisService } from '../../common/throttler/throttler-storage-redis.service';
 
 /**
  * How long a readiness probe will wait on Redis before calling it down.
@@ -34,7 +37,13 @@ export class RedisHealthService {
   private readonly logger = new Logger(RedisHealthService.name);
   private readonly redis: Redis;
 
-  constructor(configService: ConfigService, coordinator: ShutdownCoordinator) {
+  constructor(
+    configService: ConfigService,
+    coordinator: ShutdownCoordinator,
+    private readonly shared: RedisService,
+    @Inject(getStorageToken())
+    private readonly throttler: ThrottlerStorageRedisService,
+  ) {
     this.redis = new Redis(configService.getOrThrow<string>('REDIS_URL'), {
       // One attempt, then answer. A retrying client turns a down dependency
       // into a slow probe, which reads as a timeout rather than as the clean
@@ -64,8 +73,25 @@ export class RedisHealthService {
     );
   }
 
-  /** UP only on a real PONG within {@link PROBE_TIMEOUT_MS}. */
+  /**
+   * UP only on a real PONG within {@link PROBE_TIMEOUT_MS}, and only once the
+   * clients that serve requests (the shared one, the throttler's) are
+   * connected too.
+   *
+   * **The second half is the boot window.** Those clients have no offline
+   * queue, so a request that arrives before their first connect fails open:
+   * this probe's own client can be connected while they still aren't.
+   */
   async isReachable(): Promise<boolean> {
+    if (!(await this.answers())) return false;
+
+    return (
+      this.shared.client.status === 'ready' &&
+      this.throttler.redis.status === 'ready'
+    );
+  }
+
+  private async answers(): Promise<boolean> {
     try {
       const pong = await Promise.race([
         this.redis.ping(),

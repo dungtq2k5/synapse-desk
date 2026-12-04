@@ -23,6 +23,17 @@ import { BOUNDED_REDIS_OPTIONS } from '../redis/bounded-options';
 export const AUTH_THROTTLER_TIER = 'authTier';
 
 /**
+ * Every tier `getThrottlerConfig` defines, by name. `@SkipEveryTier()` skips
+ * these; a spec holds the two lists equal.
+ */
+export const THROTTLER_TIERS = [
+  'short',
+  'medium',
+  'long',
+  AUTH_THROTTLER_TIER,
+] as const;
+
+/**
  * The tier AI routes override.
  *
  * **A general tier, deliberately NOT `authTier`.** The guard skips `authTier`

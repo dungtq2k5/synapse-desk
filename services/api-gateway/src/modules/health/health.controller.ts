@@ -17,6 +17,7 @@ import {
 import type { Response } from 'express';
 import { RedisHealthService } from './redis-health.service';
 import { DrainState } from './drain-state.service';
+import { SkipEveryTier } from '../../common/decorators/skip-every-tier.decorator';
 import {
   LivenessResponseDto,
   ReadinessResponseDto,
@@ -28,6 +29,10 @@ import {
  * process whose auth is broken.
  */
 @ApiTags('Ops')
+// **Never throttled.** A probe is the orchestrator asking, and the throttler
+// reads Redis: with Redis down or hung, a probe that waited on the limiter
+// answered late, or not at all, before the readiness check could say why.
+@SkipEveryTier()
 // Neutral as well as excluded from the prefix: without it, URI versioning
 // serves the probes at `/v1/health` and every pod fails readiness.
 @Controller({ path: 'health', version: VERSION_NEUTRAL })
@@ -60,7 +65,7 @@ export class HealthController {
     security: [],
   })
   @ApiWrappedResponse(LivenessResponseDto)
-  @ApiFilterErrors()
+  @ApiFilterErrors([], { throttled: false })
   @Get()
   liveness(): LivenessResponseDto {
     return { status: 'UP', timestamp: new Date() };
@@ -108,7 +113,7 @@ export class HealthController {
     security: [],
   })
   @ApiWrappedResponse(ReadinessResponseDto)
-  @ApiFilterErrors()
+  @ApiFilterErrors([], { throttled: false })
   @Get('ready')
   async readiness(
     @Res({ passthrough: true }) response: Response,

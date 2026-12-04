@@ -3,6 +3,7 @@ import { E2eFixture, bootstrapE2eTest } from '../utils';
 import { envValidationSchema } from '../../src/common/config/env.validation';
 import { ServiceRegistry } from '../../src/modules/health/service-registry.service';
 import { RedisHealthService } from '../../src/modules/health/redis-health.service';
+import { RedisService } from '../../src/common/redis/redis.service';
 import { DrainState } from '../../src/modules/health/drain-state.service';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { ShutdownCoordinator } from '@synapsedesk/nest-common';
@@ -94,6 +95,25 @@ describe('Health probes (e2e)', () => {
       draining: false,
       dependencies: { redis: 'DOWN' },
     });
+  });
+
+  it('2c. **a serving client not yet connected → 503**, though the probe answers (known gap 80)', async () => {
+    // The boot window: the serving clients have no offline queue, so traffic
+    // before their first connect would fail open. The probe's own client can
+    // be connected while they still aren't.
+    const { client } = fx.app.get(RedisService);
+    const real = client.status;
+    (client as { status: string }).status = 'reconnecting';
+    try {
+      const response = await readiness().expect(503);
+
+      expect(response.body.data).toMatchObject({
+        ready: false,
+        dependencies: { redis: 'DOWN' },
+      });
+    } finally {
+      (client as { status: string }).status = real;
+    }
   });
 
   it('2a. **draining → `ready: false` and 503, with Redis still UP**', async () => {

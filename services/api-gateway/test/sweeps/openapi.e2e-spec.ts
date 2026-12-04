@@ -661,9 +661,9 @@ describe('The OpenAPI document', () => {
        * and a bare `/@SkipThrottle\(/` scored those as two uses each — a scan
        * that reads documentation ABOUT the code as the code.
        */
-      const DECORATOR = /^[ \t]*@SkipThrottle\(\)/gm;
+      const DECORATOR = /^[ \t]*@(?:SkipThrottle|SkipEveryTier)\(\)/gm;
       const ON_A_CLASS =
-        /^[ \t]*@SkipThrottle\(\)[\s\S]{0,400}?export class (\w+)/m;
+        /^[ \t]*@(?:SkipThrottle|SkipEveryTier)\(\)[\s\S]{0,400}?export class (\w+)/m;
 
       /** Controller class names carrying a class-level `@SkipThrottle()`. */
       const skipThrottled = (): Set<string> => {
@@ -684,6 +684,7 @@ describe('The OpenAPI document', () => {
         // every assertion below vacuously true of an empty set — and the
         // failure it is looking for is precisely an over-broad 429.
         expect([...skipThrottled()].sort(compareAlphabetically)).toEqual([
+          'HealthController',
           'InboundEmailController',
           'WebhooksController',
         ]);
@@ -746,6 +747,9 @@ describe('The OpenAPI document', () => {
           // signature is what bounds this route's callers, not a counter.
           '/api/v1/webhooks/email/resend',
           '/api/v1/webhooks/stripe',
+          // The probes: the orchestrator asking (`HealthController`).
+          '/health',
+          '/health/ready',
         ]);
       });
     });

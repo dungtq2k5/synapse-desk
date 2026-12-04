@@ -210,7 +210,9 @@ describe('the error envelope and the edges around it', () => {
   rowFor('Ops')(
     '**CORS exposes every rate-limit header the gateway actually sends** (gap 39)',
     async () => {
-      const response = await new Session(gateway.baseUrl).get('/health', {
+      // A throttled route: the probes skip the throttler (gap 80), so they
+      // send no rate-limit header to expose.
+      const response = await new Session(gateway.baseUrl).get('/version', {
         origin: ORIGIN,
       });
 

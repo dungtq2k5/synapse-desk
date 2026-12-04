@@ -37,6 +37,9 @@ import {
 import { GrpcStubs, stubGrpcServices } from './grpc-stub';
 import { Server } from 'node:http';
 import { VALIDATION_PIPE_OPTIONS } from '../../src/common/config/validation.config';
+import { RedisHealthService } from '../../src/modules/health/redis-health.service';
+import { RedisService } from '../../src/common/redis/redis.service';
+import { getStorageToken } from '@nestjs/throttler';
 
 export type E2eFixture = {
   app: INestApplication<Server>;
@@ -158,6 +161,7 @@ export async function bootstrapE2eTest(
   setupSwagger(app, configService);
 
   await app.init();
+  await untilRedisServes(app);
 
   return {
     app,
@@ -165,6 +169,29 @@ export async function bootstrapE2eTest(
     stubs,
     close: () => app.close(),
   };
+}
+
+/**
+ * Waits until the gateway's Redis clients are connected, as a pod waits for
+ * readiness before it gets traffic: they have no offline queue, so a request
+ * sent before their first connect fails open (and the fail-open guard fails
+ * the row).
+ */
+export async function untilRedisServes(app: INestApplication): Promise<void> {
+  const health = app.get(RedisHealthService);
+  const deadline = Date.now() + 10_000;
+  while (!(await health.isReachable())) {
+    if (Date.now() > deadline) {
+      const shared = app.get(RedisService).client.status;
+      const throttler = app.get<{ redis: { status: string } }>(
+        getStorageToken(),
+      ).redis.status;
+      throw new Error(
+        `The gateway's Redis clients never connected (shared: ${shared}, throttler: ${throttler})`,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 /**

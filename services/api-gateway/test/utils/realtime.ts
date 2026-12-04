@@ -26,6 +26,7 @@ import {
   applyApiRouting,
   resolveGlobalPrefix,
 } from '../../src/modules/health/ops-routes';
+import { untilRedisServes } from './bootstrap';
 import { RedisIoAdapter } from '../../src/common/adapters/redis-io.adapter';
 import { GrpcStubs, stubGrpcServices } from './grpc-stub';
 import { ACCESS_COOKIE, buildJwtPayload } from './auth';
@@ -164,6 +165,7 @@ export async function bootstrapRealtimeTest(
   connectGatewayServers(app, configService);
   await app.startAllMicroservices();
   await app.listen(0);
+  await untilRedisServes(app);
   // As main.ts does: a socket server that didn't attach fails here, by name,
   // and the app is closed first so the run ends instead of hanging on it.
   try {
