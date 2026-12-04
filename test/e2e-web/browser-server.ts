@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPO_ROOT } from '../system/services';
+import { REPO_ROOT } from '../system/utils/services';
 
 /**
  * The browser the screen rows render in: Playwright's own server, inside the

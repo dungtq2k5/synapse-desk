@@ -22,6 +22,7 @@ const config: Config = {
   // (`services/<name>`); this one is one level down, so they are restated rather
   // than spread — a `../../libs` from here resolves outside the repository.
   setupFiles: ['<rootDir>/../packages/testing/src/quiet-logs.ts'],
+  setupFilesAfterEnv: ['<rootDir>/../packages/testing/src/no-console.ts'],
   moduleNameMapper: {
     '^@synapsedesk/contracts$': '<rootDir>/../packages/contracts/src/index.ts',
     '^@synapsedesk/core$': '<rootDir>/../packages/core/src/index.ts',

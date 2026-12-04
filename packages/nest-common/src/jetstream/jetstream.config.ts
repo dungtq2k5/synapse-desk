@@ -1,8 +1,5 @@
 import { AUDIT_PATTERNS } from '@synapsedesk/contracts';
-import {
-  IN_APP_NOTIFICATION_PATTERN,
-  NOTIFICATION_PATTERNS,
-} from '@synapsedesk/contracts';
+import { NOTIFICATION_PATTERNS } from '@synapsedesk/contracts';
 
 /** One stream's declaration, as {@link JETSTREAM_STREAMS} states it. */
 export type JetStreamStream = {
@@ -42,7 +39,7 @@ export const JETSTREAM_STREAMS = {
     subjects: [
       NOTIFICATION_PATTERNS.sendEmail,
       NOTIFICATION_PATTERNS.sendSms,
-      IN_APP_NOTIFICATION_PATTERN,
+      NOTIFICATION_PATTERNS.createInApp,
     ],
     workQueue: true,
   },
@@ -81,7 +78,7 @@ export const DURABLE_SUBJECTS = [
   AUDIT_PATTERNS.record,
   NOTIFICATION_PATTERNS.sendEmail,
   NOTIFICATION_PATTERNS.sendSms,
-  IN_APP_NOTIFICATION_PATTERN,
+  NOTIFICATION_PATTERNS.createInApp,
 ] as const;
 
 /**

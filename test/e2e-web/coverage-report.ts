@@ -5,7 +5,7 @@ import { encodedMap, FlattenMap } from '@jridgewell/trace-mapping';
 import { parse } from '@babel/parser';
 import { createInstrumenter } from 'istanbul-lib-instrument';
 import { CoverageReport } from 'monocart-coverage-reports';
-import { REPO_ROOT } from '../system/services';
+import { REPO_ROOT } from '../system/utils/services';
 
 /** A script's V8 coverage, as Chromium and NODE_V8_COVERAGE report it. */
 type Entry = { url: string; functions: unknown[] };

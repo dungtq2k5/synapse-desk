@@ -11,7 +11,7 @@ import {
 import { PrismaClient as AuthPrisma } from '../../../services/auth-service/src/generated/prisma/client';
 import { PrismaClient as IngestionPrisma } from '../../../services/ingestion-service/src/generated/prisma/client';
 import { PrismaClient as TicketPrisma } from '../../../services/ticket-service/src/generated/prisma/client';
-import { REPO_ROOT } from '../../system/services';
+import { REPO_ROOT } from '../../system/utils/services';
 import { WEB_URL } from '../ingress';
 import { api, clearThrottles, DEMO_PASSWORD } from '../support';
 

@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * <p>The table is {@code ORG_STATUS_ACCESS} in
  * {@code packages/contracts/src/configs/organization.config.ts}, and the messages are the
- * ones {@code test/gateway-contract/org-lifecycle.contract-spec.ts} asserts. An
+ * ones {@code test/gateway-contract/specs/org-lifecycle.contract-spec.ts} asserts. An
  * unknown status (a cached value some other writer produced) allows nothing.
  */
 @Component

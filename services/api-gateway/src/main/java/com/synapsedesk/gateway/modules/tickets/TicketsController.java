@@ -79,7 +79,7 @@ import synapsedesk.ticket.MessageServiceGrpc;
  * annotation on while unrouted — {@code PermissionInterceptor} only fires
  * for a method Spring has actually mapped. Now that this class IS that
  * route, the real annotation is what the permission registry check
- * (`test/gateway-contract/permission-coverage.contract-spec.ts`, which reads
+ * (`test/gateway-contract/specs/permission-coverage.contract-spec.ts`, which reads
  * this source text against `test/fixtures/permissions/rest-routes.json`, not
  * behaviour) can see,
  * and what `PermissionInterceptor` actually enforces on the wire. The

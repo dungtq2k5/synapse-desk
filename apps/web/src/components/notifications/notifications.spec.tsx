@@ -269,6 +269,10 @@ describe('the bell', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Critical')).toBeInTheDocument();
 
+    // The click marks it read; where it goes is the `href` asserted above.
+    // jsdom can't navigate (it reports so through `console.error`), so the
+    // link's own default action is stopped and the app's handler still runs.
+    item.addEventListener('click', (event) => event.preventDefault());
     await user.click(item);
     await waitFor(() =>
       expect(bell()).toHaveAccessibleName('Notifications, 1 unread'),
@@ -351,7 +355,9 @@ describe('live', () => {
         }),
       ),
     );
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Waited inside `act`: the live feed and the toaster update meanwhile, and
+    // an update outside it is the warning a flaky row starts from.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.queryByText('Jordan Lee assigned #1052 to you')).toBeNull();
   });
 
@@ -363,7 +369,9 @@ describe('live', () => {
         payload({ groupKey: 'g', title: '5 new replies on #1042' }),
       ),
     );
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Waited inside `act`: the live feed and the toaster update meanwhile, and
+    // an update outside it is the warning a flaky row starts from.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.queryByText('5 new replies on #1042')).toBeNull();
   });
 });

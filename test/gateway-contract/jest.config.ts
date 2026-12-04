@@ -41,12 +41,12 @@ const config: Config = {
     '^@synapsedesk/grpc-proto/(.*)$':
       '<rootDir>/../../packages/grpc-proto/src/$1',
   },
-  globalSetup: '<rootDir>/global-setup.ts',
+  globalSetup: '<rootDir>/utils/global-setup.ts',
   setupFilesAfterEnv: [
-    '<rootDir>/fail-open.setup.ts',
-    '<rootDir>/teardown.setup.ts',
+    '<rootDir>/utils/fail-open.setup.ts',
+    '<rootDir>/utils/teardown.setup.ts',
   ],
-  globalTeardown: '<rootDir>/global-teardown.ts',
+  globalTeardown: '<rootDir>/utils/global-teardown.ts',
   maxWorkers: 1,
   testTimeout: 60_000,
 };

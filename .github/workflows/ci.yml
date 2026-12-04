@@ -4,7 +4,7 @@
 #
 # **What must never run here**, as a named list rather than an absence — an
 # absence and an oversight look identical to whoever adds the next job, and
-# `packages/config/src/ci-contract.spec.ts` fails if one appears:
+# `packages/repo-guards/src/ci-contract.spec.ts` fails if one appears:
 #
 #   npm run test:system   DESTRUCTIVE to three stores in setup AND teardown —
 #                         flushes the whole dev Redis, drops the Qdrant
@@ -556,9 +556,18 @@ jobs:
   # property in its own header: "`npm test` must stay runnable on a machine
   # with nothing started." Do not let a unit suite acquire an infrastructure
   # dependency to make a test easier.
+  #
+  # **Two jobs, one per half of the suite** (`test:apps`, `test:rest`; see
+  # the `//test` note in package.json): one process couldn't hold both module
+  # graphs, and ran out of heap with coverage (run 47277212417). Each writes
+  # its own lcov; `sonar` reads both.
   unit:
-    name: unit
+    name: unit (${{ matrix.half }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [apps, rest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -593,15 +602,19 @@ jobs:
       # language packs because tenants upload in eight, and no suite OCRs in
       # anything but English. A suite that does needs its pack added here.
       - name: OCR binaries
+        if: matrix.half == 'rest'
         run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng
 
-      # Coverage for Sonar: one lcov for every project, at the repository root.
+      # Coverage for Sonar: one lcov per half, at the repository root.
       # The directory must be ABSOLUTE: Jest resolves a relative one against the
-      # first project's folder, so `coverage` lands in services/api-gateway/.
-      - run: npm test -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
+      # first project's folder, so `coverage` lands in that project's folder.
+      - if: matrix.half == 'apps'
+        run: npm run test:apps -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
+      - if: matrix.half == 'rest'
+        run: npm run test:rest -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
       - uses: actions/upload-artifact@v4
         with:
-          name: coverage-unit
+          name: coverage-unit-${{ matrix.half }}
           path: coverage/lcov.info
           # The default only warns, which let a misplaced report pass here and
           # fail later in `sonar` as "artifact not found".
@@ -876,10 +889,11 @@ jobs:
         with:
           # Full history: blame decides which lines are new code.
           fetch-depth: 0
+      # Both halves' lcov, each in its own folder: coverage/coverage-unit-<half>/.
       - uses: actions/download-artifact@v4
         if: env.SONAR_TOKEN != ''
         with:
-          name: coverage-unit
+          pattern: coverage-unit-*
           path: coverage
       - uses: actions/download-artifact@v4
         if: env.SONAR_TOKEN != ''
@@ -914,7 +928,7 @@ jobs:
         if: env.SONAR_TOKEN != ''
         run: >-
           node scripts/merge-lcov.mjs --out coverage-merged/lcov.info
-          --same coverage/lcov.info
+          --same coverage/coverage-unit-apps/lcov.info coverage/coverage-unit-rest/lcov.info
           coverage-e2e/auth-service/lcov.info coverage-e2e/ticket-service/lcov.info
           coverage-e2e/notification-service/lcov.info
           coverage-e2e/ingestion-service/lcov.info coverage-e2e/storage-service/lcov.info

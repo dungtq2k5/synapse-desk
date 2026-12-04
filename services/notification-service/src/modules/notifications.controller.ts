@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   CreateInAppNotificationCommand,
-  IN_APP_NOTIFICATION_PATTERN,
   NOTIFICATION_PATTERNS,
   SendEmailCommand,
   SendSmsCommand,
@@ -62,7 +61,7 @@ export class NotificationsController {
   /**
    * The subscriber this subject did not have.
    *
-   * `IN_APP_NOTIFICATION_PATTERN` was published to from the moment the quota
+   * `NOTIFICATION_PATTERNS.createInApp` was published to from the moment the quota
    * alert existed, on the same reasoning that had `audit.record` emitting
    * before its consumer did: the producer's obligation is real immediately, and
    * retrofitting it across every call site later is far worse than emitting
@@ -84,7 +83,7 @@ export class NotificationsController {
       // that error exists for — `audit.consumer.ts` guards its `eventId` the
       // same way.
       throw new UnprocessableMessage(
-        `${IN_APP_NOTIFICATION_PATTERN} arrived without a tenant, a type or an audience`,
+        `${NOTIFICATION_PATTERNS.createInApp} arrived without a tenant, a type or an audience`,
       );
     }
     // A value outside its enum is a publisher's bug: stored, it would fail
@@ -92,7 +91,7 @@ export class NotificationsController {
     // priority takes the column's default, NORMAL.
     if (!NOTIFICATION_TYPE_VALUES.includes(command.type)) {
       throw new UnprocessableMessage(
-        `${IN_APP_NOTIFICATION_PATTERN} arrived with type "${command.type}", which is not one of ${NOTIFICATION_TYPE_VALUES.join(', ')}`,
+        `${NOTIFICATION_PATTERNS.createInApp} arrived with type "${command.type}", which is not one of ${NOTIFICATION_TYPE_VALUES.join(', ')}`,
       );
     }
     if (
@@ -100,7 +99,7 @@ export class NotificationsController {
       !NOTIFICATION_PRIORITIES.includes(command.priority)
     ) {
       throw new UnprocessableMessage(
-        `${IN_APP_NOTIFICATION_PATTERN} arrived with priority "${String(command.priority)}", which is not one of ${NOTIFICATION_PRIORITIES.join(', ')}`,
+        `${NOTIFICATION_PATTERNS.createInApp} arrived with priority "${String(command.priority)}", which is not one of ${NOTIFICATION_PRIORITIES.join(', ')}`,
       );
     }
 
@@ -109,7 +108,7 @@ export class NotificationsController {
         await this.inApp.deliver(command);
       },
       `in-app '${command.title}'`,
-      IN_APP_NOTIFICATION_PATTERN,
+      NOTIFICATION_PATTERNS.createInApp,
     );
   }
 
@@ -180,7 +179,7 @@ export function notificationSubscriptions(
       handle: (command: SendSmsCommand) => controller.handleSendSms(command),
     },
     {
-      subject: IN_APP_NOTIFICATION_PATTERN,
+      subject: NOTIFICATION_PATTERNS.createInApp,
       handle: (command: CreateInAppNotificationCommand) =>
         controller.handleInAppNotification(command),
     },

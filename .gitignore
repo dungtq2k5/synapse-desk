@@ -99,7 +99,7 @@ graphify-out/
 test/e2e-web/test-results/
 test/e2e-web/playwright-report/
 test/e2e-web/results.xml
-# The test stack's own Firebase-emulator key (test/system/providers.ts).
+# The test stack's own Firebase-emulator key (test/system/utils/providers.ts).
 test/system/.firebase/
 
 # The demo on the PC (deploy/demo/README.md): its real env files, secrets,

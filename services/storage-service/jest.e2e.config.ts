@@ -15,6 +15,11 @@ const config: Config = {
   ...baseConfig,
   ...e2eCoverage('storage-service'),
   displayName: 'storage-service:e2e',
+  // One console line is allowed, and required: see test/utils/expected-console.ts.
+  setupFilesAfterEnv: [
+    ...(baseConfig.setupFilesAfterEnv ?? []),
+    '<rootDir>/test/utils/expected-console.ts',
+  ],
   testRegex: String.raw`\.e2e-spec\.ts$`,
   testPathIgnorePatterns: ['/node_modules/'],
   // Emulator round trips plus signing.

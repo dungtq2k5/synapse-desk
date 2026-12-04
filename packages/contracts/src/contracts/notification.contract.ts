@@ -10,10 +10,16 @@
 
 import type { InboundRejectionReason } from './inbound-email.contract';
 
-/** Subjects for {@link SendEmailCommand} and {@link SendSmsCommand}. Use `emit`; nothing replies. */
+/**
+ * Subjects for {@link SendEmailCommand}, {@link SendSmsCommand} and
+ * {@link CreateInAppNotificationCommand}: all three durable (JetStream), and
+ * nothing replies.
+ */
 export const NOTIFICATION_PATTERNS = {
   sendEmail: 'notification.email.send',
   sendSms: 'notification.sms.send',
+  /** In-app notifications, the subject notification-service subscribes to. */
+  createInApp: 'notification.in_app.create',
 } as const;
 
 /** Which template to render. The value doubles as the discriminant. */
@@ -254,10 +260,6 @@ export type SendSmsCommand = {
 };
 
 // ---------------------------------------------------------------- In-app notifications — Domain E's table, published to before it exists
-
-/** The subject Domain E subscribes to for in-app notifications. */
-export const IN_APP_NOTIFICATION_PATTERN =
-  'notification.in_app.create' as const;
 
 /**
  * The `type` values a notification can carry — RDM Table 23.

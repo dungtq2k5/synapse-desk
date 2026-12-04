@@ -4,7 +4,7 @@
  * reads their values.
  *
  * The gateway names them in its env (`JWT_ACCESS_NAME`, `JWT_REFRESH_NAME`);
- * `packages/config/src/web-client.spec.ts` holds these equal to its env
+ * `packages/repo-guards/src/web-client.spec.ts` holds these equal to its env
  * examples, so a rename on one side alone fails a test instead of showing
  * signed-in people the landing page.
  *

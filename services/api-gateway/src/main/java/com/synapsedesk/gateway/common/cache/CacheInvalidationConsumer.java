@@ -39,7 +39,7 @@ import tools.jackson.databind.ObjectMapper;
  * <p><b>Measured, not merely asserted: this specific property is
  * unobservable from outside a single-replica test.</b> A queue group was
  * added by hand and every row in
- * {@code test/gateway-contract/cache-invalidation.contract-spec.ts}
+ * {@code test/gateway-contract/specs/cache-invalidation.contract-spec.ts}
  * still passed — because eviction drops a SHARED Redis key, one consumer
  * instance evicting it looks identical, from any external read, to every
  * replica's own consumer having done so. The decision is still correct (it

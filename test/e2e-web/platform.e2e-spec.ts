@@ -1,6 +1,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient as AuthPrisma } from '../../services/auth-service/src/generated/prisma/client';
-import { FAKE_SPARE_PRICE } from '../system/fake-stripe';
+import { FAKE_SPARE_PRICE } from '../system/utils/fake-stripe';
 import { expect, test, type Page } from './coverage';
 import { resetLink } from './emailed';
 import {

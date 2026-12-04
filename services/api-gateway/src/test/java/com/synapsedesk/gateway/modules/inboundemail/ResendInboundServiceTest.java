@@ -48,7 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>The signature is the ONLY thing standing between an unauthenticated caller
  * and this route doing anything at all, so the rows sign a request with their own
- * signer — the same algorithm as {@code test/gateway-contract/standard-webhooks.ts},
+ * signer — the same algorithm as {@code test/gateway-contract/utils/standard-webhooks.ts},
  * deliberately not the production class's, so a broken verifier cannot agree with
  * itself.
  *

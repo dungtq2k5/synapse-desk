@@ -27,6 +27,7 @@ public final class Subjects {
   public static final String EMAIL_INBOUND_REJECTED = "email.inbound_rejected";
 
   /** {@code NOTIFICATION_PATTERNS} in `packages/contracts`. */
+  public static final String NOTIFICATION_CREATE_IN_APP = "notification.in_app.create";
   public static final String NOTIFICATION_SEND_EMAIL = "notification.email.send";
   public static final String NOTIFICATION_SEND_SMS = "notification.sms.send";
 

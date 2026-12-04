@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 import {
   CreateInAppNotificationCommand,
-  IN_APP_NOTIFICATION_PATTERN,
+  NOTIFICATION_PATTERNS,
   NOTIFICATION_TYPES,
   NotificationPriority,
   NotificationResourceType,
@@ -146,7 +146,7 @@ export class QuotaAlertService {
       // is caught by `UNIQUE (recipient_id, event_id)`. Both halves keyed on one
       // field, which is what makes the alert safe to emit more than once.
       this.jetstream.publish(
-        IN_APP_NOTIFICATION_PATTERN,
+        NOTIFICATION_PATTERNS.createInApp,
         command,
         command.eventId,
       );

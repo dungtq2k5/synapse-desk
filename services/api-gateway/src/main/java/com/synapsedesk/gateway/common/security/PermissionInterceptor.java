@@ -16,7 +16,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
  * An unannotated method is open — correct for a caller-scoped route like
  * `NotificationsApi`, wrong for one that forgot the annotation. The guard
  * against forgetting it on a route that needs one is the permission registry
- * check, `test/gateway-contract/permission-coverage.contract-spec.ts`, not a
+ * check, `test/gateway-contract/specs/permission-coverage.contract-spec.ts`, not a
  * stricter default here.
  */
 @Component

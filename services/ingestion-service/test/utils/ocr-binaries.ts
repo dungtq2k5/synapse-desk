@@ -40,13 +40,17 @@ export const HAS_TESSERACT = probe('tesseract', ['--version']);
 export const HAS_OCR_BINARIES = HAS_POPPLER && HAS_TESSERACT;
 
 /**
- * The sentence a skipped test prints, naming what to install and why.
+ * The sentence a skipped test prints, naming which binary this machine lacks,
+ * what to install, and why.
  *
  * Written out in full rather than "missing binaries" because the reader is
- * someone who just watched a test skip and has thirty seconds of curiosity.
+ * someone who just watched a test skip and has thirty seconds of curiosity;
+ * naming the half that's missing spares them running `which`.
  */
 export const OCR_SKIP_REASON =
-  'requires poppler-utils + tesseract-ocr on the host — ' +
+  'requires poppler-utils + tesseract-ocr on the host ' +
+  `(poppler: ${HAS_POPPLER ? 'present' : 'ABSENT'}, ` +
+  `tesseract: ${HAS_TESSERACT ? 'present' : 'ABSENT'}) — ` +
   'apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng ' +
   '(see services/ingestion-service/README.md)';
 

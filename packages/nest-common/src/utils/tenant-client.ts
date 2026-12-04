@@ -41,7 +41,7 @@ export type TenantRules = Record<string, TenantRule>;
 
 /**
  * Why a call site may use the bare client. A closed list, so every use is
- * greppable and reviewed; the guard in `packages/config` holds which files may.
+ * greppable and reviewed; the guard in `packages/repo-guards` holds which files may.
  */
 export const UNSCOPED_REASONS = [
   /** A sweep, rollup or retention job that walks every tenant. */

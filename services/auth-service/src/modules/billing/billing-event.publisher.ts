@@ -4,7 +4,7 @@ import {
   BILLING_PATTERNS,
   EntitlementsChangedEvent,
   CreateInAppNotificationCommand,
-  IN_APP_NOTIFICATION_PATTERN,
+  NOTIFICATION_PATTERNS,
   NOTIFICATION_TYPES,
   NotificationPriority,
   NotificationResourceType,
@@ -108,7 +108,11 @@ export class BillingEventPublisher {
         actionUrl: '/settings/billing',
       };
 
-      this.jetstream.publish(IN_APP_NOTIFICATION_PATTERN, command, eventId);
+      this.jetstream.publish(
+        NOTIFICATION_PATTERNS.createInApp,
+        command,
+        eventId,
+      );
     } catch (error) {
       // Same rule as above: this runs inside the Stripe webhook and inside the
       // plan apply, and neither may fail because a notice could not be sent.

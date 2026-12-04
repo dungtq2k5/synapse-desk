@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import Stripe from 'stripe';
 import {
   CreateInAppNotificationCommand,
-  IN_APP_NOTIFICATION_PATTERN,
+  NOTIFICATION_PATTERNS,
   NOTIFICATION_TYPES,
   NotificationPriority,
   NotificationResourceType,
@@ -117,7 +117,11 @@ export class DunningService {
         },
       };
 
-      this.jetstream.publish(IN_APP_NOTIFICATION_PATTERN, command, eventId);
+      this.jetstream.publish(
+        NOTIFICATION_PATTERNS.createInApp,
+        command,
+        eventId,
+      );
     } catch (error) {
       // A notification that cannot be published must not fail the webhook —
       // Stripe would retry it, and the entitlement side has already settled.

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { ApiError } from '@synapsedesk/api-client';
 import userEvent from '@testing-library/user-event';
 import { Composer } from './composer';
@@ -192,9 +192,10 @@ describe('the composer', () => {
       );
 
       await user.click(screen.getByRole('button', { name: 'Draft with AI' }));
-      await act(() =>
-        user.click(screen.getByRole('button', { name: 'Generate draft' })),
-      );
+      // Not wrapped in `act`: user-event already runs inside Testing Library's
+      // async wrapper, which turns the act environment off while it runs, so
+      // the rejected draft's update landed outside one.
+      await user.click(screen.getByRole('button', { name: 'Generate draft' }));
 
       expect(
         await screen.findByText('AI isn’t available on your plan right now'),

@@ -3,7 +3,7 @@ import {
   AUTH_EMULATOR,
   EMULATOR_PROJECT,
   STORAGE_EMULATOR,
-} from '../system/providers';
+} from '../system/utils/providers';
 
 export { AUTH_EMULATOR };
 
@@ -11,7 +11,7 @@ export { AUTH_EMULATOR };
  * Points the web's Firebase at the emulators: Google sign-in at Auth, and the
  * page policy at Storage, which the browser reaches for photo uploads. The
  * services' side (emulator hosts, the run's own key) is `startStack`'s, for
- * every test stack (`test/system/providers.ts`).
+ * every test stack (`test/system/utils/providers.ts`).
  */
 export function useAuthEmulator(): void {
   Object.assign(process.env, {

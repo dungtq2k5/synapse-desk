@@ -2,7 +2,11 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { generateSync } from 'otplib';
 import Redis from 'ioredis';
 
-export { DEMO_PASSWORD, manifest, seededActors } from '../system/seeded-actor';
+export {
+  DEMO_PASSWORD,
+  manifest,
+  seededActors,
+} from '../system/utils/seeded-actor';
 
 /**
  * Clears the gateway's rate-limit counters. Sign-in allows 5 attempts per

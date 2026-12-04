@@ -37,13 +37,12 @@ describe('Scanned PDFs', () => {
   const parse = async (bytes: Buffer) =>
     (await parser.parse(bytes, 'pdf')).pages;
 
-  it('reports which binaries this machine has, and the skip gate agrees', () => {
-    // The line a developer reading a skipped suite needs, so they learn which
-    // half is missing without running `which`.
-    console.log(
-      `[ocr] poppler: ${HAS_POPPLER ? 'present' : 'ABSENT'}` +
-        `, tesseract: ${HAS_TESSERACT ? 'present' : 'ABSENT'}` +
-        `${HAS_OCR_BINARIES ? '' : ` — ${OCR_SKIP_REASON}`}`,
+  it('names which binaries this machine has, and the skip gate agrees', () => {
+    // The skip reason names each half, so a developer reading a skipped suite
+    // learns which one is missing without running `which`.
+    expect(OCR_SKIP_REASON).toContain(
+      `poppler: ${HAS_POPPLER ? 'present' : 'ABSENT'}, ` +
+        `tesseract: ${HAS_TESSERACT ? 'present' : 'ABSENT'}`,
     );
 
     // **And the assertion, which is about the GATE rather than the machine.**

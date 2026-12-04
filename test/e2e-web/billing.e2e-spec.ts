@@ -6,7 +6,7 @@ import {
   type Browser,
   type Page,
 } from './coverage';
-import { FAKE_STRIPE_URL } from '../system/fake-stripe';
+import { FAKE_STRIPE_URL } from '../system/utils/fake-stripe';
 import { markVerified } from './emailed';
 import { WEB_URL } from './ingress';
 import { api, clearThrottles, DEMO_PASSWORD, signIn } from './support';

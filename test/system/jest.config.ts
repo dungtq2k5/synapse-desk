@@ -19,7 +19,7 @@ const config: Config = {
   displayName: 'system',
   rootDir: '.',
   // Node's own, plus its fetch dispatcher: see fetch-environment.cjs.
-  testEnvironment: '<rootDir>/fetch-environment.cjs',
+  testEnvironment: '<rootDir>/utils/fetch-environment.cjs',
   testRegex: String.raw`\.system-spec\.ts$`,
   transform: {
     '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.json' }],
@@ -36,14 +36,14 @@ const config: Config = {
     '^@synapsedesk/grpc-proto/(.*)$':
       '<rootDir>/../../packages/grpc-proto/src/$1',
   },
-  globalSetup: '<rootDir>/global-setup.ts',
-  globalTeardown: '<rootDir>/global-teardown.ts',
+  globalSetup: '<rootDir>/utils/global-setup.ts',
+  globalTeardown: '<rootDir>/utils/global-teardown.ts',
   maxWorkers: 1,
   // **Path order, because the default is file SIZE.** `zz-harness` stops a
   // service on purpose and must run last; naming it `zz-` expressed the intent
   // and enforced nothing — measured, the harness check ran first and the smoke
   // test then failed on a port the suite had freed itself.
-  testSequencer: '<rootDir>/sequencer.cjs',
+  testSequencer: '<rootDir>/utils/sequencer.cjs',
   // A cross-service effect polls with its own deadline; this is the outer
   // bound, generous because the whole fleet is on one machine.
   testTimeout: 120_000,
