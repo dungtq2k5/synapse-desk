@@ -943,7 +943,8 @@ describe('the ticket page', () => {
       const bar = screen.getByRole('toolbar', { name: 'Ticket actions' });
 
       // From Open, escalating needs no permission; the rest need theirs.
-      expect(within(bar).getAllByRole('button')).toHaveLength(1);
+      // Copy link is always there, for whoever can see the ticket.
+      expect(within(bar).getAllByRole('button')).toHaveLength(2);
       await user.click(
         within(bar).getByRole('button', {
           name: /^Status Open , change status$/,
@@ -954,6 +955,25 @@ describe('the ticket page', () => {
           (item) => item.textContent,
         ),
       ).toEqual(['Escalate…']);
+    });
+
+    it('copies a link to the ticket', async () => {
+      const success = jest
+        .spyOn(toast, 'success')
+        .mockImplementation(() => 'id');
+      const { user } = setup({ viewer: ANA, agent: true });
+      // user-event stubs the clipboard when it's set up, so spy after it.
+      const writeText = jest.spyOn(navigator.clipboard, 'writeText');
+      await loaded();
+
+      await user.click(screen.getByRole('button', { name: 'Copy link' }));
+
+      await waitFor(() =>
+        expect(writeText).toHaveBeenCalledWith(
+          `${window.location.origin}/tickets/t1`,
+        ),
+      );
+      expect(success).toHaveBeenCalledWith('Link copied');
     });
 
     it('is not there for the person who raised the ticket', async () => {

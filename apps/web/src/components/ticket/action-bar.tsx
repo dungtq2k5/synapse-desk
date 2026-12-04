@@ -12,6 +12,7 @@ import { TICKET_STATUS_TRANSITIONS } from '@synapsedesk/contracts';
 import {
   ChevronDownIcon,
   EllipsisIcon,
+  LinkIcon,
   PencilIcon,
   RotateCcwIcon,
   Trash2Icon,
@@ -135,6 +136,19 @@ export function ActionBar({ ticket }: { ticket: TicketResponseDto }) {
     }
   };
 
+  const copyLink = async () => {
+    const url = `${window.location.origin}/tickets/${ticket.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Link copied');
+    } catch {
+      toastError(
+        'Couldn’t copy the link',
+        'Your browser blocked the clipboard.',
+      );
+    }
+  };
+
   const remove = async () => {
     const number = ticket.ticketNumber;
     try {
@@ -247,6 +261,17 @@ export function ActionBar({ ticket }: { ticket: TicketResponseDto }) {
             </Button>
           </Toolbar.Button>
         )}
+
+        <Toolbar.Button asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Copy link"
+            onClick={() => void copyLink()}
+          >
+            <LinkIcon aria-hidden />
+          </Button>
+        </Toolbar.Button>
 
         {hasMore && (
           <DropdownMenu>
