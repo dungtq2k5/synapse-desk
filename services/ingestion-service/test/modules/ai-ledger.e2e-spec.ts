@@ -13,7 +13,7 @@ import {
   EMBEDDING_MODEL,
   estimateCostMicros,
   GENERATION_MODEL_BY_TIER,
-  IN_APP_NOTIFICATION_PATTERN,
+  NOTIFICATION_PATTERNS,
   NotificationPriority,
   quotaCounterKey,
   quotaThresholdEventId,
@@ -745,7 +745,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
   describe('threshold alerts', () => {
     const alertCommands = () =>
       natsEmit.mock.calls.filter(
-        (call) => call[0] === IN_APP_NOTIFICATION_PATTERN,
+        (call) => call[0] === NOTIFICATION_PATTERNS.createInApp,
       );
 
     it('1. fires ONCE per threshold per cycle', async () => {

@@ -183,7 +183,7 @@ describe('In-app notification delivery (e2e)', () => {
 
     it('2. Stores the ORIGINATING type, not the transport subject', async () => {
       // The latent bug here. `type` used to be written as
-      // `IN_APP_NOTIFICATION_PATTERN`, identical on every row — harmless with
+      // `NOTIFICATION_PATTERNS.createInApp`, identical on every row — harmless with
       // one producer and a blocker with two, because `?type=` would match
       // everything against everything and preference resolution keys on it, so
       // a user could turn EVERYTHING off and nothing in between.

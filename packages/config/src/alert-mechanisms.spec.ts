@@ -69,7 +69,7 @@ describe('The two alert mechanisms', () => {
     // The message id and the durable id are the SAME string, so the stream's
     // window and the constraint collapse on one field rather than two.
     expect(publisher).toMatch(
-      /publish\(\s*IN_APP_NOTIFICATION_PATTERN,\s*command,\s*eventId,?\s*\)/,
+      /publish\(\s*NOTIFICATION_PATTERNS\.createInApp,\s*command,\s*eventId,?\s*\)/,
     );
   });
 
@@ -84,7 +84,7 @@ describe('The two alert mechanisms', () => {
     for (const source of producers) {
       expect(source).toContain('limitAlerts.evaluate(');
       // Not building the command itself — that is the publisher's job.
-      expect(source).not.toContain('IN_APP_NOTIFICATION_PATTERN');
+      expect(source).not.toContain('NOTIFICATION_PATTERNS.createInApp');
     }
 
     // Every dimension in the vocabulary is produced by somebody. A dimension

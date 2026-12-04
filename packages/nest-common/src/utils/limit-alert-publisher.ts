@@ -9,7 +9,7 @@ import {
 } from '@synapsedesk/contracts';
 import {
   CreateInAppNotificationCommand,
-  IN_APP_NOTIFICATION_PATTERN,
+  NOTIFICATION_PATTERNS,
   NOTIFICATION_TYPES,
   NotificationPriority,
   NotificationResourceType,
@@ -161,7 +161,7 @@ export class LimitAlertPublisher {
     // The SAME derived id as the message id, so the stream's window and the
     // durable constraint collapse on one field rather than two that have to
     // agree.
-    this.transport.publish(IN_APP_NOTIFICATION_PATTERN, command, eventId);
+    this.transport.publish(NOTIFICATION_PATTERNS.createInApp, command, eventId);
   }
 }
 

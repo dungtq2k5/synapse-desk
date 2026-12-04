@@ -2,7 +2,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import {
-  IN_APP_NOTIFICATION_PATTERN,
+  NOTIFICATION_PATTERNS,
   NOTIFICATION_TYPES,
   NotificationPriority,
   type CreateInAppNotificationCommand,
@@ -200,7 +200,7 @@ export class WebhookDeliveryProcessor extends WorkerHost {
     // and the eventId dedupes at the consumer — both derived from the same
     // act, so a retry of this processor cannot double-publish the notice.
     this.jetstream.publish(
-      IN_APP_NOTIFICATION_PATTERN,
+      NOTIFICATION_PATTERNS.createInApp,
       command,
       command.eventId,
     );

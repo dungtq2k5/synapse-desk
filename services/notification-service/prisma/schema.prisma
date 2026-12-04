@@ -45,7 +45,7 @@ model Notification {
   /// **The ORIGINATING event, never the transport subject**.
   ///
   /// `ticket.assigned`, `document.indexed`, `quota.exceeded`. This used to be
-  /// written as `IN_APP_NOTIFICATION_PATTERN`, which is identical on every row
+  /// written as `NOTIFICATION_PATTERNS.createInApp`, which is identical on every row
   /// — harmless with one producer and a blocker with two:
   ///
   ///   - `GET /notifications?type=` would match every row against every filter;
