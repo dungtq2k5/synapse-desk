@@ -4,7 +4,8 @@ import { IoAdapter } from '@nestjs/platform-socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { Server, ServerOptions } from 'socket.io';
-import { ShutdownCoordinator } from '@synapsedesk/nest-common';
+import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
+import { BOUNDED_REDIS_OPTIONS } from '../redis/bounded-options';
 
 /**
  * Socket.IO over Redis pub/sub, so a broadcast reaches clients on EVERY replica.
@@ -74,8 +75,25 @@ export class RedisIoAdapter extends IoAdapter {
     // TWO connections, not one. A Redis client in subscriber mode may issue no
     // other commands, so the publishing half has to be a separate connection —
     // `duplicate()` is how ioredis expresses that with the same config.
-    this.pubClient = new Redis(url, { maxRetriesPerRequest: 3 });
-    this.subClient = this.pubClient.duplicate();
+    //
+    // **The publisher is bounded** like every client a request waits on: a
+    // broadcast during an outage fails within a second.
+    //
+    // **The subscriber is not.** The adapter subscribes as the socket server
+    // is created, before the first connect, and drops the promise. So the
+    // subscriber queues it (offline queue on), never flushes it on retries
+    // (`maxRetriesPerRequest: null`) and never times it out: a gateway booted
+    // while Redis is down subscribes the moment Redis answers, and ioredis
+    // resubscribes after each reconnect. Bounded, the subscribe would fail at
+    // boot and cross-replica delivery would be off for the process's life.
+    this.pubClient = new Redis(url, { ...BOUNDED_REDIS_OPTIONS });
+    this.subClient = this.loudSubscriber(
+      this.pubClient.duplicate({
+        enableOfflineQueue: true,
+        maxRetriesPerRequest: null,
+        commandTimeout: undefined,
+      }),
+    );
 
     // Logged, never thrown: a Redis blip must degrade real-time delivery, not
     // take the whole gateway down with it. The HTTP API does not depend on this.
@@ -90,6 +108,32 @@ export class RedisIoAdapter extends IoAdapter {
     this.log.log('Socket.IO Redis adapter connected');
 
     return Promise.resolve();
+  }
+
+  /**
+   * The subscriber, with a failed subscribe logged: the adapter discards the
+   * promise, so a rejection would otherwise be an unhandled one, and the
+   * replica would miss every cross-replica broadcast with nothing said.
+   */
+  private loudSubscriber(client: Redis): Redis {
+    for (const method of ['subscribe', 'psubscribe'] as const) {
+      const original = client[method].bind(client) as (
+        ...args: unknown[]
+      ) => Promise<unknown>;
+      (client as unknown as Record<string, unknown>)[method] = (
+        ...args: unknown[]
+      ) => {
+        const subscribed = original(...args);
+        subscribed.catch((error: unknown) =>
+          this.log.error(
+            `Socket.IO adapter subscribe failed; this replica misses cross-replica broadcasts: ${formatErrorMsg(error)}`,
+          ),
+        );
+        return subscribed;
+      };
+    }
+
+    return client;
   }
 
   override createIOServer(port: number, options?: ServerOptions): Server {
@@ -125,33 +169,25 @@ export class RedisIoAdapter extends IoAdapter {
   }
 
   /**
-   * Fields are nulled BEFORE the awaits.
+   * Fields are nulled first.
    *
    * `close()` can be re-entered — Nest calls it per server, and a shutdown hook
-   * may race it — and quitting an already-quit ioredis client throws. Taking
-   * local references and clearing the fields first makes the second call a
-   * no-op instead of an error thrown during shutdown, where nothing is left to
-   * catch it.
+   * may race it. Taking local references and clearing the fields first makes
+   * the second call a no-op.
    */
-  async disconnect(): Promise<void> {
+  disconnect(): Promise<void> {
     const pub = this.pubClient;
     const sub = this.subClient;
     this.pubClient = null;
     this.subClient = null;
 
-    for (const [name, client] of [
-      ['pub', pub],
-      ['sub', sub],
-    ] as const) {
-      if (!client) continue;
-      try {
-        await client.quit();
-      } catch (error) {
-        this.log.error(
-          `Error closing Redis ${name} client: ${(error as Error).message}`,
-        );
-      }
-    }
+    // `disconnect`, not `quit`: a QUIT waits for an answer, and the
+    // subscriber queues commands while Redis is down (see `connect`), so a
+    // quit during an outage would hold the shutdown forever.
+    pub?.disconnect();
+    sub?.disconnect();
+
+    return Promise.resolve();
   }
 
   /**

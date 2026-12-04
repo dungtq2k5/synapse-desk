@@ -52,6 +52,47 @@ function publishedPort(container: string, containerPort: number): number {
 
 export type Infra = { containers: string[]; redisUrl: string; natsUrl: string };
 
+/** A Redis a spec owns, on a host port it chose, that it can take down. */
+export type SpecRedis = {
+  url: string;
+  /** Hung: the connection stays open and nothing answers. */
+  pause: () => void;
+  unpause: () => void;
+  /** Down: the port refuses connections. */
+  stop: () => Promise<void>;
+};
+
+/**
+ * Starts a Redis of the project's image on `127.0.0.1:<port>`, for a spec to
+ * pause, stop or start late; the run's own Redis is shared by every spec in
+ * every shard, so none may take that one down. `--rm`, so a killed run
+ * leaves nothing. Register the result with `track()`.
+ */
+export function startSpecRedis(port: number): SpecRedis {
+  const container = docker(
+    'run',
+    '-d',
+    '--rm',
+    '-p',
+    `127.0.0.1:${port}:6379`,
+    IMAGES.redis,
+  );
+  waitFor(
+    () => docker('exec', container, 'redis-cli', 'ping') === 'PONG',
+    'redis',
+  );
+
+  return {
+    url: `redis://127.0.0.1:${port}/15`,
+    pause: () => void docker('pause', container),
+    unpause: () => void docker('unpause', container),
+    stop: () => {
+      stopInfra([container]);
+      return Promise.resolve();
+    },
+  };
+}
+
 /**
  * Starts both containers and waits for each to answer.
  *

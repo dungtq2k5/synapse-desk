@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { ThrottlerModuleOptions } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from '../throttler/throttler-storage-redis.service';
 import { ShutdownCoordinator } from '@synapsedesk/nest-common';
+import { BOUNDED_REDIS_OPTIONS } from '../redis/bounded-options';
 
 /**
  * The strict tier, applied ONLY to routes marked `@AuthThrottle()`.
@@ -180,11 +181,9 @@ export const getThrottlerConfig = (
   storage: closedWithTheStores(
     new ThrottlerStorageRedisService(
       configService.getOrThrow<string>('REDIS_URL'),
-      {
-        // Bounded rather than infinite: a hung Redis must surface as an error
-        // the guard can decide about, not as a request that never returns.
-        maxRetriesPerRequest: 3,
-      },
+      // Bounded: a Redis that is down or hung reaches the guard as an error
+      // within a second, and the guard fails open.
+      { ...BOUNDED_REDIS_OPTIONS },
     ),
     coordinator,
   ),

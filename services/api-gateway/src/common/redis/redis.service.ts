@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
+import { BOUNDED_REDIS_OPTIONS } from './bounded-options';
 
 /**
  * The gateway's shared Redis connection.
@@ -34,20 +35,20 @@ export class RedisService {
   readonly client: Redis;
 
   constructor(configService: ConfigService, coordinator: ShutdownCoordinator) {
+    // Bounded: a Redis that is down or hung surfaces as an error the caller
+    // decides about within a second, not as a request that waits.
     this.client = new Redis(configService.getOrThrow<string>('REDIS_URL'), {
-      // Bounded rather than infinite: a hung Redis must surface as an error the
-      // caller can decide about, not as a request that never returns.
-      maxRetriesPerRequest: 3,
+      ...BOUNDED_REDIS_OPTIONS,
     });
 
     this.client.on('error', (error: Error) =>
       this.logger.error(`Redis client error: ${formatErrorMsg(error)}`),
     );
     // Closed with the stores, last (`ShutdownCoordinator`): after the servers
-    // have stopped, so a request still in flight finds an open client. The
-    // `.catch()` because a quit against a broken connection rejects.
-    coordinator.register('stores', 'redis', () =>
-      this.client.quit().catch(() => undefined),
-    );
+    // have stopped, so a request still in flight finds an open client.
+    // `disconnect`, not `quit`: with no offline queue, a QUIT sent before the
+    // first connect is refused and the client goes on reconnecting, holding
+    // the process open (measured).
+    coordinator.register('stores', 'redis', () => this.client.disconnect());
   }
 }

@@ -43,6 +43,14 @@ export class SmartThrottlerGuard extends ThrottlerGuard {
   private readonly log = new Logger(SmartThrottlerGuard.name);
 
   /**
+   * Requests whose storage call already failed. The guard runs once per tier,
+   * and each tier's call to a hung Redis waits out the command timeout: three
+   * tiers made one request wait three seconds. Once one tier has failed open,
+   * the rest of that request's tiers are skipped (and logged once).
+   */
+  private readonly storageFailed = new WeakSet<object>();
+
+  /**
    * Read from `process.env` rather than injected, and lazily.
    *
    * `ThrottlerGuard`'s constructor signature is the library's — adding a
@@ -164,12 +172,16 @@ export class SmartThrottlerGuard extends ThrottlerGuard {
       return true;
     }
 
+    const { req } = this.getRequestResponse(context);
+    if (this.storageFailed.has(req)) return true;
+
     try {
       return await super.handleRequest(requestProps);
     } catch (error) {
       // A ThrottlerException is the guard working — let it through to the
       // filter. Anything else is the STORAGE failing.
       if (isThrottlerException(error)) throw error;
+      this.storageFailed.add(req);
 
       // Fail OPEN, loudly. A Redis outage would otherwise turn a rate limiter
       // into a total outage: every request on every route would 500, including

@@ -72,6 +72,27 @@ describe('Redis connections', () => {
     ]);
   });
 
+  it('**every client a request waits on is bounded** (known gap 80)', () => {
+    // The health probe has its own, stricter options, and the adapter's
+    // subscriber must queue (`redis-io.adapter.ts` says why); every other
+    // constructor passes the bound, so a down or hung Redis answers within a
+    // second instead of holding the request.
+    const unbounded = constructors()
+      .filter((path) => path !== 'modules/health/redis-health.service.ts')
+      .filter(
+        (path) =>
+          !/new Redis\([^;]*BOUNDED_REDIS_OPTIONS/.test(
+            code(join(SRC, path)),
+          ) && !/throttler-storage-redis\.service\.ts$/.test(path),
+      );
+    expect(unbounded).toEqual([]);
+    // The throttler's storage builds from what it's handed: the config hands
+    // it the bound.
+    expect(code(join(SRC, 'common/config/throttler.config.ts'))).toMatch(
+      /new ThrottlerStorageRedisService\([\s\S]*BOUNDED_REDIS_OPTIONS/,
+    );
+  });
+
   it('and the throttler is handed a URL, never an instance', () => {
     // `ThrottlerStorageRedisService` closes the connection it builds, so it is
     // built from the URL: an instance passed in would leak past shutdown,

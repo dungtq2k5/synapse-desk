@@ -22,9 +22,18 @@ export const FAIL_OPEN_LINES = [
   'Cache generation increment failed',
   'Cache scope invalidation failed',
   'Cache generations unreadable',
-  // The organization-status cache.
+  // The organization-status cache. Without the generation there is no cache:
+  // every request asks auth-service, and its outage can't be ridden out.
   'Status cache unavailable',
+  'Status generation unreadable',
   'Could not invalidate cached status',
+  // Presence: states go stale, and a transition is reported as none.
+  'Presence connect failed',
+  'Presence write failed',
+  'Presence heartbeat failed',
+  // The Socket.IO adapter's subscriber: this replica misses every
+  // cross-replica broadcast (presence, viewers, typing).
+  'Socket.IO adapter subscribe failed',
   // An auth-service outage: a tenant's last known status is served.
   'auth-service unreachable',
   // Revoked sessions: a signed-out device keeps working.

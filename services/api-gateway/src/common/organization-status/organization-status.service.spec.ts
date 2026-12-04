@@ -7,6 +7,7 @@ import { defer } from 'rxjs';
 import type { RedisService } from '../redis/redis.service';
 import type { CacheService } from '../cache/cache.service';
 import { CACHE_SCOPES } from '../config/cache.config';
+import { failOpenLines } from '@synapsedesk/testing/fail-open';
 import { OrganizationStatusService } from './organization-status.service';
 
 /** The four commands the status cache issues, in memory. */
@@ -211,6 +212,28 @@ describe('OrganizationStatusService', () => {
       expect(result).toEqual({ status: OrgStatus.ACTIVE, deleted: false });
       expect(calls()).toBe(1);
       expect(warnings).toEqual([]);
+    });
+
+    it('**an unreadable generation asks auth-service, and says so** (known gap 80)', async () => {
+      const { service, calls, redis } = serviceWith(() =>
+        Promise.resolve(OrgStatus.ACTIVE),
+      );
+      jest
+        .spyOn(redis, 'get')
+        .mockRejectedValue(new Error('Connection is closed.'));
+
+      const { result, warnings } = await outcome(() =>
+        service.get(ORGANIZATION),
+      );
+
+      expect(result).toEqual({ status: OrgStatus.ACTIVE, deleted: false });
+      expect(calls()).toBe(1);
+      expect(warnings).toEqual([
+        expect.stringMatching(
+          /^Status generation unreadable, asking auth-service: Connection is closed/,
+        ),
+      ]);
+      expect(failOpenLines(warnings.join('\n'))).toEqual(warnings);
     });
 
     it('writes `freshUntil` thirty seconds out', async () => {
