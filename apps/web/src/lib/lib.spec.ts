@@ -226,6 +226,9 @@ describe('format', () => {
     expect(fileSize(4.2 * 1024 ** 3)).toBe('4.2 GB');
     expect(fileSize(1_258_291)).toBe('1.2 MB');
     expect(fileSize(900)).toBe('900 B');
+    // A size that rounds up into the next unit says that unit.
+    expect(fileSize(1024 ** 2 - 1)).toBe('1.0 MB');
+    expect(fileSize(1024 ** 3 - 1)).toBe('1.0 GB');
     expect(initials('Maya Chen')).toBe('MC');
     expect(initials('Priya Anand Shah')).toBe('PS');
     expect(initials('Cher')).toBe('C');

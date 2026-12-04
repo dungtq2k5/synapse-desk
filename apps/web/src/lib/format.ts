@@ -121,9 +121,19 @@ export function logTime(
  */
 export function fileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  if (bytes < 1024 ** 3) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${Number((bytes / 1024 ** 3).toFixed(1))} GB`;
+  const kb = bytes / 1024;
+  if (kb < 1024) {
+    const rounded = Math.round(kb);
+    // 1,048,575 bytes rounds to 1,024 KB, which is 1 MB.
+    return rounded < 1024 ? `${rounded} KB` : '1.0 MB';
+  }
+  const mb = kb / 1024;
+  if (mb < 1024) {
+    const rounded = Number(mb.toFixed(1));
+    // 1,073,741,823 bytes rounds to 1,024.0 MB, which is 1 GB.
+    return rounded < 1024 ? `${rounded.toFixed(1)} MB` : '1.0 GB';
+  }
+  return `${Number((mb / 1024).toFixed(1))} GB`;
 }
 
 /**
