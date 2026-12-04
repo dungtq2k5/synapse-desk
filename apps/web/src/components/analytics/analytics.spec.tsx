@@ -182,6 +182,36 @@ describe('the Analytics frame', () => {
     );
   });
 
+  it('moves through the presets with the arrow keys', async () => {
+    open(<OverviewView />, {}, READER, 30);
+    await user().click(
+      await screen.findByRole('button', { name: /20 Sept – 19 Oct 2026/ }),
+    );
+    const presets = await screen.findByRole('listbox', { name: 'Presets' });
+    const first = within(presets).getByRole('option', {
+      name: 'Last 7 days',
+    });
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(
+      within(presets).getByRole('option', { name: 'Last 30 days' }),
+    ).toHaveFocus();
+
+    fireEvent.keyDown(
+      within(presets).getByRole('option', { name: 'Last 30 days' }),
+      { key: 'End' },
+    );
+    expect(
+      within(presets).getByRole('option', { name: 'Last month' }),
+    ).toHaveFocus();
+
+    fireEvent.keyDown(
+      within(presets).getByRole('option', { name: 'Last month' }),
+      { key: 'Home' },
+    );
+    expect(first).toHaveFocus();
+  });
+
   it('picks a custom range on the calendar', async () => {
     open(<OverviewView />);
     await user().click(

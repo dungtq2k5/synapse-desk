@@ -152,6 +152,24 @@ function PickerBody({
   const chosen = options.find(
     (preset) => preset.from === start && preset.to === end,
   );
+  // One preset holds the list's tab stop; the arrows move it, as a listbox.
+  const [active, setActive] = useState(() => {
+    const chosenIndex = options.findIndex(
+      (preset) => preset.label === chosen?.label,
+    );
+    return chosenIndex === -1 ? 0 : chosenIndex;
+  });
+  const activeRef = useRef(active);
+  const list = useRef<HTMLUListElement>(null);
+  const focusPreset = (index: number) => {
+    const next = (index + options.length) % options.length;
+    activeRef.current = next;
+    setActive(next);
+    list.current
+      ?.querySelectorAll<HTMLElement>('[role="option"]')
+      .item(next)
+      ?.focus();
+  };
 
   const pick = (day: string) => {
     if (end === null && day >= start) {
@@ -170,18 +188,38 @@ function PickerBody({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-4 md:flex-row">
         <ul
+          ref={list}
           role="listbox"
           aria-label="Presets"
           className="flex min-w-44 flex-col gap-0.5 md:border-r md:pr-3"
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+              event.preventDefault();
+              focusPreset(activeRef.current + 1);
+            } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+              event.preventDefault();
+              focusPreset(activeRef.current - 1);
+            } else if (event.key === 'Home') {
+              event.preventDefault();
+              focusPreset(0);
+            } else if (event.key === 'End') {
+              event.preventDefault();
+              focusPreset(options.length - 1);
+            }
+          }}
         >
-          {options.map((preset) => (
+          {options.map((preset, index) => (
             <li
               key={preset.label}
               role="option"
               aria-selected={chosen?.label === preset.label}
               aria-disabled={preset.locked || undefined}
               aria-describedby={preset.locked ? 'range-limit' : undefined}
-              tabIndex={0}
+              tabIndex={index === active ? 0 : -1}
+              onFocus={() => {
+                activeRef.current = index;
+                setActive(index);
+              }}
               onClick={() => {
                 if (preset.locked) return;
                 setStart(preset.from);
