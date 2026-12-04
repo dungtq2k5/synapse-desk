@@ -67,7 +67,11 @@ describe('RedisIoAdapter, while Redis is down (known gap 80)', () => {
     await expect(subscribed).rejects.toThrow();
     await new Promise((resolve) => setImmediate(resolve));
 
-    const lines = error.mock.calls.map(([line]) => String(line));
+    // Only the subscribe's line: the clients' own connection errors may land
+    // in the same window, and are not this row's business.
+    const lines = error.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => line.includes('subscribe'));
     expect(lines).toEqual([
       expect.stringContaining('Socket.IO adapter subscribe failed'),
     ]);
