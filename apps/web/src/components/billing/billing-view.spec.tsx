@@ -209,6 +209,7 @@ describe('a paid organization', () => {
     const pro = await card('Pro, your current plan');
     expect(within(pro).getByText('$990.00')).toBeInTheDocument();
     expect(within(pro).getByText('per year')).toBeInTheDocument();
+    expect(within(pro).getByText('Save $198.00 a year')).toBeInTheDocument();
     await userEvent.click(
       within(pro).getByRole('button', { name: 'Switch to yearly' }),
     );

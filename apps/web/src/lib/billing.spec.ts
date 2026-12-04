@@ -11,6 +11,7 @@ import {
   planAction,
   priceText,
   tooSmall,
+  yearlySaving,
   type Grants,
 } from './billing';
 
@@ -73,6 +74,35 @@ describe('money', () => {
     ).toBe('$990.00 per year');
     expect(
       priceText({ unitAmount: null, currency: null, interval: 'month' }),
+    ).toBeNull();
+  });
+
+  it('says what a year saves, and nothing without a cheaper yearly price', () => {
+    // 25 seats: $100 a month, $1,000 a year, so $200 saved.
+    expect(yearlySaving(plan('Pro', 25))).toEqual({
+      amount: 20_000,
+      currency: 'usd',
+    });
+    expect(yearlySaving(plan('Free', 0, { prices: [] }))).toBeNull();
+    expect(
+      yearlySaving(
+        plan('Flat', 5, {
+          prices: [
+            {
+              stripePriceId: 'price_flat_m',
+              unitAmount: 5_000,
+              currency: 'usd',
+              interval: 'month',
+            },
+            {
+              stripePriceId: 'price_flat_y',
+              unitAmount: 60_000,
+              currency: 'usd',
+              interval: 'year',
+            },
+          ],
+        }),
+      ),
     ).toBeNull();
   });
 });

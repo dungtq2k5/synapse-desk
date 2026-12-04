@@ -67,6 +67,7 @@ import {
   priceAt,
   priceText,
   tooSmall,
+  yearlySaving,
   overLimitSentence,
   type Grants,
   type Interval,
@@ -778,6 +779,7 @@ function PlanCard({
   const warningId = useId();
   const headingId = useId();
   const price = priceAt(plan, interval);
+  const saving = interval === 'year' ? yearlySaving(plan) : null;
   const lines = grantLines(plan);
   const ways = directions(plan, current);
   // Too small only blocks moving onto it; the plan held is the plan held.
@@ -832,6 +834,11 @@ function PlanCard({
         </span>
         <span className="text-sm text-muted-foreground">{per(interval)}</span>
       </p>
+      {saving && (
+        <p className="-mt-2 text-xs text-success-subtle-foreground">
+          Save {money(saving.amount, saving.currency)} a year
+        </p>
+      )}
       <hr />
       <ul className="flex flex-1 flex-col gap-2 text-sm">
         {lines.map((line, index) => {

@@ -85,6 +85,24 @@ export function priceAt(
   return plan.prices.find((price) => price.interval === interval);
 }
 
+/**
+ * What a year at the yearly price saves over twelve months at the monthly
+ * one, in the currency's smallest unit. Null without both prices, in one
+ * currency, and only when the year is actually cheaper.
+ *
+ * @example yearlySaving(plan) // { amount: 19_800, currency: 'usd' }
+ */
+export function yearlySaving(
+  plan: TenantPlanResponseDto,
+): { amount: number; currency: string } | null {
+  const month = priceAt(plan, 'month');
+  const year = priceAt(plan, 'year');
+  if (month?.unitAmount == null || year?.unitAmount == null) return null;
+  if (!month.currency || month.currency !== year.currency) return null;
+  const amount = month.unitAmount * 12 - year.unitAmount;
+  return amount > 0 ? { amount, currency: year.currency } : null;
+}
+
 /** The deck's grant lines, in its order. Free's are the first four. */
 export function grantLines(grants: Grants, locale?: string): string[] {
   const lines = [
