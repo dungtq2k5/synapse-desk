@@ -13,6 +13,8 @@ const config: Config = {
   transform: {
     '^.+\\.ts$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.json' }],
   },
+  // A console call during a test fails it; see the file.
+  setupFilesAfterEnv: ['<rootDir>/../../packages/testing/src/no-console.ts'],
 };
 
 export default config;

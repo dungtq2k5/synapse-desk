@@ -40,6 +40,10 @@ describe('startStack on the readiness-timeout path', () => {
     // two-second deadline rather than the real 120 — injected, because a test
     // that waits two minutes is a test nobody keeps, and a test against a
     // copied `startStack` with a shorter constant guards the copy.
+    //
+    // The failure stops the fake Resend too, which says what it saw: a line
+    // for a person reading a run's logs, asserted here instead of printed.
+    const said = jest.spyOn(console, 'log').mockImplementation(() => undefined);
     await expect(
       startStack({
         services: [
@@ -60,6 +64,8 @@ describe('startStack on the readiness-timeout path', () => {
     // `reapPreviousRun` to find — the run that caused the mess is the run
     // that cleared it.
     expect(existsSync(PID_FILE)).toBe(false);
+    expect(said).toHaveBeenCalledWith('Fake Resend: 0 sent, 0 refused.');
+    said.mockRestore();
   }, 30_000);
 
   it('**a service that cannot spawn fails NOW, by name** — not as a timeout', async () => {

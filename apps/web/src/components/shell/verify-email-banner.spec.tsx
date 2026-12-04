@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ok, stubApi } from '@/test/api';
 import { VerifyEmailBanner } from './verify-email-banner';
@@ -41,7 +41,9 @@ describe('the verify-email banner', () => {
 
   it('isn’t shown once the email is verified', async () => {
     const { container } = setup(true);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Inside `act`: the viewer's query settles meanwhile, and its update
+    // outside one is the act warning.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
     expect(container).toBeEmptyDOMElement();
   });
@@ -56,7 +58,9 @@ describe('the verify-email banner', () => {
     expect(screen.queryByRole('region')).toBeNull();
 
     setup(false);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Inside `act`: the viewer's query settles meanwhile, and its update
+    // outside one is the act warning.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.queryByRole('region')).toBeNull();
   });
 });

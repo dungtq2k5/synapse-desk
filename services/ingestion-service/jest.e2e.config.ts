@@ -23,6 +23,8 @@ import baseConfig, { e2eCoverage } from '../../jest.config.base.ts';
  */
 const config: Config = {
   ...baseConfig,
+  // The console rule is `npm test`'s (`no-console.ts`), not the e2e suites'.
+  setupFilesAfterEnv: [],
   ...e2eCoverage('ingestion-service'),
   displayName: 'ingestion-service:e2e',
   testRegex: String.raw`\.e2e-spec\.ts$`,

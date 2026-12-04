@@ -15,11 +15,17 @@ const config: Config = {
   displayName: 'web',
   testEnvironment: 'jsdom',
   testRegex: String.raw`\.spec\.tsx?$`,
-  setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
+  setupFilesAfterEnv: [
+    '<rootDir>/jest.setup.ts',
+    // A console call during a test fails it; see the file.
+    '<rootDir>/../../packages/testing/src/no-console.ts',
+  ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     // See src/test/firebase.ts.
     '^firebase/(app|auth)$': '<rootDir>/src/test/firebase.ts',
+    // See src/test/next-themes.tsx.
+    '^next-themes$': '<rootDir>/src/test/next-themes.tsx',
     // The two ESM-only packages imported by default: see src/test/esm/.
     '^(react-markdown|remark-gfm)$': '<rootDir>/src/test/esm/$1.cjs',
   },

@@ -60,6 +60,10 @@ const baseConfig: Config = {
 
   // Nest's logger off unless `TEST_LOGS=1`; see the file.
   setupFiles: ['<rootDir>/../../packages/testing/src/quiet-logs.ts'],
+  // A console call during a test fails it, unless `TEST_LOGS=1`; see the
+  // file. The e2e configs spread this object and set their own list: the
+  // rule is `npm test`'s.
+  setupFilesAfterEnv: ['<rootDir>/../../packages/testing/src/no-console.ts'],
 
   transform: {
     // `.mjs` included for the same reason as `moduleFileExtensions` above: the
