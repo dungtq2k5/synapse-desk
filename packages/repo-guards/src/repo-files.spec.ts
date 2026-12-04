@@ -15,13 +15,13 @@ describe('repoFiles is the only way a spec lists the repository', () => {
 
   it('finds the specs it is about — the pattern-fires floor', () => {
     expect(specs().length).toBeGreaterThan(50);
-    expect(specs()).toContain('packages/config/src/ci-contract.spec.ts');
+    expect(specs()).toContain('packages/repo-guards/src/ci-contract.spec.ts');
   });
 
   it('no spec runs `git ls-files` itself', () => {
     const offenders = readListed(
       specs().filter(
-        (file) => file !== 'packages/config/src/repo-files.spec.ts',
+        (file) => file !== 'packages/repo-guards/src/repo-files.spec.ts',
       ),
     )
       .filter(({ text }) => /['"]ls-files['"]/.test(text))
@@ -37,17 +37,17 @@ describe('repoFiles is the only way a spec lists the repository', () => {
  * listing and the read, and that must not throw.
  */
 describe('readListed', () => {
-  const PRESENT = 'packages/config/src/repo-files.spec.ts';
+  const PRESENT = 'packages/repo-guards/src/repo-files.spec.ts';
 
   it('drops a listed path that is gone by the time it reads', () => {
-    const read = readListed([PRESENT, 'packages/config/src/vanished.ts']);
+    const read = readListed([PRESENT, 'packages/repo-guards/src/vanished.ts']);
 
     expect(read.map(({ path }) => path)).toEqual([PRESENT]);
     expect(read[0].text).toContain("describe('readListed'");
   });
 
   it('throws any other read error — a directory is not a vanished file', () => {
-    expect(() => readListed([PRESENT, 'packages/config/src'])).toThrow(
+    expect(() => readListed([PRESENT, 'packages/repo-guards/src'])).toThrow(
       /EISDIR/,
     );
   });

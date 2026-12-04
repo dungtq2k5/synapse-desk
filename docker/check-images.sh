@@ -2,7 +2,7 @@
 # The image checks that NEED a daemon, as something that runs.
 #
 # The static half — phantom imports, version-pin agreement, floating tags —
-# lives in `packages/config/src/image-contract.spec.ts` and runs on every
+# lives in `packages/repo-guards/src/image-contract.spec.ts` and runs on every
 # `npm run test`, precisely because this script's predecessor is the measured
 # argument against scripts: `check-ocr-image.sh` was correct and unrun for
 # three weeks while the build it depended on was broken, its leftover images

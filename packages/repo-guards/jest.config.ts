@@ -8,7 +8,7 @@ import baseConfig from '../../jest.config.base.ts';
  */
 const config: Config = {
   ...baseConfig,
-  displayName: 'config',
+  displayName: 'repo-guards',
 };
 
 export default config;

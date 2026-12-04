@@ -13,7 +13,7 @@ import { PASSWORD_POLICY } from '@synapsedesk/contracts';
  * Validators that publish what they enforce. Each applies the
  * `class-validator` decorator and writes the same rule into the document as a
  * `pattern`, so a generated client refuses what the gateway would. Request DTOs
- * use these, never the bare validators: `packages/config`'s
+ * use these, never the bare validators: `packages/repo-guards`'s
  * `published-validators.spec.ts` holds that.
  */
 

@@ -85,11 +85,11 @@ describe('nothing tracked cites the archive', () => {
    */
   const EXEMPT = new Map([
     [
-      'packages/config/src/archive-references.spec.ts',
+      'packages/repo-guards/src/archive-references.spec.ts',
       'this file — it holds the patterns',
     ],
     [
-      'packages/config/src/env-contract.spec.ts',
+      'packages/repo-guards/src/env-contract.spec.ts',
       'the narrower env-file version of this rule, which also spells the pattern',
     ],
     // Configs that name the archive as a path to leave alone: an exclusion,

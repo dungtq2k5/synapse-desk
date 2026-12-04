@@ -75,7 +75,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
 
   /**
    * The bare client, for what crosses tenants by design. `reason` comes from
-   * a closed list, and the guard in `packages/config` holds which files may
+   * a closed list, and the guard in `packages/repo-guards` holds which files may
    * call this.
    */
   unscoped(reason: UnscopedReason): PrismaClient {
