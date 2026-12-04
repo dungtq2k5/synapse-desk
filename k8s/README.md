@@ -13,7 +13,7 @@ k8s/
   generated/         ConfigMaps and Secret SKELETONS — do not edit
 ```
 
-`packages/config/src/manifest-contract.spec.ts` checks these files against the application: probe ports against each `.env.example`, ConfigMap keys against each Joi schema, secret mount paths against the `*_PATH` values that resolve them, and ingestion's memory limit against the two constants that determine it.
+`packages/repo-guards/src/manifest-contract.spec.ts` checks these files against the application: probe ports against each `.env.example`, ConfigMap keys against each Joi schema, secret mount paths against the `*_PATH` values that resolve them, and ingestion's memory limit against the two constants that determine it.
 
 ## Regenerating `generated/`
 

@@ -1,6 +1,6 @@
 # 0047 — The web client's server renders pages and holds nothing: no session, no token, no rule
 
-**Status:** accepted · **Code:** `apps/web/src/server/server-fetcher.ts`, `apps/web/src/server/prefetch.ts`, `packages/api-client/src/browser-fetcher.ts`, `packages/config/src/web-client.spec.ts`
+**Status:** accepted · **Code:** `apps/web/src/server/server-fetcher.ts`, `apps/web/src/server/prefetch.ts`, `packages/api-client/src/browser-fetcher.ts`, `packages/repo-guards/src/web-client.spec.ts`
 
 ## Decision
 
