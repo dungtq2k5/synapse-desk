@@ -649,33 +649,34 @@ REST stays the contract for uploads, webhooks, and streaming; GraphQL serves the
 
 ### 8.1 NATS domain events
 
-**gRPC for synchronous cross-service reads, NATS for background triggers** (notifications, sends, side effects). Every subject below is declared in a `*_PATTERNS` constant under `packages/contracts/src/contracts/` — that file is the registry, and a subject that is not in one does not exist. Durability differs per subject: see [ADR 0041](./decisions/0041-durable-subjects-are-the-ones-with-nothing-to-reconcile-against.md).
+**gRPC for synchronous cross-service reads, NATS for background triggers** (notifications, sends, side effects). Every subject below is declared in a `*_PATTERNS` constant under `packages/contracts/src/contracts/` — that file is the registry, and a subject that is not in one does not exist. Durability differs per subject: **JetStream** marks the four durable subjects (`jetstream.config.ts`), and every other subject is core NATS, delivered to every replica (no queue groups); see [ADR 0041](./decisions/0041-durable-subjects-are-the-ones-with-nothing-to-reconcile-against.md). `rag-service` has no NATS client: it publishes and consumes nothing here. "The gateway" means both its realtime relay (WebSocket frames) and its response-cache invalidation.
 
-| Subject | Publisher | Consumers |
-| :--- | :--- | :--- |
-| `ticket.created` | ticket-service | rag-service (auto-classify), notifications, analytics |
-| `ticket.escalated` | ticket-service | rag-service (build `ai_summaries`), notifications |
-| `ticket.assigned` | ticket-service | notifications (create `notifications` + fan `notification_deliveries`), WS `ticket:assigned` event, audit |
-| `ticket.reassigned` | ticket-service | notifications (reassignment alert + context), WS, audit, analytics (for workload tracking) |
-| `ticket.unassigned` | ticket-service | notifications (if department queue needs attention), audit |
-| `ticket.status_changed` | ticket-service | analytics, notifications |
-| `ticket.message_created` | ticket-service | notifications (upsert grouped), WS fan-out, token metering |
-| `ticket.message_updated` | ticket-service | WS fan-out (`message:updated`), same room split as the message itself |
-| `ticket.message_redacted` | ticket-service | WS fan-out (`message:deleted`), audit. **Named for what happened, not for the frame it produces** — the row survives with its content replaced, and calling it `deleted` would invite a consumer to remove it from a timeline whose gaps are the point |
-| `document.uploaded` | ingestion-service | ingestion workers (BullMQ enqueue) |
-| `document.indexed` | rag-service | ingestion-service (`status = INDEXED`), notifications, WS |
-| `document.ingestion_failed` | rag-service | ingestion-service (`FAILED` + `error_log`), notifications, alerting |
-| `document.scope_changed` | ingestion-service | rag-service (the fan-out job's trigger). **A separate subject from `uploaded`** because it is a re-write of existing points rather than a first index — conflating them would make a re-scope re-embed the whole document |
-| `email.inbound_rejected` | api-gateway (inbound webhook) | notification-service (bounce the sender). **An event, not an RPC**: the webhook must answer 200 whatever happens, so the drop path must not be able to fail because a mailbox was slow — and the drop path is precisely the one that must never throw |
-| `notification.in_app.create` | any service | notification-service — the subject Domain E subscribes to for in-app notifications |
-| `notification.email.send` · `notification.sms.send` | any service | notification-service delivery workers. Notifications travel over NATS rather than gRPC because they are background side effects — a caller never waits for a provider round trip. `emit`; nothing replies |
-| `notification.created` | notification-service | WS fan-out to `user:{id}` (`notification:new`). Written first, emitted fire-and-forget, so a disconnected user still finds the row on next load |
-| `notification.updated` | notification-service | WS fan-out (`notification:updated`) — an existing row was **coalesced**, same group key, higher count |
-| `notification.read` | notification-service | WS fan-out (`notification:read`) — read/archive state changed, so a dismissal on one device clears the badge on another |
-| `audit.record` | any service (via `AuditPublisher`, `packages/contracts/src/contracts/audit.contract.ts`) | ticket-service (`AuditConsumer`) |
-| `storage.object.superseded` | auth-service (avatar replace/clear), ticket-service (attachment delete), ingestion-service (document replace) | storage-service (async object delete) |
-| ~~`quota.exceeded`~~ | — | **Not a subject.** The quota signal is a notification _type_ (`quota.threshold` in `NOTIFICATION_TYPES`, RDM Table 23), delivered through `notification.in_app.create` like any other. There is no publisher and no `*_PATTERNS` entry — it was specified here and never built |
-| `billing.entitlements_changed` | auth-service (Stripe webhook) | ingestion-service (invalidate the cached settings/tier for that tenant — a stale cache keeps a downgraded tenant on the premium model), analytics, audit |
+| Subject | Kind | Publisher | Consumers |
+| :--- | :--- | :--- | :--- |
+| `ticket.created` | core | ticket-service | gateway: realtime relay, cache invalidation |
+| `ticket.escalated` | core | ticket-service | gateway: realtime, cache; notification-service (in-app notification) |
+| `ticket.assigned` | core | ticket-service | gateway: realtime (`ticket:assigned`), cache; notification-service (in-app notification) |
+| `ticket.reassigned` | core | ticket-service | gateway: realtime, cache; notification-service (reassignment alert) |
+| `ticket.unassigned` | core | ticket-service | gateway: realtime, cache; notification-service |
+| `ticket.status_changed` | core | ticket-service | gateway: realtime, cache; notification-service |
+| `ticket.message_created` | core | ticket-service | gateway: realtime fan-out, cache; notification-service (upsert grouped) |
+| `ticket.message_updated` | core | ticket-service | gateway: realtime (`message:updated`, the same room split as the message itself), cache |
+| `ticket.message_redacted` | core | ticket-service | gateway: realtime (`message:deleted`), cache. **Named for what happened, not for the frame it produces** — the row survives with its content replaced, and calling it `deleted` would invite a consumer to remove it from a timeline whose gaps are the point |
+| `document.uploaded` | core | ingestion-service | ingestion-service (enqueues the BullMQ ingestion job) |
+| `document.indexed` | core | ingestion-service (the ingestion worker) | gateway: realtime, cache |
+| `document.ingestion_failed` | core | ingestion-service (the ingestion worker) | gateway: realtime, cache |
+| `document.scope_changed` | core | ingestion-service | ingestion-service (the fan-out job that re-writes the document's points), gateway cache. **A separate subject from `uploaded`** because it is a re-write of existing points rather than a first index — conflating them would make a re-scope re-embed the whole document |
+| `email.inbound_rejected` | core | api-gateway (inbound webhook) | notification-service (bounce the sender). **An event, not an RPC**: the webhook must answer 200 whatever happens, so the drop path must not be able to fail because a mailbox was slow — and the drop path is precisely the one that must never throw |
+| `notification.email.send` · `notification.sms.send` | JetStream | auth-service | notification-service delivery workers. Notifications travel over NATS rather than gRPC because they are background side effects — a caller never waits for a provider round trip. `emit`; nothing replies |
+| `notification.in_app.create` | JetStream | the limit-alert publisher (auth-, ingestion-service), ingestion-service (quota alerts), auth-service (billing events, dunning), notification-service (webhook delivery failures) | notification-service — the subject Domain E subscribes to for in-app notifications |
+| `notification.created` | core | notification-service | gateway realtime, to `user:{id}` (`notification:new`). Written first, emitted fire-and-forget, so a disconnected user still finds the row on next load |
+| `notification.updated` | core | notification-service | gateway realtime (`notification:updated`) — an existing row was **coalesced**, same group key, higher count |
+| `notification.read` | core | notification-service | gateway realtime (`notification:read`) — read/archive state changed, so a dismissal on one device clears the badge on another |
+| `audit.record` | JetStream | every service with an `AuditPublisher` (auth, ingestion, notification, storage, ticket) | ticket-service (`AuditConsumer`) |
+| `storage.object.superseded` | core | auth-service (avatar replace/clear), ticket-service (attachment delete), ingestion-service (document replace) | storage-service (async object delete) |
+| `organization.status_changed` | core | auth-service, beside every write of an organization's status or deletion | gateway realtime: every replica clears its cached status and closes that organization's sockets when the new status refuses reads |
+| `billing.entitlements_changed` | core | auth-service (Stripe webhook) | ingestion-service (invalidate the cached settings/tier for that tenant — a stale cache keeps a downgraded tenant on the premium model), gateway cache |
+| ~~`quota.exceeded`~~ | — | — | **Not a subject.** The quota signal is a notification _type_ (`quota.threshold` in `NOTIFICATION_TYPES`, RDM Table 23), delivered through `notification.in_app.create` like any other. There is no publisher and no `*_PATTERNS` entry — it was specified here and never built |
 
 ---
 
