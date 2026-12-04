@@ -10,6 +10,7 @@ import {
   fileSize,
   firstName,
   initials,
+  passages,
   relativeTime,
 } from './format';
 import { PASSWORD_RULES } from './password-rules';
@@ -226,6 +227,8 @@ describe('format', () => {
     expect(fileSize(4.2 * 1024 ** 3)).toBe('4.2 GB');
     expect(fileSize(1_258_291)).toBe('1.2 MB');
     expect(fileSize(900)).toBe('900 B');
+    expect(passages(1)).toBe('1 passage');
+    expect(passages(12)).toBe('12 passages');
     expect(initials('Maya Chen')).toBe('MC');
     expect(initials('Priya Anand Shah')).toBe('PS');
     expect(initials('Cher')).toBe('C');

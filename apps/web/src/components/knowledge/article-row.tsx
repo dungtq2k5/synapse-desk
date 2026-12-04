@@ -1,7 +1,7 @@
 import type { KnowledgeArticleResponseDto } from '@synapsedesk/api-client';
 import { BookOpenIcon } from 'lucide-react';
 import Link from 'next/link';
-import { dayDate } from '@/lib/format';
+import { dayDate, passages } from '@/lib/format';
 
 /** An article in a list: its title, linking to the reader, and when it changed. */
 export function ArticleRow({
@@ -25,6 +25,9 @@ export function ArticleRow({
         <span className="text-xs text-muted-foreground">
           Updated{' '}
           <time dateTime={article.updatedAt}>{dayDate(article.updatedAt)}</time>
+          {article.chunkCount > 0 && (
+            <span> · {passages(article.chunkCount)}</span>
+          )}
         </span>
       </div>
     </div>

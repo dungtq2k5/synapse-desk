@@ -16,7 +16,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
-import { dayDate } from '@/lib/format';
+import { dayDate, passages } from '@/lib/format';
 import { toastError } from '@/lib/toast';
 import { PageColumn } from '@/components/shell/page-column';
 
@@ -179,6 +179,9 @@ export function ArticleReader({
                   <time dateTime={first.article.updatedAt}>
                     {dayDate(first.article.updatedAt)}
                   </time>
+                  {first.article.chunkCount > 0 && (
+                    <span> · {passages(first.article.chunkCount)}</span>
+                  )}
                 </p>
               </div>
               <DownloadButton documentId={articleId} />

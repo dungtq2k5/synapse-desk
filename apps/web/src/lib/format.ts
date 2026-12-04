@@ -127,6 +127,16 @@ export function fileSize(bytes: number): string {
 }
 
 /**
+ * How many passages an article is read in, in words.
+ *
+ * @example passages(1) // '1 passage'
+ * @example passages(12) // '12 passages'
+ */
+export function passages(count: number): string {
+  return `${count} ${count === 1 ? 'passage' : 'passages'}`;
+}
+
+/**
  * A name's initials, for an avatar with no picture.
  *
  * @example initials('Maya Chen') // 'MC'
