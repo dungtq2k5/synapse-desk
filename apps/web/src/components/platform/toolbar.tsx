@@ -1,7 +1,7 @@
 'use client';
 
-import { SearchIcon } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { SearchIcon, XIcon } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { cn } from '@/lib/utils';
 
 /**
  * A console list's toolbar: search, selects, then a switch on the right at
@@ -26,8 +27,9 @@ export function Toolbar({ children }: { children: ReactNode }) {
 }
 
 /**
- * Search, sent 300 ms after the typing stops. `resetKey` empties it (Clear
- * filters).
+ * Search, sent 300 ms after the typing stops, with a Clear button while it
+ * holds something. A value cleared from outside (Clear filters) empties the
+ * box too.
  */
 export function SearchBox({
   label,
@@ -39,13 +41,23 @@ export function SearchBox({
   onSearch: (value: string | undefined) => void;
 }) {
   const [text, setText] = useState(value ?? '');
+  const input = useRef<HTMLInputElement>(null);
+  // What was last sent, so an outside clear can be told from a late reply.
+  const sent = useRef(value ?? '');
+  useEffect(() => {
+    if (value === sent.current) return;
+    sent.current = value ?? '';
+    setText(value ?? '');
+  }, [value]);
   useEffect(() => {
     const timer = globalThis.setTimeout(() => {
       const next = text.trim() || undefined;
-      if (next !== value) onSearch(next);
+      if (next === sent.current) return;
+      sent.current = next ?? '';
+      onSearch(next);
     }, 300);
     return () => globalThis.clearTimeout(timer);
-  }, [text, value, onSearch]);
+  }, [text, onSearch]);
 
   return (
     <div className="relative w-full md:w-70">
@@ -54,13 +66,32 @@ export function SearchBox({
         className="absolute top-2.5 left-3 size-4 text-muted-foreground"
       />
       <Input
+        ref={input}
         type="search"
         aria-label={label}
         placeholder={label}
-        className="pl-9"
+        className={cn(
+          'pl-9 [&::-webkit-search-cancel-button]:hidden',
+          text && 'pr-8',
+        )}
         value={text}
         onChange={(event) => setText(event.target.value)}
       />
+      {text && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => {
+            setText('');
+            sent.current = '';
+            onSearch(undefined);
+            input.current?.focus();
+          }}
+        >
+          <XIcon aria-hidden className="size-4" />
+        </button>
+      )}
     </div>
   );
 }
