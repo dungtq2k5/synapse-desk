@@ -16,7 +16,7 @@ import { format } from 'node:util';
  * `TEST_LOGS=1` lets everything through and fails nothing, as it does for
  * Nest's logger (`quiet-logs.ts`).
  *
- * Wired into every `npm test` project (`setupFilesAfterEnv`).
+ * Wired into every `npm test` project and every e2e suite (`setupFilesAfterEnv`).
  *
  * @example TEST_LOGS=1 npm run test:rest -- tickets
  */
