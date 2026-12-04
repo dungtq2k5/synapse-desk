@@ -58,7 +58,7 @@ A Turborepo monorepo in three parts: `apps/` holds the clients, `services/` hold
 | [`packages/nest-common`](packages/nest-common/) | Server code the TypeScript services share: NATS and JetStream, publishers, tenant scope, the SSRF guard |
 | [`packages/grpc-proto`](packages/grpc-proto/) | The `.proto` files and their generated types |
 | [`packages/testing`](packages/testing/) | Helpers the test suites share; never shipped |
-| [`packages/config`](packages/config/) | The repo-wide guard specs |
+| [`packages/repo-guards`](packages/repo-guards/) | The repo-wide guard specs |
 | [`k8s/`](k8s/) | Deployments, Services, StatefulSets, Ingress, NetworkPolicy |
 | [`docker/`](docker/) | The Dockerfiles and the image checks |
 | [`scripts/`](scripts/) | Key generation, seeding, schema verification, generators |
@@ -282,7 +282,7 @@ In the cluster the Ingress sends `/api`, `/graphql` and `/socket.io` to the gate
 ## Running the tests
 
 ```sh
-npm test                 # unit, every workspace
+npm test                 # unit, every workspace, in two halves: the web, then the rest
 npm run test:py          # pytest, rag-service
 npm run check            # lint, lint:py, format:check, typecheck, typecheck:py
 ```
@@ -316,9 +316,9 @@ The suite starts rag-service in its model-free mode (`RAG_OFFLINE_MODEL=true`, r
 
 `npm run test:system` is **destructive** and says so: it flushes the entire dev Redis, drops the Qdrant collections (each alias and the collection behind it) and resets the JetStream streams, in setup _and_ teardown. Postgres is the only store it spares. **Don't run another suite against the dev stack while it runs:** rag-service's pytest uses the same Qdrant (`QDRANT_URL` in its `.env.test`) and errors when the collection is dropped under it.
 
-**A test run never reaches Resend, Stripe or Firebase for real, whatever your `.env` holds.** Every stack starts through `startStack` (`test/system/stack.ts`), whose providers step points the services at a fake Resend and a fake Stripe (`test/system/fake-resend.ts`, `fake-stripe.ts`) and at the Firebase Auth and Storage emulators, then refuses to start if any of the three would still reach the real service. The fake Resend records every mail (`GET /__sent`) and prints a count when the stack stops. **Gemini is the exception, on purpose:** `test:system`'s AI steps and rag-service's `test_multimodal_e2e.py` call the real models with the `GEMINI_API_KEY` in `.env`, and are billed for it; `test:e2e:web` uses the offline models, since its screens need the same answer every run.
+**A test run never reaches Resend, Stripe or Firebase for real, whatever your `.env` holds.** Every stack starts through `startStack` (`test/system/utils/stack.ts`), whose providers step points the services at a fake Resend and a fake Stripe (`test/system/utils/fake-resend.ts`, `fake-stripe.ts`) and at the Firebase Auth and Storage emulators, then refuses to start if any of the three would still reach the real service. The fake Resend records every mail (`GET /__sent`) and prints a count when the stack stops. **Gemini is the exception, on purpose:** `test:system`'s AI steps and rag-service's `test_multimodal_e2e.py` call the real models with the `GEMINI_API_KEY` in `.env`, and are billed for it; `test:e2e:web` uses the offline models, since its screens need the same answer every run.
 
-The specs under `packages/config/src/` are contract guards rather than unit tests — they check the manifests against the application, the images against the Dockerfiles, the env schemas against the `.env.example` files, and the flow documents against the symbols they cite. A `.env.example` that gains a key without a schema entry fails there.
+The specs under `packages/repo-guards/src/` are contract guards rather than unit tests — they check the manifests against the application, the images against the Dockerfiles, the env schemas against the `.env.example` files, and the flow documents against the symbols they cite. A `.env.example` that gains a key without a schema entry fails there.
 
 ## Docker images
 

@@ -59,7 +59,7 @@ service:   *-grpc.controller.ts ──> *.service.ts ──> PrismaService
 | A pure function two services need | `packages/core/src/utils/` |
 | Server code two services need — NestJS, NATS, Redis | `packages/nest-common/src/` |
 | A helper the test suites share | `packages/testing/src/` |
-| A guard that reads the repository | `packages/config/src/` |
+| A guard that reads the repository | `packages/repo-guards/src/` |
 | A proto enum ↔ domain enum bridge | `packages/grpc-proto/src/mappers/` |
 | A gRPC DI token / path / channel option | `packages/grpc-proto/src/constants.ts` |
 | A pure function used by one service only | `services/<svc>/src/common/utils/utils.ts` |
@@ -76,14 +76,14 @@ service:   *-grpc.controller.ts ──> *.service.ts ──> PrismaService
 
 - **Keep `main-java`'s side,** even when the merge is clean:
   - `docs/reference/known-gaps.md`: each branch tracks its own gaps;
-  - `test/gateway-contract/graphql.contract-spec.ts`: it pins Java-only behavior;
+  - `test/gateway-contract/specs/graphql.contract-spec.ts`: it pins Java-only behavior;
   - `docs/reference/openapi.json`: keep `main-java`'s side, then regenerate it;
   - `scripts/lib/openapi-export.cjs` and its spec;
   - files `main-java` rewrote for the Java gateway, such as `README.md` and `docs/tech-stack-spec.md`.
 - **Delete in every merge:**
   - the Node gateway's files; a modify/delete conflict is resolved with `git rm`;
   - Node-only files under `services/api-gateway/src` and `services/api-gateway/test`;
-  - Node-only guards: `packages/config/src/body-transforms.spec.ts` and `packages/config/src/no-all-routes.spec.ts`.
+  - Node-only guards: `packages/repo-guards/src/body-transforms.spec.ts` and `packages/repo-guards/src/no-all-routes.spec.ts`.
 - **A file both gateways can share is shared,** not kept: `http-metrics.contract-spec.ts`, `grpc-metrics.contract-spec.ts`, `org-lifecycle.contract-spec.ts` and `packages/testing/src/fail-open.ts` (whose `FAIL_OPEN_LINES` lists both gateways' lines) come from `main`. A file leaves the keep list as soon as the two copies can be one.
 
 ---
@@ -520,7 +520,7 @@ export const MAX_UPLOAD_FILE_NAME_LENGTH = 255;
 
 **The e2e suites run with `--runInBand`, always** — each service's shares one Postgres database. Parallel workers racing on it produce the "fails only sometimes, never under a debugger" symptom. Bake it into the npm script, not into someone's memory.
 
-**Test output is results, not logs.** `packages/testing/src/quiet-logs.ts`, which every Jest project loads through `jest.config.base.ts`, switches Nest's logger off for the run — including the error lines Nest's testing logger would still print — and the gateway's `logback-test.xml` keeps its Maven tests quiet the same way. `TEST_LOGS=1` and `TEST_LOG_LEVEL=INFO` turn them back on. Assert on what the code returns, sends or records, never on what it printed.
+**Test output is results, not logs.** Two setup files hold it, in every Jest project, unit and e2e alike. `packages/testing/src/quiet-logs.ts` switches Nest's logger off for the run — including the error lines Nest's testing logger would still print — and the gateway's `logback-test.xml` keeps its Maven tests quiet the same way. `packages/testing/src/no-console.ts` fails a test that calls `console.error`, `console.warn` or `console.log`, naming the call; a test that expects a console line spies on it and asserts it, which also keeps it quiet. `TEST_LOGS=1` and `TEST_LOG_LEVEL=INFO` let the output through. One allowance exists, for a line we don't own: storage-service's e2e accepts firebase-admin's `credentials` deprecation warning, and fails a file where it doesn't appear, so the allowance goes when the upstream fixes it (`services/storage-service/test/utils/expected-console.ts`). Assert on what the code returns, sends or records, never on what it printed.
 
 ### 13.1 Naming
 

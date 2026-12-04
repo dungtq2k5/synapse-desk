@@ -1,6 +1,6 @@
 # 0053 — Every query on tenant data goes through a tenant-scoped client
 
-**Status:** accepted · **Code:** `packages/nest-common/src/utils/tenant-client.ts` (`TenantRule`, `UNSCOPED_REASONS`, `scopedArgs`), each service's `PrismaService` (`scoped`, `unscoped`), `packages/config/src/tenant-client.spec.ts` (the guard), each service's `tenant-probe.e2e-spec.ts`
+**Status:** accepted · **Code:** `packages/nest-common/src/utils/tenant-client.ts` (`TenantRule`, `UNSCOPED_REASONS`, `scopedArgs`), each service's `PrismaService` (`scoped`, `unscoped`), `packages/repo-guards/src/tenant-client.spec.ts` (the guard), each service's `tenant-probe.e2e-spec.ts`
 
 ## Decision
 
@@ -16,7 +16,7 @@ A Super Admin gets no tenant filter. A background job working for one tenant use
 
 **The bare client is `prisma.unscoped(reason)`,** where `reason` comes from a closed list (`UNSCOPED_REASONS`: a cross-tenant job, the platform console, schema and seeding, a caller with no tenant yet, the caller's own account, the shared catalog, a globally unique key, a job by row id).
 
-**A guard holds it** (`packages/config`): outside the files and functions it lists, it fails on a direct use of the bare client, an `unscoped(...)`, raw SQL, or a nested `connect`/`set` on a tenant relation. Raw SQL on a tenant table takes the organization id as a bound parameter.
+**A guard holds it** (`packages/repo-guards`): outside the files and functions it lists, it fails on a direct use of the bare client, an `unscoped(...)`, raw SQL, or a nested `connect`/`set` on a tenant relation. Raw SQL on a tenant table takes the organization id as a bound parameter.
 
 **A probe proves it:** each Prisma service's e2e suite calls every id-taking RPC (listed from the proto files) as tenant B on tenant A's ids, and expects the answer for a missing id, no A rows in B's lists, and A's rows unchanged. The contract suite proves each gateway forwards the token's tenant and maps a peer's not-found to one 404.
 
