@@ -332,9 +332,51 @@ describe('the ticket list for an agent', () => {
       expect(listCalls(calls).at(-1)!.has('status')).toBe(false),
     );
 
-    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    await user.click(screen.getByRole('button', { name: /^Reset/ }));
     expect(await screen.findByText('3 tickets')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Reset/ })).toBeNull();
+  });
+
+  it('says how many filters are on, in the Reset button', async () => {
+    const { user } = show({
+      'GET /api/v1/users/me': me(AGENT),
+      'GET /api/v1/tickets': page(THREE),
+      'GET /api/v1/users': ok({ items: [], meta: {} }),
+      'GET /api/v1/departments': ok({ items: [], meta: {} }),
+    });
+    await screen.findByText('3 tickets');
+    expect(screen.queryByRole('button', { name: /^Reset/ })).toBeNull();
+
+    await user.click(screen.getByRole('combobox', { name: 'Status' }));
+    await user.click(await screen.findByRole('option', { name: 'Open' }));
+    expect(
+      await screen.findByRole('button', { name: 'Reset 1 filter' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: 'Priority' }));
+    await user.click(await screen.findByRole('option', { name: 'High' }));
+    expect(
+      await screen.findByRole('button', { name: 'Reset 2 filters' }),
+    ).toBeInTheDocument();
+  });
+
+  it('clears the search from its own button', async () => {
+    const { calls, user } = show({
+      'GET /api/v1/users/me': me(['ticket.read.all']),
+      'GET /api/v1/tickets': () =>
+        asked().has('searchTerm') ? page([]) : page(THREE),
+    });
+    await screen.findByText('3 tickets');
+    const box = screen.getByRole('combobox', { name: 'Search tickets' });
+    await user.type(box, 'toner');
+    expect(
+      await screen.findByRole('heading', { name: 'No tickets match' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(box).toHaveValue('');
+    expect(await screen.findByText('3 tickets')).toBeInTheDocument();
+    expect(listCalls(calls).at(-1)!.has('searchTerm')).toBe(false);
   });
 
   it('shows the agent their own tickets with "Assigned to me"', async () => {

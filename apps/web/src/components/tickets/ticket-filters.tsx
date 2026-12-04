@@ -10,9 +10,10 @@ import {
   SearchIcon,
   Trash2Icon,
   UserIcon,
+  XIcon,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -75,7 +76,10 @@ export function TicketFilters({
   const set = <K extends keyof Filters>(key: K, value: string) =>
     onChange({ ...filters, [key]: value === ALL ? undefined : value });
   const mine = Boolean(user && filters.assigneeId === user.id);
-  const active = Object.values(filters).some((value) => value !== undefined);
+  const activeCount = Object.values(filters).filter(
+    (value) => value !== undefined,
+  ).length;
+  const active = activeCount > 0;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -154,12 +158,19 @@ export function TicketFilters({
         <Button
           variant="ghost"
           size="sm"
+          aria-label={`Reset ${activeCount} ${activeCount === 1 ? 'filter' : 'filters'}`}
           onClick={() => {
             setSearch('');
             onChange({});
           }}
         >
           Reset
+          <span
+            aria-hidden
+            className="rounded-full bg-muted px-1.5 text-xs tabular-nums"
+          >
+            {activeCount}
+          </span>
         </Button>
       )}
     </div>
@@ -272,6 +283,7 @@ function FindByNumber({
   const router = useRouter();
   const listId = useId();
   const optionId = useId();
+  const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(true);
   const found = useTicketsControllerGetByNumberV1(number ?? 0, {
     query: { enabled: number !== null, retry: false, staleTime: 30_000 },
@@ -288,6 +300,7 @@ function FindByNumber({
         className="absolute top-2.5 left-3 size-4 text-muted-foreground"
       />
       <Input
+        ref={input}
         type="search"
         role="combobox"
         aria-label={label}
@@ -296,7 +309,7 @@ function FindByNumber({
         aria-autocomplete="list"
         aria-activedescendant={showing && ticket ? optionId : undefined}
         placeholder={label}
-        className="pl-9"
+        className={search ? 'pr-8 pl-9' : 'pl-9'}
         value={search}
         onChange={(event) => {
           setOpen(true);
@@ -313,6 +326,19 @@ function FindByNumber({
         onBlur={() => setOpen(false)}
         onFocus={() => setOpen(true)}
       />
+      {search && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => {
+            onSearch('');
+            input.current?.focus();
+          }}
+        >
+          <XIcon aria-hidden className="size-4" />
+        </button>
+      )}
       <ul
         id={listId}
         role="listbox"
