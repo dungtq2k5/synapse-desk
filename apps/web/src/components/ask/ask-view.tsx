@@ -52,7 +52,7 @@ import { cn } from '@/lib/utils';
 import { ALLOWED_ATTACHMENT_MIME_TYPES } from '@synapsedesk/contracts';
 import { PageColumn } from '@/components/shell/page-column';
 
-const MESSAGE_MAX = 20_000;
+export const MESSAGE_MAX = 20_000;
 /** Where Knowledge leaves a question for "Ask as a conversation". */
 const HANDOFF = 'synapsedesk.ask';
 
@@ -103,6 +103,8 @@ export function AskView() {
   const errorId = useId();
   const title = titleFrom(question);
   const mac = useMac();
+  const remaining = MESSAGE_MAX - question.length;
+  const nearLimit = remaining <= 1_000;
 
   useEffect(() => {
     try {
@@ -272,6 +274,21 @@ export function AskView() {
                 'Ctrl+Enter to send'
               )}
             </span>
+            {nearLimit && (
+              <span
+                aria-live="polite"
+                className={cn(
+                  'text-xs tabular-nums',
+                  remaining === 0
+                    ? 'text-destructive'
+                    : 'text-muted-foreground',
+                )}
+              >
+                {remaining === 0
+                  ? 'No characters left'
+                  : `${remaining} ${remaining === 1 ? 'character' : 'characters'} left`}
+              </span>
+            )}
             <Button
               type="submit"
               className="ml-auto"

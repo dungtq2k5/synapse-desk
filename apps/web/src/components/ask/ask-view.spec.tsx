@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { sendFile } from '@/lib/upload';
 import { fail, ok, stubApi, type Reply } from '@/test/api';
-import { AskView, handOffQuestion } from './ask-view';
+import { AskView, handOffQuestion, MESSAGE_MAX } from './ask-view';
 
 const push = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
@@ -181,6 +181,25 @@ describe('Ask', () => {
     expect(calls.map(({ url }) => url)).not.toContain(
       '/api/v1/tickets/attachments/upload-url',
     );
+  });
+
+  it('counts the characters left as the limit nears, and says when none are', () => {
+    show();
+    const box = screen.getByRole('textbox', { name: 'Your question' });
+    fireEvent.change(box, {
+      target: { value: 'a'.repeat(MESSAGE_MAX - 1_000) },
+    });
+    expect(screen.getByText('1000 characters left')).toBeInTheDocument();
+
+    fireEvent.change(box, {
+      target: { value: 'a'.repeat(MESSAGE_MAX - 1) },
+    });
+    expect(screen.getByText('1 character left')).toBeInTheDocument();
+
+    fireEvent.change(box, {
+      target: { value: 'a'.repeat(MESSAGE_MAX) },
+    });
+    expect(screen.getByText('No characters left')).toBeInTheDocument();
   });
 
   it('refuses a question too short to title, and sends nothing', async () => {
