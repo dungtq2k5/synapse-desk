@@ -51,6 +51,16 @@ export function mayName(flagged: Audience, named: Audience): boolean {
   return flagged.departmentIds.every((id) => reached.has(id));
 }
 
+/**
+ * Raised between two judge calls when the worker began closing. The verdicts
+ * so far are kept, so the run that resumes the check judges only the rest.
+ */
+export class ConflictCheckInterrupted extends Error {
+  constructor(documentId: string) {
+    super(`The conflict check of ${documentId} stopped: the worker is closing`);
+  }
+}
+
 /** A judged pair that conflicts: the other document and the two passages. */
 type Conflict = {
   otherId: string;
@@ -87,9 +97,11 @@ export class ConflictCheckService {
   /**
    * Checks one document.
    *
+   * @param closing aborted when the worker begins closing: the check stops
+   *   before its next judge call ({@link ConflictCheckInterrupted}).
    * @returns whether the check completed.
    */
-  async check(documentId: string): Promise<boolean> {
+  async check(documentId: string, closing?: AbortSignal): Promise<boolean> {
     const document = await this.prisma
       .unscoped('job by row id')
       .document.findFirst({
@@ -107,6 +119,7 @@ export class ConflictCheckService {
       organizationId,
       documentId,
       document.title,
+      closing,
     );
     if (!conflicts) return false;
 
@@ -221,6 +234,10 @@ export class ConflictCheckService {
    * {@link CONFLICT_PAIRS_PER_DOCUMENT} pairs overall go to the judge. One
    * conflict per other document, the most confident.
    *
+   * **Each verdict is kept as the judge gives it** (`conflict_verdicts`), and a
+   * pair already judged isn't judged again: a check stopped at the cap, by a
+   * judge failure or by a closing worker pays for each pair once.
+   *
    * @returns the conflicts, or `null` when the check stopped: at the AI cap
    *   or on a judge failure.
    */
@@ -228,6 +245,7 @@ export class ConflictCheckService {
     organizationId: string,
     documentId: string,
     title: string,
+    closing?: AbortSignal,
   ): Promise<Conflict[] | null> {
     const chunks = await this.prisma
       .scoped(systemContext(organizationId))
@@ -280,36 +298,39 @@ export class ConflictCheckService {
       });
     const others = new Map(otherChunks.map((chunk) => [chunk.id, chunk]));
 
+    const db = this.prisma.scoped(systemContext(organizationId));
+    const kept = new Map(
+      (
+        await db.conflictVerdict.findMany({
+          where: {
+            OR: chosen.map((pair) => ({
+              chunkId: pair.chunkId,
+              otherChunkId: pair.otherChunkId,
+            })),
+          },
+        })
+      ).map((verdict) => [
+        `${verdict.chunkId}|${verdict.otherChunkId}`,
+        verdict,
+      ]),
+    );
+
     const best = new Map<string, Conflict>();
     for (const pair of chosen) {
       const other = others.get(pair.otherChunkId);
       if (!other) continue;
 
-      const decision = await this.ledger.checkBudget(
-        organizationId,
-        AiSurface.DOCUMENT_CONFLICT_CHECK,
-        systemContext(organizationId),
-      );
-      if (!decision.allowed) {
-        this.logger.log(
-          `Conflict check of ${documentId} stopped: the organization is at the AI cap`,
-        );
-        return null;
-      }
-
-      let verdict: JudgeConflictResponse;
-      try {
-        verdict = await this.rag.judgeConflict(
+      const verdict =
+        kept.get(`${pair.chunkId}|${pair.otherChunkId}`) ??
+        (await this.judge(
           organizationId,
+          documentId,
+          pair,
           { documentTitle: title, text: texts.get(pair.chunkId) ?? '' },
           { documentTitle: other.document.title, text: other.contentText },
-        );
-      } catch (error) {
-        this.logger.warn(
-          `Conflict check of ${documentId} stopped: ${formatErrorMsg(error)}`,
-        );
-        return null;
-      }
+          closing,
+        ));
+      if (!verdict) return null;
 
       if (
         !verdict.conflicting ||
@@ -330,6 +351,65 @@ export class ConflictCheckService {
     }
 
     return [...best.values()];
+  }
+
+  /**
+   * One pair, judged and kept; `null` when the check must stop (the AI cap,
+   * or a judge failure).
+   */
+  private async judge(
+    organizationId: string,
+    documentId: string,
+    pair: { chunkId: string; otherChunkId: string },
+    first: { documentTitle: string; text: string },
+    second: { documentTitle: string; text: string },
+    closing?: AbortSignal,
+  ): Promise<JudgeConflictResponse | null> {
+    // Before the call, never inside it: the judge's call is billed.
+    if (closing?.aborted) throw new ConflictCheckInterrupted(documentId);
+
+    const decision = await this.ledger.checkBudget(
+      organizationId,
+      AiSurface.DOCUMENT_CONFLICT_CHECK,
+      systemContext(organizationId),
+    );
+    if (!decision.allowed) {
+      this.logger.log(
+        `Conflict check of ${documentId} stopped: the organization is at the AI cap`,
+      );
+      return null;
+    }
+
+    let verdict: JudgeConflictResponse;
+    try {
+      verdict = await this.rag.judgeConflict(organizationId, first, second);
+    } catch (error) {
+      this.logger.warn(
+        `Conflict check of ${documentId} stopped: ${formatErrorMsg(error)}`,
+      );
+      return null;
+    }
+
+    // Kept before it is used: a check stopped after this pair won't pay for
+    // it again. A kill between the judge's charge and this write repeats
+    // one judge call (known gap 79's accepted residue).
+    await this.prisma
+      .scoped(systemContext(organizationId))
+      .conflictVerdict.createMany({
+        data: [
+          {
+            organizationId,
+            chunkId: pair.chunkId,
+            otherChunkId: pair.otherChunkId,
+            conflicting: verdict.conflicting,
+            confidence: verdict.confidence,
+            detail: verdict.detail,
+          },
+        ],
+        skipDuplicates: true,
+      });
+
+    return verdict;
   }
 
   /**

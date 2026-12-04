@@ -15,7 +15,11 @@ import {
   QUOTA_ALERT_THRESHOLDS,
   systemContext,
 } from '@synapsedesk/contracts';
-import { isSameText, withHttpStatus } from '@synapsedesk/core';
+import {
+  isSameText,
+  isUniqueConstraintViolation,
+  withHttpStatus,
+} from '@synapsedesk/core';
 import { formatErrorMsg, requireTenant } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
@@ -37,7 +41,35 @@ export type AiGenerationEntry = {
   content?: string | null;
   retrievedChunkIds?: string[];
   citedChunkIds?: string[];
+  /**
+   * The unit of work this call pays for, when a retry can repeat it (see
+   * {@link embeddingBillingKey}). A second call under a key already billed is
+   * neither charged nor billed: its row is kept, unbilled.
+   */
+  billingKey?: string;
 };
+
+/**
+ * The partial unique index that allows one BILLED row per billing key. Lives
+ * in `database.seeder.ts` (conventions §7).
+ */
+export const BILLED_KEY_INDEX = 'ai_generations_billed_key';
+
+/**
+ * The billing key of one ingestion embedding batch: the job, the model and
+ * the batch's first chunk index. Stable across every retry of the same job
+ * (written batches form a prefix, so a retried batch starts at the same
+ * index); a new job, such as a reindex or a manual retry, is new work.
+ *
+ * @example embeddingBillingKey('5f0…', 'gemini-embedding-001', 32) // 'embedding:5f0…:gemini-embedding-001:32'
+ */
+export function embeddingBillingKey(
+  ingestionJobId: string,
+  model: string,
+  firstChunkIndex: number,
+): string {
+  return `embedding:${ingestionJobId}:${model}:${firstChunkIndex}`;
+}
 
 /**
  * Every LLM and embedding call goes through this. There is no other write path.
@@ -174,6 +206,7 @@ export class AiLedgerService {
     organizationId: string,
     costMicros: bigint,
     context: CallerContext,
+    billingKey?: string,
   ): Promise<void> {
     const entitlement = await this.authReference.getAiEntitlement(context);
 
@@ -182,6 +215,7 @@ export class AiLedgerService {
         organizationId,
         entitlement.billingCycleStart,
         costMicros,
+        billingKey,
       );
 
       // Fire-and-forget: a notification that fails must not fail the request
@@ -211,6 +245,11 @@ export class AiLedgerService {
    * caller needs it in the response body (`generatedFromId` closes the draft
    * acceptance loop) and awaiting a durable write for an id we already know
    * would put a Postgres round trip on the streaming path.
+   *
+   * **A repeat of a unit already billed is kept, unbilled.** The call
+   * happened, so its row stays on the ledger with its cost; `billed = false`
+   * keeps it out of spend. The index refuses a second BILLED row for the key,
+   * never the row, and its refusal is the one line that names the repeat.
    */
   record(entry: AiGenerationEntry): string {
     const id = randomUUID();
@@ -218,26 +257,41 @@ export class AiLedgerService {
     const costMicros = this.safeCost(entry);
 
     const db = this.prisma.scoped(systemContext(entry.organizationId));
+    const write = (
+      chunks: { retrieved: string[]; cited: string[] },
+      billed: boolean,
+    ) =>
+      db.aiGeneration.create({
+        data: {
+          id,
+          organizationId: entry.organizationId,
+          userId: entry.userId ?? null,
+          ticketId: entry.ticketId ?? null,
+          purpose: entry.purpose,
+          modelName: entry.modelName,
+          promptTokens: entry.promptTokens,
+          completionTokens: entry.completionTokens,
+          estimatedCostMicros: costMicros,
+          latencyMs: entry.latencyMs ?? null,
+          status: entry.status ?? AiGenerationStatus.SUCCESS,
+          content: entry.content ?? null,
+          retrievedChunkIds: chunks.retrieved,
+          citedChunkIds: chunks.cited,
+          billingKey: entry.billingKey ?? null,
+          billed,
+        },
+      });
 
     void this.ownChunks(db, entry)
-      .then(({ retrieved, cited }) =>
-        db.aiGeneration.create({
-          data: {
-            id,
-            organizationId: entry.organizationId,
-            userId: entry.userId ?? null,
-            ticketId: entry.ticketId ?? null,
-            purpose: entry.purpose,
-            modelName: entry.modelName,
-            promptTokens: entry.promptTokens,
-            completionTokens: entry.completionTokens,
-            estimatedCostMicros: costMicros,
-            latencyMs: entry.latencyMs ?? null,
-            status: entry.status ?? AiGenerationStatus.SUCCESS,
-            content: entry.content ?? null,
-            retrievedChunkIds: retrieved,
-            citedChunkIds: cited,
-          },
+      .then((chunks) =>
+        write(chunks, true).catch((error: unknown) => {
+          if (!isUniqueConstraintViolation(error, BILLED_KEY_INDEX)) {
+            throw error;
+          }
+          this.logger.warn(
+            `Charge for ${entry.billingKey} already booked; recorded unbilled (${costMicros} micros)`,
+          );
+          return write(chunks, false);
         }),
       )
       .catch((error: unknown) => {
@@ -304,19 +358,16 @@ export class AiLedgerService {
     entry: AiGenerationEntry,
     context: CallerContext,
   ): Promise<string> {
-    await this.charge(entry.organizationId, this.safeCost(entry), context);
+    await this.charge(
+      entry.organizationId,
+      this.safeCost(entry),
+      context,
+      entry.billingKey,
+    );
 
     return this.record(entry);
   }
 
-  /**
-   * Re-derives the true spend from the ledger and corrects the counter.
-   *
-   * The ledger is the definition; Redis is the fast answer. This is what makes
-   * a swallowed `record()` failure recoverable rather than permanent — and it
-   * is why the invariant worth testing is "reconciliation converges", not "the
-   * two always agree".
-   */
   /**
    * Classifies a draft the agent actually sent — the acceptance loop's close.
    *
@@ -373,23 +424,6 @@ export class AiLedgerService {
     });
 
     return outcome;
-  }
-
-  async reconcile(
-    organizationId: string,
-    billingCycleStart: Date,
-  ): Promise<bigint> {
-    const result = await this.prisma
-      .scoped(systemContext(organizationId))
-      .aiGeneration.aggregate({
-        where: { createdAt: { gte: billingCycleStart } },
-        _sum: { estimatedCostMicros: true },
-      });
-
-    const trueSpend = result._sum.estimatedCostMicros ?? 0n;
-    await this.counter.reconcile(organizationId, billingCycleStart, trueSpend);
-
-    return trueSpend;
   }
 
   /**

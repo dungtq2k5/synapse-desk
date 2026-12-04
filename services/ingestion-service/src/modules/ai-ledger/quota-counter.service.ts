@@ -69,11 +69,32 @@ export class QuotaCounterService {
     organizationId: string,
     billingCycleStart: Date,
     costMicros: bigint,
+    billingKey?: string,
   ): Promise<bigint> {
     if (costMicros <= 0n)
       return this.spentMicros(organizationId, billingCycleStart);
 
     const key = quotaCounterKey(organizationId, billingCycleStart);
+
+    if (billingKey) {
+      // **One script, so the mark and the increment can't be split.** A unit
+      // already charged this cycle is not charged again; the ledger's
+      // unbilled row is what logs the repeat, so this skip is silent. The
+      // mark is the fast copy of the ledger's billed row, and reconciliation
+      // realigns the two if Redis loses it.
+      const total = (await this.redis.eval(
+        CHARGE_ONCE,
+        2,
+        key,
+        // Its own prefix, not under `quota:`: the counters are the only
+        // keys there.
+        `quota-billed:${organizationId}:${billingCycleStart.getTime() / 1000}:${billingKey}`,
+        costMicros.toString(),
+        COUNTER_TTL_SECONDS,
+      )) as number | null;
+
+      return BigInt(total ?? 0);
+    }
 
     const [incremented] = await this.redis
       .multi()
@@ -125,3 +146,17 @@ export class QuotaCounterService {
  * ever read again do not accumulate forever.
  */
 const COUNTER_TTL_SECONDS = 70 * 24 * 60 * 60;
+
+/**
+ * Marks the unit (KEYS[2]) and increments the counter (KEYS[1]) by ARGV[1],
+ * both expiring with the counter (ARGV[2]); a unit already marked increments
+ * nothing. Returns the counter either way.
+ */
+const CHARGE_ONCE = `
+if redis.call('SET', KEYS[2], '1', 'NX', 'EX', ARGV[2]) then
+  local total = redis.call('INCRBY', KEYS[1], ARGV[1])
+  redis.call('EXPIRE', KEYS[1], ARGV[2])
+  return total
+end
+return tonumber(redis.call('GET', KEYS[1]) or '0')
+`;

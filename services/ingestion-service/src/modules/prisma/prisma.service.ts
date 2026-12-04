@@ -23,6 +23,7 @@ export const TENANT_RULES = {
   DocumentChunk: { kind: 'tenant' },
   IngestionJob: { kind: 'tenant' },
   DocumentFlag: { kind: 'tenant' },
+  ConflictVerdict: { kind: 'tenant' },
   AiGeneration: { kind: 'tenant' },
   AiGenerationDailyStat: { kind: 'tenant' },
   LimitAlertGeneration: { kind: 'tenant' },

@@ -205,7 +205,7 @@ describe('the schema contract', () => {
         read(`services/${service}/src/modules/prisma/database.seeder.ts`),
       );
 
-    it('extracts twenty-five named objects plus one extension — the floor', () => {
+    it('extracts twenty-six named objects plus one extension — the floor', () => {
       // auth 9, ticket 6, ingestion 7 (six indexes and `btree_gin`),
       // notification 4 = 26.
       //
@@ -238,7 +238,7 @@ describe('the schema contract', () => {
         .join('\n')
         .match(/CREATE EXTENSION/gi);
 
-      expect(named).toHaveLength(25);
+      expect(named).toHaveLength(26);
       expect(extensions?.length).toBe(1);
     });
 

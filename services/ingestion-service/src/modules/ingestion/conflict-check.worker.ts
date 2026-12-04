@@ -1,12 +1,16 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
-import { Job } from 'bullmq';
+import { DelayedError, Job } from 'bullmq';
 import { QdrantService } from '../qdrant/qdrant.service';
 import {
   CONFLICT_CHECK_JOB_NAME,
   CONFLICT_CHECK_QUEUE,
 } from '@synapsedesk/contracts';
-import { ConflictCheckService } from './conflict-check.service';
+import {
+  ConflictCheckInterrupted,
+  ConflictCheckService,
+} from './conflict-check.service';
+import { closingSignal } from './closing-signal';
 import type { ConflictCheckJobData } from './conflict-check-queue.service';
 
 /**
@@ -35,6 +39,17 @@ export class ConflictCheckWorker extends WorkerHost {
     // Held, not failed, while the configured model has no complete collection.
     await this.qdrant.holdUnlessReady(job, token);
 
-    await this.conflicts.check(job.data.documentId);
+    const closing = closingSignal(this.worker);
+    try {
+      await this.conflicts.check(job.data.documentId, closing.signal);
+    } catch (error) {
+      if (!(error instanceof ConflictCheckInterrupted)) throw error;
+      // Stopped between judge calls by a shutdown: back in the queue without
+      // using its one attempt; the resumed check judges only the rest.
+      await job.moveToDelayed(Date.now(), token);
+      throw new DelayedError();
+    } finally {
+      closing.release();
+    }
   }
 }

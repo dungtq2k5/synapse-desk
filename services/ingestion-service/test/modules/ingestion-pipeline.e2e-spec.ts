@@ -17,6 +17,7 @@ import {
   UNKNOWN_EXTENSION,
   QDRANT_PAYLOAD_FIELDS,
   SupersededReason,
+  quotaCounterKey,
 } from '@synapsedesk/contracts';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -51,7 +52,11 @@ import { RateLimited } from '../../src/modules/embeddings/embedding.contract';
 import { DocumentEventPublisher } from '../../src/modules/events/document-event.publisher';
 import { DocumentFlagsService } from '../../src/modules/document-flags/document-flags.service';
 import { OcrService } from '../../src/modules/ingestion/ocr.service';
-import { QdrantService } from '../../src/modules/qdrant/qdrant.service';
+import {
+  ChunkPoint,
+  QdrantService,
+} from '../../src/modules/qdrant/qdrant.service';
+import { QuotaReconciliationJob } from '../../src/modules/scheduled/quota-reconciliation.job';
 import { PrismaService } from '../../src/modules/prisma/prisma.service';
 import { StorageReferenceService } from '../../src/modules/storage-client/storage-reference.service';
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
@@ -1296,6 +1301,81 @@ describe('The ingestion pipeline (e2e)', () => {
     });
   });
 
+  describe('the billing key (known gap 79)', () => {
+    const counterNow = async () =>
+      BigInt(
+        (await redis.get(
+          quotaCounterKey(tenant.organizationId, CYCLE_START),
+        )) ?? '0',
+      );
+    const billedSum = async () =>
+      (
+        await fx.prisma.aiGeneration.aggregate({
+          where: { billed: true },
+          _sum: { estimatedCostMicros: true },
+        })
+      )._sum.estimatedCostMicros ?? 0n;
+
+    it('29. **a batch cut after its charge is retried without a second charge; every provider call stays on the ledger**', async () => {
+      downloadObject.mockResolvedValue(markdownFixture(40));
+      // The cut: the second batch is charged and recorded, then its upsert
+      // fails, and BullMQ's next attempt embeds it again.
+      const upsert = qdrant.upsertChunks.bind(qdrant);
+      let upserts = 0;
+      faults.replace(qdrant, 'upsertChunks', (points: ChunkPoint[]) => {
+        upserts += 1;
+        if (upserts === 2) return Promise.reject(new Error('qdrant blinked'));
+        return upsert(points);
+      });
+      const data = await queueDocument();
+
+      await expect(processor.process(data, false)).rejects.toThrow(
+        'qdrant blinked',
+      );
+      await expect(processor.process(data)).resolves.toBe('INDEXED');
+
+      const calls = fx.embeddings.calls.length;
+      const batches = calls - 1;
+      expect(batches).toBeGreaterThan(1);
+      await waitFor(
+        async () => (await fx.prisma.aiGeneration.count()) === calls,
+      );
+      expect(
+        await fx.prisma.aiGeneration.count({ where: { billed: true } }),
+      ).toBe(batches);
+      expect(
+        await fx.prisma.aiGeneration.count({ where: { billed: false } }),
+      ).toBe(1);
+
+      const billed = await billedSum();
+      expect(await counterNow()).toBe(billed);
+      await fx.moduleRef
+        .get(QuotaReconciliationJob)
+        .reconcile(tenant.organizationId, CYCLE_START);
+      expect(await counterNow()).toBe(billed);
+    });
+
+    it('30. **A real second version is charged again**', async () => {
+      const data = await queueDocument();
+      await expect(processor.process(data)).resolves.toBe('INDEXED');
+      const first = await counterNow();
+
+      // A reindex of the same file: a new job, so new keys.
+      await expect(processor.process(await requeue(data))).resolves.toBe(
+        'INDEXED',
+      );
+
+      await waitFor(
+        async () =>
+          (await fx.prisma.aiGeneration.count()) === fx.embeddings.calls.length,
+      );
+      expect(await counterNow()).toBe(first * 2n);
+      expect(
+        await fx.prisma.aiGeneration.count({ where: { billed: false } }),
+      ).toBe(0);
+    });
+  });
+
   describe('the budget cap', () => {
     it('10. Leaves the job QUEUED rather than FAILED when the tenant is at the cap', async () => {
       // RDM §1.14. A tenant who overspent on chat must not also lose document
@@ -1828,6 +1908,76 @@ describe('The ingestion pipeline (e2e)', () => {
 
       const retried = fx.embeddings.calls.flatMap((batch) => batch.texts);
       expect(retried).toHaveLength(total - EMBEDDING_BATCH_SIZE);
+    });
+  });
+
+  describe('a closing worker (known gap 79)', () => {
+    it('27. **stops between batches: the written batch stays, and the next run calls the provider only for the rest**', async () => {
+      downloadObject.mockResolvedValue(markdownFixture(40));
+      const charge = faults.spy(fx.moduleRef.get(AiLedgerService), 'charge');
+      const closing = new AbortController();
+      const real = fx.embeddings.embedBatch.bind(fx.embeddings);
+      // The shutdown begins while the first batch is in flight.
+      faults.replace(
+        fx.embeddings,
+        'embedBatch',
+        async (texts: string[], model: string) => {
+          closing.abort();
+          return real(texts, model);
+        },
+      );
+      const data = await queueDocument();
+
+      await expect(
+        processor.process(data, false, closing.signal),
+      ).resolves.toBe(INGESTION_OUTCOMES.INTERRUPTED);
+
+      const total = await fx.prisma.documentChunk.count({
+        where: { documentId: data.documentId },
+      });
+      expect(total).toBeGreaterThan(EMBEDDING_BATCH_SIZE);
+      expect(
+        await fx.prisma.documentChunk.count({
+          where: { documentId: data.documentId, vectorPointId: { not: null } },
+        }),
+      ).toBe(EMBEDDING_BATCH_SIZE);
+      expect(fx.embeddings.calls).toHaveLength(1);
+      expect(charge).toHaveBeenCalledTimes(1);
+      const job = await fx.prisma.ingestionJob.findUniqueOrThrow({
+        where: { id: data.ingestionJobId },
+      });
+      // Plain QUEUED: a shutdown isn't a problem with the file, and the web
+      // reads RETRYING and an error code as one.
+      expect(job).toMatchObject({
+        status: IngestionJobStatus.QUEUED,
+        waitingReason: null,
+        errorLog: null,
+        errorCode: null,
+        failedStage: null,
+      });
+
+      // The replacement stays; with no signal on this run, its abort is moot.
+      fx.embeddings.reset();
+      await expect(processor.process(data)).resolves.toBe('INDEXED');
+
+      const resumed = fx.embeddings.calls.flatMap((batch) => batch.texts);
+      expect(resumed).toHaveLength(total - EMBEDDING_BATCH_SIZE);
+    });
+
+    it('28. **cuts a rate-limit wait short, with nothing charged**', async () => {
+      const charge = faults.spy(fx.moduleRef.get(AiLedgerService), 'charge');
+      const closing = new AbortController();
+      fx.embeddings.failNext = new RateLimited(60_000);
+      const data = await queueDocument();
+
+      const startedAt = Date.now();
+      const run = processor.process(data, false, closing.signal);
+      await waitFor(() => fx.embeddings.calls.length === 1);
+      closing.abort();
+
+      await expect(run).resolves.toBe(INGESTION_OUTCOMES.INTERRUPTED);
+      expect(Date.now() - startedAt).toBeLessThan(10_000);
+      expect(charge).not.toHaveBeenCalled();
     });
   });
 

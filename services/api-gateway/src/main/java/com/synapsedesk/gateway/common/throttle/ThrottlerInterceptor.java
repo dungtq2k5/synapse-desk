@@ -85,14 +85,20 @@ public class ThrottlerInterceptor implements HandlerInterceptor {
       "." +
       handlerMethod.getMethod().getName();
 
+    // A storage failure ends this request's tiers: each tier's call to a hung
+    // Redis waits out the command timeout, and three made one request wait
+    // three seconds. The rest would fail the same way.
     for (String tier : tiers) {
-      evaluate(handlerMethod, tier, route, tracker, response);
+      if (!evaluate(handlerMethod, tier, route, tracker, response)) {
+        break;
+      }
     }
 
     return true;
   }
 
-  private void evaluate(
+  /** Evaluates one tier; false when the storage failed and the request was let through. */
+  private boolean evaluate(
     HandlerMethod handlerMethod,
     String tier,
     String route,
@@ -114,7 +120,7 @@ public class ThrottlerInterceptor implements HandlerInterceptor {
         redisFailure.getMessage()
       );
 
-      return;
+      return false;
     }
 
     long resetSeconds = remainingTtlSeconds(key, limit.ttlMs());
@@ -141,6 +147,8 @@ public class ThrottlerInterceptor implements HandlerInterceptor {
       "X-RateLimit-Reset-" + tier,
       String.valueOf(resetSeconds)
     );
+
+    return true;
   }
 
   /**

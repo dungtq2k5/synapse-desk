@@ -7,8 +7,7 @@ import com.synapsedesk.gateway.modules.health.dto.rest.ReadinessDependenciesResp
  * `dependencies`.
  *
  * <p>An interface so that readiness stays a LIST of conditions rather than a
- * growing method. One that only reports, such as {@link RedisReadiness},
- * answers {@link #isReady} with true.
+ * growing method.
  *
  * <p><b>A peer is never a gate.</b> Every instance sees the same peer down, so
  * gating on one would remove all of them and turn one service's outage into a
@@ -19,9 +18,10 @@ import com.synapsedesk.gateway.modules.health.dto.rest.ReadinessDependenciesResp
  * that wanted a new key would have to add it there first.
  */
 public interface ReadinessGate {
-  /** True when this condition is satisfied. */
-  boolean isReady();
-
-  /** Writes this gate's state onto the response's `dependencies`. */
-  void report(ReadinessDependenciesResponseDto dependencies, boolean ready);
+  /**
+   * Checks the condition once, writes its state onto the response's
+   * `dependencies`, and answers whether it is satisfied. One call, so a probe
+   * asks a dependency once.
+   */
+  boolean check(ReadinessDependenciesResponseDto dependencies);
 }

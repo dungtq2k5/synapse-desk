@@ -2,77 +2,52 @@ package com.synapsedesk.gateway.modules.health;
 
 import com.synapsedesk.gateway.modules.health.dto.rest.ReadinessDependenciesResponseDto;
 import com.synapsedesk.gateway.modules.health.dto.rest.ReadinessDependenciesResponseDto.RedisEnum;
-import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import io.lettuce.core.RedisCommandTimeoutException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Reports Redis under {@code dependencies.redis}, and never gates on it.
+ * Readiness gates on Redis, and reports it under {@code dependencies.redis}.
  *
- * <p>Every replica shares one Redis, so a Redis outage gated on would take every
- * replica out at once — ADR 0010's rule for a peer. And nothing needs it to serve:
- * the response cache, the rate limits, the tenant status and presence each degrade
- * without it. So {@link #isReady} is always true and Redis is only reported.
+ * <p><b>Gates</b> because a replica that can't reach Redis can't keep what its
+ * routes promise: the rate limits, revoked sessions, the shared tenant status,
+ * and every socket connect and room join (netty-socketio publishes each through
+ * Redis and throws without it). Taken out of rotation, the replicas that do
+ * reach Redis serve instead. Redis is the gateway's own store, not a peer, so
+ * ADR 0010 (a peer never gates) doesn't apply. When Redis itself is down every
+ * replica goes not-ready, and the outage says so instead of looking healthy.
  *
- * <p>{@code UP} when a ping answers, {@code DOWN} when it fails, {@code UNKNOWN}
- * when it has not answered within {@link #PING_TIMEOUT}: a probe must not wait on
- * the client's own command timeout.
+ * <p>{@code UP} when a ping answers, {@code DOWN} when it fails, {@code
+ * UNKNOWN} when it doesn't answer in time; only {@code UP} is ready. The ping
+ * runs on the request thread, bounded by the client's command timeout
+ * ({@code spring.data.redis.timeout}, 1 s); a
+ * disconnected client refuses at once ({@code RedisClientConfig}).
  */
 @Component
 public class RedisReadiness implements ReadinessGate {
 
-  static final Duration PING_TIMEOUT = Duration.ofMillis(500);
-
   private final StringRedisTemplate redis;
-
-  private final ExecutorService pings = Executors.newSingleThreadExecutor(
-    task -> {
-      Thread thread = new Thread(task, "redis-readiness");
-      thread.setDaemon(true);
-      return thread;
-    }
-  );
 
   public RedisReadiness(StringRedisTemplate redis) {
     this.redis = redis;
   }
 
   @Override
-  public boolean isReady() {
-    return true;
-  }
+  public boolean check(ReadinessDependenciesResponseDto dependencies) {
+    RedisEnum state = state();
+    dependencies.redis(state);
 
-  @Override
-  public void report(
-    ReadinessDependenciesResponseDto dependencies,
-    boolean ready
-  ) {
-    dependencies.redis(state());
+    return state == RedisEnum.UP;
   }
 
   RedisEnum state() {
-    CompletableFuture<String> ping = CompletableFuture.supplyAsync(
-      () -> redis.execute(connection -> connection.ping(), true),
-      pings
-    );
     try {
-      return "PONG".equalsIgnoreCase(
-        ping.get(PING_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
-      )
-        ? RedisEnum.UP
-        : RedisEnum.DOWN;
-    } catch (TimeoutException slow) {
-      ping.cancel(true);
+      String pong = redis.execute(connection -> connection.ping(), true);
+      return "PONG".equalsIgnoreCase(pong) ? RedisEnum.UP : RedisEnum.DOWN;
+    } catch (QueryTimeoutException | RedisCommandTimeoutException slow) {
       return RedisEnum.UNKNOWN;
-    } catch (InterruptedException interrupted) {
-      Thread.currentThread().interrupt();
-      return RedisEnum.UNKNOWN;
-    } catch (java.util.concurrent.ExecutionException failed) {
+    } catch (RuntimeException failed) {
       return RedisEnum.DOWN;
     }
   }

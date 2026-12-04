@@ -142,6 +142,37 @@ class OrganizationStatusServiceTest {
     verify(values, never()).set(any(), any(), any(Duration.class));
   }
 
+  /** And says so (known gap 80): the line is on `FAIL_OPEN_LINES`. */
+  @Test
+  void anUnreadableGenerationIsLogged() {
+    when(values.get(GENERATION_KEY)).thenThrow(
+      new IllegalStateException("redis is down")
+    );
+    peerSays(OrgStatus.ORG_STATUS_ACTIVE, false);
+    ch.qos.logback.classic.Logger logger =
+      (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(
+        OrganizationStatusService.class
+      );
+    ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logged =
+      new ch.qos.logback.core.read.ListAppender<>();
+    logged.start();
+    logger.addAppender(logged);
+    ch.qos.logback.classic.Level level = logger.getLevel();
+    logger.setLevel(ch.qos.logback.classic.Level.WARN);
+    try {
+      service.get(ORG);
+    } finally {
+      logger.detachAppender(logged);
+      logger.setLevel(level);
+    }
+
+    assertThat(logged.list)
+      .extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+      .containsExactly(
+        "Status generation unreadable, asking auth-service: redis is down"
+      );
+  }
+
   @Test
   void aCachedDecisionIsUsedWithoutAskingThePeer() {
     when(values.get(KEY)).thenReturn(

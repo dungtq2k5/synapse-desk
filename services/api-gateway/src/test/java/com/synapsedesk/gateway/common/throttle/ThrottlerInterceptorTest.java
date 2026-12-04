@@ -143,6 +143,27 @@ class ThrottlerInterceptorTest {
     assertThat(allowed).isTrue();
   }
 
+  /**
+   * One failed tier ends the request's tiers (known gap 80): each would wait
+   * out the client's timeout on a hung Redis, three seconds for three tiers.
+   */
+  @Test
+  void oneStorageFailureEndsTheRequestsTiers() throws NoSuchMethodException {
+    when(redis.opsForValue()).thenReturn(valueOps);
+    when(valueOps.increment(anyString())).thenThrow(
+      new org.springframework.dao.QueryTimeoutException("hung")
+    );
+    when(currentUser.verifiedSubject(request)).thenReturn(Optional.empty());
+    when(request.getHeader("X-Forwarded-For")).thenReturn(null);
+    when(request.getRemoteAddr()).thenReturn("203.0.113.9");
+
+    assertThat(
+      interceptor.preHandle(request, response, handlerFor("generalRoute"))
+    ).isTrue();
+
+    verify(valueOps, org.mockito.Mockito.times(1)).increment(anyString());
+  }
+
   @Test
   void theTrackerKeysAVerifiedCallerBySubjectNotIp()
     throws NoSuchMethodException {

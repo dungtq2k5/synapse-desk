@@ -33,8 +33,8 @@ import org.springframework.test.context.ContextConfiguration;
  * request keeps succeeding past the configured limit, because nothing is
  * counting it. Restored, it passes again.
  *
- * <p>{@code /health} carries no {@link AuthThrottle}, so it evaluates the
- * GENERAL tiers — `short`, tightened to 2 here so the row runs in three
+ * <p>{@code /version} carries no {@link AuthThrottle}, so it evaluates the
+ * GENERAL tiers (the probes skip the limiter entirely) — `short`, tightened to 2 here so the row runs in three
  * requests rather than 31. A per-test random {@code X-Forwarded-For} keeps
  * this run's bucket from colliding with a previous one still inside its TTL.
  */
@@ -64,9 +64,9 @@ class ThrottlerWiringTest {
       UUID.randomUUID().toString()
     );
 
-    HttpProbe first = HttpProbe.get(port, "/health", headers);
-    HttpProbe second = HttpProbe.get(port, "/health", headers);
-    HttpProbe third = HttpProbe.get(port, "/health", headers);
+    HttpProbe first = HttpProbe.get(port, "/version", headers);
+    HttpProbe second = HttpProbe.get(port, "/version", headers);
+    HttpProbe third = HttpProbe.get(port, "/version", headers);
 
     assertThat(first.status()).isEqualTo(200);
     assertThat(second.status()).isEqualTo(200);

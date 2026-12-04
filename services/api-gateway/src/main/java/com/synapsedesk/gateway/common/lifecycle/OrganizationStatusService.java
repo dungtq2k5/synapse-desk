@@ -214,6 +214,12 @@ public class OrganizationStatusService {
         (generation == null ? "0" : generation)
       );
     } catch (RuntimeException failure) {
+      // Loud: without the generation there is no cache, so every request asks
+      // auth-service, and an auth-service outage can't be ridden out.
+      LOG.warn(
+        "Status generation unreadable, asking auth-service: {}",
+        failure.getMessage()
+      );
       return null;
     }
   }

@@ -25,9 +25,11 @@ import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
- * A Redis outage costs the gateway nothing but Redis: it boots, it is ready, and
- * its routes answer at once — with Redis down from the start, and with Redis lost
- * after boot.
+ * A Redis outage takes the gateway out of rotation, and its routes still answer
+ * at once: it boots, readiness answers 503 with {@code redis} DOWN (known gap 80:
+ * a replica that can't reach Redis can't keep what its routes promise), and a
+ * request is not held — with Redis down from the start, and with Redis lost after
+ * boot.
  *
  * <p>Redis is reached through {@link Cut}, a proxy this test can sever, in front of
  * the real Redis from {@code REDIS_URL}. Each row boots its own gateway and closes
@@ -43,21 +45,21 @@ class RedisOutageIT {
   private static final Duration PROMPT = Duration.ofSeconds(10);
 
   @Test
-  void aGatewayBootedWithRedisDownIsReadyAndServes() throws Exception {
+  void aGatewayBootedWithRedisDownIsNotReadyAndServes() throws Exception {
     try (Cut redis = Cut.toRealRedis()) {
       redis.sever();
 
       try (ConfigurableApplicationContext gateway = boot(redis.url())) {
         int port = portOf(gateway);
 
-        assertReadyWithRedis(port, "DOWN");
+        assertNotReadyWithRedis(port);
         assertARouteAnswers(port);
       }
     }
   }
 
   @Test
-  void aGatewayThatLosesRedisStaysReadyAndServes() throws Exception {
+  void aGatewayThatLosesRedisGoesNotReadyAndServes() throws Exception {
     try (Cut redis = Cut.toRealRedis()) {
       try (ConfigurableApplicationContext gateway = boot(redis.url())) {
         int port = portOf(gateway);
@@ -66,7 +68,7 @@ class RedisOutageIT {
 
         redis.sever();
 
-        assertReadyWithRedis(port, "DOWN");
+        assertNotReadyWithRedis(port);
         assertARouteAnswers(port);
         assertARouteAnswers(port);
       }
@@ -187,6 +189,17 @@ class RedisOutageIT {
     assertThat(ready.data()).containsEntry("ready", true);
     assertThat(ready.data().get("dependencies")).isEqualTo(
       Map.of("redis", redis)
+    );
+  }
+
+  private static void assertNotReadyWithRedis(int port) {
+    HttpProbe ready = prompt(() -> HttpProbe.get(port, "/health/ready"));
+
+    assertThat(ready.status()).isEqualTo(503);
+    assertThat(ready.data()).containsEntry("ready", false);
+    assertThat(ready.data().get("dependencies")).isIn(
+      Map.of("redis", "DOWN"),
+      Map.of("redis", "UNKNOWN")
     );
   }
 

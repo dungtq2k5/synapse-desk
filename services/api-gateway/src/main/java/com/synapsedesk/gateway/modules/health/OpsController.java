@@ -3,7 +3,9 @@ package com.synapsedesk.gateway.modules.health;
 import com.synapsedesk.gateway.common.config.RuntimeProperties;
 import com.synapsedesk.gateway.common.lifecycle.OrgAccess;
 import com.synapsedesk.gateway.common.lifecycle.OrgAccessKind;
+import com.synapsedesk.gateway.common.openapi.ApiErrors;
 import com.synapsedesk.gateway.common.openapi.RouteSecurity;
+import com.synapsedesk.gateway.common.throttle.SkipThrottle;
 import com.synapsedesk.gateway.common.web.ApiResponse;
 import com.synapsedesk.gateway.modules.health.dto.rest.LivenessResponseDto;
 import com.synapsedesk.gateway.modules.health.dto.rest.ReadinessDependenciesResponseDto;
@@ -68,6 +70,10 @@ public class OpsController {
     this.gates = gates;
   }
 
+  // The probes never wait on the limiter: it reads Redis, and with Redis down or
+  // hung a probe held by it answered late before readiness could say why.
+  @SkipThrottle
+  @ApiErrors(throttled = false)
   @RouteSecurity(RouteSecurity.Scheme.NONE)
   @GetMapping(value = "/health", produces = { "application/json" })
   public ResponseEntity<
@@ -80,6 +86,8 @@ public class OpsController {
     return ResponseEntity.ok(ApiResponse.of(OK, "Healthy", data));
   }
 
+  @SkipThrottle
+  @ApiErrors(throttled = false)
   @RouteSecurity(RouteSecurity.Scheme.NONE)
   @GetMapping(value = "/health/ready", produces = { "application/json" })
   public ResponseEntity<
@@ -91,9 +99,7 @@ public class OpsController {
     boolean gatesReady = true;
 
     for (ReadinessGate gate : gates) {
-      boolean ready = gate.isReady();
-      gatesReady &= ready;
-      gate.report(dependencies, ready);
+      gatesReady &= gate.check(dependencies);
     }
 
     boolean ready = !draining && gatesReady;

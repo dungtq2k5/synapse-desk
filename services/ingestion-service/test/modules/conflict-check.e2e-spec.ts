@@ -17,7 +17,10 @@ import {
   TenantFixture,
 } from '../factories';
 import { AiLedgerService } from '../../src/modules/ai-ledger/ai-ledger.service';
-import { ConflictCheckService } from '../../src/modules/ingestion/conflict-check.service';
+import {
+  ConflictCheckInterrupted,
+  ConflictCheckService,
+} from '../../src/modules/ingestion/conflict-check.service';
 import { UNREADABLE_CONFLICT_DETAIL } from '../../src/modules/scheduled/document-flag-writer';
 import { ConflictCheckQueueService } from '../../src/modules/ingestion/conflict-check-queue.service';
 import { ScopeFanoutProcessor } from '../../src/modules/ingestion/scope-fanout.processor';
@@ -97,6 +100,35 @@ describe('The conflict check (e2e)', () => {
       confidence,
       detail: `This says one thing; ${otherText} says another.`,
     });
+  };
+
+  /**
+   * A new version of `document`: its passage is a new row (a new id), as a
+   * re-ingestion makes it, with the same neighbours.
+   */
+  const rewrite = async (
+    document: { id: string; chunkId: string },
+    text: string,
+  ) => {
+    const old = await fx.prisma.documentChunk.findUniqueOrThrow({
+      where: { id: document.chunkId },
+    });
+    await fx.prisma.documentChunk.delete({ where: { id: old.id } });
+    const chunk = await fx.prisma.documentChunk.create({
+      data: {
+        documentId: document.id,
+        chunkIndex: 0,
+        contentText: text,
+        tokenCount: 10,
+        vectorPointId: faker.string.uuid(),
+        organizationId: old.organizationId,
+        isOrganizationWide: old.isOrganizationWide,
+        departmentIds: old.departmentIds,
+      },
+    });
+    neighbours.set(chunk.id, neighbours.get(old.id) ?? []);
+
+    return { ...document, chunkId: chunk.id };
   };
 
   const openConflicts = () =>
@@ -248,9 +280,11 @@ describe('The conflict check (e2e)', () => {
     await conflicts.check(a.id);
     expect(await openConflicts()).toHaveLength(2);
 
-    // The judge now says they agree (A was rewritten).
+    // A was rewritten: a new passage, and the judge says they agree.
+    await rewrite(a, 'Parking is 5 a day.');
     verdicts.clear();
     await expect(conflicts.check(a.id)).resolves.toBe(true);
+    expect(judge).toHaveBeenCalledTimes(2);
 
     expect(await openConflicts()).toEqual([]);
     // B3 still holds, so the resolved flags keep the judge's sentence.
@@ -287,6 +321,9 @@ describe('The conflict check (e2e)', () => {
       where: { id: a.id },
       data: { conflictsCheckedAt: null },
     });
+    // A pair not yet judged, so the re-check needs the judge.
+    const c = await documentWith('Shifts are 10 hours.');
+    pair(a, c, 'Shifts are 10 hours.');
     verdicts.clear();
     budget.mockResolvedValue({ allowed: false, action: AtCapAction.DEFER });
 
@@ -318,6 +355,72 @@ describe('The conflict check (e2e)', () => {
       where: { id: a.id },
     });
     expect(unchecked.conflictsCheckedAt).toBeNull();
+  });
+
+  describe('kept verdicts (known gap 79)', () => {
+    it('**a re-check after a judge failure judges only the pairs it had not: each pair is paid for once**', async () => {
+      const a = await documentWith('Lunch is 30 minutes.');
+      const b = await documentWith('Lunch is 60 minutes.');
+      const c = await documentWith('Lunch is 45 minutes.');
+      pair(a, b, 'Lunch is 60 minutes.', 0.91);
+      pair(a, c, 'Lunch is 45 minutes.', 0.92);
+      const answer = judge.getMockImplementation()!;
+      judge
+        .mockImplementationOnce(answer)
+        .mockRejectedValueOnce(new Error('rag-service unavailable'));
+
+      await expect(conflicts.check(a.id)).resolves.toBe(false);
+      expect(judge).toHaveBeenCalledTimes(2);
+      expect(await fx.prisma.conflictVerdict.count()).toBe(1);
+
+      await expect(conflicts.check(a.id)).resolves.toBe(true);
+
+      expect(judge).toHaveBeenCalledTimes(3);
+      const judged = judge.mock.calls.map(
+        ([, , second]) => (second as { text: string }).text,
+      );
+      expect(new Set(judged).size).toBe(2);
+      expect(await fx.prisma.conflictVerdict.count()).toBe(2);
+      // Both conflicts, the kept one included, are raised.
+      expect(await openConflicts()).toHaveLength(4);
+    });
+
+    it('**a closing worker stops the check before its next judge call; the resumed check judges only the rest**', async () => {
+      const a = await documentWith('Desks are hot-desked.');
+      const b = await documentWith('Desks are assigned.');
+      const c = await documentWith('Desks are shared by team.');
+      pair(a, b, 'Desks are assigned.');
+      pair(a, c, 'Desks are shared by team.');
+      const closing = new AbortController();
+      const answer = judge.getMockImplementation()!;
+      judge.mockImplementationOnce((...args: unknown[]) => {
+        closing.abort();
+        return (answer as (...a: unknown[]) => unknown)(...args);
+      });
+
+      await expect(
+        conflicts.check(a.id, closing.signal),
+      ).rejects.toBeInstanceOf(ConflictCheckInterrupted);
+      expect(judge).toHaveBeenCalledTimes(1);
+      expect(await openConflicts()).toEqual([]);
+
+      await expect(conflicts.check(a.id)).resolves.toBe(true);
+      expect(judge).toHaveBeenCalledTimes(2);
+      expect(await openConflicts()).toHaveLength(4);
+    });
+
+    it('A verdict goes with its passage: a new version is judged again', async () => {
+      const a = await documentWith('Coats go in lockers.');
+      const b = await documentWith('Coats go on hooks.');
+      pair(a, b, 'Coats go on hooks.');
+      await conflicts.check(a.id);
+
+      await rewrite(a, 'Coats go in the lockers.');
+
+      expect(await fx.prisma.conflictVerdict.count()).toBe(0);
+      await conflicts.check(a.id);
+      expect(judge).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('B3 again, after a visibility change', () => {

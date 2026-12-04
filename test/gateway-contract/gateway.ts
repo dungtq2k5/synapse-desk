@@ -143,7 +143,7 @@ function isFree(port: number): Promise<boolean> {
  * — would mean parsing its log line, which is a contract this harness must not
  * depend on.
  */
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   if (SHARD > 0) {
     // Never the same port twice in one invocation, and the next free one in the block.
     for (let tried = 0; tried < 1_000; tried += 1) {
@@ -252,9 +252,13 @@ function javaJar(): string {
  *
  * @param overrides environment on top of `gateway.env` — the peer URLs, and
  * anything a row needs to change about the gateway under test.
+ * @param onSpawn called with the gateway as soon as its process starts, before
+ * it is ready: for a row that changes the world while the gateway boots (Redis
+ * coming up only after it started, for one).
  */
 export async function startGateway(
   overrides: Record<string, string> = {},
+  onSpawn?: (gateway: Gateway) => void,
 ): Promise<Gateway> {
   // Resolved once, before any port is asked for: an absent jar is a build
   // problem, never a reason to retry a launch.
@@ -315,6 +319,7 @@ export async function startGateway(
     };
     started.push({ gateway, read: 0 });
     track(gateway);
+    onSpawn?.(gateway);
 
     try {
       await waitUntilReady(baseUrl, child, output);

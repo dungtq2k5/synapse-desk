@@ -168,7 +168,9 @@ export class AiGenerationRollupJob {
                COUNT(*)::int,
                COALESCE(SUM(g.prompt_tokens), 0),
                COALESCE(SUM(g.completion_tokens), 0),
-               COALESCE(SUM(g.estimated_cost_micros), 0),
+               -- Billed cost only, as reconciliation sums it: an unbilled
+               -- repeat still counts as a generation, never as spend.
+               COALESCE(SUM(g.estimated_cost_micros) FILTER (WHERE g.billed), 0),
                -- Sum and count, so the mean is computed at read time. A stored
                -- average would weight a quiet day equally with a busy one.
                COALESCE(SUM(g.latency_ms), 0),

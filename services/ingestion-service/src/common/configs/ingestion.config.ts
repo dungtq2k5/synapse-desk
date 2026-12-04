@@ -33,6 +33,12 @@ export const INGESTION_OUTCOMES = {
    * spends the embedding budget twice more to reach the same answer.
    */
   REFUSED: 'REFUSED',
+  /**
+   * The worker began closing, and the job stopped between two embedding
+   * batches. Its written batches stay: the queue layer puts the job back
+   * without using an attempt, and the next run embeds only what is left.
+   */
+  INTERRUPTED: 'INTERRUPTED',
 } as const;
 
 export type IngestionOutcome =

@@ -49,7 +49,9 @@ export class QuotaReconciliationJob {
     const result = await this.prisma
       .scoped(systemContext(organizationId))
       .aiGeneration.aggregate({
-        where: { createdAt: { gte: cycleStart } },
+        // Billed rows only: a repeat of a unit already billed stays on the
+        // ledger, unbilled, and isn't the tenant's spend.
+        where: { createdAt: { gte: cycleStart }, billed: true },
         _sum: { estimatedCostMicros: true },
       });
 
