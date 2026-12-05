@@ -222,12 +222,25 @@ export class PlatformService {
    * Half of this is useless: an organization nobody can administer, or an admin
    * with no organization. The admin gets no password — they set one through the
    * reset flow, which is also the only thing that proves they hold the address.
+   *
+   * **It allows no email domain.** A domain joins an allowlist only on its
+   * admin's verified address there (`OrganizationsService.provenDomains`), and
+   * nobody here has one: the new admin's address is unproven, and a Super
+   * Admin's isn't the tenant's. The admin adds it in settings once verified,
+   * so a non-empty list is refused rather than dropped.
    */
   async createOrganization(
     request: CreatePlatformOrganizationRequest,
     context: CallerContext,
     origin: RequestOrigin,
   ): Promise<CreatePlatformOrganizationResponse> {
+    if (request.allowedEmailDomains.length > 0) {
+      throw new RpcException({
+        code: status.INVALID_ARGUMENT,
+        message:
+          "A new workspace can't allow an email domain yet: its admin allows one in settings, once their address there is verified.",
+      });
+    }
     const adminEmail = normalizeEmail(request.adminEmail);
     const slug = request.slug.trim().toLowerCase();
 
@@ -253,9 +266,6 @@ export class PlatformService {
               slug,
               domain: request.domain?.trim().toLowerCase() || null,
               status: OrgStatus.PENDING_ONBOARDING,
-              allowedEmailDomains: request.allowedEmailDomains.map((domain) =>
-                domain.trim().toLowerCase(),
-              ),
               // Absent keeps the free-tier value rather than 0 — a tenant created
               // with zero seats could never be used.
               ...(request.maxAgentSeats !== undefined

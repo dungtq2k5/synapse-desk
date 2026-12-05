@@ -209,26 +209,94 @@ describe('Organizations (e2e)', () => {
       expect(() => JSON.stringify(event)).not.toThrow();
     });
 
-    it('4. a free-mail domain WARNS, it does not block the write', async () => {
-      // The list of public providers can never be exhaustive, so treating it as
-      // authoritative would block legitimate niche providers while still missing
-      // others. A warning an admin reads is worth more than a blocklist that
-      // pretends.
-      const t = await seedTenantWithUser(fx.prisma);
+    /** A tenant whose admin's address is `email`, verified or not. */
+    const adminAt = (email: string, isEmailVerified = true) =>
+      seedTenantWithUser(fx.prisma, { user: { email, isEmailVerified } });
 
-      const result = await organizations.updateOrganizationSettings(
+    const allow = (
+      t: Awaited<ReturnType<typeof adminAt>>,
+      allowedEmailDomains: string[],
+    ) =>
+      organizations.updateOrganizationSettings(
         settingsRequest({
-          allowedEmailDomains: ['gmail.com'],
+          allowedEmailDomains,
           replaceAllowedEmailDomains: true,
         }),
         ctx(t),
       );
 
-      expect(result.publicDomainWarnings.length).toBeGreaterThan(0);
-      expect(result.allowedEmailDomains).toContain('gmail.com');
+    const refused = async (promise: Promise<unknown>, message: string) => {
+      const error = await promise.then(
+        () => undefined,
+        (rejection: unknown) => rejection,
+      );
+      expect(error).toBeInstanceOf(RpcException);
+      expect((error as RpcException).getError()).toEqual({
+        code: status.INVALID_ARGUMENT,
+        message,
+      });
+    };
+
+    const domainsOf = async (t: Awaited<ReturnType<typeof adminAt>>) =>
+      (
+        await fx.prisma.organization.findUniqueOrThrow({
+          where: { id: t.org.id },
+        })
+      ).allowedEmailDomains;
+
+    it('4. a free-mail domain is refused, even for an admin whose verified address is there', async () => {
+      const t = await adminAt('admin@gmail.com');
+
+      await refused(
+        allow(t, ['gmail.com']),
+        "gmail.com is a public email domain, so it can't be allowed: anyone can get an address there.",
+      );
+      expect(await domainsOf(t)).toEqual([]);
     });
 
-    it('4b. a malformed domain IS rejected — a warning is not a free pass', async () => {
+    it("4a. the stranger's path: a domain the admin holds no address on is refused", async () => {
+      // An allowlisted domain sends every later sign-up on it into this tenant,
+      // so a tenant pointing at someone else's domain collects their people.
+      const t = await adminAt('stranger@stranger.test');
+
+      await refused(
+        allow(t, ['victim.test']),
+        'You can allow victim.test only once your own address at victim.test is verified.',
+      );
+      expect(await domainsOf(t)).toEqual([]);
+    });
+
+    it("4a2. the admin's own domain is refused while their address is unverified", async () => {
+      const t = await adminAt('admin@acme.test', false);
+
+      await refused(
+        allow(t, ['acme.test']),
+        'You can allow acme.test only once your own address at acme.test is verified.',
+      );
+      expect(await domainsOf(t)).toEqual([]);
+    });
+
+    it('4a3. a verified admin allows their own domain', async () => {
+      const t = await adminAt('admin@acme.test');
+
+      const result = await allow(t, ['ACME.test ']);
+
+      expect(result.allowedEmailDomains).toEqual(['acme.test']);
+      expect(result.publicDomainWarnings).toEqual([]);
+    });
+
+    it('4a4. a domain already on the list stays without proof, so another admin can edit the rest', async () => {
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { allowedEmailDomains: ['acme.test', 'acme.example'] },
+        user: { email: 'second@elsewhere.test', isEmailVerified: true },
+      });
+
+      const result = await allow(t, ['acme.test']);
+
+      expect(result.allowedEmailDomains).toEqual(['acme.test']);
+    });
+
+    it('4b. a malformed domain IS rejected', async () => {
       const t = await seedTenantWithUser(fx.prisma);
 
       await expectRpc(

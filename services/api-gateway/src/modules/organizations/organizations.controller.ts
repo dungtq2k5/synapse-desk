@@ -182,9 +182,10 @@ export class OrganizationsController {
    * changes what the next login demands, and members without a second factor
    * get an enrolment challenge rather than a code prompt.
    *
-   * Accepted free-mail domains come back as `publicDomainWarnings` and are
-   * surfaced as a response warning: letting `gmail.com` auto-join a tenant is
-   * usually a mistake, but not one we can safely refuse on the admin's behalf.
+   * A domain the list adds needs the acting admin's verified address on it,
+   * and a free-mail domain is refused (auth-service's `provenDomains`, a 400).
+   * So `publicDomainWarnings` is always empty now, and the warning below never
+   * fires.
    */
   @ApiOperation({ summary: 'Update settings' })
   @ApiWrappedResponse(OrganizationSettingsResponseDto)

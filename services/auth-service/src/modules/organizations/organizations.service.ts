@@ -47,12 +47,17 @@ import {
   UsageUnavailableReason,
   systemContext,
 } from '@synapsedesk/contracts';
-import { isUniqueConstraintViolation, withHttpStatus } from '@synapsedesk/core';
+import {
+  extractEmailDomain,
+  isUniqueConstraintViolation,
+  withHttpStatus,
+} from '@synapsedesk/core';
 import {
   auditChanges,
   AuditPublisher,
   formatErrorMsg,
   generateInboundToken,
+  requireActor,
   requireTenant,
   LimitAlertPublisher,
 } from '@synapsedesk/nest-common';
@@ -513,14 +518,14 @@ export class OrganizationsService {
       data.enforceTwoFactor = request.enforceTwoFactor;
     }
 
-    const warnings: string[] = [];
     // A repeated field arrives as [] whether the caller sent an empty list or
     // omitted it entirely, so an explicit flag is the only way to tell "clear
     // the domains" from "do not touch them".
     if (request.replaceAllowedEmailDomains) {
-      data.allowedEmailDomains = this.normalizeDomains(
+      data.allowedEmailDomains = await this.provenDomains(
         request.allowedEmailDomains,
-        warnings,
+        existing.allowedEmailDomains,
+        context,
       );
     }
 
@@ -557,7 +562,8 @@ export class OrganizationsService {
     return {
       enforceTwoFactor: organization.enforceTwoFactor,
       allowedEmailDomains: organization.allowedEmailDomains,
-      publicDomainWarnings: warnings,
+      // A public domain is refused now, so a write never warns.
+      publicDomainWarnings: [],
       ...toLimitOverrides(organization),
       inboundToken: organization.inboundToken ?? undefined,
     };
@@ -1079,18 +1085,30 @@ export class OrganizationsService {
   }
 
   /**
-   * Free-mail domains are flagged, not rejected.
+   * The allowlist the caller asked for, each domain it adds proved.
    *
-   * The list can never be exhaustive, so treating it as authoritative would
-   * block legitimate niche providers while still missing others. A warning the
-   * admin actually reads is worth more than a blocklist that pretends.
+   * The allowlist decides who joins this tenant at sign-up, so a domain joins
+   * it only once the tenant shows it owns it: **the acting admin's own address
+   * is on that domain, and verified.** A verified address proves mail there
+   * reaches this admin. A public domain (`PUBLIC_EMAIL_DOMAINS`) is refused
+   * whoever asks, because an address there proves nothing about the domain.
+   *
+   * Only an ADDED domain is checked: one already on the list stays, so a second
+   * admin can remove one domain without proving the rest.
+   *
+   * @example await this.provenDomains(['acme.com'], [], context) // ['acme.com'] for a verified admin@acme.com
    */
-  private normalizeDomains(domains: string[], warnings: string[]): string[] {
-    const normalized = [
-      ...new Set(domains.map((domain) => domain.trim().toLowerCase())),
+  private async provenDomains(
+    requested: string[],
+    existing: string[],
+    context: CallerContext,
+  ): Promise<string[]> {
+    const domains = [
+      ...new Set(requested.map((domain) => domain.trim().toLowerCase())),
     ].filter(Boolean);
+    const added = domains.filter((domain) => !existing.includes(domain));
 
-    for (const domain of normalized) {
+    for (const domain of added) {
       if (!DOMAIN_PATTERN.test(domain)) {
         throw new RpcException({
           code: status.INVALID_ARGUMENT,
@@ -1098,11 +1116,30 @@ export class OrganizationsService {
         });
       }
       if (PUBLIC_EMAIL_DOMAINS.has(domain)) {
-        warnings.push(domain);
+        throw new RpcException({
+          code: status.INVALID_ARGUMENT,
+          message: `${domain} is a public email domain, so it can't be allowed: anyone can get an address there.`,
+        });
+      }
+    }
+    if (added.length === 0) return domains;
+
+    const actor = await this.prisma.scoped(context).user.findFirst({
+      where: { id: requireActor(context), deletedAt: null },
+      select: { email: true, isEmailVerified: true },
+    });
+    const proved =
+      actor?.isEmailVerified === true ? extractEmailDomain(actor.email) : null;
+    for (const domain of added) {
+      if (domain !== proved) {
+        throw new RpcException({
+          code: status.INVALID_ARGUMENT,
+          message: `You can allow ${domain} only once your own address at ${domain} is verified.`,
+        });
       }
     }
 
-    return normalized;
+    return domains;
   }
 
   /** Everyone who could have made this change should hear that it happened. */

@@ -125,13 +125,15 @@ async function build(slug: string): Promise<Tenant> {
   await api(mayaSession, 'PATCH', '/organizations/current', {
     name: 'Northwind Health',
   });
+  // A domain is allowed on the acting admin's verified address there.
+  const maya = await me(mayaSession);
+  await setEmailVerified([maya], true);
   await api(mayaSession, 'PATCH', '/organizations/current/settings', {
     allowedEmailDomains: [domain],
   });
   const priyaSession = await register(`priya@${domain}`, 'Priya Shah');
   const jordanSession = await register(`jordan@${domain}`, 'Jordan Lee');
 
-  const maya = await me(mayaSession);
   const priya = await me(priyaSession);
   const jordan = await me(jordanSession);
   // Verified, as a team at work would be: a code can't be read back from the

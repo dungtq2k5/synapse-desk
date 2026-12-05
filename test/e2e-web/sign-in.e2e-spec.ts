@@ -1,4 +1,5 @@
 import { expect, request as newRequest, test, type Page } from './coverage';
+import { invitationLink, markVerified } from './emailed';
 import { WEB_URL } from './ingress';
 import { expectFocusVisible, pressOn, typeInto } from './keyboard';
 import {
@@ -66,23 +67,28 @@ const run = Date.now();
 const domain = (name: string) => `${name}-${run}.example.test`;
 
 test('one email in two organizations: choose one', async ({ page }) => {
-  // Robin founds the first organization; it stops admitting Robin's domain,
-  // the second admits it, and Robin's second registration joins the second.
+  // Robin founds the first organization; the second invites Robin, and Robin
+  // accepts with the same password, so a sign-in matches both.
   const email = `robin@${domain('first')}`;
   const first = await founder(email);
-  await api(first, 'PATCH', '/organizations/current/settings', {
-    allowedEmailDomains: [domain('first-closed')],
-  });
   await first.dispose();
   const secondEmail = `sam@${domain('second')}`;
-  const second = await founder(secondEmail);
-  await api(second, 'PATCH', '/organizations/current/settings', {
-    allowedEmailDomains: [domain('second'), domain('first')],
+  // Inviting needs a verified address, read from the session: a new one.
+  await (await founder(secondEmail)).dispose();
+  await markVerified(secondEmail);
+  const second = await newRequest.newContext({ baseURL: WEB_URL });
+  await api(second, 'POST', '/auth/login', {
+    email: secondEmail,
+    password: DEMO_PASSWORD,
+  });
+  await api(second, 'POST', '/users/invitations', {
+    invitations: [{ email }],
   });
   await second.dispose();
+  const link = await invitationLink(email);
   const joining = await newRequest.newContext({ baseURL: WEB_URL });
-  await api(joining, 'POST', '/auth/register', {
-    email,
+  await api(joining, 'POST', '/users/invitations/accept', {
+    token: new URL(link, WEB_URL).searchParams.get('token'),
     password: DEMO_PASSWORD,
     fullName: 'Robin Vale',
   });
@@ -100,7 +106,7 @@ test('one email in two organizations: choose one', async ({ page }) => {
     .getByRole('button', { name: new RegExp(`Workspace for ${secondEmail}`) })
     .click();
 
-  await verifyLater(page);
+  // The accepted invitation proved Robin's address there: no email code.
   await expect(page).toHaveURL(/\/ask$/);
 });
 

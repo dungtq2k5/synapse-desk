@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type * as bcrypt from 'bcrypt';
 import { randomUUID } from 'node:crypto';
 import { RpcException } from '@nestjs/microservices';
@@ -213,7 +214,7 @@ describe('Auth core (e2e)', () => {
       expect(user.roles.map((r) => r.name)).toEqual([SystemRoleName.END_USER]);
     });
 
-    it('2. no matching domain creates a PENDING_ONBOARDING org', async () => {
+    it('2. no matching domain founds a PENDING_ONBOARDING org, allowing no domain', async () => {
       await auth.register(
         {
           email: 'founder@brand-new.test',
@@ -229,7 +230,56 @@ describe('Auth core (e2e)', () => {
         },
       });
       expect(org.status).toBe(OrgStatus.PENDING_ONBOARDING);
-      expect(org.allowedEmailDomains).toEqual(['brand-new.test']);
+      // The founder's address is unproven, so their domain waits for settings.
+      expect(org.allowedEmailDomains).toEqual([]);
+    });
+
+    it("2a. a second sign-up on the founder's domain founds its own workspace", async () => {
+      // Before, the founder's workspace allowed their domain, so the first
+      // person from any free-mail domain became the tenant every later one
+      // joined.
+      for (const email of ['first@gmx.com', 'second@gmx.com']) {
+        await auth.register(
+          { email, password: TEST_PASSWORD, fullName: 'Someone' },
+          requestOrigin(),
+        );
+      }
+
+      const first = await accountOf('first@gmx.com');
+      const second = await accountOf('second@gmx.com');
+      expect(second.organizationId).not.toBe(first.organizationId);
+    });
+
+    it('2c. a domain two organizations allow joins neither, and says so in the log', async () => {
+      // Nothing settles which one the registrant belongs to, and picking a row
+      // would hand their name and address to whichever the database returned.
+      const orgA = await createOrganization(fx.prisma, {
+        allowedEmailDomains: ['shared.test'],
+      });
+      const orgB = await createOrganization(fx.prisma, {
+        allowedEmailDomains: ['shared.test'],
+      });
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => {});
+
+      await auth.register(
+        {
+          email: 'newcomer@shared.test',
+          password: TEST_PASSWORD,
+          fullName: 'Newcomer',
+        },
+        requestOrigin(),
+      );
+
+      const joined = (await accountOf('newcomer@shared.test')).organizationId;
+      expect([orgA.id, orgB.id]).not.toContain(joined);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Sign-up on shared.test joined no organization: more than one allows it',
+        ),
+      );
+      warn.mockRestore();
     });
 
     it('2b. the founder of a new tenant gets Org Admin', async () => {
@@ -306,9 +356,7 @@ describe('Auth core (e2e)', () => {
       const orgA = await createOrganization(fx.prisma, {
         allowedEmailDomains: ['client-a.test'],
       });
-      const orgB = await createOrganization(fx.prisma, {
-        allowedEmailDomains: ['client-a.test'],
-      });
+      const orgB = await createOrganization(fx.prisma);
 
       await auth.register(
         {
@@ -319,8 +367,9 @@ describe('Auth core (e2e)', () => {
         requestOrigin(),
       );
 
-      // The domain match resolves to ONE org, so the second account is created
-      // directly — registration cannot target a specific tenant by design.
+      // Registration joins only orgA, the one tenant allowing the domain, so
+      // the second account is created directly: registration cannot target a
+      // specific tenant by design.
       const second = await createUserWithPassword(fx.prisma, {
         email: 'contractor@client-a.test',
         organizationId: orgB.id,
@@ -1161,6 +1210,14 @@ describe('Auth core (e2e)', () => {
       expect(await signUp('founder@google-founded.test')).toEqual([
         SystemRoleName.ORG_ADMIN,
       ]);
+      // Google's verified claim gets no exception: the domain waits for
+      // settings, as a password founder's does.
+      const founded = await fx.prisma.organization.findUniqueOrThrow({
+        where: {
+          id: (await accountOf('founder@google-founded.test')).organizationId!,
+        },
+      });
+      expect(founded.allowedEmailDomains).toEqual([]);
       expect(await signUp('joiner@google-joined.test')).toEqual([
         SystemRoleName.END_USER,
       ]);

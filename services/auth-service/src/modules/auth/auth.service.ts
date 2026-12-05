@@ -430,6 +430,66 @@ export class AuthService {
   }
 
   /**
+   * A slug for a founder's new workspace: their domain's (`acme-com`), or that
+   * with a random suffix once another workspace has it.
+   *
+   * A founder's workspace allows no domain, so a second founder on one domain
+   * is ordinary, and the plain slug would collide on `organizations.slug`. The
+   * catch in `createUserInResolvedTenant` reads any unique violation as
+   * "taken", so that collision would refuse the sign-up silently. A soft-deleted
+   * workspace still holds its slug, so `findUnique` counts it.
+   *
+   * @example await this.freeSlug(tx, 'second@acme.com') // 'acme-com-3fa9c1' when 'acme-com' is taken
+   */
+  private async freeSlug(
+    tx: Prisma.TransactionClient,
+    email: string,
+  ): Promise<string> {
+    const slug = generateUniqueOrganizationSlug(email);
+    const taken = await tx.organization.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    // 92 + '-' + 6 stays inside the column's 100.
+    return taken
+      ? `${slug.slice(0, 92)}-${randomBytes(3).toString('hex')}`
+      : slug;
+  }
+
+  /**
+   * The one organization a sign-up on `emailDomain` joins, or `null` to found
+   * its own.
+   *
+   * **Exactly one, or none.** Two organizations allowing one domain is an
+   * ambiguity nothing here can settle, so neither is joined: the registrant
+   * founds their own workspace, an admin invites them, and the ambiguity is
+   * logged (domain and organization ids, no address). Choosing one would hand
+   * the registrant's name and address to whichever row the database returned.
+   *
+   * `maxAgentSeats` is for the seat alarm, evaluated only on a joined tenant
+   * (`fireSeatAlarm`).
+   *
+   * @example await this.soleOrganizationAllowing(tx, 'acme.com') // { id, name, maxAgentSeats } or null
+   */
+  private async soleOrganizationAllowing(
+    tx: Prisma.TransactionClient,
+    emailDomain: string,
+  ): Promise<{ id: string; name: string; maxAgentSeats: number } | null> {
+    const allowing = await tx.organization.findMany({
+      where: { allowedEmailDomains: { has: emailDomain }, deletedAt: null },
+      select: { id: true, name: true, maxAgentSeats: true },
+      take: 2,
+    });
+    if (allowing.length > 1) {
+      this.logger.warn(
+        `Sign-up on ${emailDomain} joined no organization: more than one allows it (${allowing.map(({ id }) => id).join(', ')}, maybe more)`,
+      );
+      return null;
+    }
+    return allowing[0] ?? null;
+  }
+
+  /**
    * Resolves the tenant, then creates the user inside the SAME transaction.
    *
    * The order matters: the conflict check is only answerable once the tenant is
@@ -465,16 +525,10 @@ export class AuthService {
       const result = await this.prisma
         .unscoped('before a tenant')
         .$transaction(async (tx) => {
-          const existingOrg = await tx.organization.findFirst({
-            where: {
-              allowedEmailDomains: { has: emailDomain },
-              deletedAt: null,
-            },
-            // `maxAgentSeats` for the seat alarm below. Only on the FOUND branch:
-            // the created branch is a founder, and the alarm is not evaluated
-            // there — see `fireSeatAlarm`.
-            select: { id: true, name: true, maxAgentSeats: true },
-          });
+          const existingOrg = await this.soleOrganizationAllowing(
+            tx,
+            emailDomain,
+          );
 
           const org =
             existingOrg ??
@@ -486,9 +540,11 @@ export class AuthService {
                 // PLATFORM CEILING on four dimensions.
                 ...FREE_TIER_ORGANIZATION_GRANTS,
                 name: `Workspace for ${email}`,
-                slug: generateUniqueOrganizationSlug(email),
+                slug: await this.freeSlug(tx, email),
                 status: OrgStatus.PENDING_ONBOARDING,
-                allowedEmailDomains: [emailDomain],
+                // Empty: a founder's address is unproven, so their domain
+                // waits for settings, where `provenDomains` checks it.
+                allowedEmailDomains: [],
               },
               select: { id: true, name: true },
             }));
@@ -1667,12 +1723,10 @@ export class AuthService {
         // found the tenant or created it decides the role and the seat alarm
         // (`signUpTerms`), and an inline `findFirst() || create()` would discard
         // which branch ran.
-        const existingOrg = await tx.organization.findFirst({
-          where: { allowedEmailDomains: { has: emailDomain }, deletedAt: null },
-          // `maxAgentSeats` for the alarm. Found branch only — see
-          // `fireSeatAlarm`.
-          select: { id: true, name: true, maxAgentSeats: true },
-        });
+        const existingOrg = await this.soleOrganizationAllowing(
+          tx,
+          emailDomain,
+        );
 
         const org =
           existingOrg ||
@@ -1682,9 +1736,10 @@ export class AuthService {
               // that provisioned differently would be a difference nobody chose.
               ...FREE_TIER_ORGANIZATION_GRANTS,
               name: `Workspace for ${identity.email}`,
-              slug: generateUniqueOrganizationSlug(identity.email),
+              slug: await this.freeSlug(tx, identity.email),
               status: OrgStatus.PENDING_ONBOARDING,
-              allowedEmailDomains: [emailDomain],
+              // Empty, as password registration founds one: see there.
+              allowedEmailDomains: [],
             },
             select: { id: true, name: true },
           }));
