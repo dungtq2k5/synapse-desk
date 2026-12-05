@@ -79,11 +79,12 @@ service:   *-grpc.controller.ts ──> *.service.ts ──> PrismaService
   - `test/gateway-contract/specs/graphql.contract-spec.ts`: it pins Java-only behavior;
   - `docs/reference/openapi.json`: keep `main-java`'s side, then regenerate it;
   - `scripts/lib/openapi-export.cjs` and its spec;
+  - `packages/repo-guards/src/required-env-keys.spec.ts`: it also reads the demo's env examples, which only `main-java` has;
   - files `main-java` rewrote for the Java gateway, such as `README.md` and `docs/tech-stack-spec.md`.
 - **Delete in every merge:**
   - the Node gateway's files; a modify/delete conflict is resolved with `git rm`;
   - Node-only files under `services/api-gateway/src` and `services/api-gateway/test`;
-  - Node-only guards: `packages/repo-guards/src/body-transforms.spec.ts` and `packages/repo-guards/src/no-all-routes.spec.ts`.
+  - Node-only guards in `packages/repo-guards/src/`: `body-transforms`, `dto-naming`, `no-all-routes`, `published-validators` and `request-null` (each `*.spec.ts`).
 - **A file both gateways can share is shared,** not kept: `http-metrics.contract-spec.ts`, `grpc-metrics.contract-spec.ts`, `org-lifecycle.contract-spec.ts` and `packages/testing/src/fail-open.ts` (whose `FAIL_OPEN_LINES` lists both gateways' lines) come from `main`. A file leaves the keep list as soon as the two copies can be one.
 
 ---
