@@ -52,6 +52,7 @@ const UNSCOPED: Record<Service, readonly string[]> = {
     'invitations/invitations.service.ts',
     'job-runs/job-runs.module.ts',
     'ops/ops.module.ts',
+    'organizations/allowlist-cleanup.service.ts',
     'organizations/organizations.service.ts',
     'otp/otp.service.ts',
     'platform/platform.service.ts',

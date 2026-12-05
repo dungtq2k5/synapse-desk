@@ -8,6 +8,7 @@ import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { SessionsModule } from '../sessions/sessions.module';
 import { OrganizationsService } from './organizations.service';
+import { AllowlistCleanup } from './allowlist-cleanup.service';
 import { OrganizationsGrpcController } from './organizations-grpc.controller';
 import { OrganizationStatusPublisher } from './organization-status.publisher';
 
@@ -39,7 +40,11 @@ import { OrganizationStatusPublisher } from './organization-status.publisher';
     ]),
   ],
   controllers: [OrganizationsGrpcController],
-  providers: [OrganizationsService, OrganizationStatusPublisher],
+  providers: [
+    OrganizationsService,
+    OrganizationStatusPublisher,
+    AllowlistCleanup,
+  ],
   exports: [OrganizationsService, OrganizationStatusPublisher],
 })
 export class OrganizationsModule {}
