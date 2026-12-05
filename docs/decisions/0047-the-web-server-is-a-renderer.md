@@ -1,6 +1,6 @@
 # 0047 — The web client's server renders pages and holds nothing: no session, no token, no rule
 
-**Status:** accepted · **Code:** `apps/web/src/server/server-fetcher.ts`, `apps/web/src/server/prefetch.ts`, `packages/api-client/src/browser-fetcher.ts`, `packages/repo-guards/src/web-client.spec.ts`
+**Status:** accepted · **Code:** `apps/web/src/server/server-fetcher.ts`, `apps/web/src/server/prefetch.ts`, `apps/web/src/server/public-fetcher.ts`, `packages/api-client/src/browser-fetcher.ts`, `packages/repo-guards/src/web-client.spec.ts`
 
 ## Decision
 
@@ -24,9 +24,12 @@ The Next.js server in `apps/web` renders pages, and that's all. It renders a sig
 ## Consequences
 
 - **The server fetcher is the only code that reads the incoming request's headers.** It reads three and forwards them. `web-client.spec.ts` holds the rest:
-  - no `fetch(` outside the two fetchers;
+  - no `fetch(` outside the three fetchers: the browser's, the server's, and the public one;
+  - the generated clients are never committed;
   - no server package imported by the client, and Node built-ins only under `src/server/`;
-  - `apps/web/.env.example` declares only `GATEWAY_URL`.
+  - no color literal or raw primitive;
+  - `apps/web/.env.example` declares only `GATEWAY_URL`, Firebase's web config and the support address;
+  - the web's session cookie names are the gateway's.
 - **`src/proxy.ts` (Next.js's request hook) sets the Content-Security-Policy nonce and does nothing about who is signed in**, not even "no cookie, so redirect".
 - **Anything that depends on a user is rendered per request.** The nonce makes every page dynamic anyway.
 - **Public data can be cached later, safely, only without cookies.** No public endpoint is worth caching today. A future one gets its own fetch that forwards no cookies, with a revalidation interval.
