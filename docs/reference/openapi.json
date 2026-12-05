@@ -68862,13 +68862,6 @@
               "type": "string"
             }
           },
-          "publicDomainWarnings": {
-            "type": "array",
-            "description": "Accepted free-mail domains worth a second look. Never an error.",
-            "items": {
-              "type": "string"
-            }
-          },
           "inboundAddress": {
             "type": ["string", "null"],
             "description": "The support address customers write to, `null` while inbound email is\noff. A published address, not a secret: rotating it is how an old one\nstops working."
@@ -68890,8 +68883,7 @@
           "inboundAddress",
           "maxAttachmentBytesOverride",
           "maxAttachmentsPerMessageOverride",
-          "maxDocumentBytesOverride",
-          "publicDomainWarnings"
+          "maxDocumentBytesOverride"
         ]
       },
       "UpdatePreferenceDto": {

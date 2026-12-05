@@ -89,3 +89,18 @@ export type AvatarMimeType = (typeof AVATAR_MIME_TYPES)[number];
  * and `PURPOSE_POLICY[AVATAR]` bounds the object itself. Two layers, one number.
  */
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+
+/**
+ * The most accounts with a password one address may have, across tenants.
+ *
+ * Sign-in compares the password against every such account and doesn't stop
+ * at the first match (stopping early would make the time say whether it
+ * matched), so a sign-in costs one bcrypt comparison per account. At 12 rounds
+ * one costs about 0.36 s on a loaded machine, so 5 bounds a sign-in at 1.8 s
+ * alone, leaving room for queuing on bcrypt's four threads under the gateway's
+ * 5 s deadline; 10 would leave none.
+ *
+ * Refused at registration and at invitation acceptance, the two ways an
+ * account gets a password at birth.
+ */
+export const MAX_PASSWORD_ACCOUNTS_PER_ADDRESS = 5;

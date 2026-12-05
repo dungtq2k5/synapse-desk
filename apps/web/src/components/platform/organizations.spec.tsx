@@ -497,10 +497,6 @@ describe('creating an organization', () => {
     renderSettings(<OrganizationCreate />);
     const user = userEvent.setup();
     await fill(user);
-    await user.type(
-      screen.getByLabelText('Allowed email domains (optional)'),
-      'cedar.test, cedar.example',
-    );
     await user.type(screen.getByLabelText('Seats'), '12');
     await user.type(screen.getByLabelText('Document storage'), '5');
     await user.type(screen.getByLabelText('AI allowance a month'), '1.50');
@@ -513,8 +509,8 @@ describe('creating an organization', () => {
         'We emailed Dana Ortiz a link to set a password.',
       ),
     ).toBeInTheDocument();
+    expect(calls[0].body).not.toHaveProperty('allowedEmailDomains');
     expect(calls[0].body).toMatchObject({
-      allowedEmailDomains: ['cedar.test', 'cedar.example'],
       maxAgentSeats: 12,
       maxStorageBytes: 5 * GIB,
       monthlyAiTokenBudget: 1_500_000,

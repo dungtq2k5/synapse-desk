@@ -75,7 +75,6 @@ export const ORGANIZATION: OrganizationResponseDto = {
 export const SETTINGS: OrganizationSettingsResponseDto = {
   enforceTwoFactor: false,
   allowedEmailDomains: ['acme.test'],
-  publicDomainWarnings: [],
   inboundAddress: null,
   maxDocumentBytesOverride: null,
   maxAttachmentBytesOverride: null,

@@ -19,8 +19,6 @@ public class OrganizationSettingsResponseDto {
 
   private List<String> allowedEmailDomains = new ArrayList<>();
 
-  private List<String> publicDomainWarnings = new ArrayList<>();
-
   private String inboundAddress = null;
 
   private BigDecimal maxDocumentBytesOverride = null;
@@ -39,7 +37,6 @@ public class OrganizationSettingsResponseDto {
   public OrganizationSettingsResponseDto(
     Boolean enforceTwoFactor,
     List<String> allowedEmailDomains,
-    List<String> publicDomainWarnings,
     String inboundAddress,
     BigDecimal maxDocumentBytesOverride,
     BigDecimal maxAttachmentBytesOverride,
@@ -47,7 +44,6 @@ public class OrganizationSettingsResponseDto {
   ) {
     this.enforceTwoFactor = enforceTwoFactor;
     this.allowedEmailDomains = allowedEmailDomains;
-    this.publicDomainWarnings = publicDomainWarnings;
     this.inboundAddress = inboundAddress;
     this.maxDocumentBytesOverride = maxDocumentBytesOverride;
     this.maxAttachmentBytesOverride = maxAttachmentBytesOverride;
@@ -106,38 +102,6 @@ public class OrganizationSettingsResponseDto {
   @JsonProperty("allowedEmailDomains")
   public void setAllowedEmailDomains(List<String> allowedEmailDomains) {
     this.allowedEmailDomains = allowedEmailDomains;
-  }
-
-  public OrganizationSettingsResponseDto publicDomainWarnings(
-    List<String> publicDomainWarnings
-  ) {
-    this.publicDomainWarnings = publicDomainWarnings;
-    return this;
-  }
-
-  public OrganizationSettingsResponseDto addPublicDomainWarningsItem(
-    String publicDomainWarningsItem
-  ) {
-    if (this.publicDomainWarnings == null) {
-      this.publicDomainWarnings = new ArrayList<>();
-    }
-    this.publicDomainWarnings.add(publicDomainWarningsItem);
-    return this;
-  }
-
-  /**
-   * Accepted free-mail domains worth a second look. Never an error.
-   * @return publicDomainWarnings
-   */
-  @NotNull
-  @JsonProperty("publicDomainWarnings")
-  public List<String> getPublicDomainWarnings() {
-    return publicDomainWarnings;
-  }
-
-  @JsonProperty("publicDomainWarnings")
-  public void setPublicDomainWarnings(List<String> publicDomainWarnings) {
-    this.publicDomainWarnings = publicDomainWarnings;
   }
 
   public OrganizationSettingsResponseDto inboundAddress(String inboundAddress) {
@@ -250,10 +214,6 @@ public class OrganizationSettingsResponseDto {
         organizationSettingsResponseDto.allowedEmailDomains
       ) &&
       Objects.equals(
-        this.publicDomainWarnings,
-        organizationSettingsResponseDto.publicDomainWarnings
-      ) &&
-      Objects.equals(
         this.inboundAddress,
         organizationSettingsResponseDto.inboundAddress
       ) &&
@@ -277,7 +237,6 @@ public class OrganizationSettingsResponseDto {
     return Objects.hash(
       enforceTwoFactor,
       allowedEmailDomains,
-      publicDomainWarnings,
       inboundAddress,
       maxDocumentBytesOverride,
       maxAttachmentBytesOverride,
@@ -294,9 +253,6 @@ public class OrganizationSettingsResponseDto {
       .append("\n");
     sb.append("    allowedEmailDomains: ")
       .append(toIndentedString(allowedEmailDomains))
-      .append("\n");
-    sb.append("    publicDomainWarnings: ")
-      .append(toIndentedString(publicDomainWarnings))
       .append("\n");
     sb.append("    inboundAddress: ")
       .append(toIndentedString(inboundAddress))

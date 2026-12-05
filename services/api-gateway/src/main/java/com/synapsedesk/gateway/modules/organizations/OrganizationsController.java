@@ -293,7 +293,7 @@ public class OrganizationsController {
       GetOrganizationSettingsRequest.getDefaultInstance()
     );
 
-    return ResponseEntity.ok(toSettingsEnvelope("OK", response, null));
+    return ResponseEntity.ok(toSettingsEnvelope("OK", response));
   }
 
   @EvictsCache(CACHE_SCOPE)
@@ -357,16 +357,7 @@ public class OrganizationsController {
       context
     ).updateOrganizationSettings(wire.build());
 
-    String warning =
-      response.getPublicDomainWarningsCount() > 0
-        ? "Anyone with an address at " +
-          String.join(", ", response.getPublicDomainWarningsList()) +
-          " can now join this workspace automatically."
-        : null;
-
-    return ResponseEntity.ok(
-      toSettingsEnvelope("Settings updated", response, warning)
-    );
+    return ResponseEntity.ok(toSettingsEnvelope("Settings updated", response));
   }
 
   // Usage against the plan, read by the billing screens.
@@ -537,13 +528,11 @@ public class OrganizationsController {
 
   private ApiResponse<OrganizationSettingsResponseDto> toSettingsEnvelope(
     String message,
-    OrganizationSettingsResponse response,
-    String warning
+    OrganizationSettingsResponse response
   ) {
     return ApiResponse.of(
       200,
       message,
-      warning,
       toOrganizationSettingsResponseDto(response).inboundAddress(
         // The bare token stays here: the response carries the address.
         response.hasInboundToken()
@@ -590,7 +579,6 @@ public class OrganizationsController {
     return new OrganizationSettingsResponseDto()
       .enforceTwoFactor(settings.getEnforceTwoFactor())
       .allowedEmailDomains(settings.getAllowedEmailDomainsList())
-      .publicDomainWarnings(settings.getPublicDomainWarningsList())
       .maxDocumentBytesOverride(
         settings.hasMaxDocumentBytesOverride()
           ? BigDecimal.valueOf(settings.getMaxDocumentBytesOverride())

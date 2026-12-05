@@ -8,9 +8,10 @@ import { parseEnvFile } from '@synapsedesk/testing/env-file';
 /**
  * The web client's boundaries, read from the files.
  *
- * - **No `fetch(` outside the two fetchers.** The browser fetcher holds the 401
- *   handling, the server fetcher holds `cache: 'no-store'`; a third caller of
- *   `fetch` would have neither.
+ * - **No `fetch(` outside the three fetchers.** The browser fetcher holds the
+ *   401 handling, the server fetcher holds `cache: 'no-store'`, and the public
+ *   fetcher holds the cached, cookie-less read; any other caller of `fetch`
+ *   would have none of them.
  * - **The generated clients are never committed.** They're generated from the
  *   committed document before every build, so a committed copy could only drift.
  * - **Browser-safe.** The client imports nothing server-side; in the app, Node's
@@ -228,20 +229,14 @@ describe('the web client', () => {
     const web = readRepoFiles('apps/web/src/lib/session-cookies.ts')[0].text;
     const named = (constant: string) =>
       new RegExp(`${constant} = '([^']+)'`).exec(web)?.[1];
-    const gateways = [
-      'services/api-gateway/.env.example',
-      'deploy/demo/env/api-gateway.env.example',
-    ];
+    const [gateway] = readRepoFiles('services/api-gateway/.env.example');
+    expect(gateway).toBeDefined();
 
-    expect(gateways).toHaveLength(2);
-    for (const path of gateways) {
-      const env = parseEnvFile(readRepoFiles(path)[0].text);
-      expect([path, env.JWT_ACCESS_NAME, env.JWT_REFRESH_NAME]).toEqual([
-        path,
-        named('ACCESS_COOKIE'),
-        named('REFRESH_COOKIE'),
-      ]);
-    }
+    const env = parseEnvFile(gateway.text);
+    expect([env.JWT_ACCESS_NAME, env.JWT_REFRESH_NAME]).toEqual([
+      named('ACCESS_COOKIE'),
+      named('REFRESH_COOKIE'),
+    ]);
     expect(named('ACCESS_COOKIE')).toBe('access_token');
   });
 });

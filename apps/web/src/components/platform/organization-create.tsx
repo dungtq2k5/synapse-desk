@@ -37,7 +37,6 @@ type Form = {
   name: string;
   slug: string;
   domain: string;
-  allowedEmailDomains: string;
   adminFullName: string;
   adminEmail: string;
   seats: string;
@@ -49,7 +48,6 @@ const EMPTY: Form = {
   name: '',
   slug: '',
   domain: '',
-  allowedEmailDomains: '',
   adminFullName: '',
   adminEmail: '',
   seats: '',
@@ -118,10 +116,6 @@ export function OrganizationCreate() {
           name: form.name.trim(),
           slug: form.slug.trim(),
           domain: form.domain.trim() || undefined,
-          allowedEmailDomains: form.allowedEmailDomains
-            .split(/[\s,]+/)
-            .map((domain) => domain.trim())
-            .filter(Boolean),
           adminFullName: form.adminFullName.trim(),
           adminEmail: form.adminEmail.trim(),
           maxAgentSeats: wholeOf(form.seats) ?? undefined,
@@ -247,10 +241,6 @@ export function OrganizationCreate() {
                 'Lowercase letters, digits and hyphens. Its people sign in at this address.',
             })}
             {field('domain', 'Domain (optional)')}
-            {field('allowedEmailDomains', 'Allowed email domains (optional)', {
-              description:
-                'People who sign up with these join it automatically, as End Users.',
-            })}
           </div>
         </ConsoleCard>
         <ConsoleCard

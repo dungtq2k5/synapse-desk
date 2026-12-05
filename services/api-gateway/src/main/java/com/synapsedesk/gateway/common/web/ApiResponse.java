@@ -12,8 +12,8 @@ import org.jspecify.annotations.Nullable;
  * <p><b>Five fields, not four.</b> {@code warning} is easy to drop rebuilding
  * this by hand — it carries no example value worth noticing, unlike
  * {@code success}/{@code statusCode}/{@code message} — but it is load-bearing
- * on real routes: a degraded search, a partially-applied bulk operation, a
- * public-domain warning on an updated setting. {@code required} on the wire
+ * on real routes: a degraded search, a partially-applied bulk operation.
+ * {@code required} on the wire
  * is the other four; {@code warning} is nullable and absent means nothing to
  * say.
  *

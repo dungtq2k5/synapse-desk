@@ -13,7 +13,8 @@
     "db:migrate": "node ../../scripts/new-migration.mjs",
     "db:studio": "prisma studio",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\"",
-    "clean": "rimraf dist *.tsbuildinfo"
+    "clean": "rimraf dist *.tsbuildinfo",
+    "allowlists:clean": "nest start --entryFile allowlist-cleanup --"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.6",

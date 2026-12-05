@@ -237,6 +237,37 @@ describe('Platform (e2e)', () => {
       ]);
     });
 
+    it('4e. a new workspace allows no email domain: a list is refused, and nothing is created', async () => {
+      // A domain joins an allowlist on its admin's verified address there, and
+      // nobody creating a tenant has one: the new admin's address is unproven.
+      const error = await platform
+        .createOrganization(
+          {
+            name: 'Contoso',
+            slug: 'contoso',
+            adminEmail: 'admin@contoso.test',
+            adminFullName: 'Contoso Admin',
+            allowedEmailDomains: ['contoso.test'],
+          },
+          ctx,
+          requestOrigin(),
+        )
+        .then(
+          () => undefined,
+          (rejection: unknown) => rejection,
+        );
+
+      expect(error).toBeInstanceOf(RpcException);
+      expect((error as RpcException).getError()).toEqual({
+        code: status.INVALID_ARGUMENT,
+        message:
+          "A new workspace can't allow an email domain yet: its admin allows one in settings, once their address there is verified.",
+      });
+      expect(
+        await fx.prisma.organization.count({ where: { slug: 'contoso' } }),
+      ).toBe(0);
+    });
+
     it('4c. the admin is emailed a welcome link: 7 days, sets the password, verifies the address', async () => {
       const result = await platform.createOrganization(
         {

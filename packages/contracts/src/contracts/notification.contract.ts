@@ -117,6 +117,10 @@ export type EmailContent =
       data: {
         fullName: string;
         origin: NotificationOrigin;
+        /** The address holds `MAX_PASSWORD_ACCOUNTS_PER_ADDRESS` accounts with a
+         * password, so the attempt was refused for that too. Optional: a
+         * message published before the field existed renders without it. */
+        atAccountCap?: boolean;
       };
     }
   | {

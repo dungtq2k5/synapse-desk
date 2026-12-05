@@ -26,6 +26,11 @@ import { stripComments } from '@synapsedesk/testing/strip-comments';
  * A key with a default is optional and may stay out of the file. The file
  * must SET a required key: a commented line doesn't count.
  *
+ * The demo gateway's cookie names also match the web's
+ * (`apps/web/src/lib/session-cookies.ts`): the web reads the session from
+ * cookies by those names, so a demo gateway setting others signs everyone
+ * out on every request.
+ *
  * @example a new `.required()` key in ticket-service's schema fails here until
  *   `deploy/demo/env/ticket-service.env.example` sets it; a new required key
  *   in the gateway's schema, until `gateway.env` sets it too.
@@ -155,5 +160,20 @@ describe('the env files a process starts from', () => {
     });
 
     expect(missing).toEqual([]);
+  });
+
+  it('**the demo gateway names its session cookies as the web reads them**', () => {
+    const web = readRepoFiles('apps/web/src/lib/session-cookies.ts')[0].text;
+    const named = (constant: string) =>
+      new RegExp(`${constant} = '([^']+)'`).exec(web)?.[1];
+    const [gateway] = readRepoFiles('deploy/demo/env/api-gateway.env.example');
+    expect(gateway).toBeDefined();
+
+    const env = parseEnvFile(gateway.text);
+    expect([env.JWT_ACCESS_NAME, env.JWT_REFRESH_NAME]).toEqual([
+      named('ACCESS_COOKIE'),
+      named('REFRESH_COOKIE'),
+    ]);
+    expect(named('ACCESS_COOKIE')).toBe('access_token');
   });
 });

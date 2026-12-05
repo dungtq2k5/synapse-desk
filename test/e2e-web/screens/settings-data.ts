@@ -90,7 +90,6 @@ export const ORGANIZATION: OrganizationResponseDto = {
 export const SETTINGS: OrganizationSettingsResponseDto = {
   enforceTwoFactor: false,
   allowedEmailDomains: ['northwind.health', 'northwind.de'],
-  publicDomainWarnings: [],
   inboundAddress: null,
   maxDocumentBytesOverride: 25 * 1024 ** 2,
   maxAttachmentBytesOverride: 10 * 1024 ** 2,

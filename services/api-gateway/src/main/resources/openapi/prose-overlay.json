@@ -1209,9 +1209,6 @@
     "OrganizationSettingsResponseDto.maxDocumentBytesOverride": {
       "description": "What this workspace has configured, or `null` where it has configured\nnothing.\n\n`null` rather than the platform number: a screen that renders the ceiling\nas if the tenant had chosen it cannot show the difference between an\ninherited limit and a deliberate one, and the tenant would have no way to\ntell whether clearing the field changes anything."
     },
-    "OrganizationSettingsResponseDto.publicDomainWarnings": {
-      "description": "Accepted free-mail domains worth a second look. Never an error."
-    },
     "OrganizationUsageResponseDto.aiModelTier": {
       "description": "The plan, beside the meters\n\nThis is the page a customer opens when they hit a limit, and a limit with\nno plan next to it is a number they cannot act on: the next question is\nalways \"what would I get if I upgraded\"."
     },
