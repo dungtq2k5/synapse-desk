@@ -61,6 +61,7 @@ import {
 } from '../organizations/organizations.service';
 import { NotificationPublisher } from '../notifications/notification-publisher.service';
 import {
+  refuseOverAccountCap,
   addDays,
   generateSecureToken,
   hashToken,
@@ -607,6 +608,7 @@ export class InvitationsService {
               message: 'That address already has an account here',
             });
           }
+          await refuseOverAccountCap(tx, invitation.email);
 
           // Proposals are validated against live rows. Anything that no longer
           // resolves is SKIPPED and reported — a department deleted on day 3 must

@@ -2,6 +2,7 @@ import {
   EmailTemplateName,
   NotificationOrigin,
   EmailContent,
+  MAX_PASSWORD_ACCOUNTS_PER_ADDRESS,
   WEB_ROUTES,
 } from '@synapsedesk/contracts';
 
@@ -177,20 +178,24 @@ function signUpAttempt(
 ): RenderedEmail {
   const signIn = `${branding.appWebUrl}${WEB_ROUTES.login}`;
   const reset = `${branding.appWebUrl}${WEB_ROUTES.forgotPassword}`;
+  // At the cap, why the address can't hold another account.
+  const holds = data.atAccountCap
+    ? `It already has ${MAX_PASSWORD_ACCOUNTS_PER_ADDRESS} accounts with a password, the most one address can have, so no new account was made.`
+    : 'It already has one, so no new account was made.';
 
   return {
     subject: `Someone tried to sign up with your ${branding.appName} address`,
     html: layout(
       branding,
       'You already have an account',
-      `<p style="margin:0 0 12px;">Hi ${esc(data.fullName)}, someone tried to create a ${branding.appName} account with this email address. It already has one, so no new account was made.</p>
+      `<p style="margin:0 0 12px;">Hi ${esc(data.fullName)}, someone tried to create a ${branding.appName} account with this email address. ${holds}</p>
        <p style="margin:0;">If it was you, sign in instead, or reset your password if you've forgotten it.</p>
        ${button(signIn, 'Sign in')}
        ${button(reset, 'Reset your password')}
        ${originNotice(data.origin, branding, 'sign-up attempt')}`,
     ),
     text:
-      `Hi ${data.fullName}, someone tried to create a ${branding.appName} account with this email address. It already has one, so no new account was made.\n\n` +
+      `Hi ${data.fullName}, someone tried to create a ${branding.appName} account with this email address. ${holds}\n\n` +
       `Sign in: ${signIn}\nReset your password: ${reset}` +
       textOrigin(data.origin, 'sign-up attempt'),
   };

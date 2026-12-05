@@ -5,6 +5,7 @@ import { RpcException } from '@nestjs/microservices';
 import { expectRpc, rpcCode } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import {
+  MAX_PASSWORD_ACCOUNTS_PER_ADDRESS,
   EmailTemplateName,
   OrgStatus,
   SystemRoleName,
@@ -31,8 +32,8 @@ import { AuthService } from '../../src/modules/auth/auth.service';
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service';
 import { SessionsService } from '../../src/modules/sessions/sessions.service';
 import { UsersService } from '../../src/modules/users/users.service';
-import { hashToken } from '../../src/common/utils';
-import { fromProtoOrgStatus } from '@synapsedesk/grpc-proto';
+import { ACCOUNT_CAP_MESSAGE, hashToken } from '../../src/common/utils';
+import { fromProtoOrgStatus, GRPC_DEADLINE_MS } from '@synapsedesk/grpc-proto';
 
 describe('Auth core (e2e)', () => {
   let fx: E2eFixture;
@@ -55,6 +56,27 @@ describe('Auth core (e2e)', () => {
       where: { email, deletedAt: null },
       select: { id: true, organizationId: true },
     });
+
+  /**
+   * `count` accounts with a password on `email`, one per new tenant, hashed at
+   * `rounds` (the suite's 4 unless a row needs production's cost).
+   */
+  const accountsOn = async (email: string, count: number, rounds = 4) => {
+    const passwordHash = await jest
+      .requireActual<typeof bcrypt>('bcrypt')
+      .hash(TEST_PASSWORD, rounds);
+    for (let i = 0; i < count; i++) {
+      const org = await createOrganization(fx.prisma);
+      await fx.prisma.user.create({
+        data: {
+          email,
+          fullName: 'Robin',
+          organizationId: org.id,
+          passwordHash,
+        },
+      });
+    }
+  };
 
   // ---------------------------------------------------------------- register
 
@@ -328,7 +350,7 @@ describe('Auth core (e2e)', () => {
       expect(fx.notifications.sendEmail).toHaveBeenCalledWith({
         template: EmailTemplateName.SIGN_UP_ATTEMPT,
         to: email,
-        data: { fullName: 'First', origin },
+        data: { fullName: 'First', origin, atAccountCap: false },
       });
     });
 
@@ -386,6 +408,71 @@ describe('Auth core (e2e)', () => {
           where: { email: 'contractor@client-a.test' },
         }),
       ).toBe(2);
+    });
+
+    it(`5a. at the cap of ${MAX_PASSWORD_ACCOUNTS_PER_ADDRESS}, registration answers as for a taken address, and tells the owner why`, async () => {
+      // A distinct refusal would make registration a way to learn what an
+      // address holds. A new address per run: the notice's window is in Redis.
+      const email = `robin-${randomUUID()}@capped.test`;
+      await accountsOn(email, MAX_PASSWORD_ACCOUNTS_PER_ADDRESS);
+      const organizations = await fx.prisma.organization.count();
+      fx.notifications.sendEmail.mockClear();
+      const origin = requestOrigin();
+
+      const answer = await auth.register(
+        { email, password: TEST_PASSWORD, fullName: 'Someone' },
+        origin,
+      );
+
+      expect(answer).toEqual({
+        userId: '',
+        organizationId: '',
+        email,
+        requiresEmailVerification: true,
+      });
+      expect(await fx.prisma.user.count({ where: { email } })).toBe(
+        MAX_PASSWORD_ACCOUNTS_PER_ADDRESS,
+      );
+      // Checked before a founder's workspace exists: none is left behind.
+      expect(await fx.prisma.organization.count()).toBe(organizations);
+      expect(fx.notifications.sendEmail).toHaveBeenCalledWith({
+        template: EmailTemplateName.SIGN_UP_ATTEMPT,
+        to: email,
+        data: { fullName: 'Robin', origin, atAccountCap: true },
+      });
+    });
+
+    it("5b. accounts without a password (Google, admin-created) don't count toward the cap", async () => {
+      await accountsOn(
+        'robin@mixed.test',
+        MAX_PASSWORD_ACCOUNTS_PER_ADDRESS - 1,
+      );
+      for (let i = 0; i < 3; i++) {
+        const org = await createOrganization(fx.prisma);
+        await fx.prisma.user.create({
+          data: {
+            email: 'robin@mixed.test',
+            fullName: 'Robin',
+            organizationId: org.id,
+            passwordHash: null,
+          },
+        });
+      }
+
+      await auth.register(
+        {
+          email: 'robin@mixed.test',
+          password: TEST_PASSWORD,
+          fullName: 'Robin',
+        },
+        requestOrigin(),
+      );
+
+      expect(
+        await fx.prisma.user.count({
+          where: { email: 'robin@mixed.test', passwordHash: { not: null } },
+        }),
+      ).toBe(MAX_PASSWORD_ACCOUNTS_PER_ADDRESS);
     });
 
     it('5. two CONCURRENT identical registrations leave exactly one row and answer alike', async () => {
@@ -544,6 +631,39 @@ describe('Auth core (e2e)', () => {
       expect(result.requiresTenantSelection).toBe(true);
       expect(result.requiresTwoFactor).toBe(false);
       expect(result.twoFactorToken).toBeFalsy();
+    });
+
+    it(`12a. at the cap, a sign-in costs ${MAX_PASSWORD_ACCOUNTS_PER_ADDRESS} comparisons at production's 12 rounds, inside the gateway's deadline`, async () => {
+      // The cap's whole reason: one comparison per account, and the gateway
+      // gives up after GRPC_DEADLINE_MS. Hashed at 12 for this row only.
+      await accountsOn(
+        'robin@at-cap.test',
+        MAX_PASSWORD_ACCOUNTS_PER_ADDRESS,
+        12,
+      );
+      const compare = jest.spyOn(
+        jest.requireActual<typeof bcrypt>('bcrypt'),
+        'compare',
+      );
+
+      try {
+        const started = performance.now();
+        await expectRpc(
+          auth.login(
+            { email: 'robin@at-cap.test', password: 'NotThePassword1!' },
+            requestOrigin(),
+          ),
+          status.UNAUTHENTICATED,
+        );
+        const elapsed = performance.now() - started;
+
+        expect(compare).toHaveBeenCalledTimes(
+          MAX_PASSWORD_ACCOUNTS_PER_ADDRESS,
+        );
+        expect(elapsed).toBeLessThan(GRPC_DEADLINE_MS);
+      } finally {
+        compare.mockRestore();
+      }
     });
 
     it('12. every candidate is password-checked — no short-circuit on first match', async () => {
@@ -1071,6 +1191,58 @@ describe('Auth core (e2e)', () => {
       expect(
         await fx.prisma.deviceSession.count({ where: { userId: user.id } }),
       ).toBe(0);
+    });
+
+    it('25c. at the cap, a first password on an account without one is refused, saying why', async () => {
+      // An admin-created account has no password until its owner resets one,
+      // and that password costs every sign-in on the address a comparison.
+      const email = 'robin@reset-cap.test';
+      await accountsOn(email, MAX_PASSWORD_ACCOUNTS_PER_ADDRESS);
+      const org = await createOrganization(fx.prisma);
+      const passwordless = await fx.prisma.user.create({
+        data: { email, fullName: 'Robin', organizationId: org.id },
+      });
+      const { token } = await createPasswordResetToken(
+        fx.prisma,
+        passwordless.id,
+      );
+
+      const error = await auth
+        .resetPassword({ token, newPassword: RESET_PASSWORD })
+        .then(
+          () => undefined,
+          (rejection: unknown) => rejection,
+        );
+
+      expect(error).toBeInstanceOf(RpcException);
+      expect((error as RpcException).getError()).toEqual({
+        code: status.FAILED_PRECONDITION,
+        message: ACCOUNT_CAP_MESSAGE,
+      });
+      expect(
+        (
+          await fx.prisma.user.findUniqueOrThrow({
+            where: { id: passwordless.id },
+          })
+        ).passwordHash,
+      ).toBeNull();
+    });
+
+    it('25d. at the cap, resetting a password an account already has still works', async () => {
+      // A changed password adds no comparison.
+      const email = 'robin@reset-own.test';
+      await accountsOn(email, MAX_PASSWORD_ACCOUNTS_PER_ADDRESS);
+      const account = await fx.prisma.user.findFirstOrThrow({
+        where: { email },
+      });
+      const { token } = await createPasswordResetToken(fx.prisma, account.id);
+
+      await auth.resetPassword({ token, newPassword: RESET_PASSWORD });
+
+      const after = await fx.prisma.user.findUniqueOrThrow({
+        where: { id: account.id },
+      });
+      expect(after.passwordHash).not.toBe(account.passwordHash);
     });
 
     it('25b. the new password works and the old one does not', async () => {

@@ -1,6 +1,7 @@
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import {
+  MAX_PASSWORD_ACCOUNTS_PER_ADDRESS,
   AuditAction,
   AuditResourceType,
   InvitationStatus,
@@ -13,6 +14,8 @@ import { withHttpStatus } from '@synapsedesk/core';
 import {
   addMember,
   createInvitation,
+  createOrganization,
+  createUserWithPassword,
   seedForeignTenant,
   seedTenantWithUser,
 } from '../factories';
@@ -22,6 +25,7 @@ import {
   OrganizationsService,
 } from '../../src/modules/organizations/organizations.service';
 import { InvitationsService } from '../../src/modules/invitations/invitations.service';
+import { ACCOUNT_CAP_MESSAGE } from '../../src/common/utils';
 
 /**
  * The invitations module — an EXECUTION smoke suite.
@@ -264,6 +268,119 @@ describe('Invitations (e2e)', () => {
   });
 
   describe('acceptInvitation', () => {
+    it(`refuses the account past the cap of ${MAX_PASSWORD_ACCOUNTS_PER_ADDRESS} on one address, saying why`, async () => {
+      const email = 'robin@capped-invite.test';
+      for (let i = 0; i < MAX_PASSWORD_ACCOUNTS_PER_ADDRESS; i++) {
+        const elsewhere = await createOrganization(fx.prisma);
+        await createUserWithPassword(fx.prisma, {
+          email,
+          organizationId: elsewhere.id,
+        });
+      }
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { maxAgentSeats: 50 },
+      });
+      const { token } = await createInvitation(fx.prisma, t.org.id, {
+        invitedById: t.user.id,
+        email,
+      });
+
+      const error = await invitations
+        .acceptInvitation(
+          { token, fullName: 'Robin', password: 'TestPassw0rd!' },
+          { ip: '127.0.0.1', userAgent: 'jest' },
+        )
+        .then(
+          () => undefined,
+          (rejection: unknown) => rejection,
+        );
+
+      expect(error).toBeInstanceOf(RpcException);
+      expect((error as RpcException).getError()).toEqual({
+        code: status.FAILED_PRECONDITION,
+        message: ACCOUNT_CAP_MESSAGE,
+      });
+      expect(
+        await fx.prisma.user.count({
+          where: { email, organizationId: t.org.id },
+        }),
+      ).toBe(0);
+    });
+
+    it('the cap is exact: two acceptances racing for the last place, one wins', async () => {
+      // Each counts, then inserts. Without the address's lock both count one
+      // under the cap and both insert.
+      const email = 'robin@race-cap.test';
+      for (let i = 0; i < MAX_PASSWORD_ACCOUNTS_PER_ADDRESS - 1; i++) {
+        const elsewhere = await createOrganization(fx.prisma);
+        await createUserWithPassword(fx.prisma, {
+          email,
+          organizationId: elsewhere.id,
+        });
+      }
+      const tokens: string[] = [];
+      for (let i = 0; i < 2; i++) {
+        const t = await seedTenantWithUser(fx.prisma, {
+          organization: { maxAgentSeats: 50 },
+        });
+        const { token } = await createInvitation(fx.prisma, t.org.id, {
+          invitedById: t.user.id,
+          email,
+        });
+        tokens.push(token);
+      }
+
+      // Forced to overlap: a SHARE lock on `users` lets both count but holds
+      // both at their insert. Released once two backends wait on a lock, so
+      // both are inside their transactions: without the address's lock, both
+      // counted one under the cap; with it, the second waits before counting.
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      const holding = fx.prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`LOCK TABLE users IN SHARE MODE`;
+          await released;
+        },
+        { timeout: 30_000 },
+      );
+      const accepting = Promise.allSettled(
+        tokens.map((token) =>
+          invitations.acceptInvitation(
+            { token, fullName: 'Robin', password: 'TestPassw0rd!' },
+            { ip: '127.0.0.1', userAgent: 'jest' },
+          ),
+        ),
+      );
+      for (let waiting = 0; waiting < 2;) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const [{ count }] = await fx.prisma.$queryRaw<[{ count: bigint }]>`
+          SELECT count(*) FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        waiting = Number(count);
+      }
+      release();
+      await holding;
+      const outcomes = await accepting;
+
+      expect(outcomes.map(({ status: outcome }) => outcome).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ]);
+      const [refused] = outcomes.filter(
+        (outcome): outcome is PromiseRejectedResult =>
+          outcome.status === 'rejected',
+      );
+      expect((refused.reason as RpcException).getError()).toEqual({
+        code: status.FAILED_PRECONDITION,
+        message: ACCOUNT_CAP_MESSAGE,
+      });
+      expect(
+        await fx.prisma.user.count({
+          where: { email, passwordHash: { not: null } },
+        }),
+      ).toBe(MAX_PASSWORD_ACCOUNTS_PER_ADDRESS);
+    });
+
     it('turns a pending invitation into a real member', async () => {
       const t = await seedTenantWithUser(fx.prisma, {
         organization: { maxAgentSeats: 50 },

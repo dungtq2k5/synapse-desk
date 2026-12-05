@@ -4,3 +4,4 @@ export * from './dates';
 export * from './permissions';
 export * from './secrets';
 export * from './text';
+export * from './account-cap';

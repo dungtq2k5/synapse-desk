@@ -105,7 +105,13 @@ const UNSCOPED: Record<Service, readonly string[]> = {
 
 /** Per service: the files that may hold raw SQL. */
 const RAW_SQL: Record<Service, readonly string[]> = {
-  auth: ['prisma/database.seeder.ts', 'finance/finance.service.ts'],
+  auth: [
+    'prisma/database.seeder.ts',
+    'finance/finance.service.ts',
+    // The address's advisory lock, which Prisma has no call for. Outside
+    // `src/modules/`, so named by its full path.
+    'services/auth-service/src/common/utils/account-cap.ts',
+  ],
   ticket: [
     'prisma/database.seeder.ts',
     'feedback/feedback.service.ts',

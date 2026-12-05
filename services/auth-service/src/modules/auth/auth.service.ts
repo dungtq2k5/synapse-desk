@@ -53,6 +53,8 @@ import {
 import { JwtService, JwtSignOptions } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import {
+  atAccountCap,
+  refuseOverAccountCap,
   addDays,
   addMinutes,
   stripTrailingSlashes,
@@ -278,7 +280,12 @@ export class AuthService {
     };
 
     if ('taken' in user) {
-      await this.tellOwnerOfSignUpAttempt(email, user.taken.fullName, device);
+      await this.tellOwnerOfSignUpAttempt(
+        email,
+        user.taken.fullName,
+        device,
+        user.atCap === true,
+      );
       await untilElapsed(hashed, REGISTER_FLOOR_MS);
       return answer;
     }
@@ -327,6 +334,7 @@ export class AuthService {
     email: string,
     fullName: string,
     origin: RequestOrigin,
+    atAccountCap: boolean,
   ): Promise<void> {
     try {
       const claimed = await this.redis.set(
@@ -341,7 +349,7 @@ export class AuthService {
       this.notifications.sendEmail({
         template: EmailTemplateName.SIGN_UP_ATTEMPT,
         to: email,
-        data: { fullName, origin },
+        data: { fullName, origin, atAccountCap },
       });
     } catch (error) {
       this.logger.warn(
@@ -517,7 +525,7 @@ export class AuthService {
         };
         organizationName: string;
       }
-    | { taken: { fullName: string } }
+    | { taken: { fullName: string }; atCap?: true }
   > {
     const { email, fullName, passwordHash, emailDomain } = input;
 
@@ -525,6 +533,22 @@ export class AuthService {
       const result = await this.prisma
         .unscoped('before a tenant')
         .$transaction(async (tx) => {
+          // **At the cap, answered as taken** (decision 9a): the same reply and
+          // padding, and the owner hears of it. A distinct refusal would make
+          // registration a way to learn what an address holds. First, before
+          // a founder's organization exists to be committed without a member.
+          if (await atAccountCap(tx, email)) {
+            const holder = await tx.user.findFirst({
+              where: { email, deletedAt: null, passwordHash: { not: null } },
+              orderBy: { createdAt: 'desc' },
+              select: { fullName: true },
+            });
+            return {
+              taken: { fullName: holder?.fullName ?? fullName },
+              atCap: true as const,
+            };
+          }
+
           const existingOrg = await this.soleOrganizationAllowing(
             tx,
             emailDomain,
@@ -1506,6 +1530,14 @@ export class AuthService {
     const reset = await this.prisma
       .unscoped('before a tenant')
       .$transaction(async (tx) => {
+        // A first password counts toward the address's cap, as an account
+        // born with one does: the token proves its holder owns the address.
+        const target = await tx.user.findUniqueOrThrow({
+          where: { id: record.userId },
+          select: { email: true, passwordHash: true },
+        });
+        if (!target.passwordHash) await refuseOverAccountCap(tx, target.email);
+
         // Invalidate all reset tokens for this user (including the one used)
         await tx.passwordResetToken.updateMany({
           where: { userId: record.userId },
