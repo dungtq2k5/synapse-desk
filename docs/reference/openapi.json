@@ -64682,13 +64682,6 @@
               "type": "string"
             }
           },
-          "publicDomainWarnings": {
-            "description": "Accepted free-mail domains worth a second look. Never an error.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "inboundAddress": {
             "type": "string",
             "nullable": true,
@@ -64711,7 +64704,6 @@
         "required": [
           "enforceTwoFactor",
           "allowedEmailDomains",
-          "publicDomainWarnings",
           "inboundAddress",
           "maxDocumentBytesOverride",
           "maxAttachmentBytesOverride",

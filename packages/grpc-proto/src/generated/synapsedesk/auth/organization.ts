@@ -133,13 +133,6 @@ export interface OrganizationSettingsResponse {
   enforceTwoFactor: boolean;
   allowedEmailDomains: string[];
   /**
-   * Free-mail domains that were ACCEPTED but are worth a second look: anyone
-   * holding such an address could then auto-join the tenant. Reported rather
-   * than rejected, because no blocklist of these can be exhaustive -- so the
-   * useful thing is to tell the admin, not to pretend we caught them all.
-   */
-  publicDomainWarnings: string[];
-  /**
    * What the tenant has configured, so a settings screen can render its own
    * state. Absent means "nothing configured" and the platform ceiling applies
    * — a reader must not substitute zero.

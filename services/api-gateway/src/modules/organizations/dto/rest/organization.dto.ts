@@ -110,13 +110,8 @@ export class UpdateOrganizationSettingsDto {
   // self-signup allowlist -- a security setting -- whenever the field is
   // simply not being edited.
   //
-  // And NO `@Matches`, unlike `domain` above — the symmetry is wrong here.
-  // `organizations.service.ts` warns rather than rejects (`normalizeDomains`
-  // populates `publicDomainWarnings`), because putting `gmail.com` on a
-  // self-signup allowlist is a questionable decision, not a malformed request.
-  // A pattern here would turn that considered warning into a 400. Matching is
-  // exact at both readers, so a malformed entry cannot over-match — it simply
-  // never matches anything.
+  // No `@Matches` here: auth-service's `provenDomains` refuses a malformed,
+  // public or unproven domain with its own message, one rule in one place.
   readonly allowedEmailDomains?: string[] | null;
 
   /**

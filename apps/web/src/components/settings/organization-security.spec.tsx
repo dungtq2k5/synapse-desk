@@ -57,13 +57,12 @@ describe('Security', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('saves the domains, and shows the server’s warning for a public one', async () => {
+  it('saves the domains', async () => {
     const calls = stubApi({
       ...viewer(ADMIN),
       'PATCH /api/v1/organizations/current/settings': ok({
         ...SETTINGS,
-        allowedEmailDomains: ['acme.test', 'gmail.com'],
-        publicDomainWarnings: ['gmail.com'],
+        allowedEmailDomains: ['acme.test', 'beta.test'],
       }),
       'GET /api/v1/organizations/current/settings': ok(SETTINGS),
       'GET /api/v1/organizations/current': ok(ORGANIZATION),
@@ -72,14 +71,13 @@ describe('Security', () => {
       <SecurityCard organization={ORGANIZATION} settings={SETTINGS} />,
     );
     await screen.findByPlaceholderText('Add a domain');
-    await userEvent.type(domains(), 'gmail.com{Enter}');
+    await userEvent.type(domains(), 'beta.test{Enter}');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(
-      await screen.findByText(/gmail\.com is a public email domain/),
-    ).toBeInTheDocument();
-    expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
-      allowedEmailDomains: ['acme.test', 'gmail.com'],
-    });
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
+        allowedEmailDomains: ['acme.test', 'beta.test'],
+      }),
+    );
   });
 
   it('asks before requiring two-step, then sends it; a failed save says so', async () => {

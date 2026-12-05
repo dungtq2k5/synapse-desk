@@ -487,8 +487,6 @@ export class OrganizationsService {
     return {
       enforceTwoFactor: organization.enforceTwoFactor,
       allowedEmailDomains: organization.allowedEmailDomains,
-      // Only a WRITE can introduce a questionable domain, so a read reports none.
-      publicDomainWarnings: [],
       ...toLimitOverrides(organization),
       inboundToken: organization.inboundToken ?? undefined,
     };
@@ -562,8 +560,6 @@ export class OrganizationsService {
     return {
       enforceTwoFactor: organization.enforceTwoFactor,
       allowedEmailDomains: organization.allowedEmailDomains,
-      // A public domain is refused now, so a write never warns.
-      publicDomainWarnings: [],
       ...toLimitOverrides(organization),
       inboundToken: organization.inboundToken ?? undefined,
     };

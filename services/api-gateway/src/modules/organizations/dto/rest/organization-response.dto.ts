@@ -36,8 +36,6 @@ export class OrganizationResponseDto {
 export class OrganizationSettingsResponseDto {
   readonly enforceTwoFactor!: boolean;
   readonly allowedEmailDomains!: string[];
-  /** Accepted free-mail domains worth a second look. Never an error. */
-  readonly publicDomainWarnings!: string[];
   /**
    * The support address customers write to, `null` while inbound email is
    * off. A published address, not a secret: rotating it is how an old one

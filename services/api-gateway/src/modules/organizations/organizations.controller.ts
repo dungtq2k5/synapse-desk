@@ -184,8 +184,6 @@ export class OrganizationsController {
    *
    * A domain the list adds needs the acting admin's verified address on it,
    * and a free-mail domain is refused (auth-service's `provenDomains`, a 400).
-   * So `publicDomainWarnings` is always empty now, and the warning below never
-   * fires.
    */
   @ApiOperation({ summary: 'Update settings' })
   @ApiWrappedResponse(OrganizationSettingsResponseDto)
@@ -194,23 +192,14 @@ export class OrganizationsController {
   @Patch('settings')
   @RequirePermission('organization.update')
   @ResponseMessage('Settings updated')
-  async updateSettings(
+  updateSettings(
     @CurrentUser() context: RequestContext,
     @Body() updateOrganizationSettingsDto: UpdateOrganizationSettingsDto,
-    @Res({ passthrough: true }) response: Response,
   ): Promise<OrganizationSettingsResponseDto> {
-    const settings = await this.organizations.updateSettings(
+    return this.organizations.updateSettings(
       updateOrganizationSettingsDto,
       context,
     );
-
-    if (settings.publicDomainWarnings.length > 0) {
-      response.locals.warning =
-        `Anyone with an address at ${settings.publicDomainWarnings.join(', ')} ` +
-        `can now join this workspace automatically.`;
-    }
-
-    return settings;
   }
 
   /**

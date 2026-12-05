@@ -159,20 +159,6 @@ test('Security: requiring two-step asks first', async ({ page }) => {
   });
 });
 
-test('Security: a public email domain', async ({ page }) => {
-  await open(page, {
-    'GET /organizations/current/settings': ok({
-      ...SETTINGS,
-      allowedEmailDomains: ['northwind.health', 'gmail.com'],
-      publicDomainWarnings: ['gmail.com'],
-    }),
-  });
-  await expect(
-    page.getByText('gmail.com is a public email domain'),
-  ).toBeVisible();
-  await look(page, 'organization-public-domain', { mask: profile(page) });
-});
-
 test.describe('inbound email on', () => {
   const on = {
     'GET /organizations/current/settings': ok({

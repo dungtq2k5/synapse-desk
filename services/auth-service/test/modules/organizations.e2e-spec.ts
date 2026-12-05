@@ -282,7 +282,6 @@ describe('Organizations (e2e)', () => {
       const result = await allow(t, ['ACME.test ']);
 
       expect(result.allowedEmailDomains).toEqual(['acme.test']);
-      expect(result.publicDomainWarnings).toEqual([]);
     });
 
     it('4a4. a domain already on the list stays without proof, so another admin can edit the rest', async () => {

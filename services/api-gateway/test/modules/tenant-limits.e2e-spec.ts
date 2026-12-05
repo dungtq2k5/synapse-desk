@@ -41,7 +41,6 @@ describe('Tenant limit overrides at the HTTP boundary (e2e)', () => {
       of({
         enforceTwoFactor: false,
         allowedEmailDomains: [],
-        publicDomainWarnings: [],
         ...overrides,
       }),
     );
@@ -205,7 +204,6 @@ describe('Tenant limit overrides at the HTTP boundary (e2e)', () => {
         of({
           enforceTwoFactor: false,
           allowedEmailDomains: [],
-          publicDomainWarnings: [],
         }),
       );
 
@@ -225,7 +223,6 @@ describe('Tenant limit overrides at the HTTP boundary (e2e)', () => {
         of({
           enforceTwoFactor: false,
           allowedEmailDomains: [],
-          publicDomainWarnings: [],
           inboundToken: token,
         }),
       );

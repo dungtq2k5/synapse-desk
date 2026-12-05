@@ -11,13 +11,12 @@ import {
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_DOCUMENT_BYTES,
 } from '@synapsedesk/contracts';
-import { ShieldCheckIcon, TriangleAlertIcon, XIcon } from 'lucide-react';
+import { ShieldCheckIcon, XIcon } from 'lucide-react';
 import { useId, useState, type KeyboardEvent, type SubmitEvent } from 'react';
 import { ClosingActions } from '@/components/closing-actions';
 import { Field } from '@/components/auth/field';
 import { SectionCard } from '@/components/account/section-card';
 import { serverMessage } from '@/components/ticket/use-directory';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -42,20 +41,6 @@ const MB = 1024 * 1024;
 const DOMAIN =
   /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
-/** The mail provider a public domain belongs to, for the warning. */
-const PROVIDERS: [RegExp, string][] = [
-  [/^(gmail|googlemail)\./, 'Gmail'],
-  [/^(outlook|hotmail|live|msn)\./, 'Outlook'],
-  [/^yahoo\./, 'Yahoo'],
-  [/^(icloud|me|mac)\.com$/, 'iCloud'],
-  [/^(proton|protonmail)\./, 'Proton'],
-  [/^aol\./, 'AOL'],
-];
-
-function provider(domain: string): string {
-  return PROVIDERS.find(([pattern]) => pattern.test(domain))?.[1] ?? domain;
-}
-
 /** Who joins automatically, and whether everyone needs two-step. */
 export function SecurityCard({
   organization,
@@ -71,7 +56,6 @@ export function SecurityCard({
   const [domains, setDomains] = useState(settings.allowedEmailDomains);
   const [draft, setDraft] = useState('');
   const [draftError, setDraftError] = useState<string | null>(null);
-  const [warnings, setWarnings] = useState(settings.publicDomainWarnings);
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const switchId = useId();
@@ -106,13 +90,12 @@ export function SecurityCard({
     event.preventDefault();
     setSaving(true);
     try {
-      const answer = await organizationsControllerUpdateSettingsV1({
+      await organizationsControllerUpdateSettingsV1({
         ...(enforce === settings.enforceTwoFactor
           ? {}
           : { enforceTwoFactor: enforce }),
         allowedEmailDomains: domains,
       });
-      setWarnings(answer.data?.publicDomainWarnings ?? []);
       await refresh();
       toast.success('Changes saved.');
     } catch (error) {
@@ -160,37 +143,26 @@ export function SecurityCard({
               !editable && 'bg-muted',
             )}
           >
-            {domains.map((domain) => {
-              const warned = warnings.includes(domain);
-              return (
-                <span
-                  key={domain}
-                  className={cn(
-                    'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
-                    warned
-                      ? 'border border-warning-border bg-warning-subtle text-warning-subtle-foreground'
-                      : 'bg-muted text-foreground',
-                  )}
-                >
-                  {warned && (
-                    <TriangleAlertIcon aria-hidden className="size-3" />
-                  )}
-                  {domain}
-                  {editable && (
-                    <button
-                      type="button"
-                      aria-label={`Remove ${domain}`}
-                      className="rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                      onClick={() =>
-                        setDomains(domains.filter((each) => each !== domain))
-                      }
-                    >
-                      <XIcon aria-hidden className="size-3" />
-                    </button>
-                  )}
-                </span>
-              );
-            })}
+            {domains.map((domain) => (
+              <span
+                key={domain}
+                className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground"
+              >
+                {domain}
+                {editable && (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${domain}`}
+                    className="rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    onClick={() =>
+                      setDomains(domains.filter((each) => each !== domain))
+                    }
+                  >
+                    <XIcon aria-hidden className="size-3" />
+                  </button>
+                )}
+              </span>
+            ))}
             {editable && (
               <input
                 id={domainsId}
@@ -216,21 +188,6 @@ export function SecurityCard({
             </p>
           )}
         </div>
-        {warnings
-          .filter((domain) => domains.includes(domain))
-          .map((domain) => (
-            <Alert
-              key={domain}
-              className="border-warning-border bg-warning-subtle text-warning-subtle-foreground"
-            >
-              <TriangleAlertIcon aria-hidden />
-              <AlertTitle>{domain} is a public email domain</AlertTitle>
-              <AlertDescription className="text-warning-subtle-foreground">
-                Anyone who signs up with a {provider(domain)} address would join{' '}
-                {organization.name}. Remove it unless that’s what you want.
-              </AlertDescription>
-            </Alert>
-          ))}
         {editable && (
           <ClosingActions>
             <Button type="submit" disabled={!changed || saving}>

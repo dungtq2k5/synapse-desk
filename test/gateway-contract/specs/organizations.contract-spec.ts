@@ -244,7 +244,6 @@ describe('organizations', () => {
       peers.auth.on('OrganizationService/GetOrganizationSettings').reply({
         enforceTwoFactor: true,
         allowedEmailDomains: ['acme.com'],
-        publicDomainWarnings: [],
       });
 
       const response = await new Session(gateway.baseUrl).get(
@@ -271,7 +270,6 @@ describe('organizations', () => {
       peers.auth.on('OrganizationService/GetOrganizationSettings').reply({
         enforceTwoFactor: false,
         allowedEmailDomains: [],
-        publicDomainWarnings: [],
         inboundToken: token,
       });
 
@@ -296,7 +294,6 @@ describe('organizations', () => {
       peers.auth.on('OrganizationService/UpdateOrganizationSettings').reply({
         enforceTwoFactor: false,
         allowedEmailDomains: [],
-        publicDomainWarnings: [],
       });
 
       const response = await new Session(gateway.baseUrl).request(
@@ -326,7 +323,6 @@ describe('organizations', () => {
       peers.auth.on('OrganizationService/UpdateOrganizationSettings').reply({
         enforceTwoFactor: false,
         allowedEmailDomains: [],
-        publicDomainWarnings: [],
       });
 
       const response = await new Session(gateway.baseUrl).request(
@@ -355,7 +351,6 @@ describe('organizations', () => {
       peers.auth.on('OrganizationService/UpdateOrganizationSettings').reply({
         enforceTwoFactor: true,
         allowedEmailDomains: [],
-        publicDomainWarnings: [],
       });
 
       // Deliberately touches ONLY `enforceTwoFactor`, alongside an empty
@@ -378,33 +373,6 @@ describe('organizations', () => {
       expect(call.request).toMatchObject({
         replaceAllowedEmailDomains: true,
         allowedEmailDomains: [],
-      });
-    },
-  );
-
-  rowFor('Organizations')(
-    '**`updateSettings` surfaces `publicDomainWarnings` as a response warning**',
-    async () => {
-      peers.auth.on('OrganizationService/UpdateOrganizationSettings').reply({
-        enforceTwoFactor: false,
-        allowedEmailDomains: ['gmail.com'],
-        publicDomainWarnings: ['gmail.com'],
-      });
-
-      const response = await new Session(gateway.baseUrl).request(
-        'PATCH',
-        `${API}/organizations/current/settings`,
-        {
-          body: { allowedEmailDomains: ['gmail.com'] },
-          headers: headers(['organization.update']),
-        },
-      );
-
-      expect(response.status).toBe(200);
-      expect(response.body).toMatchObject({
-        message: 'Settings updated',
-        warning:
-          'Anyone with an address at gmail.com can now join this workspace automatically.',
       });
     },
   );
