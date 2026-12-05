@@ -54,6 +54,7 @@ service:   *-grpc.controller.ts ──> *.service.ts ──> PrismaService
 - A service **`*-grpc.controller.ts` MUST be a thin adapter**: unpack metadata, delegate, return the proto message. No queries, no branching.
 - A service **`*.service.ts` MUST NOT know about HTTP.** It throws `RpcException` with a gRPC `status`, never `BadRequestException`. (§6.4)
 - **`packages/` MUST NOT import from `services/` or `apps/`.** Ever.
+- **The web client's server MUST NOT hold a session, refresh a token, call anything but the gateway's public API, or decide access** ([ADR 0047](./decisions/0047-the-web-server-is-a-renderer.md)). Every server call is `cache: 'no-store'`. `web-client.spec.ts` holds what a scan can see.
 - **`@synapsedesk/contracts` and `@synapsedesk/core` MUST NOT import a Node built-in, NestJS, gRPC or any other server package**, `import type` included — a browser imports them. `core` may import `contracts`, and nothing else of ours. `browser-safe.spec.ts` holds both. `packages/grpc-proto` is where the wire lives.
 - **A provider that holds a connection MUST be an `@Injectable` class implementing `OnModuleDestroy`, registered with `useClass`.** Nest calls lifecycle hooks only on providers it instantiated from a class; a value returned by `useFactory` is just a value, so implementing the interface on it does nothing and no warning is issued. The connection is then never closed on `app.close()` — one leak per restart in production, and a test run that passes and then hangs with no output. `common/redis/redis.service.ts` is the reference.
 
@@ -86,11 +87,12 @@ service:   *-grpc.controller.ts ──> *.service.ts ──> PrismaService
   - `test/gateway-contract/specs/graphql.contract-spec.ts`: it pins Java-only behavior;
   - `docs/reference/openapi.json`: keep `main-java`'s side, then regenerate it;
   - `scripts/lib/openapi-export.cjs` and its spec;
+  - `packages/repo-guards/src/required-env-keys.spec.ts`: it also reads the demo's env examples, which only `main-java` has;
   - files `main-java` rewrote for the Java gateway, such as `README.md` and `docs/tech-stack-spec.md`.
 - **Delete in every merge:**
   - the Node gateway's files; a modify/delete conflict is resolved with `git rm`;
   - Node-only files under `services/api-gateway/src` and `services/api-gateway/test`;
-  - Node-only guards: `packages/repo-guards/src/body-transforms.spec.ts` and `packages/repo-guards/src/no-all-routes.spec.ts`.
+  - Node-only guards in `packages/repo-guards/src/`: `body-transforms`, `dto-naming`, `no-all-routes`, `published-validators` and `request-null` (each `*.spec.ts`).
 - **A file both gateways can share is shared,** not kept: `http-metrics.contract-spec.ts`, `grpc-metrics.contract-spec.ts`, `org-lifecycle.contract-spec.ts` and `packages/testing/src/fail-open.ts` (whose `FAIL_OPEN_LINES` lists both gateways' lines) come from `main`. A file leaves the keep list as soon as the two copies can be one.
 
 ---
