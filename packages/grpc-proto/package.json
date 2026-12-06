@@ -23,7 +23,6 @@
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.6",
-    "@nats-io/transport-node": "^3.5.0",
     "@nestjs/common": "^12.6.3",
     "@nestjs/microservices": "^12.6.3",
     "@synapsedesk/contracts": "*",
