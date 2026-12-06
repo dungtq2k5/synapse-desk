@@ -76,27 +76,6 @@ service:   *-grpc.controller.ts ──> *.service.ts ──> PrismaService
 | A GraphQL request/response shape | `services/api-gateway/src/modules/<mod>/dto/graphql/` — **independent of the REST DTO** (§12.2) |
 | A screen, component or web helper | `apps/web/src/` |
 
-### 2.3 The web is authored on `main`
-
-`apps/web`, `packages/api-client` and `test/e2e-web` change on `main`, against the Node gateway, and reach `main-java` only by merge. `main-java` never changes them on its own. A web change that only the Java gateway needs means that gateway answers differently from the published document, so the fix goes in the gateway, not into a second copy of the web. The generated client isn't tracked; each branch generates it from its own `docs/reference/openapi.json`.
-
-**What a merge into `main-java` keeps, and what it deletes.** Changes flow one way, from `main` into `main-java`. Most files merge normally; these don't:
-
-- **Keep `main-java`'s side,** even when the merge is clean:
-  - `docs/reference/known-gaps.md`: each branch tracks its own gaps;
-  - `test/gateway-contract/specs/graphql.contract-spec.ts`: it pins Java-only behavior;
-  - `docs/reference/openapi.json`: keep `main-java`'s side, then regenerate it;
-  - `scripts/lib/openapi-export.cjs` and its spec;
-  - `packages/repo-guards/src/required-env-keys.spec.ts`: it also reads the demo's env examples, which only `main-java` has;
-  - files `main-java` rewrote for the Java gateway, such as `README.md` and `docs/tech-stack-spec.md`.
-- **Delete in every merge:**
-  - the Node gateway's files; a modify/delete conflict is resolved with `git rm`;
-  - Node-only files under `services/api-gateway/src` and `services/api-gateway/test`;
-  - Node-only guards in `packages/repo-guards/src/`: `body-transforms`, `dto-naming`, `no-all-routes`, `published-validators` and `request-null` (each `*.spec.ts`).
-- **A file both gateways can share is shared,** not kept: `http-metrics.contract-spec.ts`, `grpc-metrics.contract-spec.ts`, `org-lifecycle.contract-spec.ts` and `packages/testing/src/fail-open.ts` (whose `FAIL_OPEN_LINES` lists both gateways' lines) come from `main`. A file leaves the keep list as soon as the two copies can be one.
-
----
-
 ## 3. Shared Libraries — Use Them
 
 These libraries exist so services agree with each other on the wire and on shared domain values. Each package's entry point is its `src/index.ts`: `contracts`, `core`, `nest-common` and `grpc-proto`.

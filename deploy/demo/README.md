@@ -117,7 +117,7 @@ Logs rotate at 5 × 20 MB per service.
 
 ## Update to a new commit
 
-Rebuild and start as above. `up -d` replaces what changed, and the migrate
+The demo runs `main`. After a pull request merges, rebuild and start as above with `main`'s new commit. `up -d` replaces what changed, and the migrate
 services run before their services start again.
 
 ## Local models (Ollama)
