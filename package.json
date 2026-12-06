@@ -53,7 +53,7 @@
     "test:e2e": "npm run test:e2e:gateway && npm run test:e2e:auth && npm run test:e2e:ticket && npm run test:e2e:notification && npm run test:e2e:ingestion && npm run test:e2e:storage",
     "//test:e2e:web": "The web client in a real browser, end to end: test/system's own setup (so it is DESTRUCTIVE in the same way: the dev Redis flushed, the Qdrant collection dropped, the JetStream streams reset), then the built web app behind a small in-process ingress that routes as the cluster's does. Chromium only: `npx playwright install chromium` once.",
     "test:e2e:web": "playwright test -c test/e2e-web",
-    "//test:e2e:web:update-screens": "Rewrites the screen baselines a change moved, in test/e2e-web/__screenshots__: the same stack and the same pinned Playwright image as the suite (browser-server.ts), so a baseline is never drawn by this machine's fonts. A changed baseline is reviewed like code.",
+    "//test:e2e:web:update-screens": "Rewrites the screen baselines a change moved, in test/e2e-web/__screenshots__: the same stack and the same pinned Playwright image as the suite (test/e2e-web/utils/browser-server.ts), so a baseline is never drawn by this machine's fonts. A changed baseline is reviewed like code.",
     "test:e2e:web:update-screens": "playwright test -c test/e2e-web --project=screens --update-snapshots=changed",
     "//generate": "Every generated client before a typecheck or a test: the Prisma clients and the web's REST client (`packages/api-client`, from docs/reference/openapi.json). `build` runs them itself through Turbo.",
     "generate": "turbo run db:generate generate",

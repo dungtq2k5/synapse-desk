@@ -310,13 +310,13 @@ jobs:
       # its setup builds anything.
       - run: npm run build:libs
       # The screen rows render in the official Playwright image at the
-      # lockfile's version (test/e2e-web/browser-server.ts): pulled here so the
+      # lockfile's version (test/e2e-web/utils/browser-server.ts): pulled here so the
       # suite's own time doesn't include it.
       - name: the Playwright image the screens render in
         run: docker pull "mcr.microsoft.com/playwright:v$(node -p "require('@playwright/test/package.json').version")-noble"
 
       # **Coverage for Sonar** (`WEB_COVERAGE_DIR`, see
-      # test/e2e-web/global-setup.ts): the web is built with source maps, the
+      # test/e2e-web/utils/global-setup.ts): the web is built with source maps, the
       # browser's and the renderer's V8 coverage are collected, and the run
       # ends by writing one lcov in Jest's shape.
       - name: e2e-web
@@ -443,18 +443,32 @@ jobs:
       # The vitals project, on the production build.
       # Reported, not gated: the numbers are this job's summary and artifact.
       - name: web vitals
+        id: vitals
         env:
           SYSTEM_LOG_DIR: ${{ github.workspace }}/web-vitals-logs
         run: ./node_modules/.bin/playwright test -c test/e2e-web --project=vitals
+      # A run that passed must leave the numbers behind: without this, a
+      # spec writing them elsewhere shows green with an empty summary. When
+      # the run itself failed, whatever it wrote is still summarized.
       - name: the numbers
-        if: ${{ !cancelled() && hashFiles('test/e2e-web/test-results/web-vitals.json') != '' }}
+        if: ${{ !cancelled() && steps.vitals.outcome != 'skipped' }}
+        env:
+          VITALS_OUTCOME: ${{ steps.vitals.outcome }}
         run: |
+          numbers=test/e2e-web/test-results/web-vitals.json
+          if [ ! -f "$numbers" ]; then
+            if [ "$VITALS_OUTCOME" = success ]; then
+              echo "::error::The vitals run passed but wrote no $numbers."
+              exit 1
+            fi
+            exit 0
+          fi
           {
             echo "### Core Web Vitals (median of three; LCP, INP in ms)"
             echo
             echo "| screen | width | LCP | CLS | INP |"
             echo "| :--- | ---: | ---: | ---: | ---: |"
-            jq -r '.[] | "| \(.screen) | \(.width) | \(.lcp) | \(.cls) | \(.inp) |"' test/e2e-web/test-results/web-vitals.json
+            jq -r '.[] | "| \(.screen) | \(.width) | \(.lcp) | \(.cls) | \(.inp) |"' "$numbers"
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -463,7 +477,7 @@ jobs:
           path: |
             test/e2e-web/test-results/web-vitals.json
             web-vitals-logs/
-          if-no-files-found: warn
+          if-no-files-found: error
 
   # ------------------------------------------------------------------ unit
   #
