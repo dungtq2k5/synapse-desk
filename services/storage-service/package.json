@@ -25,7 +25,7 @@
     "@synapsedesk/grpc-proto": "*",
     "@synapsedesk/nest-common": "*",
     "dotenv": "^17.4.2",
-    "firebase-admin": "~14.5.1",
+    "firebase-admin": "^14.5.1",
     "ioredis": "^6.0.0",
     "joi": "^18.3.2",
     "reflect-metadata": "^0.2.2",
