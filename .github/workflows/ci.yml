@@ -279,13 +279,29 @@ jobs:
       - name: the Playwright image the screens render in
         run: docker pull "mcr.microsoft.com/playwright:v$(node -p "require('@playwright/test/package.json').version")-noble"
 
+      # **Coverage for Sonar** (`WEB_COVERAGE_DIR`, see
+      # test/e2e-web/global-setup.ts): the web is built with source maps, the
+      # browser's and the renderer's V8 coverage are collected, and the run
+      # ends by writing one lcov in Jest's shape.
       - name: e2e-web
         env:
           SYSTEM_LOG_DIR: ${{ github.workspace }}/e2e-web-logs
+          WEB_COVERAGE_DIR: ${{ github.workspace }}/coverage-e2e/web
         # Playwright's own limit, under the job's: a run that hits it stops
         # cleanly and still prints each failure, writes results.xml and keeps
         # the traces. The job's limit kills it before any of that.
         run: npm run test:e2e:web -- --global-timeout=4200000
+
+      # Uploaded when rows failed too: the run writes it either way, and the
+      # `sonar` job reads it whatever this job's result.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage-web
+          path: coverage-e2e/web/lcov.info
+          # A run that wrote no lcov would read as uncovered code in Sonar;
+          # failing here names the cause.
+          if-no-files-found: error
 
       # The screens rows that passed only on their retry, in the job summary
       # and as warnings: one that's flaky run after run is a fault to find,
@@ -593,11 +609,24 @@ jobs:
       # here to enable. The log is what `capture-e2e-state.mjs` reads for
       # known gap #13's ask: which suites were in the run and how far it got,
       # neither of which the process table can answer for a sequential chain.
+      # **Coverage for Sonar** (`E2E_COVERAGE_DIR`, see `jest.config.base.ts`):
+      # the suites drive each service in-process, so this is the coverage of
+      # code no unit test reaches. One lcov per suite, the gateway's included.
       - name: e2e suites
         shell: bash
+        env:
+          E2E_COVERAGE_DIR: ${{ github.workspace }}/coverage-e2e
         run: |
           set -o pipefail
           npm run test:e2e 2>&1 | tee e2e.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-e2e
+          path: coverage-e2e/*/lcov.info
+          # A run that wrote no lcov would read as uncovered code in Sonar;
+          # failing here names the cause.
+          if-no-files-found: error
 
       # **Run-scoped, not spec-scoped** — known gap #13's correction to #7,
       # whose capture instruction is scoped to one spec and so loses the thing
@@ -706,7 +735,8 @@ jobs:
 
   # ----------------------------------------------------------------- sonar
   #
-  # SonarCloud analysis, with the coverage the unit and python jobs wrote.
+  # SonarCloud analysis, with the coverage the unit, e2e, e2e-web and python
+  # jobs wrote.
   # Skipped when SONAR_TOKEN is absent (a fork's pull request), rather than
   # failing a job the contributor cannot fix. Needs SonarCloud's Automatic
   # Analysis switched off: the two refuse to run on one project.
@@ -714,12 +744,22 @@ jobs:
     name: sonar
     runs-on: ubuntu-latest
     # SonarCloud's plan shows results for its main branch only, and that branch
-    # is `main-java`. An analysis of any other ref, a pull request included,
+    # is `main`. An analysis of any other ref, a pull request included,
     # is one the plan refuses, so it is not run.
-    if: github.ref_name == 'main-java'
-    needs: [unit, python]
+    #
+    # **Whatever e2e-web's result,** as long as it ran: one flaky screenshot
+    # must not hide the quality gate. e2e-web stays red on its own; its
+    # coverage is uploaded either way. Every other job must have passed.
+    if: >-
+      ${{ !cancelled() && github.ref_name == 'main'
+      && needs.unit.result == 'success' && needs.e2e.result == 'success'
+      && needs.python.result == 'success'
+      && needs.e2e-web.result != 'skipped' }}
+    needs: [unit, e2e, e2e-web, python]
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      # The bar new code is held to, read from SonarCloud after the analysis.
+      NEW_CODE_COVERAGE_MIN: '90.0'
     steps:
       - uses: actions/checkout@v4
         if: env.SONAR_TOKEN != ''
@@ -735,7 +775,52 @@ jobs:
       - uses: actions/download-artifact@v4
         if: env.SONAR_TOKEN != ''
         with:
+          name: coverage-e2e
+          path: coverage-e2e
+      - uses: actions/download-artifact@v4
+        if: env.SONAR_TOKEN != ''
+        with:
           name: coverage-python
           path: services/rag-service
+      - uses: actions/download-artifact@v4
+        if: env.SONAR_TOKEN != ''
+        with:
+          name: coverage-web
+          path: coverage-e2e/web
+      # One lcov for Sonar: Jest's reports unioned as Sonar would, the web
+      # suite's folded in line by line, because it numbers branches its own
+      # way and Sonar's union by key would count them twice
+      # (scripts/lib/lcov-merge.cjs).
+      - name: merge the JavaScript coverage
+        if: env.SONAR_TOKEN != ''
+        run: >-
+          node scripts/merge-lcov.mjs --out coverage-merged/lcov.info
+          --same coverage/coverage-unit-apps/lcov.info coverage/coverage-unit-rest/lcov.info
+          coverage-e2e/api-gateway/lcov.info
+          coverage-e2e/auth-service/lcov.info coverage-e2e/ticket-service/lcov.info
+          coverage-e2e/notification-service/lcov.info
+          coverage-e2e/ingestion-service/lcov.info coverage-e2e/storage-service/lcov.info
+          --other coverage-e2e/web/lcov.info
+      # Waits for SonarCloud to finish the analysis, so the gate and the
+      # coverage read below are this commit's.
       - uses: SonarSource/sonarqube-scan-action@d209202bc7d53ff1cc128f7f907dac145c9d6ae9 # v8.3.0
         if: env.SONAR_TOKEN != ''
+        with:
+          args: -Dsonar.qualitygate.wait=true
+      # **New code is held to NEW_CODE_COVERAGE_MIN**, whatever the gate's own
+      # condition says: SonarCloud's built-in gate can't be edited.
+      - name: new-code coverage
+        if: env.SONAR_TOKEN != ''
+        run: |
+          coverage=$(curl -sf -u "$SONAR_TOKEN:" \
+            "https://sonarcloud.io/api/measures/component?component=dungtq2k5_synapse-desk&branch=${GITHUB_REF_NAME}&metricKeys=new_coverage" \
+            | jq -r '.component.measures[] | select(.metric == "new_coverage") | (.period.value // .periods[0].value)')
+          if [ -z "$coverage" ] || [ "$coverage" = "null" ]; then
+            echo "::error::SonarCloud returned no new-code coverage for ${GITHUB_REF_NAME}."
+            exit 1
+          fi
+          echo "New-code coverage: ${coverage}% (needs at least ${NEW_CODE_COVERAGE_MIN}%)"
+          if awk -v have="$coverage" -v need="$NEW_CODE_COVERAGE_MIN" 'BEGIN { exit !(have + 0 < need + 0) }'; then
+            echo "::error::New-code coverage is ${coverage}%, below ${NEW_CODE_COVERAGE_MIN}%."
+            exit 1
+          fi
