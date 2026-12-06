@@ -287,7 +287,7 @@ npm run check            # lint, lint:py, format:check, typecheck, typecheck:py
 
 Tests print their results, not the services' logs. When a failure needs the logs, `TEST_LOGS=1 npm test` brings them back.
 
-CI's `sonar` job sends each analysis to SonarCloud, with the coverage the unit and Python jobs write. It runs on pushes to `main-java` only, SonarCloud's main branch: the organization's plan analyses no other branch, so on this branch the job is skipped; `sonar-project.properties` says what is analysed and what counts toward coverage.
+CI's `sonar` job sends each analysis to SonarCloud, with one coverage report merged from the unit, service e2e, web e2e and Python jobs. It waits for the quality gate, and fails when new code is under 90% covered. It runs on pushes to `main` only, SonarCloud's main branch: the organization's plan analyzes no other branch, so a pull request gets its result after it merges. `sonar-project.properties` says what is analyzed and what counts toward coverage.
 
 End-to-end suites need the stack up and their own databases, made by the same schema step:
 

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { logRedisErrors } from '@synapsedesk/nest-common';
 import type { ThrottlerStorage } from '@nestjs/throttler';
 import Redis, { type RedisOptions } from 'ioredis';
 
@@ -26,7 +27,10 @@ export class ThrottlerStorageRedisService implements ThrottlerStorage {
   readonly redis: Redis;
 
   constructor(url: string, options: RedisOptions = {}) {
-    this.redis = new Redis(url, options);
+    this.redis = logRedisErrors(
+      new Redis(url, options),
+      new Logger('ThrottlerStorage'),
+    );
   }
 
   async increment(

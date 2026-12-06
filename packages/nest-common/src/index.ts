@@ -5,6 +5,7 @@ export * from './jetstream/jetstream.module';
 export * from './configs/nats.config';
 export * from './configs/env-validation.config';
 export * from './utils/format-error';
+export * from './utils/redis-errors';
 export * from './utils/analytics-range';
 export * from './utils/limit-alert-publisher';
 export * from './utils/tenant-scope';

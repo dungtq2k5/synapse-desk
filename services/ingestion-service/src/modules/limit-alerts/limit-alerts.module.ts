@@ -1,10 +1,11 @@
-import { Inject, Module } from '@nestjs/common';
+import { Inject, Module, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
 import {
   JetStreamPublisher,
   LimitAlertPublisher,
   ShutdownCoordinator,
+  logRedisErrors,
 } from '@synapsedesk/nest-common';
 import { PrismaModule } from '../prisma/prisma.module';
 import { IngestionGenerationStore } from './generation.store';
@@ -27,18 +28,21 @@ export const LIMIT_ALERT_REDIS = Symbol('LIMIT_ALERT_REDIS');
     {
       provide: LIMIT_ALERT_REDIS,
       useFactory: (configService: ConfigService) =>
-        new Redis(configService.getOrThrow<string>('REDIS_URL'), {
-          // **The SAME logical database the rest of this service's keys live
-          // in.** Omitting it lands on db 0, which happens to be where auth
-          // also lands under the current config — so the alarm worked, and
-          // would have stopped working the day somebody set `REDIS_DB`, with
-          // the symptom being alerts that re-fire forever because the level
-          // was written to a database nothing reads.
-          db: configService.get<number>('REDIS_DB') ?? 0,
-          // Two retries, then fail. `evaluate` swallows its own errors, so a
-          // long retry budget only delays the enforcement path that called it.
-          maxRetriesPerRequest: 2,
-        }),
+        logRedisErrors(
+          new Redis(configService.getOrThrow<string>('REDIS_URL'), {
+            // **The SAME logical database the rest of this service's keys live
+            // in.** Omitting it lands on db 0, which happens to be where auth
+            // also lands under the current config — so the alarm worked, and
+            // would have stopped working the day somebody set `REDIS_DB`, with
+            // the symptom being alerts that re-fire forever because the level
+            // was written to a database nothing reads.
+            db: configService.get<number>('REDIS_DB') ?? 0,
+            // Two retries, then fail. `evaluate` swallows its own errors, so a
+            // long retry budget only delays the enforcement path that called it.
+            maxRetriesPerRequest: 2,
+          }),
+          new Logger('LimitAlertRedis'),
+        ),
       inject: [ConfigService],
     },
     {

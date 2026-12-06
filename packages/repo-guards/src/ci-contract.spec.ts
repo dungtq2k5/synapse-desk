@@ -222,6 +222,10 @@ describe('the CI contract', () => {
         script: 'images:check',
         why: 'every image CD ships builds, the daemon checks hold, and the gateway image answers /health; unrun, an image that cannot build or start is first found by a deploy',
       },
+      {
+        script: 'images:stack',
+        why: 'every image a deploy runs builds, the whole stack starts healthy and answers, and the daemon checks hold; unrun, an image that cannot build or start is first found by a deploy',
+      },
     ];
 
     /**
