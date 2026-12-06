@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import Redis from 'ioredis';
 import { REVOKED_SESSION_KEY_PREFIX } from '@synapsedesk/contracts';
-import { ShutdownCoordinator } from '@synapsedesk/nest-common';
+import { ShutdownCoordinator, logRedisErrors } from '@synapsedesk/nest-common';
 
 /**
  * Tells the gateway a session family is gone, so its access tokens stop
@@ -37,10 +37,13 @@ export class RevokedSessions {
   private readonly ttlSeconds: number;
 
   constructor(config: ConfigService, coordinator: ShutdownCoordinator) {
-    this.redis = new Redis(config.getOrThrow<string>('REDIS_URL'), {
-      // Two retries, then fail: `mark` logs a failure rather than waiting.
-      maxRetriesPerRequest: 2,
-    });
+    this.redis = logRedisErrors(
+      new Redis(config.getOrThrow<string>('REDIS_URL'), {
+        // Two retries, then fail: `mark` logs a failure rather than waiting.
+        maxRetriesPerRequest: 2,
+      }),
+      new Logger('RevokedSessions'),
+    );
     const probe = new JwtService({
       secret: 'lifetime-probe',
       signOptions: {

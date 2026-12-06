@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Logger } from '@nestjs/common';
 import {
   INCREMENT,
   ThrottlerStorageRedisService,
@@ -15,6 +16,34 @@ describe('ThrottlerStorageRedisService', () => {
       .mockResolvedValue([3, 59_500, 0, 0]);
     return { service, call };
   };
+
+  it('logs its client’s errors through the logger, never as ioredis’s unhandled-error line', () => {
+    const service = new ThrottlerStorageRedisService('redis://localhost:6379', {
+      lazyConnect: true,
+    });
+    const logged = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const printed = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    // ioredis's own path for a client error (`Redis#silentEmit`): it prints
+    // `[ioredis] Unhandled error event` when no listener is attached.
+    (
+      service.redis as unknown as {
+        silentEmit: (event: string, error: Error) => void;
+      }
+    ).silentEmit('error', new Error('Command timed out'));
+
+    expect(printed).not.toHaveBeenCalled();
+    expect(logged).toHaveBeenCalledWith(
+      expect.stringContaining('Command timed out'),
+    );
+    logged.mockRestore();
+    printed.mockRestore();
+    service.close();
+  });
 
   it('keeps the package’s keys, so a deploy carries every counter over', async () => {
     const { service, call } = storage();

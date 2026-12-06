@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Module, Logger } from '@nestjs/common';
+import { logRedisErrors } from '@synapsedesk/nest-common';
 import { JobRunsModule } from '../job-runs/job-runs.module';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
@@ -30,14 +31,17 @@ import { QUOTA_REDIS, QuotaCounterService } from './quota-counter.service';
     {
       provide: QUOTA_REDIS,
       useFactory: (configService: ConfigService) =>
-        new Redis(configService.getOrThrow<string>('REDIS_URL'), {
-          db: configService.get<number>('REDIS_DB') ?? 0,
-          // Two retries, then fail. The gate FAILS CLOSED on an error, so a
-          // long retry budget would turn a Redis blip into a slow request
-          // rather than a fast refusal — and a fast refusal is the better
-          // failure when the alternative is holding an AI request open.
-          maxRetriesPerRequest: 2,
-        }),
+        logRedisErrors(
+          new Redis(configService.getOrThrow<string>('REDIS_URL'), {
+            db: configService.get<number>('REDIS_DB') ?? 0,
+            // Two retries, then fail. The gate FAILS CLOSED on an error, so a
+            // long retry budget would turn a Redis blip into a slow request
+            // rather than a fast refusal — and a fast refusal is the better
+            // failure when the alternative is holding an AI request open.
+            maxRetriesPerRequest: 2,
+          }),
+          new Logger('QuotaRedis'),
+        ),
       inject: [ConfigService],
     },
   ],
