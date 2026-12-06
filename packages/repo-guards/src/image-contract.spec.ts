@@ -714,4 +714,45 @@ describe('the image contract (static half)', () => {
     }
     expect(ignored).toBe(true);
   });
+
+  it('the demo’s real settings stay out of git and out of every build context', () => {
+    // `deploy/demo/` holds each service's real env file and the tunnel's
+    // credential beside their tracked examples. Gitignore keeps them out of
+    // the repository; only `.dockerignore` keeps them out of a build context,
+    // whose `COPY . .` layer is extractable. Named whole, so a new secret file
+    // there is covered without a new line.
+    const dockerignored = read('.dockerignore')
+      .split('\n')
+      .map((line) => line.trim());
+    expect(dockerignored).toContain('deploy');
+
+    const gitignored = (path: string) => {
+      try {
+        execFileSync('git', ['check-ignore', '-q', '--no-index', path], {
+          cwd: REPO_ROOT,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(
+      [
+        'deploy/demo/env/api-gateway.env',
+        'deploy/demo/env/tools.env',
+        'deploy/demo/cloudflared/config.yaml',
+        'deploy/demo/cloudflared/tunnel.json',
+        'deploy/demo/env/api-gateway.env.example',
+        'deploy/demo/cloudflared.example.yaml',
+      ].map((path) => [path, gitignored(path)]),
+    ).toEqual([
+      ['deploy/demo/env/api-gateway.env', true],
+      ['deploy/demo/env/tools.env', true],
+      ['deploy/demo/cloudflared/config.yaml', true],
+      ['deploy/demo/cloudflared/tunnel.json', true],
+      // The examples stay tracked.
+      ['deploy/demo/env/api-gateway.env.example', false],
+      ['deploy/demo/cloudflared.example.yaml', false],
+    ]);
+  });
 });

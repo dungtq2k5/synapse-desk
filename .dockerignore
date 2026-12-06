@@ -92,3 +92,19 @@ sonar-project.properties
 !docs/reference/openapi.json
 # Next.js build output: the image builds its own.
 **/.next
+
+# The demo's Compose project holds its real env files, the tunnel's
+# credentials and the seed's manifest; nothing in it belongs in an image.
+deploy
+# The root test harnesses and their screen baselines (anchored: each service's
+# own `test/` still goes in). No stage reads them, and a re-baseline would
+# otherwise bust every image's cache.
+/test
+# Local and CI output, all gitignored.
+ci-artifacts
+coverage-e2e
+pytest.xml
+.swc
+**/.mypy_cache
+docker/firebase/.cache
+docker/firebase/.config

@@ -88,6 +88,17 @@ packages/*/src/**/*.d.ts
 # time somebody reseeds, and a stale manifest names ids that no longer exist.
 .demo-seed/
 
+# The demo's real settings beside their tracked examples: each service's env
+# file (API keys, database passwords, webhook secrets) and the tunnel's
+# credential and config. Only the `*.env.example` files and
+# `cloudflared.example.yaml` are tracked.
+deploy/demo/env/*.env
+deploy/demo/cloudflared/
+
+# The offline worker's `wrangler deploy` state, and a local Sonar scan's output.
+.wrangler/
+.scannerwork/
+
 graphify-out/
 
 # SonarCloud
