@@ -204,6 +204,39 @@ jobs:
         env:
           IMAGE_CACHE: gha
 
+
+  # ----------------------------------------------------------------- stack
+  #
+  # **Every image a deploy runs, built and started together.** The demo's
+  # compose file builds all twelve (the gateway, the web, rag, five Node
+  # services and four `migrate` images) from this commit; the stack must come
+  # up healthy, with every migrate exiting 0, and answer one request to the
+  # web and one to the gateway's `/health/ready`. Then `check-images.sh`'s
+  # daemon checks (the runtime trees resolve, the stage guards fire, OCR, the
+  # web's nonce and headers). Nothing is pushed and no real provider is
+  # reached: the Firebase emulator stands in for Google, and Stripe, Resend
+  # and Gemini get placeholder keys. `deploy/demo/ci-stack.sh` holds the
+  # steps, so a local run is this job.
+  #
+  # Cold on purpose: no layer cache across runs.
+  stack:
+    name: stack (every image builds and starts healthy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # Twelve images and their build stages outgrow a runner's free disk. Not
+      # in the job's script: this deletes system directories, so it's CI-only.
+      - name: free the runner's disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm run images:stack
+
   # ---------------------------------------------------------------- e2e-web
   #
   # The web client in Chromium over the whole system: `test/system`'s setup
