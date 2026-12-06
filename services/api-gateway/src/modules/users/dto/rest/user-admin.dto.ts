@@ -28,7 +28,7 @@ import { SearchPaginationDto } from '../../../../common/dto/rest/search-paginati
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
 import { IsFutureDate } from '../../../../common/decorators/is-future-date.decorator';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
-import { PublishedISO8601 } from '../../../../common/decorators/published-validators.decorator';
+import { PublishedDateTime } from '../../../../common/decorators/published-validators.decorator';
 
 export class ListUsersQueryDto extends OmitType(SearchPaginationDto, [
   'sortBy',
@@ -126,10 +126,14 @@ export class LockUserDto {
    * the email. Validated here and re-checked in auth-service, because the
    * gateway is not the only possible caller.
    *
+   * A date-time with an offset: it becomes an instant on its way to
+   * auth-service, and a date alone or a time with no offset doesn't say which
+   * instant.
+   *
    * Must be a date in the future.
    */
   @OptionalNonNull()
-  @PublishedISO8601({ strict: true })
+  @PublishedDateTime()
   @IsFutureDate()
   readonly lockedUntil?: string;
 }
