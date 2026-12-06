@@ -1,8 +1,6 @@
 # Launch checklist
 
-What a first deploy must do that the repository can't do for itself. Each
-item names where it's done and how to tell it's done. There's no cluster yet,
-so nothing here has been run.
+What a first deploy must do that the repository can't do for itself. Each item names where it's done and how to tell it's done. There's no cluster yet, so nothing here has been run.
 
 ## Before the first deploy
 
@@ -25,11 +23,5 @@ so nothing here has been run.
 
 ## Watching it once it runs
 
-- **Browser errors:** WARN lines with `"event":"client_error"` (the
-  `ClientErrors` logger on both gateways), and `client_errors_total{kind}` on
-  the gateway's metrics port.
-- **Web Vitals, measured in the lab:** CI's `web-vitals` job gates the main
-  screens at **LCP ≤ 1 s, CLS ≤ 0.1, INP ≤ 200 ms** (the worst of three
-  runner runs was 428 ms LCP and 16 ms INP). These are lab numbers on a local
-  stack with no network; real users will see slower ones, which nothing
-  measures yet.
+- **Browser errors:** WARN lines with `"event":"client_error"` (the `ClientErrors` logger on both gateways), and `client_errors_total{kind}` on the gateway's metrics port.
+- **Web Vitals, measured in the lab:** CI's `web-vitals` job gates the main screens at **LCP ≤ 1 s, CLS ≤ 0.1, INP ≤ 200 ms** (the worst of three runner runs was 428 ms LCP and 16 ms INP). These are lab numbers on a local stack with no network; real users will see slower ones, which nothing measures yet.

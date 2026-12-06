@@ -60,8 +60,7 @@ Materialized views were rejected because Prisma cannot express them, they refres
 
 That also weakens the _"two legs, two cadences"_ framing: the legs are two **services** running on one schedule, so a divergence in `dataThrough` is one of them having failed rather than one of them being naturally behind.
 
-All of them are BullMQ repeats with stable job ids, never `@Cron` ([ADR 0003](../../decisions/0003-bullmq-over-nest-cron.md)) — which is what makes
-running three replicas safe: one schedule, not three.
+All of them are BullMQ repeats with stable job ids, never `@Cron` ([ADR 0003](../../decisions/0003-bullmq-over-nest-cron.md)) — which is what makes running three replicas safe: one schedule, not three.
 
 ---
 

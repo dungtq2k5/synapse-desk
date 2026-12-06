@@ -33,8 +33,20 @@
   // second `ignores` array that would drift from it.
   "gitignore": true,
   "globs": ["**/*.md"],
-  // Delimiter cells are `:---` or `:---:` — see the rule's own header.
-  "customRules": ["./scripts/markdownlint-table-delimiter.mjs"],
+  // Documents the system ingests, not documentation: the eval corpus
+  // (`services/rag-service/eval/run.py`) and the demo seed's fixture. Their
+  // line breaks reach the chunker, so they keep the breaks they were written
+  // with, and no rule here may ask for a change to their text.
+  "ignores": [
+    "services/rag-service/eval/corpus/*.md",
+    "scripts/seed-demo/fixtures/expenses-faq.md",
+  ],
+  // Delimiter cells are `:---` or `:---:`; a paragraph or list item is one
+  // line. See each rule's own header.
+  "customRules": [
+    "./scripts/markdownlint-table-delimiter.mjs",
+    "./scripts/markdownlint-no-hard-wrap.mjs",
+  ],
   "config": {
     // **Off, not widened.** A larger limit would still be arbitrary and would
     // still fail every table, because a cell holding a sentence cannot wrap —

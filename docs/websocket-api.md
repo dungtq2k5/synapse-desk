@@ -193,8 +193,7 @@ Named from your point of view, and deliberately **coarser than the server's own 
 
 ## 7. Typing — the client expires it
 
-`typing` frames carry a TTL of **5 seconds** and **you** must expire them.
-`typing:stop` is a hint that a closed tab, a dead battery and a lost network all skip; a client that waits for one shows *"Alice is typing…"* forever.
+`typing` frames carry a TTL of **5 seconds** and **you** must expire them. `typing:stop` is a hint that a closed tab, a dead battery and a lost network all skip; a client that waits for one shows *"Alice is typing…"* forever.
 
 Emit `typing:start` as often as you like — the server relays at most one frame per socket per ticket every 2 seconds and drops the rest silently. A dropped typing frame is invisible and correct.
 

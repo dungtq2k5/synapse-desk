@@ -204,9 +204,7 @@ The consequence for a service that spends: it increments Redis **directly**, not
 **Reaching the cap is an operational event for the tenant, not a billing footnote.** If self-service is deflecting 70–80% of questions, disabling AI means **every one of those questions becomes a ticket** — a 3–5× overnight spike in agent queue volume. Threshold alerts must say that in those words, because "you have used 80% of your AI budget" prompts nobody to act, while "at 100%, all self-service questions will route to your agents" does.
 
 * **Ladder:** 80% / 95% / 100%, to users holding `organization.update`, not the whole tenant.
-* **Idempotency comes free from the existing schema.** `notifications.event_id` under `UNIQUE (recipient_id, event_id)` (Table 23) with
-  `event_id = "quota:{organizationId}:{billingCycleStartEpoch}:{threshold}"`
-  fires each threshold exactly once per cycle with no extra bookkeeping — and because `billing_cycle_start` is in the key, a cycle reset re-arms every alert automatically.
+* **Idempotency comes free from the existing schema.** `notifications.event_id` under `UNIQUE (recipient_id, event_id)` (Table 23) with `event_id = "quota:{organizationId}:{billingCycleStartEpoch}:{threshold}"` fires each threshold exactly once per cycle with no extra bookkeeping — and because `billing_cycle_start` is in the key, a cycle reset re-arms every alert automatically.
 * **100% uses `priority = CRITICAL`** so it bypasses quiet hours and digest batching (Table 25).
 
 **Per-surface behaviour at the cap** — decided here rather than discovered at runtime:

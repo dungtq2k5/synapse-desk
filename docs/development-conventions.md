@@ -1,6 +1,7 @@
 # Development Conventions
 
 **Audience:** every developer writing code in this repository.
+
 **Scope:** rules and examples only. Current state lives in [`reference/`](./reference/), reasoning lives in [`decisions/`](./decisions/). See [README.md](./README.md).
 
 Read §1 and §2 before your first commit. Use §14 as a pre-PR checklist.
@@ -839,10 +840,7 @@ expect(cookies.some((c) => c.startsWith(`${twoFaCookieName}=`))).toBe(false);
 
 ### 13.4b The contract harness — the gateway as a process
 
-`test/gateway-contract/` starts the **built** gateway as a separate process,
-puts real gRPC servers behind it (generated from the same `.proto` files it
-loads) and asserts only what a client can see: status, envelope, headers,
-cookies, socket frames, published NATS messages, the metrics port.
+`test/gateway-contract/` starts the **built** gateway as a separate process, puts real gRPC servers behind it (generated from the same `.proto` files it loads) and asserts only what a client can see: status, envelope, headers, cookies, socket frames, published NATS messages, the metrics port.
 
 **Which suite a behaviour belongs in:**
 
@@ -852,55 +850,23 @@ cookies, socket frames, published NATS messages, the metrics port.
 | routing, guards composing, DI wiring, a mapper's shape | `services/api-gateway/test/` (13.4) |
 | several real services together | `test/system/` |
 
-Two things follow from "as a process". It boots the build, so
-`npm run test:contract` builds first — a source edit tested against the
-previous build passes for the wrong reason. And it has no handle inside the
-gateway: a peer is programmed by answering its RPC, never by
-`overrideProvider`, and an assertion about an outgoing call reads the peer's
-**recording** of the request and its metadata.
+Two things follow from "as a process". It boots the build, so `npm run test:contract` builds first — a source edit tested against the previous build passes for the wrong reason. And it has no handle inside the gateway: a peer is programmed by answering its RPC, never by `overrideProvider`, and an assertion about an outgoing call reads the peer's **recording** of the request and its metadata.
 
-**A cookie is asserted as an attribute set, never as a header string.**
-`parseSetCookie` in `client.ts` is what a cookie row reads: the name, the
-value and the attributes a value we authored — `Max-Age`, `Path`, `HttpOnly`,
-`Secure` — exactly, `SameSite`'s casing loosely, and attribute order and the
-`Expires` date not at all. Those three are the serializer's to choose, so a
-row that pins them pins the library rather than the contract. A clear is the semantic
-form: empty value **and** (`Max-Age=0` **or** a past `Expires`) **and** the
-`Path`, `HttpOnly` and `SameSite` it was set with, since a browser only
-replaces a cookie whose path matches.
+**A cookie is asserted as an attribute set, never as a header string.** `parseSetCookie` in `client.ts` is what a cookie row reads: the name, the value and the attributes a value we authored — `Max-Age`, `Path`, `HttpOnly`, `Secure` — exactly, `SameSite`'s casing loosely, and attribute order and the `Expires` date not at all. Those three are the serializer's to choose, so a row that pins them pins the library rather than the contract. A clear is the semantic form: empty value **and** (`Max-Age=0` **or** a past `Expires`) **and** the `Path`, `HttpOnly` and `SameSite` it was set with, since a browser only replaces a cookie whose path matches.
 
 **A cached lookup hides its own absence from any row that does not use a cold
-key.** The lifecycle gate's status read is cached in Redis for 30 seconds, so a
-row reusing an organization id another suite has already touched cannot tell
-whether the gateway asked at all: a gateway with no gate would pass every such
-row that programs the peer's answer. A row that means to prove a lookup happens needs an id nothing else has
-warmed, and an assertion that the peer was called.
+key.** The lifecycle gate's status read is cached in Redis for 30 seconds, so a row reusing an organization id another suite has already touched cannot tell whether the gateway asked at all: a gateway with no gate would pass every such row that programs the peer's answer. A row that means to prove a lookup happens needs an id nothing else has warmed, and an assertion that the peer was called.
 
-**A row that sends a valid request cannot see a guard that runs late.** Every
-contract row sends an otherwise-valid call, so an ordering defect — a body
-validated before the session is checked, a permission refused after the body is
-read — is invisible to all of them. The complement is a sweep: **send an invalid
+**A row that sends a valid request cannot see a guard that runs late.** Every contract row sends an otherwise-valid call, so an ordering defect — a body validated before the session is checked, a permission refused after the body is read — is invisible to all of them. The complement is a sweep: **send an invalid
 request as the weakest caller a route allows, to every route, and require the
-refusal to be the guard's** — the 401 or 403, never the body's 400. Run it with a fresh subject and a fresh tenant per call — a cached
-tenant status or a spent quota decides the answer otherwise, and the sweep
-measures the cache instead of the route.
+refusal to be the guard's** — the 401 or 403, never the body's 400. Run it with a fresh subject and a fresh tenant per call — a cached tenant status or a spent quota decides the answer otherwise, and the sweep measures the cache instead of the route.
 
 **State a row writes is shared by every suite that reads it — and so is state
-it spends.** Not just cache keys but the values in them, and not just values
-but quota. A row that writes `FROZEN` into the shared status cache changes what
-later suites see; two rows sharing a fixture id share its cached entity; and a
-row acting as a user that other suites also act as spends that user's rate
-limit, so a full run fails where a subset passes. **A fresh subject per row**
-is the fix for all three. Where a limit is keyed by address rather than
-subject, a row cannot vary it — say so in the spec's header rather than
-leaving the dependence unstated.
+it spends.** Not just cache keys but the values in them, and not just values but quota. A row that writes `FROZEN` into the shared status cache changes what later suites see; two rows sharing a fixture id share its cached entity; and a row acting as a user that other suites also act as spends that user's rate limit, so a full run fails where a subset passes. **A fresh subject per row** is the fix for all three. Where a limit is keyed by address rather than subject, a row cannot vary it — say so in the spec's header rather than leaving the dependence unstated.
 
-**A row declares the API tag it exercises**, and
-`declared-tags.contract-spec.ts` proves every published API has one.
+**A row declares the API tag it exercises**, and `declared-tags.contract-spec.ts` proves every published API has one.
 
-**A wire behaviour belongs in a row here**, not only in the in-process e2e
-suite: this suite reads the gateway the way a client does, from outside the
-process.
+**A wire behaviour belongs in a row here**, not only in the in-process e2e suite: this suite reads the gateway the way a client does, from outside the process.
 
 ### 13.5 What never gets mocked, and what always does
 
@@ -934,8 +900,7 @@ Before writing one, ask **what the property actually is**:
 | Has no runtime expression at all | **The scan is the only guard.** |
 | Has a runtime expression; the scan stands in for a test | **Incomplete — write the test and drop the scan.** |
 
-**The first row is the common case here, and the one where the proxy creeps in:** it is easy to pick the instance, write a scan for it, and end up with neither guard. `limit-comparison.spec.ts` is the clean example — *"this site refuses a `NaN` limit"* is testable at any one of seven call sites, while *"every site, including the one added next year"* is not testable at all. Write
-both; they guard different things.
+**The first row is the common case here, and the one where the proxy creeps in:** it is easy to pick the instance, write a scan for it, and end up with neither guard. `limit-comparison.spec.ts` is the clean example — *"this site refuses a `NaN` limit"* is testable at any one of seven call sites, while *"every site, including the one added next year"* is not testable at all. Write both; they guard different things.
 
 **The second row is why scans exist.** `FREE_TIER_ENTITLEMENTS` referencing `MAX_DOCUMENTS_PER_TENANT` rather than the literal `100_000` has **no runtime expression** — measured, the two are indistinguishable until the constant moves, which is the moment nobody is looking. Same for *"the mapper branch was deleted"*: both arrangements put identical bytes on the wire. No test can be written that fails today, so the scan is not scaffolding — it is the guard.
 
@@ -989,11 +954,7 @@ npm run test:e2e         # the suites for the services you touched
 
 `npm run check` runs `lint`, `lint:py`, `format:check`, `typecheck` and `typecheck:py` in one command — convenient, but in a different order and without the tests, so it does not replace the list above.
 
-`openapi:check` runs the turbo build itself: the export reads the BUILT
-gateway and the libraries' own `dist/`, and a stale build cannot be told from
-a fresh one by mtime, so the build is part of the command rather than a step
-to remember. When it reports drift, `npm run openapi:export` is the fix and
-the resulting diff belongs in the PR.
+`openapi:check` runs the turbo build itself: the export reads the BUILT gateway and the libraries' own `dist/`, and a stale build cannot be told from a fresh one by mtime, so the build is part of the command rather than a step to remember. When it reports drift, `npm run openapi:export` is the fix and the resulting diff belongs in the PR.
 
 Two failure modes this ordering exists to prevent:
 

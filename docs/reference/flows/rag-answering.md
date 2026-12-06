@@ -193,8 +193,7 @@ flowchart TD
 
 **Fusion runs on both paths.** The at-cap branch populates one arm and calls `reciprocal_rank_fusion` with it — order is preserved for a single arm, so nothing behaves differently, but `fused` is what `_hydrate` receives *and* what `retrieved_chunk_ids` is built from. The recorded "retrieved" set comes out of that node whichever path reached it.
 
-**What is recorded as "retrieved" is the fused pool, not the final selection**
-([ADR 0025](../../decisions/0025-chunk-usage-is-a-projection.md)) — `UNCITED` needs both to mean anything.
+**What is recorded as "retrieved" is the fused pool, not the final selection** ([ADR 0025](../../decisions/0025-chunk-usage-is-a-projection.md)) — `UNCITED` needs both to mean anything.
 
 Defaults and clamps live in `settings.py` (`RETRIEVAL_DEFAULTS`, `CLAMPS`).
 
