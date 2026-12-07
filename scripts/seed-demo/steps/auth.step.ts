@@ -258,12 +258,14 @@ export async function seedAuth(
   // structural — a tenant at exactly its grant plus two pending invites is over
   // its limit before anyone touches it, and nothing would say so.
 
-  // **Hashed once, reused N times.** Every demo user shares one password, and
-  // `BCRYPT_ROUNDS = 12` in the dev env means hashing per user is tens of
-  // seconds of recomputing one string. No exception to the factory rule is
-  // needed: `buildUser` spreads its overrides last, so `createUser` accepts the
-  // digest directly and `createUserWithPassword` — the one that hashes per
-  // call — simply is not the factory to use here.
+  // **Hashed once, reused N times.** Every demo user shares one password, so
+  // one digest serves them all. The seeder loads no `.env`, so the cost is
+  // `BCRYPT_ROUNDS` from the shell, else the factory's 4 (not the dev env's
+  // 12): seeded users sign in faster than a real account does, and bcrypt reads
+  // the cost from the digest, so their sign-in works either way. No exception
+  // to the factory rule is needed: `buildUser` spreads its overrides last, so
+  // `createUser` accepts the digest directly and `createUserWithPassword` — the
+  // one that hashes per call — simply is not the factory to use here.
   const passwordHash = await hashTestPassword(seedPassword());
 
   const tenants: ManifestTenant[] = [];

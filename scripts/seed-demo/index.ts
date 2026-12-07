@@ -22,6 +22,7 @@
  * npm run seed:demo -- --apply --only=ticket
  * npm run seed:demo -- --apply --seed=42
  * npm run seed:demo -- --apply --force             # add to a populated database
+ * npm run seed:demo -- --apply --manifest=<path>   # its manifest elsewhere (the load seed's)
  * ```
  *
  * **What it does NOT seed, and why it is not a bug:** no Qdrant vectors (fake
@@ -33,17 +34,19 @@
  * everywhere — verified: `listInvoices` returns empty before touching Stripe).
  */
 
+import { relative } from 'node:path';
 import { faker } from '@faker-js/faker';
 import { openClients } from './clients';
 import { readManifest, writeManifest, type Manifest } from './manifest';
+import { REPO_ROOT } from './paths';
 import { PROFILES } from './profiles';
 import { applyRefusal, parseArgs, rerunRefusal } from './args';
 import { SEED_EDGES, STEPS } from './registry';
 
 /** The seed the last run used, or `undefined` when there is no manifest. */
-function safeManifestSeed(): number | undefined {
+function safeManifestSeed(path: string): number | undefined {
   try {
-    return readManifest().seed;
+    return readManifest(path).seed;
   } catch {
     return undefined;
   }
@@ -84,13 +87,13 @@ async function main(): Promise<void> {
         args.apply && (!args.only || args.only === 'auth')
           ? await clients.auth.organization.count()
           : 0,
-      previousSeed: safeManifestSeed(),
+      previousSeed: safeManifestSeed(args.manifest),
     });
     if (refusal) throw new Error(refusal);
 
     const manifest: Manifest =
       args.only && args.only !== 'auth'
-        ? readManifest()
+        ? readManifest(args.manifest)
         : {
             seed: args.seed,
             profile: args.profile,
@@ -121,7 +124,7 @@ async function main(): Promise<void> {
       // from — which is most of why the manifest exists.
       if (args.apply) {
         manifest.generatedAt = new Date().toISOString();
-        writeManifest(manifest);
+        writeManifest(manifest, args.manifest);
       }
 
       say();
@@ -129,7 +132,7 @@ async function main(): Promise<void> {
 
     say(
       args.apply
-        ? `Seeded. Manifest at .demo-seed/manifest.json — every demo user's password is SEED_DEMO_PASSWORD, or the one in auth.step.ts without it.`
+        ? `Seeded. Manifest at ${relative(REPO_ROOT, args.manifest)} — every demo user's password is SEED_DEMO_PASSWORD, or the one in auth.step.ts without it.`
         : 'Dry run — nothing written. Re-run with --apply.',
     );
   } finally {

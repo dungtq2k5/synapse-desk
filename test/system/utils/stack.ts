@@ -69,9 +69,10 @@ const PID_FILE =
   process.env.SYNAPSEDESK_SYSTEM_PID_FILE ??
   join(tmpdir(), 'synapsedesk-system-pids.json');
 
-type PidEntry = { pkg: string; pid: number };
+export type PidEntry = { pkg: string; pid: number };
 
-function readPids(): PidEntry[] {
+/** The services this harness started, each its own process group (the load tests' sampler reads them). */
+export function readPids(): PidEntry[] {
   if (!existsSync(PID_FILE)) return [];
 
   try {
