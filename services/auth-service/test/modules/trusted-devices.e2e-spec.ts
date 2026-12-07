@@ -1,5 +1,6 @@
 import { status } from '@grpc/grpc-js';
 import { expectRpc } from '@synapsedesk/testing/rpc';
+import { MAX_REMEMBERED_ACCOUNTS_PER_BROWSER } from '@synapsedesk/contracts';
 import { generateSync } from 'otplib';
 import {
   E2eFixture,
@@ -342,6 +343,70 @@ describe('Trusted devices (e2e)', () => {
     expect(
       await fx.prisma.trustedDevice.count({ where: { userId: user.id } }),
     ).toBe(0);
+  });
+
+  describe('several accounts remembered on one browser', () => {
+    /** Whether a sign-in presenting this list is asked for the code. */
+    async function asksWith(email: string, deviceTokens: string[]) {
+      const login = await auth.login(
+        { email, password: TEST_PASSWORD, deviceTokens },
+        requestOrigin(),
+      );
+      return login.requiresTwoFactor;
+    }
+
+    it("skips the code when one of the browser's tokens is this account's", async () => {
+      const a = await twoStepUser();
+      const b = await twoStepUser();
+      const bs = await createTrustedDeviceSession(fx.prisma, b.user.id);
+      const as = await createTrustedDeviceSession(fx.prisma, a.user.id);
+
+      expect(
+        await asksWith(a.user.email, [bs.deviceToken, as.deviceToken]),
+      ).toBe(false);
+    });
+
+    it("never counts another account's token for this one, whatever the list holds", async () => {
+      // Every token in the list is live, and none is A's: A is asked. The
+      // planted-token attack is this row with the attacker's own token.
+      const a = await twoStepUser();
+      const b = await twoStepUser();
+      const c = await twoStepUser();
+      const bs = await createTrustedDeviceSession(fx.prisma, b.user.id);
+      const cs = await createTrustedDeviceSession(fx.prisma, c.user.id);
+
+      expect(
+        await asksWith(a.user.email, [bs.deviceToken, cs.deviceToken]),
+      ).toBe(true);
+    });
+
+    it('more tokens than the cap are truncated to the newest', async () => {
+      // The gateway never sends more than the cap. A longer list came from
+      // elsewhere; it's cut to the newest rather than refused, so a sign-in
+      // never fails over a cookie the person can't see.
+      const a = await twoStepUser();
+      const mine = await createTrustedDeviceSession(fx.prisma, a.user.id);
+      const filler = Array.from(
+        { length: MAX_REMEMBERED_ACCOUNTS_PER_BROWSER },
+        (_, n) => `filler-token-${n}-aaaaaaaaaaaaaaaaaaaaaaaaaaaa`,
+      );
+
+      // A's token oldest, five newer after it: cut off.
+      expect(await asksWith(a.user.email, [mine.deviceToken, ...filler])).toBe(
+        true,
+      );
+      // A's token newest: kept.
+      expect(await asksWith(a.user.email, [...filler, mine.deviceToken])).toBe(
+        false,
+      );
+    });
+
+    it('the superseded single field still counts, for a gateway one release behind', async () => {
+      const a = await twoStepUser();
+      const mine = await createTrustedDeviceSession(fx.prisma, a.user.id);
+
+      expect(await asksForCode(a.user.email, mine.deviceToken)).toBe(false);
+    });
   });
 
   it('a sign-in on a remembered device names the device on its session', async () => {

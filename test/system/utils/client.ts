@@ -91,6 +91,19 @@ export class Session {
     return { status: response.status, body: parsed };
   }
 
+  /** A cookie this session holds, as a browser would send it. */
+  cookie(name: string): string | undefined {
+    return this.cookies.get(name);
+  }
+
+  /**
+   * Puts a cookie in this session as if something else had set it: a row
+   * that plants a value in a browser.
+   */
+  setCookie(name: string, value: string): void {
+    this.cookies.set(name, value);
+  }
+
   get<T>(path: string) {
     return this.request<T>('GET', path);
   }

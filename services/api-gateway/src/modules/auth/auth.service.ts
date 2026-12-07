@@ -43,11 +43,11 @@ export class AuthService {
     );
   }
 
-  /** @param deviceToken From the HttpOnly cookie, never from the request body. */
+  /** @param deviceTokens From the HttpOnly cookie's list, never from the request body. */
   async login(
     dto: LoginDto,
     origin: RequestOrigin,
-    deviceToken: string | undefined,
+    deviceTokens: string[],
   ): Promise<LoginResult> {
     return toLoginResult(
       await this.authGrpcClient.login(
@@ -55,7 +55,7 @@ export class AuthService {
           email: dto.email,
           password: dto.password,
           deviceName: dto.deviceName,
-          deviceToken,
+          deviceTokens,
         },
         origin,
       ),
@@ -65,11 +65,11 @@ export class AuthService {
   async googleSignIn(
     dto: GoogleSignInDto,
     origin: RequestOrigin,
-    deviceToken: string | undefined,
+    deviceTokens: string[],
   ): Promise<LoginResult> {
     return toLoginResult(
       await this.authGrpcClient.googleSignIn(
-        { idToken: dto.idToken, deviceName: dto.deviceName, deviceToken },
+        { idToken: dto.idToken, deviceName: dto.deviceName, deviceTokens },
         origin,
       ),
     );
@@ -79,7 +79,7 @@ export class AuthService {
     dto: LoginWithTenantDto,
     tenantSelectionToken: string,
     origin: RequestOrigin,
-    deviceToken: string | undefined,
+    deviceTokens: string[],
   ): Promise<LoginResult> {
     return toLoginResult(
       await this.authGrpcClient.loginWithTenant(
@@ -87,7 +87,7 @@ export class AuthService {
           tenantSelectionToken,
           organizationId: dto.organizationId,
           deviceName: dto.deviceName,
-          deviceToken,
+          deviceTokens,
         },
         origin,
       ),

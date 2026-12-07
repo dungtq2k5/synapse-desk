@@ -128,7 +128,7 @@ export class AuthController {
     const result = await this.authService.login(
       loginDto,
       origin,
-      this.jwtCookieService.readDeviceToken(request),
+      this.jwtCookieService.readDeviceTokens(request),
     );
 
     return this.settleLogin(result, response);
@@ -172,7 +172,7 @@ export class AuthController {
       loginWithTenantDto,
       tenantSelectionToken,
       origin,
-      this.jwtCookieService.readDeviceToken(request),
+      this.jwtCookieService.readDeviceTokens(request),
     );
 
     // Spent either way — the token named a set of accounts, and one has now
@@ -252,7 +252,7 @@ export class AuthController {
     const result = await this.authService.googleSignIn(
       googleSignInDto,
       origin,
-      this.jwtCookieService.readDeviceToken(request),
+      this.jwtCookieService.readDeviceTokens(request),
     );
 
     return this.settleLogin(result, response);
@@ -292,10 +292,10 @@ export class AuthController {
 
     // Cleared unconditionally. Even with no server-side session left to revoke,
     // the caller asked to be logged out and must not keep holding cookies.
+    // Not the device cookie, even signing out of every device: it lists other
+    // accounts' tokens too, and auth-service has already ended this account's
+    // trust, so its token in the list now matches nobody.
     this.jwtCookieService.clearSessionCookies(response);
-    if (logoutDto.allDevices) {
-      this.jwtCookieService.clearDeviceTokenCookie(response);
-    }
 
     return result;
   }
@@ -325,8 +325,9 @@ export class AuthController {
   ): Promise<LogoutAllResponseDto> {
     const result = await this.authService.logoutAll(context);
 
+    // The device cookie stays: auth-service deleted this account's trusted
+    // devices, so its token is inert, and the list holds other accounts'.
     this.jwtCookieService.clearSessionCookies(response);
-    this.jwtCookieService.clearDeviceTokenCookie(response);
 
     return result;
   }
@@ -465,11 +466,11 @@ export class AuthController {
     );
 
     // auth-service just deleted every session for this user, trusted devices
-    // included. Clear the caller's cookies so the browser matches that reality
-    // rather than holding tokens the server no longer honours.
+    // included. Clear the caller's session cookies so the browser matches that
+    // reality. The device cookie stays: it may list other accounts' tokens,
+    // and this account's is now inert.
     this.jwtCookieService.clearAccessTokenCookie(response);
     this.jwtCookieService.clearRefreshTokenCookie(response);
-    this.jwtCookieService.clearDeviceTokenCookie(response);
 
     return result;
   }

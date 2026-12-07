@@ -233,7 +233,11 @@ export class TwoFactorAuthController {
     this.jwtCookieService.setRefreshTokenCookie(response, result.refreshToken);
 
     if (result.deviceToken) {
-      this.jwtCookieService.setDeviceTokenCookie(response, result.deviceToken);
+      this.jwtCookieService.rememberDevice(
+        request,
+        response,
+        result.deviceToken,
+      );
     }
 
     return { user: result.user, warning: result.warning };
@@ -254,7 +258,6 @@ export class TwoFactorAuthController {
   async disable(
     @CurrentUser() context: RequestContext,
     @Body() disableTwoFactorDto: DisableTwoFactorDto,
-    @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
     await this.twoFactorAuthService.disable(
       context.sub,
@@ -262,9 +265,9 @@ export class TwoFactorAuthController {
       context,
     );
 
-    // auth-service just un-trusted every device; drop the now-meaningless
-    // cookie rather than leaving the browser to present a dead token.
-    this.jwtCookieService.clearDeviceTokenCookie(response);
+    // auth-service just un-trusted every device of this account. The device
+    // cookie stays: it may list other accounts' tokens, and this one's is now
+    // inert.
   }
 
   @ApiOperation({ summary: 'Regenerate two_factor_backup_codes (30d expiry)' })

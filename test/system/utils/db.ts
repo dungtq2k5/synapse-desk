@@ -14,6 +14,7 @@
 
 import { config } from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient as AuthPrisma } from '../../../services/auth-service/src/generated/prisma/client';
 import { PrismaClient as NotificationPrisma } from '../../../services/notification-service/src/generated/prisma/client';
 import { PrismaClient as TicketPrisma } from '../../../services/ticket-service/src/generated/prisma/client';
 import { REPO_ROOT } from './services';
@@ -59,5 +60,12 @@ export function ticketDb(): TicketPrisma {
     adapter: new PrismaPg({
       connectionString: databaseUrl('ticket-service'),
     }),
+  });
+}
+
+/** `auth-service`'s database, the same way. */
+export function authDb(): AuthPrisma {
+  return new AuthPrisma({
+    adapter: new PrismaPg({ connectionString: databaseUrl('auth-service') }),
   });
 }
