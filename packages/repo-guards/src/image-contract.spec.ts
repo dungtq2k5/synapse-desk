@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
-import { join } from 'node:path';
+import { join, matchesGlob } from 'node:path';
 import { stripComments } from '@synapsedesk/testing/strip-comments';
 import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
 
@@ -25,6 +25,33 @@ describe('the image contract (static half)', () => {
 
   const read = (repoRelative: string): string =>
     readFileSync(join(REPO_ROOT, repoRelative), 'utf8');
+
+  /**
+   * Whether `.dockerignore` keeps `path` out of a build context, read the way
+   * Docker reads it: the last matching rule wins, a `!` rule lets a path back
+   * in, and a rule that matches a folder covers everything under it.
+   *
+   * @example dockerignored('apps/web/node_modules/next/package.json') // true
+   */
+  const dockerignored = (path: string): boolean => {
+    const rules = read('.dockerignore')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !line.startsWith('#'))
+      .map((line) => ({
+        negated: line.startsWith('!'),
+        pattern: line.replace(/^!/, '').replace(/^\//, '').replace(/\/$/, ''),
+      }));
+    const parts = path.split('/');
+    const selfAndParents = parts.map((_, n) => parts.slice(0, n + 1).join('/'));
+    let excluded = false;
+    for (const rule of rules) {
+      if (selfAndParents.some((p) => matchesGlob(p, rule.pattern))) {
+        excluded = !rule.negated;
+      }
+    }
+    return excluded;
+  };
 
   // ----------------------------------------------------- phantom dependencies
 
@@ -756,5 +783,43 @@ describe('the image contract (static half)', () => {
       ['deploy/demo/env/api-gateway.env.example', false],
       ['deploy/demo/cloudflared.example.yaml', false],
     ]);
+  });
+
+  it('the root scripts a Dockerfile runs name no file the build context leaves out', () => {
+    // `RUN npm run typecheck:root` once grew a `tsc -p test/load/k6/…`: a
+    // file that exists on disk, and in CI, but `/test` is dockerignored, so
+    // every Node image failed to build. Each `npm run` a Dockerfile runs is
+    // followed through the scripts it calls, and every tracked file they name
+    // must be in the context.
+    const scripts = (
+      JSON.parse(read('package.json')) as { scripts: Record<string, string> }
+    ).scripts;
+    const tracked = new Set(repoFiles());
+    const ran = new Set<string>();
+    const follow = (name: string): void => {
+      if (ran.has(name) || !(name in scripts)) return;
+      ran.add(name);
+      for (const [, next] of scripts[name].matchAll(/npm run ([\w:-]+)/g)) {
+        follow(next);
+      }
+    };
+    for (const dockerfile of repoFiles('docker/*.Dockerfile')) {
+      for (const [, name] of read(dockerfile).matchAll(
+        /^RUN npm run ([\w:-]+)/gm,
+      )) {
+        follow(name);
+      }
+    }
+    // The pattern fires: the Node image's typecheck is among them.
+    expect([...ran]).toContain('typecheck:root');
+
+    const named = [...ran].flatMap((name) =>
+      scripts[name]
+        .split(/\s+/)
+        .map((token) => token.replace(/^\.\//, ''))
+        .filter((token) => tracked.has(token))
+        .map((file) => ({ script: name, file })),
+    );
+    expect(named.filter(({ file }) => dockerignored(file))).toEqual([]);
   });
 });
