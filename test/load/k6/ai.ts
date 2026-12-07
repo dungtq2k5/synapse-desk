@@ -2,7 +2,7 @@
  * The AI scenario, opt-in (`npm run test:load:ai`) and small: on Ollama only,
  * never Gemini.
  *
- * - **Ask:** one agent asks `POST /knowledge/ask` again and again, 5 s apart.
+ * - **Ask:** one agent asks `POST /knowledge/ask` again and again, 7 s apart.
  * - **Chat:** one requester's socket sends `message:send` with `invokeAi`, as
  *   the web does, and times the first `ai:stream:chunk` and `ai:stream:done`.
  *
@@ -90,7 +90,8 @@ export default async function (slots: Slot[]): Promise<void> {
         answer:
           dataOf<{ status?: string }>(res)?.status ?? `http ${res.status}`,
       });
-      sleep(5);
+      // Ask allows 10 a minute per user (`knowledgeAsk`): one every 7 s stays under.
+      sleep(7);
     }
   } else if (slot.role === 'requester') {
     await chatLoop(slot, endAt);
