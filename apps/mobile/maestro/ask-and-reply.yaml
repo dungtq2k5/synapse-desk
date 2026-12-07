@@ -9,7 +9,8 @@ appId: com.synapsedesk.mobile
 - tapOn:
     id: question
 - inputText: ${output.question}
-- hideKeyboard
+# Off the box, as in subflows/credentials.yaml.
+- tapOn: Ask a question
 - tapOn:
     id: ask
 - extendedWaitUntil:

@@ -13,15 +13,19 @@ import { stripComments } from '@synapsedesk/testing/strip-comments';
  *   cookie jar's refresh; a direct `fetch` would have none of it.
  * - **No color literal**, no raw primitive and no palette utility: a
  *   component's color is a semantic token, which switches with the theme.
- *   The lockup's SVG is the one named exception: the brand's own artwork.
+ *   Two named exceptions, artwork as SVG strings: the lockup, and Google's
+ *   "G" on its sign-in button.
  * - **The lockup is the web's**, byte for byte: the app carries the two SVGs
  *   as strings, and these are held equal to `apps/web/public/lockup-*.svg`.
+ * - **Google's "G" is the web's**: the same four paths, each filled with the
+ *   `color.google.*` primitive the web's button draws it in.
  * - **The thread is the web's**, byte for byte: `lib/thread.ts`, which orders
  *   a request's entries and decides where "Ask a person" goes, is the web's
  *   file copied, so the two clients can't tell a conversation differently.
  */
 describe('the mobile client', () => {
   const LOCKUP = 'apps/mobile/src/components/brand/lockup-svg.ts';
+  const GOOGLE_G = 'apps/mobile/src/components/brand/google-g-svg.ts';
 
   const sources = () =>
     readRepoFiles('apps/mobile/src').filter(
@@ -55,7 +59,9 @@ describe('the mobile client', () => {
     COLOR_LITERAL.filter((pattern) => pattern.test(stripComments(source)));
 
   it('**no color literal and no raw primitive** in the app', () => {
-    const files = sources().filter(({ path }) => path !== LOCKUP);
+    const files = sources().filter(
+      ({ path }) => path !== LOCKUP && path !== GOOGLE_G,
+    );
     expect(files.length).toBeGreaterThan(10);
 
     expect(
@@ -102,5 +108,38 @@ describe('the mobile client', () => {
       readFileSync(join(REPO_ROOT, `apps/${app}/src/lib/thread.ts`), 'utf8');
 
     expect(read('mobile')).toBe(read('web'));
+  });
+
+  it('**Google’s “G” is the web’s**: its paths, in the Google primitives', () => {
+    const [{ text }] = readRepoFiles(GOOGLE_G);
+    const exports: Record<string, string> = {};
+    runInNewContext(
+      ts.transpileModule(text, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS },
+      }).outputText,
+      { exports },
+    );
+    const app = [
+      ...exports.GOOGLE_G.matchAll(/<path fill="([^"]+)" d="([^"]+)"\/>/g),
+    ].map(([, fill, d]) => ({ fill, d }));
+
+    const read = (path: string) => readFileSync(join(REPO_ROOT, path), 'utf8');
+    const primitives = JSON.parse(
+      read('packages/design-tokens/primitives.json'),
+    ) as {
+      color: { google: Record<string, { $value: string }> };
+    };
+    const web = [
+      ...read('apps/web/src/components/auth/google-button.tsx').matchAll(
+        /fill="var\(--color-google-(\w+)\)"\s*d="([^"]+)"/g,
+      ),
+    ].map(([, name, d]) => ({
+      fill: primitives.color.google[name].$value,
+      d,
+    }));
+
+    // The floor: both sides found the four paths.
+    expect(web).toHaveLength(4);
+    expect(app).toEqual(web);
   });
 });

@@ -1,5 +1,6 @@
 import {
   ApiError,
+  authControllerGoogleSignInV1,
   authControllerLoginV1,
   authControllerLoginWithTenantV1,
   twoFactorAuthControllerActivateV1,
@@ -13,12 +14,16 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import { openBrowserAsync } from 'expo-web-browser';
+import { googleIdToken } from '@/lib/google-sign-in';
 import { SignInFlow } from './sign-in-flow';
+
+jest.mock('@/lib/google-sign-in', () => ({ googleIdToken: jest.fn() }));
 
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
+  authControllerGoogleSignInV1: jest.fn(),
   authControllerLoginV1: jest.fn(),
   authControllerLoginWithTenantV1: jest.fn(),
   twoFactorAuthControllerAuthenticateV1: jest.fn(),
@@ -47,6 +52,67 @@ async function signIn(email = 'maya@northwind.health') {
 
 beforeEach(() => {
   jest.clearAllMocks();
+});
+
+describe('SignInFlow with Google', () => {
+  const google = jest.mocked(authControllerGoogleSignInV1);
+
+  it('hands the gateway Google’s Firebase token, naming this device, and signs in', async () => {
+    jest.mocked(googleIdToken).mockResolvedValue('firebase-token');
+    google.mockResolvedValue(answer({ requiresTwoFactor: false, user: {} }));
+    await render(<SignInFlow />);
+    await fireEvent.press(screen.getByTestId('google'));
+
+    await waitFor(() => expect(mockSignedIn).toHaveBeenCalledWith(null));
+    expect(google).toHaveBeenCalledWith({
+      idToken: 'firebase-token',
+      deviceName: expect.stringMatching(/^SynapseDesk app on /) as string,
+    });
+  });
+
+  it('goes on to the two-step code when the account has one', async () => {
+    jest.mocked(googleIdToken).mockResolvedValue('firebase-token');
+    google.mockResolvedValue(
+      answer({
+        requiresTwoFactor: true,
+        requiresTwoFactorSetup: false,
+        canRememberDevice: true,
+      }),
+    );
+    await render(<SignInFlow />);
+    await fireEvent.press(screen.getByTestId('google'));
+
+    expect(await screen.findByTestId('remember-device')).toBeOnTheScreen();
+    expect(mockSignedIn).not.toHaveBeenCalled();
+  });
+
+  it('takes a closed picker as a change of mind, not a failure', async () => {
+    jest.mocked(googleIdToken).mockResolvedValue(null);
+    await render(<SignInFlow />);
+    await fireEvent.press(screen.getByTestId('google'));
+
+    await waitFor(() => expect(googleIdToken).toHaveBeenCalled());
+    expect(google).not.toHaveBeenCalled();
+    expect(screen.queryByText('Couldn’t sign in with Google')).toBeNull();
+  });
+
+  it('says Google sign-in failed, and logs why', async () => {
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    jest.mocked(googleIdToken).mockRejectedValue(new Error('no play'));
+    await render(<SignInFlow />);
+    await fireEvent.press(screen.getByTestId('google'));
+
+    expect(
+      await screen.findByText('Couldn’t sign in with Google'),
+    ).toBeOnTheScreen();
+    expect(warn).toHaveBeenCalledWith(
+      'Google sign-in failed',
+      new Error('no play'),
+    );
+    warn.mockRestore();
+  });
 });
 
 describe('SignInFlow', () => {

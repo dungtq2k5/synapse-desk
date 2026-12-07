@@ -44,6 +44,8 @@ module.exports = {
       fontFamily: {
         sans: ['Inter'],
         mono: ['JetBrainsMono'],
+        // Google's button is set in Roboto, Android's own sans-serif.
+        google: ['sans-serif'],
       },
     },
   },
