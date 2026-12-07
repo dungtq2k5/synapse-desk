@@ -57,8 +57,7 @@ const SESSION_FIELDS = {
   deviceName: true,
   ipAddress: true,
   userAgent: true,
-  isTrusted: true,
-  trustedUntil: true,
+  trustedDevice: { select: { trustedUntil: true } },
   expiresAt: true,
   createdAt: true,
 } satisfies Prisma.DeviceSessionSelect;
@@ -66,14 +65,6 @@ const SESSION_FIELDS = {
 type SessionRow = Prisma.DeviceSessionGetPayload<{
   select: typeof SESSION_FIELDS;
 }>;
-
-/** All three columns clear together: `isTrusted` alone would leave a live
- * `deviceTokenHash` that `isTrustedDevice()` still matches. */
-const UNTRUSTED = {
-  deviceTokenHash: null,
-  trustedUntil: null,
-  isTrusted: false,
-} satisfies Prisma.DeviceSessionUpdateManyMutationInput;
 
 @Injectable()
 export class SessionsService {
@@ -138,10 +129,19 @@ export class SessionsService {
     // matches any row, and the answer would always be "not current".
     const currentFamilyId = await this.resolveFamilyId(request.refreshToken);
 
+    // Removing a device from the list ends its trust as well as the session:
+    // the person is saying "not this device any more".
+    const devices = await this.trustedDevicesOf({ familyId: session.familyId });
     const { count } = await this.prisma
       .unscoped('own account')
-      .deviceSession.deleteMany({
-        where: { familyId: session.familyId },
+      .$transaction(async (tx) => {
+        const deleted = await tx.deviceSession.deleteMany({
+          where: { familyId: session.familyId },
+        });
+        await tx.trustedDevice.deleteMany({
+          where: { id: { in: devices }, userId },
+        });
+        return deleted;
       });
     await this.revoked.mark([session.familyId]);
 
@@ -178,9 +178,13 @@ export class SessionsService {
 
     const { count } = await this.prisma
       .unscoped('own account')
-      .deviceSession.updateMany({
-        where: { familyId: session.familyId },
-        data: UNTRUSTED,
+      .trustedDevice.deleteMany({
+        where: {
+          id: {
+            in: await this.trustedDevicesOf({ familyId: session.familyId }),
+          },
+          userId,
+        },
       });
 
     return { untrustedCount: count };
@@ -189,16 +193,11 @@ export class SessionsService {
   async revokeAllTrust(context: CallerContext): Promise<RevokeTrustResponse> {
     const userId = requireActor(context);
 
+    // Every trusted device of the user, whatever sessions are left: trust
+    // outlives the sessions it was granted on (30 days vs 7, and a sign-out).
     const { count } = await this.prisma
       .unscoped('own account')
-      .deviceSession.updateMany({
-        // Not filtered by `liveSession()`: a spent or expired row can still carry
-        // a live `deviceTokenHash`, and trust outlives the session it was granted
-        // on by design (30 days vs 7). Missing those rows would leave the trust
-        // this endpoint exists to remove.
-        where: { userId },
-        data: UNTRUSTED,
-      });
+      .trustedDevice.deleteMany({ where: { userId } });
 
     return { untrustedCount: count };
   }
@@ -228,7 +227,7 @@ export class SessionsService {
   /**
    * Force-logout for incident response (`perm:user.session.revoke`).
    *
-   * Deletes sessions AND trust — leaving `device_token_hash` alive would let
+   * Deletes sessions AND trust (`revokeAllForUser`) — leaving a trusted device would let
    * the device this exists to cut off skip 2FA on its next login.
    */
   async revokeUserSessions(
@@ -269,25 +268,46 @@ export class SessionsService {
    * trust goes with it.
    */
   async revokeAllForUser(userId: string): Promise<number> {
-    // Row DELETION rather than an update, which is what takes device trust with
-    // it: `device_token_hash` and `trusted_until` live on these rows, so
-    // removing the row is what stops a stolen laptop skipping 2FA.
+    // The trusted devices go too: they outlive sessions by design, so deleting
+    // the sessions alone would let a stolen laptop skip 2FA on its next login.
+    await this.prisma
+      .unscoped('own account')
+      .trustedDevice.deleteMany({ where: { userId } });
     return this.deleteAndMark({ userId });
+  }
+
+  /**
+   * One family and the trust of the device it names: what a detected refresh
+   * token replay burns. The thief who replayed the token likely holds the
+   * device cookie too, so keeping that trust would let them skip 2FA.
+   */
+  async revokeFamily(familyId: string): Promise<number> {
+    const devices = await this.trustedDevicesOf({ familyId });
+    await this.prisma
+      .unscoped('own account')
+      .trustedDevice.deleteMany({ where: { id: { in: devices } } });
+    return this.deleteAndMark({ familyId });
   }
 
   /**
    * Every session EXCEPT the caller's own family.
    *
    * Used by `PATCH /auth/password`: the user stays signed in where they are and
-   * everyone else is kicked. Falls back to revoking everything when the family
-   * cannot be identified — failing closed, because the alternative is leaving
-   * an attacker's session alive after a password change.
+   * everyone else is kicked. Device trust follows the same rule: the current
+   * device keeps its trust and every other trusted device is forgotten. Falls
+   * back to revoking everything when the family cannot be identified — failing
+   * closed, because the alternative is leaving an attacker's session alive
+   * after a password change.
    */
   async revokeAllExceptFamily(
     userId: string,
     refreshToken: string | undefined,
   ): Promise<number> {
     const familyId = await this.resolveFamilyId(refreshToken);
+    const kept = familyId ? await this.trustedDevicesOf({ familyId }) : [];
+    await this.prisma
+      .unscoped('own account')
+      .trustedDevice.deleteMany({ where: { userId, id: { notIn: kept } } });
 
     return this.deleteAndMark({
       userId,
@@ -321,6 +341,20 @@ export class SessionsService {
   }
 
   // -------------------------------------------------------------------------
+
+  /** The trusted devices the matching sessions name, spent rows included. */
+  private async trustedDevicesOf(
+    where: Prisma.DeviceSessionWhereInput,
+  ): Promise<string[]> {
+    const rows = await this.prisma
+      .unscoped('own account')
+      .deviceSession.findMany({
+        where: { ...where, trustedDeviceId: { not: null } },
+        select: { trustedDeviceId: true },
+        distinct: ['trustedDeviceId'],
+      });
+    return rows.map((row) => row.trustedDeviceId as string);
+  }
 
   /** The family behind a presented refresh token, or null if it resolves none. */
   private async resolveFamilyId(
@@ -376,8 +410,14 @@ export class SessionsService {
       // Matched by FAMILY, not by IP or user agent: two browsers on one machine
       // share both, and a mobile client's IP changes between requests.
       current: currentFamilyId !== null && session.familyId === currentFamilyId,
-      isTrusted: session.isTrusted,
-      trustedUntil: toProtoTimestamp(session.trustedUntil),
+      // Trusted while its device's trust lasts; the device row is gone once
+      // forgotten, and expired rows wait for the nightly prune.
+      isTrusted:
+        session.trustedDevice !== null &&
+        session.trustedDevice.trustedUntil > new Date(),
+      trustedUntil: toProtoTimestamp(
+        session.trustedDevice?.trustedUntil ?? null,
+      ),
       expiresAt: toProtoTimestamp(session.expiresAt),
       createdAt: toProtoTimestamp(session.createdAt),
     };

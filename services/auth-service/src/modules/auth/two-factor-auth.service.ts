@@ -248,7 +248,7 @@ export class TwoFactorAuthService {
    *
    * This is the ONLY place a device token is minted. Trust is granted after a
    * passed challenge and explicit consent, never as a side effect of logging
-   * in — which is exactly what makes the `isTrustedDevice` shortcut in
+   * in — which is exactly what makes the `findTrustedDevice` shortcut in
    * `AuthService.login` safe to rely on.
    */
   async authenticateTwoFactor(
@@ -396,10 +396,7 @@ export class TwoFactorAuthService {
       });
       await tx.twoFactorBackupCode.deleteMany({ where: { userId: user.id } });
       // Trusted devices exist only to skip a prompt that no longer happens.
-      await tx.deviceSession.updateMany({
-        where: { userId: user.id },
-        data: { isTrusted: false, deviceTokenHash: null, trustedUntil: null },
-      });
+      await tx.trustedDevice.deleteMany({ where: { userId: user.id } });
     });
 
     this.alert(

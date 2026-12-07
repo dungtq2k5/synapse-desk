@@ -440,9 +440,7 @@ describe('Users (e2e)', () => {
         }),
       ).toBe(0);
       expect(
-        await fx.prisma.deviceSession.count({
-          where: { userId: target.id, deviceTokenHash: { not: null } },
-        }),
+        await fx.prisma.trustedDevice.count({ where: { userId: target.id } }),
       ).toBe(0);
     });
 

@@ -961,9 +961,7 @@ describe('Auth core (e2e)', () => {
 
       expect(result.revokedSessionCount).toBe(2);
       expect(
-        await fx.prisma.deviceSession.count({
-          where: { userId: user.id, deviceTokenHash: { not: null } },
-        }),
+        await fx.prisma.trustedDevice.count({ where: { userId: user.id } }),
       ).toBe(0);
     });
   });
