@@ -1,0 +1,192 @@
+import {
+  ApiError,
+  authControllerLoginV1,
+  authControllerLoginWithTenantV1,
+  twoFactorAuthControllerActivateV1,
+  twoFactorAuthControllerAuthenticateV1,
+  twoFactorAuthControllerGenerateV1,
+} from '@synapsedesk/api-client';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
+import { openBrowserAsync } from 'expo-web-browser';
+import { SignInFlow } from './sign-in-flow';
+
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
+
+jest.mock('@synapsedesk/api-client', () => ({
+  ...jest.requireActual<object>('@synapsedesk/api-client'),
+  authControllerLoginV1: jest.fn(),
+  authControllerLoginWithTenantV1: jest.fn(),
+  twoFactorAuthControllerAuthenticateV1: jest.fn(),
+  twoFactorAuthControllerGenerateV1: jest.fn(),
+  twoFactorAuthControllerActivateV1: jest.fn(),
+}));
+
+const mockSignedIn = jest.fn();
+jest.mock('@/lib/auth', () => ({
+  useAuth: () => ({
+    state: { status: 'signed-out', notice: null },
+    signedIn: mockSignedIn,
+  }),
+}));
+
+const login = jest.mocked(authControllerLoginV1);
+const answer = (data: object) => ({ success: true, data }) as never;
+
+/** Fills the first leg and presses Sign in. */
+async function signIn(email = 'maya@northwind.health') {
+  await fireEvent.changeText(screen.getByTestId('email'), email);
+  await fireEvent.changeText(screen.getByTestId('password'), 'correct horse');
+  await fireEvent.press(screen.getByTestId('sign-in'));
+  await waitFor(() => expect(login).toHaveBeenCalled());
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
+
+describe('SignInFlow', () => {
+  it.each([
+    ['forgot-password', 'http://web.test/forgot-password'],
+    ['sign-up', 'http://web.test/sign-up'],
+  ])('opens the web’s %s page in the browser', async (testID, url) => {
+    await render(<SignInFlow />);
+    await fireEvent.press(screen.getByTestId(testID));
+
+    expect(openBrowserAsync).toHaveBeenCalledWith(url);
+  });
+
+  it('checks the fields before calling, and says which is wrong', async () => {
+    await render(<SignInFlow />);
+    await fireEvent.changeText(screen.getByTestId('email'), 'maya@northwind');
+    await fireEvent.press(screen.getByTestId('sign-in'));
+
+    expect(
+      screen.getByText('Enter an email address like name@company.com.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Enter your password.')).toBeOnTheScreen();
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it('says a wrong password is wrong, and stays on the form', async () => {
+    login.mockRejectedValue(
+      new ApiError(401, { error: 'Invalid credentials' }),
+    );
+    await render(<SignInFlow />);
+    await signIn();
+
+    expect(
+      await screen.findByText('Email or password is incorrect'),
+    ).toBeOnTheScreen();
+    expect(mockSignedIn).not.toHaveBeenCalled();
+  });
+
+  it('signs in with no second step, naming this device', async () => {
+    login.mockResolvedValue(answer({ requiresTwoFactor: false, user: {} }));
+    await render(<SignInFlow />);
+    await signIn(' maya@northwind.health ');
+
+    expect(login).toHaveBeenCalledWith({
+      email: 'maya@northwind.health',
+      password: 'correct horse',
+      deviceName: expect.stringMatching(/^SynapseDesk app on /) as string,
+    });
+    expect(mockSignedIn).toHaveBeenCalledWith(null);
+  });
+
+  it('asks for the two-step code, and hands on the answer’s warning', async () => {
+    login.mockResolvedValue(
+      answer({
+        requiresTwoFactor: true,
+        requiresTwoFactorSetup: false,
+        canRememberDevice: true,
+      }),
+    );
+    jest
+      .mocked(twoFactorAuthControllerAuthenticateV1)
+      .mockResolvedValue(answer({ warning: '2 backup codes left' }));
+    await render(<SignInFlow />);
+    await signIn();
+
+    await fireEvent.press(await screen.findByTestId('remember-device'));
+    await fireEvent.changeText(screen.getByTestId('code'), '482 913');
+    await screen.findByText('Verifying…');
+
+    expect(twoFactorAuthControllerAuthenticateV1).toHaveBeenCalledWith(
+      expect.objectContaining({ code: '482913', rememberDevice: true }),
+    );
+    expect(mockSignedIn).toHaveBeenCalledWith('2 backup codes left');
+  });
+
+  it('lets a person who belongs to several organizations choose one', async () => {
+    login.mockResolvedValue(
+      answer({
+        requiresTenantSelection: true,
+        tenants: [
+          {
+            organizationId: 'o1',
+            name: 'Northwind Health',
+            slug: 'northwind-health',
+          },
+          {
+            organizationId: 'o2',
+            name: 'Contoso Retail',
+            slug: 'contoso-retail',
+          },
+        ],
+      }),
+    );
+    jest
+      .mocked(authControllerLoginWithTenantV1)
+      .mockResolvedValue(answer({ requiresTwoFactor: false, user: {} }));
+    await render(<SignInFlow />);
+    await signIn();
+
+    await fireEvent.press(await screen.findByText('Contoso Retail'));
+    await screen.findByText('Choose an organization');
+
+    expect(authControllerLoginWithTenantV1).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 'o2' }),
+    );
+    expect(mockSignedIn).toHaveBeenCalledWith(null);
+  });
+
+  it('sets up two-step when the organization requires it, and holds Continue until the codes are saved', async () => {
+    login.mockResolvedValue(
+      answer({
+        requiresTwoFactor: true,
+        requiresTwoFactorSetup: true,
+        canRememberDevice: true,
+      }),
+    );
+    jest.mocked(twoFactorAuthControllerGenerateV1).mockResolvedValue(
+      answer({
+        otpauthUri: 'otpauth://totp/SynapseDesk:maya?secret=JBSWY3DPEHPK3PXP',
+        qrCodeDataUrl: 'data:image/png;base64,AAAA',
+      }),
+    );
+    jest
+      .mocked(twoFactorAuthControllerActivateV1)
+      .mockResolvedValue(
+        answer({ backupCodes: ['ABCDE-12345', 'FGHJK-23456'], user: {} }),
+      );
+    await render(<SignInFlow />);
+    await signIn();
+
+    expect(await screen.findByText('JBSW Y3DP EHPK 3PXP')).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByTestId('code'), '123456');
+    await fireEvent.press(screen.getByTestId('verify-setup'));
+
+    expect(await screen.findByText('ABCDE-12345')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('continue'));
+    expect(mockSignedIn).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('codes-saved'));
+    await fireEvent.press(screen.getByTestId('continue'));
+    expect(mockSignedIn).toHaveBeenCalledWith(null);
+  });
+});

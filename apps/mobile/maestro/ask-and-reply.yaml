@@ -1,0 +1,28 @@
+# Ask a question, see its conversation open with the assistant's answer on
+# its way, then see the support team's reply arrive live (the socket's
+# connection:ready and the ticket's room, end to end), and find the request in
+# My requests. Run by `npm run test:e2e:mobile`, which passes HOOK_URL.
+appId: com.synapsedesk.mobile
+---
+- runFlow: subflows/signed-in.yaml
+- evalScript: ${output.question = 'Where is the expenses policy? Asked from the app at ' + Date.now()}
+- tapOn:
+    id: question
+- inputText: ${output.question}
+- hideKeyboard
+- tapOn:
+    id: ask
+- extendedWaitUntil:
+    visible:
+      id: ticket-title
+    timeout: 30000
+- assertVisible: Where is the expenses policy?
+- assertVisible: SynapseDesk AI
+- runScript: scripts/agent-reply.js
+- extendedWaitUntil:
+    visible: ${output.reply}
+    timeout: 30000
+- tapOn: My requests
+- extendedWaitUntil:
+    visible: Where is the expenses policy?
+    timeout: 15000

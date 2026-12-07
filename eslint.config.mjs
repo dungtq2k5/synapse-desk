@@ -122,7 +122,18 @@ export default defineConfig(
     },
   },
   {
-    files: ['apps/web/**/*.spec.{ts,tsx}'],
+    // The mobile client: React Native code, its own program (for the web's
+    // reason above), and React's hook rules.
+    files: ['apps/mobile/**/*.{ts,tsx}'],
+    languageOptions: {
+      sourceType: 'module',
+      parserOptions: { project: ['./apps/mobile/tsconfig.json'] },
+    },
+    plugins: { 'react-hooks': reactHooks },
+    rules: reactHooks.configs.recommended.rules,
+  },
+  {
+    files: ['apps/*/**/*.spec.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-call': 'off',
