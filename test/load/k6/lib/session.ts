@@ -32,6 +32,9 @@ const REFRESH_AFTER_MS = 12 * 60_000;
 /** 429s, counted apart from errors: a 429 says the run met the throttler, not a fault. */
 export const rateLimited = new Counter('rate_limited');
 
+/** 403s, counted apart from other errors; each is logged with its body, which names the cause. */
+export const forbidden = new Counter('forbidden');
+
 // A 429 isn't a failed request in `http_req_failed`; `rate_limited` counts it.
 http.setResponseCallback(http.expectedStatuses({ min: 200, max: 399 }, 429));
 
@@ -42,9 +45,12 @@ export type Accounts = {
   password: string;
   tenants: {
     organizationId: string;
+    adminId: string;
     agents: Account[];
     requesters: (Account & { ticketIds: string[] })[];
     tickets: { id: string; departmentId: string; requesterId: string }[];
+    /** Opening sentences of the tenant's documents, for the AI scenario's questions. */
+    phrases: string[];
   }[];
 };
 
@@ -56,12 +62,16 @@ export type Session = {
   at: number;
 };
 
-export type Slot = {
-  agent: Session;
-  requester: Session;
-  requesterTicketIds: string[];
-  tickets: Accounts['tenants'][number]['tickets'];
-};
+type Ticket = Accounts['tenants'][number]['tickets'][number];
+
+/**
+ * What one VU acts as, and on: VU `n` takes slot `n` (`mySlot`), so every
+ * account and every ticket belongs to exactly one VU.
+ */
+export type Slot =
+  | { role: 'agent'; agent: Session; tickets: Ticket[] }
+  | { role: 'requester'; requester: Session; ticketIds: string[] }
+  | { role: 'live'; agent: Session; requester: Session; ticket: Ticket };
 
 /** One person's cookie value from a response. */
 function cookie(res: RefinedResponse<ResponseType>, name: string): string {
@@ -92,31 +102,101 @@ export function signIn(account: Account, password: string): Session {
 }
 
 /**
- * `count` slots, tenant by tenant: slot `i` takes tenant `i % T` and that
- * tenant's `floor(i / T)`th agent and requester. Refuses rather than reuse an
- * account.
+ * The slots for `counts`, spread round-robin over the tenants, every account
+ * signed in once. Ordered agents, then requesters, then live pairs.
+ *
+ * **No two slots share an account or a ticket.**
+ * - A requester slot owns its requester's first ticket, and writes only there.
+ * - A live slot is a free agent and a free requester of one tenant, and owns
+ *   that requester's first ticket: its agent must stay the assignee.
+ * - Every other workable ticket of a tenant is shared out round-robin among
+ *   that tenant's agent slots, each agent working only its own.
+ *
+ * Otherwise one VU's agent could assign itself a ticket another VU's agent had
+ * just taken, and that agent's reply would be refused, correctly, as no
+ * longer the assignee's. Refuses rather than reuse an account or leave an
+ * agent nothing to work.
  */
-export function signInSlots(accounts: Accounts, count: number): Slot[] {
-  const tenants = accounts.tenants;
-  const slots: Slot[] = [];
-  for (let i = 0; i < count; i++) {
-    const tenant = tenants[i % tenants.length];
-    const k = Math.floor(i / tenants.length);
-    const agent = tenant.agents[k];
-    const requester = tenant.requesters[k];
-    if (!agent || !requester) {
-      fail(
-        `${count} VUs need more distinct accounts than the seed holds (${tenants.length} tenants)`,
-      );
-    }
-    slots.push({
-      agent: signIn(agent, accounts.password),
-      requester: signIn(requester, accounts.password),
-      requesterTicketIds: requester.ticketIds,
-      tickets: tenant.tickets,
+export function buildSlots(
+  accounts: Accounts,
+  counts: { agent: number; requester: number; live: number },
+): Slot[] {
+  const tenants = accounts.tenants.map((tenant) => ({
+    tenant,
+    agents: [...tenant.agents],
+    requesters: tenant.requesters.filter((r) => r.ticketIds.length > 0),
+    owned: new Set<string>(),
+    agentSlots: [] as { agent: Account; tickets: Ticket[] }[],
+  }));
+  const ticketOf = (pool: (typeof tenants)[number], id: string): Ticket => {
+    const ticket = pool.tenant.tickets.find((t) => t.id === id);
+    if (!ticket) fail(`ticket ${id} is not in its tenant's workable set`);
+    return ticket;
+  };
+  const short = (what: string): never =>
+    fail(`the seed has too few ${what} for ${JSON.stringify(counts)}`);
+
+  const agents = Array.from({ length: counts.agent }, (_, i) => {
+    const pool = tenants[i % tenants.length];
+    const agent = pool.agents.shift() ?? short('agents');
+    const slot = { agent, tickets: [] as Ticket[] };
+    pool.agentSlots.push(slot);
+    return slot;
+  });
+  const requesters = Array.from({ length: counts.requester }, (_, i) => {
+    const pool = tenants[i % tenants.length];
+    const requester = pool.requesters.shift() ?? short('requesters');
+    pool.owned.add(requester.ticketIds[0]);
+    return { requester, ticketIds: [requester.ticketIds[0]] };
+  });
+  const live: { agent: Account; requester: Account; ticket: Ticket }[] = [];
+  for (const pool of [...tenants].reverse()) {
+    if (live.length === counts.live) break;
+    if (pool.agents.length === 0 || pool.requesters.length === 0) continue;
+    const requester = pool.requesters.shift() as Account & {
+      ticketIds: string[];
+    };
+    pool.owned.add(requester.ticketIds[0]);
+    live.push({
+      agent: pool.agents.shift() as Account,
+      requester,
+      ticket: ticketOf(pool, requester.ticketIds[0]),
     });
   }
-  return slots;
+  if (live.length < counts.live) short('free agent-and-requester pairs');
+
+  for (const pool of tenants) {
+    if (pool.agentSlots.length === 0) continue;
+    pool.tenant.tickets
+      .filter((t) => !pool.owned.has(t.id))
+      .forEach((ticket, n) =>
+        pool.agentSlots[n % pool.agentSlots.length].tickets.push(ticket),
+      );
+  }
+
+  const password = accounts.password;
+  return [
+    ...agents.map((slot): Slot => {
+      if (slot.tickets.length === 0)
+        fail(`agent ${slot.agent.email} has no ticket of its own`);
+      return {
+        role: 'agent',
+        agent: signIn(slot.agent, password),
+        tickets: slot.tickets,
+      };
+    }),
+    ...requesters.map((slot): Slot => ({
+      role: 'requester',
+      requester: signIn(slot.requester, password),
+      ticketIds: slot.ticketIds,
+    })),
+    ...live.map((slot): Slot => ({
+      role: 'live',
+      agent: signIn(slot.agent, password),
+      requester: signIn(slot.requester, password),
+      ticket: slot.ticket,
+    })),
+  ];
 }
 
 /** This VU's slot, kept across iterations so a refresh sticks. */
@@ -128,11 +208,24 @@ export function mySlot(slots: Slot[]): Slot {
   return mine;
 }
 
-/** A refreshed pair when this one is old enough, rotated in place. */
+/** How long a failed refresh waits before the next try. */
+const REFRESH_RETRY_MS = 60_000;
+
+/**
+ * A refreshed pair when this one is old enough, rotated in place.
+ *
+ * **Both cookies go, as a browser sends them.** The still-valid access cookie
+ * is what keys the gateway's throttle to this account (`user:<id>`); with the
+ * refresh cookie alone the bucket is the IP, and every VU on this one machine
+ * would share the auth tier's 30 per 15 minutes. A failed refresh is logged
+ * and tried again a minute later, not on every request.
+ */
 export function fresh(session: Session): Session {
   if (Date.now() - session.at < REFRESH_AFTER_MS) return session;
   const res = http.post(`${API}/auth/refresh`, null, {
-    headers: { Cookie: `refresh_token=${session.refresh}` },
+    headers: {
+      Cookie: `access_token=${session.access}; refresh_token=${session.refresh}`,
+    },
     jar: new http.CookieJar(),
     tags: { name: 'POST /auth/refresh', flow: 'refresh' },
   });
@@ -141,6 +234,13 @@ export function fresh(session: Session): Session {
     session.access = cookie(res, 'access_token');
     session.refresh = cookie(res, 'refresh_token');
     session.at = Date.now();
+  } else {
+    if (res.status === 429)
+      rateLimited.add(1, { name: 'POST /auth/refresh', flow: 'refresh' });
+    console.warn(
+      `POST /auth/refresh: ${res.status} ${((res.body as string | null) ?? '').slice(0, 300)}`,
+    );
+    session.at = Date.now() - REFRESH_AFTER_MS + REFRESH_RETRY_MS;
   }
   return session;
 }
@@ -177,6 +277,7 @@ export function call(
     params(session, name, flow),
   );
   if (res.status === 429) rateLimited.add(1, { name, flow });
+  if (res.status === 403) forbidden.add(1, { name, flow });
   else if (res.status >= 400) {
     // The status and the start of the body, so a failed check says why.
     console.warn(

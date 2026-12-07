@@ -56,6 +56,8 @@
     "test:e2e:web:update-screens": "playwright test -c test/e2e-web --project=screens --update-snapshots=changed",
     "//test:load": "Load tests with k6 (`test/load/run.ts`): test/system's setup (DESTRUCTIVE as test:system is: the dev Redis flushed, the Qdrant collection dropped, the JetStream streams reset; Postgres spared), the offline AI models on, the load seed beside the demo's (`seed:demo --profile=large`, once), then k6 from `grafana/k6:2.3.0` on the host network: the dashboard at http://localhost:5665, the HTML report, the summary and the resource samples in test/load/results/. Run nothing else meanwhile.",
     "test:load": "tsx --tsconfig scripts/tsconfig.json test/load/run.ts",
+    "//test:load:ai": "The AI scenario alone, opt-in: test:load's setup with Ollama for every model (never Gemini), every document chunk re-embedded with Ollama's model, then Ask and a Chat turn at low concurrency. Start Ollama first: docker compose --profile local-ai up -d ollama.",
+    "test:load:ai": "tsx --tsconfig scripts/tsconfig.json test/load/run.ts ai",
     "//generate": "Every generated client before a typecheck or a test: the Prisma clients and the web's REST client (`packages/api-client`, from docs/reference/openapi.json). `build` runs them itself through Turbo.",
     "generate": "turbo run db:generate generate",
     "//check:web-build": "After `npm run build`: each web route's first-load JavaScript against apps/web/bundle-budgets.json, and the client bundle for secrets. `-- --write` resets the budgets to today + 10%.",
