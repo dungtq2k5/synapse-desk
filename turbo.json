@@ -50,7 +50,6 @@
         "tsconfig*.json",
         "nest-cli.json",
         "next.config.ts",
-        "design-tokens/**",
         "public/**"
       ],
       // The build info with the output it describes. A library's
@@ -71,12 +70,7 @@
     // against their dependencies' built packages and their generated tokens.
     "typecheck": {
       "dependsOn": ["^build"],
-      "inputs": [
-        "src/**",
-        "tsconfig*.json",
-        "next.config.ts",
-        "design-tokens/**"
-      ]
+      "inputs": ["src/**", "tsconfig*.json", "next.config.ts"]
     },
     "lint": {
       // No "dependsOn": ["^build"] — eslint's type-aware rules read each

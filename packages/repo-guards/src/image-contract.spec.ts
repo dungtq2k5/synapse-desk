@@ -116,12 +116,14 @@ describe('the image contract (static half)', () => {
     };
 
     /**
-     * Browser-safe packages, which import no package outside the repository at
-     * all: for them the floor below is inverted — any external import fails.
+     * Packages that import no package outside the repository at all: the
+     * browser-safe ones, and `design-tokens`, which is JSON with no source.
+     * For them the floor below is inverted — any external import fails.
      */
     const IMPORTS_NOTHING_EXTERNAL: ReadonlySet<string> = new Set([
       'packages/contracts',
       'packages/core',
+      'packages/design-tokens',
     ]);
 
     const workspaces = (): string[] =>
