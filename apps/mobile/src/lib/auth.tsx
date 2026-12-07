@@ -4,6 +4,7 @@ import {
   usersControllerGetCurrentUserV1,
   type CurrentUserResponseDto,
 } from '@synapsedesk/api-client';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   useCallback,
@@ -49,10 +50,17 @@ const AuthContext = createContext<Auth | null>(null);
  * `GET /users/me` with whatever the cookie jar holds: a user is signed in, a
  * 401 is signed out, anything else is "unreachable" (with the error), never
  * a silent sign-out. A session that ends on its own (a refresh failed) while
- * signed in returns to sign-in with "Your session ended".
+ * signed in returns to sign-in with "Your session ended". Signed out, for
+ * any reason, the server-state cache is emptied: nothing one person's session
+ * read outlives it.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'checking' });
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (state.status === 'signed-out') queryClient.clear();
+  }, [state.status, queryClient]);
 
   const check = useCallback(async () => {
     setState({ status: 'checking' });

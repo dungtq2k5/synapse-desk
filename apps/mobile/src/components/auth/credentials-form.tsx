@@ -1,14 +1,17 @@
 import { ApiError, authControllerLoginV1 } from '@synapsedesk/api-client';
 import { CircleAlertIcon, InfoIcon } from 'lucide-react-native';
 import { type ComponentRef, useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { openBrowserAsync } from 'expo-web-browser';
+import { Pressable, TextInput, View } from 'react-native';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import type { SignInNotice } from '@/lib/auth';
+import { WEB_URL } from '@/lib/gateway';
 import { deviceName } from '@/lib/session';
 import { EMAIL, signInStep, type SignInStep } from '@/lib/sign-in';
+import { cn } from '@/lib/utils';
 import { AuthScreen } from './auth-screen';
 import { Field } from './field';
 import { PasswordInput } from './password-input';
@@ -119,7 +122,15 @@ export function CredentialsForm({
             onChangeText={onEmail}
           />
         </Field>
-        <Field label="Password" error={errors.password}>
+        <Field
+          label="Password"
+          error={errors.password}
+          labelAside={
+            <WebLink path="/forgot-password" className="font-medium">
+              Forgot password?
+            </WebLink>
+          }
+        >
           <PasswordInput
             ref={passwordRef}
             testID="password"
@@ -142,6 +153,14 @@ export function CredentialsForm({
           <Text>{busy ? 'Signing in…' : 'Sign in'}</Text>
         </Button>
       </View>
+      <View className="flex-row flex-wrap items-center">
+        <Text className="text-sm text-muted-foreground">
+          Don’t have an account?{' '}
+        </Text>
+        <WebLink path="/sign-up" className="font-medium">
+          Sign up
+        </WebLink>
+      </View>
     </AuthScreen>
   );
 }
@@ -163,6 +182,31 @@ export function failureOf(error: unknown): Failure {
         ? error.message
         : 'Check your connection and try again.',
   };
+}
+
+/**
+ * A link to one of the web's own pages, opened in the system browser: the
+ * pages a phone rarely needs, which the web already handles in full.
+ */
+function WebLink({
+  path,
+  className,
+  children,
+}: {
+  path: '/forgot-password' | '/sign-up';
+  className?: string;
+  children: string;
+}) {
+  return (
+    <Pressable
+      role="link"
+      testID={path.slice(1)}
+      hitSlop={8}
+      onPress={() => void openBrowserAsync(`${WEB_URL}${path}`)}
+    >
+      <Text className={cn('text-sm text-primary', className)}>{children}</Text>
+    </Pressable>
+  );
 }
 
 function NoticeAlert({ notice }: { notice: SignInNotice }) {

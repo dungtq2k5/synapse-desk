@@ -1,0 +1,405 @@
+import {
+  ApiError,
+  ticketsControllerEscalateV1,
+  useMessagesControllerListV1,
+  useTicketsControllerGetV1,
+  useTicketsControllerListStatusChangesV1,
+  type TicketResponseDto,
+} from '@synapsedesk/api-client';
+import { router } from 'expo-router';
+import { UsersIcon } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  View,
+} from 'react-native';
+import {
+  KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef,
+} from 'react-native-keyboard-controller';
+import { AppHeader } from '@/components/shell/app-header';
+import { PriorityBadge, StatusBadge } from '@/components/tickets/badges';
+import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
+import { Text } from '@/components/ui/text';
+import { useAuth } from '@/lib/auth';
+import { buildThread, lastNonAnswerId } from '@/lib/thread';
+import { BEFORE_ESCALATION, THREAD_PAGE, isAgent } from '@/lib/tickets';
+import { Composer } from './composer';
+import {
+  AiMessage,
+  AnsweringEntry,
+  LiveAnswerEntry,
+  NoticeEntry,
+  PendingEntry,
+  PersonEntry,
+  type Perspective,
+} from './entries';
+import { useLiveTicket } from './use-live-ticket';
+
+const REQUESTS = { label: 'My requests', href: '/requests' } as const;
+
+/** One request: its header, the live thread and the reply box. */
+export function TicketView({ ticketId }: { ticketId: string }) {
+  const ticket = useTicketsControllerGetV1(ticketId);
+  const data = ticket.data?.data;
+
+  if (ticket.isError) {
+    const gone =
+      ticket.error instanceof ApiError &&
+      [400, 403, 404].includes(ticket.error.status);
+    if (gone) return <TicketNotFound />;
+  }
+
+  return (
+    <View className="flex-1">
+      <AppHeader
+        crumbs={[REQUESTS, { label: data ? `#${data.ticketNumber}` : '…' }]}
+      />
+      {data ? (
+        <Loaded ticket={data} />
+      ) : ticket.isError ? (
+        <View className="gap-3 p-4">
+          <Text role="alert" className="text-sm text-destructive">
+            Couldn’t load this request. Check your connection and try again.
+          </Text>
+          <Button
+            variant="outline"
+            size="sm"
+            className="self-start"
+            onPress={() => void ticket.refetch()}
+          >
+            <Text>Try again</Text>
+          </Button>
+        </View>
+      ) : (
+        <ActivityIndicator
+          className="p-6"
+          accessibilityLabel="Loading conversation"
+        />
+      )}
+    </View>
+  );
+}
+
+function Loaded({ ticket }: { ticket: TicketResponseDto }) {
+  const auth = useAuth();
+  const me = auth.state.status === 'signed-in' ? auth.state.me : null;
+  const viewerId = me?.user.id ?? null;
+  const agent = isAgent(me?.permissionCodes ?? []);
+  const requester = viewerId !== null && ticket.authorId === viewerId;
+  // ticket-service's posting rule: the author or the current assignee, never
+  // on a closed ticket. Saying so beats a composer whose send fails.
+  const holder = viewerId !== null && ticket.currentAssigneeId === viewerId;
+  const closed = ticket.status === 'CLOSED';
+  const deleted = Boolean(ticket.deletedAt);
+  const open = BEFORE_ESCALATION.has(ticket.status);
+  const perspective: Perspective = agent
+    ? 'agent'
+    : open
+      ? 'requester'
+      : 'requester-escalated';
+
+  const messages = useMessagesControllerListV1(ticket.id, THREAD_PAGE);
+  const history = useTicketsControllerListStatusChangesV1(ticket.id);
+  const live = useLiveTicket(ticket.id, { invokeAi: requester && open });
+
+  const entries = useMemo(
+    () =>
+      buildThread({
+        ticket,
+        messages: [...(messages.data?.data?.items ?? [])].reverse(),
+        history: history.data?.data ?? [],
+        viewerId,
+        pending: live.pending,
+        answers: live.answers,
+        notices: live.notices,
+      }),
+    [
+      ticket,
+      messages.data,
+      history.data,
+      viewerId,
+      live.pending,
+      live.answers,
+      live.notices,
+    ],
+  );
+
+  // Names for the typing line, from everyone the thread already names.
+  const names = useMemo(() => {
+    const known = new Map<string, string>();
+    if (ticket.author) known.set(ticket.authorId, ticket.author.fullName);
+    if (ticket.assignee)
+      known.set(ticket.assignee.id, ticket.assignee.fullName);
+    for (const message of messages.data?.data?.items ?? []) {
+      if (message.sender) known.set(message.sender.id, message.sender.fullName);
+    }
+    return known;
+  }, [ticket, messages.data]);
+
+  const [asking, setAsking] = useState(false);
+  const [askFailed, setAskFailed] = useState(false);
+  const askAPerson = async () => {
+    setAsking(true);
+    setAskFailed(false);
+    try {
+      await ticketsControllerEscalateV1(ticket.id, {});
+      live.refetch({ ticket: true });
+    } catch {
+      setAskFailed(true);
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const streaming = live.answers.some((answer) => answer.state === 'streaming');
+  const answering = useOpeningAnswer(
+    requester &&
+      open &&
+      ticket.source === 'CHAT' &&
+      messages.data?.data?.items.length === 0 &&
+      live.answers.length === 0,
+    ticket.createdAt,
+  );
+  const offerFor =
+    requester && open && !streaming ? lastNonAnswerId(entries) : null;
+  const askButton = (
+    <View className="gap-1">
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        disabled={asking}
+        accessibilityState={{ busy: asking, disabled: asking }}
+        onPress={() => void askAPerson()}
+      >
+        {asking ? (
+          <ActivityIndicator size="small" />
+        ) : (
+          <Icon as={UsersIcon} className="size-4" />
+        )}
+        <Text>{asking ? 'Asking…' : 'Ask a person'}</Text>
+      </Button>
+      {askFailed && (
+        <Text role="alert" className="text-xs text-destructive">
+          Couldn’t reach the support team. Try again in a moment.
+        </Text>
+      )}
+    </View>
+  );
+
+  const typers = live.typingUserIds
+    .filter((id) => id !== viewerId)
+    .map((id) => names.get(id) ?? 'Someone');
+
+  // New entries scroll into view when the reader is at the bottom.
+  const scroll = useRef<KeyboardAwareScrollViewRef>(null);
+  const atBottom = useRef(true);
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    atBottom.current =
+      contentOffset.y + layoutMeasurement.height >= contentSize.height - 48;
+  };
+
+  return (
+    <KeyboardAwareScrollView
+      ref={scroll}
+      style={{ flex: 1 }}
+      keyboardShouldPersistTaps="handled"
+      bottomOffset={24}
+      onScroll={onScroll}
+      scrollEventThrottle={100}
+      onContentSizeChange={() => {
+        if (atBottom.current) scroll.current?.scrollToEnd({ animated: true });
+      }}
+    >
+      <View className="gap-4 p-4">
+        <View className="gap-2">
+          <Text
+            role="heading"
+            testID="ticket-title"
+            className="text-2xl font-semibold tracking-tight"
+          >
+            {ticket.title}
+          </Text>
+          <View className="flex-row flex-wrap items-center gap-2">
+            <StatusBadge status={ticket.status} />
+            <PriorityBadge priority={ticket.priority} />
+          </View>
+        </View>
+
+        <View
+          accessibilityLabel="Conversation"
+          accessibilityLiveRegion="polite"
+          className="gap-3"
+        >
+          {entries.map((entry) => {
+            switch (entry.kind) {
+              case 'description':
+                return (
+                  <PersonEntry
+                    key={entry.id}
+                    mine={entry.mine}
+                    name={ticket.author?.fullName ?? null}
+                    unknown={!ticket.author}
+                    role="Requester"
+                    at={ticket.createdAt}
+                    attachments={ticket.attachments}
+                  >
+                    {ticket.description}
+                  </PersonEntry>
+                );
+              case 'message': {
+                const message = entry.message;
+                return message.isAiGenerated ? (
+                  <AiMessage
+                    key={entry.id}
+                    message={message}
+                    perspective={perspective}
+                    askAPerson={offerFor === entry.id ? askButton : undefined}
+                  />
+                ) : (
+                  <PersonEntry
+                    key={entry.id}
+                    mine={entry.mine}
+                    name={message.sender?.fullName ?? null}
+                    unknown={Boolean(message.senderId) && !message.sender}
+                    role={
+                      message.senderId === ticket.authorId
+                        ? 'Requester'
+                        : 'Support agent'
+                    }
+                    at={message.createdAt}
+                    editedAt={message.editedAt}
+                    note={message.isInternalNote}
+                    removed={Boolean(message.redactedAt)}
+                    attachments={message.attachments}
+                    markdown={message.senderId !== ticket.authorId}
+                  >
+                    {message.content}
+                  </PersonEntry>
+                );
+              }
+              case 'pending':
+                return (
+                  <PendingEntry
+                    key={entry.id}
+                    pending={entry.pending}
+                    onRetry={() => live.retry(entry.pending.clientMessageId)}
+                  />
+                );
+              case 'answer':
+                return (
+                  <LiveAnswerEntry
+                    key={entry.id}
+                    answer={entry.answer}
+                    perspective={perspective}
+                    onStop={() => live.stop(entry.answer.streamId)}
+                    askAPerson={offerFor === entry.id ? askButton : undefined}
+                  />
+                );
+              case 'notice':
+                return (
+                  <NoticeEntry
+                    key={entry.id}
+                    notice={entry.notice}
+                    perspective={perspective}
+                  />
+                );
+            }
+          })}
+          {answering === 'waiting' && <AnsweringEntry at={ticket.createdAt} />}
+          {answering === 'timed-out' && (
+            // No answer and no word of one: the failed answer, with the
+            // person on offer.
+            <LiveAnswerEntry
+              answer={{
+                streamId: 'opening',
+                text: '',
+                startedAt: ticket.createdAt,
+                state: 'failed',
+              }}
+              perspective={perspective}
+              onStop={() => undefined}
+              askAPerson={askButton}
+            />
+          )}
+          {messages.isPending && (
+            <ActivityIndicator accessibilityLabel="Loading conversation" />
+          )}
+        </View>
+
+        {typers.length > 0 && (
+          <Text className="text-sm text-muted-foreground">
+            {typers.join(', ')} {typers.length === 1 ? 'is' : 'are'} typing…
+          </Text>
+        )}
+
+        {deleted || closed || !(requester || holder) ? (
+          <Text className="rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground">
+            {deleted
+              ? 'This ticket is deleted.'
+              : closed
+                ? 'This ticket is closed.'
+                : 'Only the assignee can reply or add notes.'}
+          </Text>
+        ) : (
+          <Composer onSend={live.send} onTyping={live.signalTyping} />
+        )}
+      </View>
+    </KeyboardAwareScrollView>
+  );
+}
+
+/** How long a new conversation waits for its first answer before giving up. */
+const OPENING_ANSWER_MS = 90_000;
+
+/**
+ * Where a new conversation's first answer stands, while the requester's own
+ * chat is still before a person and the thread is still empty: `waiting`, or
+ * `timed-out` once the wait is over with no answer and no word of one. `null`
+ * otherwise.
+ */
+function useOpeningAnswer(
+  waiting: boolean,
+  createdAt: string,
+): 'waiting' | 'timed-out' | null {
+  const [expired, setExpired] = useState<string | null>(null);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(
+      () => setExpired(createdAt),
+      Math.max(0, Date.parse(createdAt) + OPENING_ANSWER_MS - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [waiting, createdAt]);
+  if (!waiting) return null;
+  return expired === createdAt ? 'timed-out' : 'waiting';
+}
+
+/** A request that doesn't exist, or isn't the viewer's to see: one answer for both. */
+function TicketNotFound() {
+  return (
+    <View className="flex-1">
+      <AppHeader crumbs={[REQUESTS, { label: 'Not found' }]} />
+      <View className="m-4 items-center gap-3 rounded-lg border border-dashed border-border px-6 py-16">
+        <Text role="heading" className="text-lg font-semibold">
+          We can’t find that ticket
+        </Text>
+        <Text className="text-center text-sm text-muted-foreground">
+          It may have been deleted, or you may not have access to it.
+        </Text>
+        <Button
+          variant="outline"
+          size="sm"
+          onPress={() => router.navigate('/requests')}
+        >
+          <Text>Back to my requests</Text>
+        </Button>
+      </View>
+    </View>
+  );
+}

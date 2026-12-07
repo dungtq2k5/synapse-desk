@@ -16,6 +16,9 @@ import { stripComments } from '@synapsedesk/testing/strip-comments';
  *   The lockup's SVG is the one named exception: the brand's own artwork.
  * - **The lockup is the web's**, byte for byte: the app carries the two SVGs
  *   as strings, and these are held equal to `apps/web/public/lockup-*.svg`.
+ * - **The thread is the web's**, byte for byte: `lib/thread.ts`, which orders
+ *   a request's entries and decides where "Ask a person" goes, is the web's
+ *   file copied, so the two clients can't tell a conversation differently.
  */
 describe('the mobile client', () => {
   const LOCKUP = 'apps/mobile/src/components/brand/lockup-svg.ts';
@@ -92,5 +95,12 @@ describe('the mobile client', () => {
 
     expect(exports.LOCKUP_LIGHT).toBe(web('light'));
     expect(exports.LOCKUP_DARK).toBe(web('dark'));
+  });
+
+  it('**the thread is the web’s**: `lib/thread.ts`, byte for byte', () => {
+    const read = (app: string) =>
+      readFileSync(join(REPO_ROOT, `apps/${app}/src/lib/thread.ts`), 'utf8');
+
+    expect(read('mobile')).toBe(read('web'));
   });
 });

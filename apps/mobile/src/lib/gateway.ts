@@ -1,20 +1,22 @@
 import Constants from 'expo-constants';
 
 /**
- * The gateway's origin, from `app.config.ts`'s `extra.gatewayUrl`, which
- * checks it when Metro starts or a build runs.
+ * One of the origins `app.config.ts` puts in `extra`, which checks them when
+ * Metro starts or a build runs.
  *
  * @throws Error when the app was built without it.
  */
-function readGatewayUrl(): string {
-  const extra = Constants.expoConfig?.extra as
-    { gatewayUrl?: unknown } | undefined;
-  const url = extra?.gatewayUrl;
+function readOrigin(key: 'gatewayUrl' | 'webUrl'): string {
+  // `extra` is typed as `any` by Expo: read as unknown and checked.
+  const url: unknown = Constants.expoConfig?.extra?.[key];
   if (typeof url !== 'string' || url === '') {
-    throw new Error('extra.gatewayUrl is missing from the app config');
+    throw new Error(`extra.${key} is missing from the app config`);
   }
   return url;
 }
 
-/** @example `${GATEWAY_URL}/ws` // 'http://localhost:3000/ws' */
-export const GATEWAY_URL = readGatewayUrl();
+/** The gateway: every REST call and the socket. @example `${GATEWAY_URL}/ws` // 'http://localhost:3000/ws' */
+export const GATEWAY_URL = readOrigin('gatewayUrl');
+
+/** The web app, for the pages the app opens in the browser. @example `${WEB_URL}/sign-up` // 'http://localhost:5173/sign-up' */
+export const WEB_URL = readOrigin('webUrl');

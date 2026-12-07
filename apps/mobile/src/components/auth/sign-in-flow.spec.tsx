@@ -12,7 +12,10 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react-native';
+import { openBrowserAsync } from 'expo-web-browser';
 import { SignInFlow } from './sign-in-flow';
+
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
@@ -47,6 +50,16 @@ beforeEach(() => {
 });
 
 describe('SignInFlow', () => {
+  it.each([
+    ['forgot-password', 'http://web.test/forgot-password'],
+    ['sign-up', 'http://web.test/sign-up'],
+  ])('opens the web’s %s page in the browser', async (testID, url) => {
+    await render(<SignInFlow />);
+    await fireEvent.press(screen.getByTestId(testID));
+
+    expect(openBrowserAsync).toHaveBeenCalledWith(url);
+  });
+
   it('checks the fields before calling, and says which is wrong', async () => {
     await render(<SignInFlow />);
     await fireEvent.changeText(screen.getByTestId('email'), 'maya@northwind');

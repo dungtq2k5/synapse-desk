@@ -1,30 +1,28 @@
 import type { ExpoConfig } from 'expo/config';
 
 /**
- * The gateway the app talks to: `GATEWAY_URL` when set, else the development
- * gateway through `adb reverse tcp:3000 tcp:3000`. Read when Metro starts (or
- * a build runs) and handed to the app as `extra.gatewayUrl`.
+ * An origin the app talks to, from the environment variable `name` when set,
+ * else `fallback`. Read when Metro starts (or a build runs) and handed to the
+ * app in `extra`. Fails the start on anything but a bare http(s) origin.
  *
- * @example GATEWAY_URL=https://synapsedeskapp.com npm start
+ * @example origin('GATEWAY_URL', 'http://localhost:3000') // 'http://localhost:3000'
  */
-function gatewayUrl(): string {
+function origin(name: string, fallback: string): string {
   // Typed here because `expo-modules-core` widens every `process.env` key to `any`.
   const env: Record<string, string | undefined> = process.env;
-  const value = env.GATEWAY_URL ?? 'http://localhost:3000';
+  const value = env[name] ?? fallback;
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`GATEWAY_URL is not a URL: ${JSON.stringify(value)}`);
+    throw new Error(`${name} is not a URL: ${JSON.stringify(value)}`);
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error(
-      `GATEWAY_URL must be http or https: ${JSON.stringify(value)}`,
-    );
+    throw new Error(`${name} must be http or https: ${JSON.stringify(value)}`);
   }
   if (url.pathname !== '/' || url.search || url.hash) {
     throw new Error(
-      `GATEWAY_URL is an origin, with no path or query: ${JSON.stringify(value)}`,
+      `${name} is an origin, with no path or query: ${JSON.stringify(value)}`,
     );
   }
   return url.origin;
@@ -57,6 +55,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-router',
+    'expo-web-browser',
     [
       'expo-font',
       {
@@ -77,7 +76,11 @@ const config: ExpoConfig = {
       },
     ],
   ],
-  extra: { gatewayUrl: gatewayUrl() },
+  extra: {
+    // The development gateway and web, through `adb reverse` on each port.
+    gatewayUrl: origin('GATEWAY_URL', 'http://localhost:3000'),
+    webUrl: origin('WEB_URL', 'http://localhost:5173'),
+  },
 };
 
 export default config;
