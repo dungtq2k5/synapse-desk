@@ -26,6 +26,8 @@
     "test/gateway-contract/**/*",
     // The web client's end-to-end rows, same rule.
     "test/e2e-web/**/*",
+    // The mobile app's flow runner, same rule.
+    "test/e2e-mobile/**/*",
     // The demo's offline Worker: deployed to Cloudflare as it is, so a type
     // error is one in front of the public site.
     "deploy/demo/offline-worker/**/*"

@@ -1,0 +1,39 @@
+# Sign in with EMAIL and PASSWORD (an account with no second step), see the
+# realtime socket say connection:ready, then sign out. Run by
+# `npm run test:e2e:mobile`, which passes the demo seed's requester.
+appId: com.synapsedesk.mobile
+---
+- launchApp
+# The launch check settles on sign-in or the signed-in screen.
+- extendedWaitUntil:
+    visible:
+      id: sign-in|sign-out
+    timeout: 30000
+# A session left by an earlier run: sign out first.
+- runFlow:
+    when:
+      visible:
+        id: sign-out
+    commands:
+      - tapOn:
+          id: sign-out
+- extendedWaitUntil:
+    visible: Sign in
+    timeout: 30000
+- tapOn:
+    id: email
+- inputText: ${EMAIL}
+- tapOn:
+    id: password
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: sign-in
+- extendedWaitUntil:
+    visible: Live updates are on
+    timeout: 30000
+- tapOn:
+    id: sign-out
+- extendedWaitUntil:
+    visible: You’ve signed out
+    timeout: 15000

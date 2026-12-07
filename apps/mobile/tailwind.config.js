@@ -3,7 +3,8 @@ const theme = require('./src/theme/theme.json');
 /**
  * The design tokens as Tailwind's theme, as on the web: every color utility is
  * a SEMANTIC token (`bg-primary`, `text-muted-foreground`), Tailwind's own
- * palette is replaced, so `bg-teal-700` is not a utility, and the radius scale
+ * palette is replaced, so `bg-teal-700` is not a utility; an opaque color takes
+ * an opacity modifier (`bg-primary/90`), as on the web; and the radius scale
  * is the web's, around one `--radius`. Spacing and type sizes are Tailwind's
  * defaults, which the web uses too; `inlineRem: 16` in `metro.config.js` keeps
  * them in the web's pixels.
@@ -18,9 +19,17 @@ module.exports = {
   presets: [require('nativewind/preset')],
   darkMode: 'media',
   theme: {
-    colors: Object.fromEntries(
-      theme.colors.map((name) => [name, `var(--${name})`]),
-    ),
+    colors: {
+      transparent: 'transparent',
+      ...Object.fromEntries(
+        Object.entries(theme.colors).map(([name, form]) => [
+          name,
+          form === 'channels'
+            ? `rgb(var(--${name}) / <alpha-value>)`
+            : `var(--${name})`,
+        ]),
+      ),
+    },
     borderRadius: {
       none: '0px',
       sm: `${theme.radius - 4}px`,

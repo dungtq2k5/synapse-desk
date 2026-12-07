@@ -1,0 +1,126 @@
+import {
+  ApiError,
+  authControllerLogoutV1,
+  usersControllerGetCurrentUserV1,
+  type CurrentUserResponseDto,
+} from '@synapsedesk/api-client';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { onSessionEnded } from './session';
+
+/** Why the sign-in screen is showing, said above the form. */
+export type SignInNotice = 'session-ended' | 'signed-out' | null;
+
+/** Where the person is: checked once at launch, then moved by sign-in and sign-out. */
+export type AuthState =
+  | { status: 'checking' }
+  /** The launch check got no answer from the gateway. */
+  | { status: 'unreachable'; message: string }
+  | { status: 'signed-out'; notice: SignInNotice }
+  | {
+      status: 'signed-in';
+      me: CurrentUserResponseDto;
+      /** A two-step sign-in's warning (few backup codes left), until dismissed. */
+      warning: string | null;
+    };
+
+type Auth = {
+  state: AuthState;
+  /** Asks the gateway who is signed in, as at launch. */
+  check: () => Promise<void>;
+  /** A sign-in leg finished: loads who signed in, keeping its warning. */
+  signedIn: (warning?: string | null) => Promise<void>;
+  /** Ends the session on the gateway. Throws when the gateway didn't answer. */
+  signOut: () => Promise<void>;
+  dismissWarning: () => void;
+};
+
+const AuthContext = createContext<Auth | null>(null);
+
+/**
+ * Holds the person's session state for the app. At launch it asks
+ * `GET /users/me` with whatever the cookie jar holds: a user is signed in, a
+ * 401 is signed out, anything else is "unreachable" (with the error), never
+ * a silent sign-out. A session that ends on its own (a refresh failed) while
+ * signed in returns to sign-in with "Your session ended".
+ */
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AuthState>({ status: 'checking' });
+
+  const check = useCallback(async () => {
+    setState({ status: 'checking' });
+    setState(await whoIsSignedIn(null));
+  }, []);
+
+  useEffect(() => {
+    void whoIsSignedIn(null).then(setState);
+  }, []);
+
+  useEffect(
+    () =>
+      onSessionEnded(() =>
+        setState((current) =>
+          current.status === 'signed-in'
+            ? { status: 'signed-out', notice: 'session-ended' }
+            : current,
+        ),
+      ),
+    [],
+  );
+
+  const auth = useMemo<Auth>(
+    () => ({
+      state,
+      check,
+      signedIn: async (warning = null) =>
+        setState(await whoIsSignedIn(warning)),
+      signOut: async () => {
+        await authControllerLogoutV1({});
+        setState({ status: 'signed-out', notice: 'signed-out' });
+      },
+      dismissWarning: () =>
+        setState((current) =>
+          current.status === 'signed-in'
+            ? { ...current, warning: null }
+            : current,
+        ),
+    }),
+    [state, check],
+  );
+
+  return <AuthContext.Provider value={auth}>{children}</AuthContext.Provider>;
+}
+
+/**
+ * Who the cookie jar's session belongs to: signed in (keeping `warning`), signed
+ * out on a 401, or unreachable with the error for anything else.
+ */
+async function whoIsSignedIn(warning: string | null): Promise<AuthState> {
+  try {
+    const answer = await usersControllerGetCurrentUserV1();
+    if (!answer.data) throw new Error('The current-user answer had no data');
+    return { status: 'signed-in', me: answer.data, warning };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      return { status: 'signed-out', notice: null };
+    }
+    return {
+      status: 'unreachable',
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+/** The session state and its actions; only inside `AuthProvider`. */
+export function useAuth(): Auth {
+  const auth = useContext(AuthContext);
+  if (!auth) throw new Error('useAuth is used outside AuthProvider');
+  return auth;
+}

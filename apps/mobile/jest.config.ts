@@ -5,16 +5,27 @@ requireVmModules();
 
 /**
  * The app's tests, on `jest-expo`'s Android preset: Babel through Expo's own
- * preset, React Native mocked as Expo mocks it. `@synapsedesk/contracts` maps to
- * its source, as in every other project.
+ * preset, React Native mocked as Expo mocks it. The shared packages map to
+ * their source, as in every other project, and every test's gateway is
+ * `http://gateway.test` (`jest.setup.ts`).
  */
 const config: Config = {
   displayName: 'mobile',
   preset: 'jest-expo/android',
   testMatch: ['<rootDir>/src/**/*.spec.{ts,tsx}'],
-  setupFilesAfterEnv: ['<rootDir>/../../packages/testing/src/no-console.ts'],
+  setupFilesAfterEnv: [
+    '<rootDir>/jest.setup.ts',
+    '<rootDir>/../../packages/testing/src/no-console.ts',
+  ],
+  // jest-expo's documented list, plus the two UI libraries that ship JSX
+  // untranspiled: React Native Reusables' primitives and the icons.
+  transformIgnorePatterns: [
+    String.raw`/node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@rn-primitives/.*|lucide-react-native|react-native-svg)`,
+  ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    '^@synapsedesk/api-client$':
+      '<rootDir>/../../packages/api-client/src/index.ts',
     '^@synapsedesk/contracts$':
       '<rootDir>/../../packages/contracts/src/index.ts',
   },

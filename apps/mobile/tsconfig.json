@@ -12,6 +12,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "nativewind-env.d.ts",
-    "app.config.ts"
+    "app.config.ts",
+    "jest.setup.ts"
   ]
 }
