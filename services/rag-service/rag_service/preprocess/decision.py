@@ -311,7 +311,9 @@ class DecisionClient:
         try:
             response = await self._client.post(path, json=body)
         except httpx.HTTPError as error:
-            raise DecisionUnavailable(f"{self.provider}: {error}") from error
+            # A timeout's message is empty: its type is then the only cause.
+            cause = str(error) or type(error).__name__
+            raise DecisionUnavailable(f"{self.provider}: {cause}") from error
         if response.status_code != 200:
             raise DecisionUnavailable(
                 f"{self.provider} answered {response.status_code}: "

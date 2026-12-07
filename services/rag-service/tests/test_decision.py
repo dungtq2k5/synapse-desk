@@ -200,8 +200,26 @@ async def test_an_unreachable_endpoint_is_unavailable():
     client = DecisionClient(
         "ollama", base_url="http://decide.test", transport=httpx.MockTransport(refuse)
     )
-    with pytest.raises(DecisionUnavailable):
+    with pytest.raises(DecisionUnavailable, match="^ollama: refused$"):
         await client.decide("tev1:0.8b", "hi", injection_questions())
+
+
+@pytest.mark.parametrize("provider", ["gemini", "ollama"])
+async def test_a_timeout_is_named_by_its_type(provider: str):
+    def stall(request: httpx.Request) -> httpx.Response:
+        # httpx raises its timeouts with an empty message.
+        raise httpx.ReadTimeout("", request=request)
+
+    client = DecisionClient(
+        provider,
+        base_url="http://decide.test",
+        api_key="test-key",
+        transport=httpx.MockTransport(stall),
+    )
+    with pytest.raises(DecisionUnavailable) as raised:
+        await client.decide("tev1:0.8b", "hi", injection_questions())
+
+    assert str(raised.value) == f"{provider}: ReadTimeout"
 
 
 def test_an_unknown_provider_is_refused():
