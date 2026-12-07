@@ -36,3 +36,9 @@ secrets/
 .next/
 apps/web/src/styles/tokens.css
 apps/web/next-env.d.ts
+
+# The mobile app's `expo prebuild` output (Gradle's build files included) and
+# the theme generated from the design tokens: both rewritten on every build.
+apps/mobile/android/
+apps/mobile/ios/
+apps/mobile/src/theme/

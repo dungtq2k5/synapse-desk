@@ -104,12 +104,38 @@ describe('the manifest contract', () => {
 
   // -------------------------------------------------------------- the floors
 
-  /** What gets a Deployment: every service, and every client app under `apps/`. */
+  /**
+   * Client apps under `apps/` that are not deployed, each with its reason.
+   * Named, never pattern-matched, and held below: each names an app that
+   * exists and has no `.env.example` (which would give it a ConfigMap).
+   */
+  const NOT_DEPLOYED: Readonly<Record<string, string>> = {
+    mobile:
+      'an Android app, built into an APK and installed on a phone; nothing of it runs in the cluster',
+  };
+
+  /** What gets a Deployment: every service, and every client app under `apps/` but those. */
   const deployables = (): string[] =>
     [
       ...services(),
-      ...repoFiles('apps/*/package.json').map((file) => file.split('/')[1]),
+      ...repoFiles('apps/*/package.json')
+        .map((file) => file.split('/')[1])
+        .filter((app) => !(app in NOT_DEPLOYED)),
     ].sort();
+
+  it('every app left undeployed exists, and has no `.env.example` to make a ConfigMap of', () => {
+    const apps = repoFiles('apps/*/package.json').map(
+      (file) => file.split('/')[1],
+    );
+    const envExamples = repoFiles('apps/*/.env.example').map(
+      (file) => file.split('/')[1],
+    );
+
+    for (const app of Object.keys(NOT_DEPLOYED)) {
+      expect([app, apps.includes(app)]).toEqual([app, true]);
+      expect([app, envExamples.includes(app)]).toEqual([app, false]);
+    }
+  });
 
   it('**the corpus is not empty** — a Deployment per deployable, one Ingress', () => {
     // The pattern-fires floor every scan in this repo carries. Checks 1–6 all
