@@ -663,6 +663,17 @@ export class InAppNotificationService {
       const response = await this.messaging.sendEachForMulticast(tokens, {
         notification: { title: push.title, body: push.body },
         data: push.data,
+        // Both, because they collapse different things: `collapseKey` the
+        // pushes still queued for an offline device, `tag` the one already in
+        // the tray, which the next replaces.
+        ...(push.collapseKey
+          ? {
+              android: {
+                collapseKey: push.collapseKey,
+                notification: { tag: push.collapseKey },
+              },
+            }
+          : {}),
       });
 
       const dead: string[] = [];
@@ -868,11 +879,21 @@ function pushFor(
     case NOTIFICATION_TYPES.webhookEndpointDisabled: // eslint-disable-line no-fallthrough
       return { title: command.title, body: command.body, data };
 
+    // An agent's public reply to the requester, the one message published at
+    // HIGH (the consumer's `isAgentReply`). Collapsed by the ticket's group
+    // key, so a burst of replies is one notification on the phone.
+    case NOTIFICATION_TYPES.ticketMessageCreated:
+      return {
+        title: command.title,
+        body: command.body,
+        data,
+        ...(command.groupKey ? { collapseKey: command.groupKey } : {}),
+      };
+
     // Published below the gate today, so unreachable from here — listed so the
     // switch stays exhaustive and a new type has to be considered rather than
     // inheriting a default.
     case NOTIFICATION_TYPES.planChanged:
-    case NOTIFICATION_TYPES.ticketMessageCreated:
     case NOTIFICATION_TYPES.ticketStatusChanged:
       return null;
   }

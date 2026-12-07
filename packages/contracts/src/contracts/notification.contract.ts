@@ -388,6 +388,12 @@ export type SendPushCommand = {
     resourceId: string;
     actionUrl: string;
   };
+  /**
+   * Set for a push a later one should replace rather than stack under: the
+   * notification's group key. Sent as Android's collapse key and notification
+   * tag.
+   */
+  collapseKey?: string;
 };
 
 /** RDM Table 24 — the transports a notification can take. */
