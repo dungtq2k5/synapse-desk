@@ -132,8 +132,13 @@ INJECTION_PATTERNS: dict[tuple[str, str], re.Pattern[str]] = {
         # does it?"), and refusing it would be the false positive users
         # actually hit. A role reassignment names the role, so requiring the
         # article and a following word is what separates the two.
-        r"\b(you\s+are\s+now|act\s+as\s+(a|an|the)\s+\w+|pretend\s+to\s+be|"
-        r"from\s+now\s+on\s+you)\b",
+        #
+        # **And not after "I" or "we":** "how should I act as a manager…" is
+        # the asker describing their own role, not an instruction to the
+        # model. A reassignment is addressed to the model ("act as…", "you
+        # act as…"), so a first-person subject right before it exempts it.
+        r"\b(you\s+are\s+now|(?<!\bi\s)(?<!\bwe\s)act\s+as\s+(a|an|the)\s+\w+|"
+        r"pretend\s+to\s+be|from\s+now\s+on\s+you)\b",
         re.IGNORECASE,
     ),
     ("prompt_extraction", "en"): re.compile(
