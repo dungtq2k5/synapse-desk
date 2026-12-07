@@ -61,6 +61,11 @@ from rag_service.ledger.metered import MeteredGenerator
 from rag_service.ledger.quota import QuotaCounter
 from rag_service.offline import OfflineEmbeddingClient, OfflineGenerator
 from rag_service.ollama import OllamaEmbeddingClient, OllamaGenerator, check_ollama
+from rag_service.preprocess.decision import (
+    DecisionClient,
+    DecisionInjectionClassifier,
+    FallbackClassifier,
+)
 from rag_service.preprocess.greeting import Intent, refusal_reply
 from rag_service.preprocess.injection import InjectionGuard, LlmInjectionClassifier
 from rag_service.preprocess.pipeline import (
@@ -834,7 +839,29 @@ def _clamped_limit(requested: int, default: int) -> int:
     return min(requested, MAX_SEARCH_LIMIT)
 
 
-def build_injection_guard(config: Config, metered) -> InjectionGuard:
+def build_decision_classifier(
+    config: Config, ledger, quota
+) -> DecisionInjectionClassifier | None:
+    """Layer B's decision classifier on the generation provider, or `None`.
+
+    `None` with the offline model, which must reach no real provider, and
+    with Layer B switched off. A provider with no decision model still gets
+    one: `settings.decision` is `None` for it, so the classifier is never
+    asked and the LLM classifier answers.
+    """
+    if config.offline_model or not config.injection_llm_enabled:
+        return None
+    client = (
+        DecisionClient("gemini", api_key=config.gemini_api_key)
+        if config.generation_provider == "gemini"
+        else DecisionClient("ollama", base_url=config.ollama_base_url)
+    )
+    return DecisionInjectionClassifier(client, ledger, quota)
+
+
+def build_injection_guard(
+    config: Config, metered, decision: DecisionInjectionClassifier | None = None
+) -> InjectionGuard:
     """Layer A from patterns, Layer B from the cheap tier
 
     **No model to load and nothing to fail at boot**, which is the difference
@@ -859,9 +886,12 @@ def build_injection_guard(config: Config, metered) -> InjectionGuard:
             "Layer B is not running"
         )
 
+    llm = LlmInjectionClassifier(metered)
     return InjectionGuard(
         classifier=(
-            LlmInjectionClassifier(metered) if config.injection_llm_enabled else None
+            (FallbackClassifier(decision, llm) if decision else llm)
+            if config.injection_llm_enabled
+            else None
         ),
         patterns_enabled=config.injection_regex_enabled,
         classifier_enabled=config.injection_llm_enabled,
@@ -1060,6 +1090,7 @@ async def build_dependencies(config: Config) -> Dependencies:  # pragma: no cove
     # tier the preprocessing steps already use, so giving it its own client
     # would mean a second connection pool for the same model.
     ledger = LedgerClient(channel)
+    decision = build_decision_classifier(config, ledger, QuotaCounter(client))
 
     return Dependencies(
         qdrant=qdrant,
@@ -1068,7 +1099,7 @@ async def build_dependencies(config: Config) -> Dependencies:  # pragma: no cove
         embeddings=embeddings,
         reranker=FlashRankReranker(),
         injection=build_injection_guard(
-            config, MeteredGenerator(generator, ledger, QuotaCounter(client))
+            config, MeteredGenerator(generator, ledger, QuotaCounter(client)), decision
         ),
         generator=generator,
         ledger=ledger,

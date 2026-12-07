@@ -49,6 +49,12 @@ export const MODEL_PRICING: Record<AiModel, ModelPricing> = {
     promptMicrosPerMillion: 200_000,
     completionMicrosPerMillion: 0,
   },
+  // Injection Layer B's decision model: input only, since a decision model
+  // produces no text ($0.10 per million input tokens, Gemini's price page).
+  'gemini-decision-1': {
+    promptMicrosPerMillion: 100_000,
+    completionMicrosPerMillion: 0,
+  },
   // The FAST tier's generation model AND the cheap tier used for greeting
   // classification, reformulation and injection detection. One model, two
   // roles, one price — see `GENERATION_MODEL_BY_TIER` for why that is a

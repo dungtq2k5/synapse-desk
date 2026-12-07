@@ -64,6 +64,11 @@ export type ProviderModels = {
    * each embedding model has its own collection (`collectionAliasFor`).
    */
   embeddingModel: AiModel;
+  /**
+   * Injection Layer B's decision model (rag-service), or `null` where this
+   * provider has none and Layer B asks the cheap model instead.
+   */
+  decisionModel: AiModel | null;
 };
 
 /**
@@ -82,6 +87,7 @@ export const MODELS_BY_PROVIDER: Record<AiProvider, ProviderModels> = {
     },
     cheapModel: 'gemini-3.5-flash-lite',
     embeddingModel: 'gemini-embedding-2',
+    decisionModel: 'gemini-decision-1',
   },
   ollama: {
     generationModelByTier: {
@@ -90,6 +96,7 @@ export const MODELS_BY_PROVIDER: Record<AiProvider, ProviderModels> = {
     },
     cheapModel: 'qwen2.5:3b-instruct-q4_K_M',
     embeddingModel: 'nomic-embed-text:v1.5',
+    decisionModel: null,
   },
 };
 
@@ -117,6 +124,7 @@ export const ALL_CONFIGURED_MODELS: readonly AiModel[] = Object.values(
   ...Object.values(models.generationModelByTier),
   models.cheapModel,
   models.embeddingModel,
+  ...(models.decisionModel ? [models.decisionModel] : []),
 ]);
 
 /**

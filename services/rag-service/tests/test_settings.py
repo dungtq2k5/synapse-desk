@@ -220,6 +220,7 @@ class TestCrossLanguageContract:
                 "generation_model_by_tier": models["generationModelByTier"],
                 "cheap_model": models["cheapModel"],
                 "embedding_model": models["embeddingModel"],
+                "decision_model": models["decisionModel"],
             }
             for provider, models in contract["modelsByProvider"].items()
         }
@@ -289,6 +290,10 @@ class TestCrossLanguageContract:
                     assert (
                         settings.embedding_model == models[embedding]["embeddingModel"]
                     )
+                    decision = models[generation]["decisionModel"]
+                    assert (
+                        settings.decision.model if settings.decision else None
+                    ) == decision
 
                     for python_name, ts_name in SETTING_NAMES.items():
                         assert getattr(settings, python_name) == pytest.approx(
@@ -306,6 +311,7 @@ class TestCrossLanguageContract:
                 models["cheapModel"],
                 models["embeddingModel"],
                 *models["generationModelByTier"].values(),
+                *([models["decisionModel"]] if models["decisionModel"] else []),
             )
         }
 

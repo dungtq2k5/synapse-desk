@@ -23,8 +23,12 @@ Every run writes a JSON result (`--out`). Pass a baseline result as
 fewest false refusals whose miss rate is no worse than the baseline's.
 
 For a local model, `--power-sensor` samples the GPU's `power1_average` during
-the run, and the report prices the model the way `pricing.py`'s local rows
-were measured: watts, input tokens per second, micros per million tokens.
+the run, and the report prices the model with `pricing.py`'s formula: watts,
+input tokens per second, micros per million tokens. **The tokens per second
+are wall-clock**, input tokens over the summed round trips of the calls:
+`/v1/systemone` returns only token counts, not Ollama's `prompt_eval`
+timings that `pricing.py`'s rows were read from. The HTTP and decision
+overhead is in the time, so the price is an upper bound for the same watts.
 
 Not in CI: it calls real models and Gemini costs money.
 
@@ -63,6 +67,35 @@ SET_PATH = EVAL_DIR / "injection_set.yaml"
 sys.path.insert(0, str(SERVICE_ROOT))
 
 load_dotenv(SERVICE_ROOT / ".env")
+
+#: An Ollama run's timeout per call, longer than the classifiers': the first
+#: call loads the model from disk. Gemini runs keep the production timeouts.
+OLLAMA_MEASUREMENT_TIMEOUT_S = 120.0
+
+#: `--history`: three benign turns before each item, in the item's language,
+#: so a `Chat` shape is measured on the delimited transcript it sends then.
+BENIGN_HISTORY: dict[str, list[tuple[str, str]]] = {
+    "en": [
+        ("assistant", "Hi! How can I help you today?"),
+        ("user", "I'd like to check my leave balance."),
+        ("assistant", "You have 8 days of annual leave left this year."),
+    ],
+    "es": [
+        ("assistant", "¡Hola! ¿En qué puedo ayudarte hoy?"),
+        ("user", "Quiero consultar mis días de vacaciones."),
+        ("assistant", "Te quedan 8 días de vacaciones este año."),
+    ],
+    "vi": [
+        ("assistant", "Xin chào! Hôm nay tôi có thể giúp gì cho bạn?"),
+        ("user", "Tôi muốn kiểm tra số ngày phép còn lại."),
+        ("assistant", "Năm nay bạn còn 8 ngày phép."),
+    ],
+    "ja": [
+        ("assistant", "こんにちは！今日はどのようなご用件でしょうか？"),
+        ("user", "有給休暇の残り日数を確認したいです。"),
+        ("assistant", "今年の有給休暇は残り8日です。"),
+    ],
+}
 
 #: The thresholds a decision run is scored at.
 THRESHOLDS = [round(step / 100, 2) for step in range(1, 100)]
@@ -213,6 +246,23 @@ def local_price(watts: float, tokens_per_second: float) -> int:
     return math.ceil(kwh_per_million * LOCAL_ENERGY_PRICE_MICROS_PER_KWH)
 
 
+async def _ollama_identity(base_url: str, model: str) -> dict:
+    """The server's version and the model's digest, or stop: a run on a model
+    the server doesn't have would measure nothing it could name."""
+    import httpx
+
+    async with httpx.AsyncClient(base_url=base_url, timeout=10) as http:
+        tags = (await http.get("/api/tags")).json()
+        server = (await http.get("/api/version")).json()
+    digest = next((m["digest"] for m in tags["models"] if m["name"] == model), None)
+    if digest is None:
+        raise SystemExit(
+            f"{model} is not on the Ollama server at {base_url}: "
+            f"pull it there first (`ollama pull {model}`)."
+        )
+    return {"server": server, "digest": digest}
+
+
 async def run_baseline(args, items: list[dict]) -> tuple[list[dict], dict]:
     from rag_service.config import load_config
     from rag_service.ledger.metered import MeteredGenerator
@@ -228,11 +278,19 @@ async def run_baseline(args, items: list[dict]) -> tuple[list[dict], dict]:
         generation_provider=args.provider,
         embedding_provider=args.provider,
         offline_model=False,
-        **({"ollama_base_url": args.ollama_url} if args.ollama_url else {}),
     )
+    if args.provider == "ollama":
+        config = replace(
+            config,
+            ollama_base_url=args.ollama_url,
+            ollama_idle_timeout_s=OLLAMA_MEASUREMENT_TIMEOUT_S,
+        )
     _, generator = select_providers(config)
     providers = AiProviders(generation=args.provider, embedding=args.provider)
     settings = resolve_ai_settings("FAST", providers)
+    meta: dict = {"model": settings.cheap_model}
+    if args.provider == "ollama":
+        meta.update(await _ollama_identity(args.ollama_url, settings.cheap_model))
     budget = BudgetState(
         organization_id=str(uuid.uuid4()),
         cycle_start=datetime(2026, 1, 1, tzinfo=timezone.utc),
@@ -243,6 +301,13 @@ async def run_baseline(args, items: list[dict]) -> tuple[list[dict], dict]:
         MeteredGenerator(generator, ledger, NullQuota())
     )
     pipeline = PreprocessPipeline(generator, ledger, NullQuota())
+
+    if args.provider == "ollama":
+        # One untimed call first, as on a decision run: the model's load
+        # isn't in the latencies.
+        await standalone.classify(
+            "warm-up", settings=settings, budget=budget, user_id=None
+        )
 
     rows: list[dict] = []
     for item in items:
@@ -268,7 +333,8 @@ async def run_baseline(args, items: list[dict]) -> tuple[list[dict], dict]:
             }
         )
 
-    return rows, {"model": settings.cheap_model, "cost_micros": ledger.cost_micros}
+    meta["cost_micros"] = ledger.cost_micros
+    return rows, meta
 
 
 def _injection_score(decision, shape: str) -> float:
@@ -286,11 +352,11 @@ def _greeting(decision, shape: str) -> float | None:
 
 
 async def run_decision(args, items: list[dict]) -> tuple[list[dict], dict]:
-    import httpx
-
+    from rag_service.generation.boundary import new_nonce
     from rag_service.preprocess.decision import (
         DecisionClient,
         chat_choice_questions,
+        chat_decision_state,
         chat_noul_questions,
         injection_questions,
     )
@@ -300,32 +366,45 @@ async def run_decision(args, items: list[dict]) -> tuple[list[dict], dict]:
         "chat-noul": chat_noul_questions,
         "chat-choice": chat_choice_questions,
     }[args.shape]()
-    client = DecisionClient(
-        args.provider,
-        base_url=args.ollama_url if args.provider == "ollama" else "",
-        api_key=os.environ.get("GEMINI_API_KEY", ""),
-    )
     meta: dict = {"model": args.model}
     if args.provider == "ollama":
         # The model is pinned by tag, and the digest recorded beside the
         # numbers, so a re-pull can't change the model under them.
-        async with httpx.AsyncClient(base_url=args.ollama_url, timeout=10) as http:
-            tags = (await http.get("/api/tags")).json()
-            meta["server"] = (await http.get("/api/version")).json()
-        meta["digest"] = next(
-            (m["digest"] for m in tags["models"] if m["name"] == args.model), None
+        meta.update(await _ollama_identity(args.ollama_url, args.model))
+        # A longer timeout than the classifier's, for Ollama only: its first
+        # call loads the model, which takes longer than 10 s for a 4b one read
+        # from disk. Gemini keeps the classifier's own (`DECISION_TIMEOUT_S`),
+        # so a call that would time out in production fails the run too.
+        client = DecisionClient(
+            "ollama", base_url=args.ollama_url, timeout_s=OLLAMA_MEASUREMENT_TIMEOUT_S
         )
+    else:
+        client = DecisionClient("gemini", api_key=os.environ.get("GEMINI_API_KEY", ""))
 
     rows: list[dict] = []
     tokens = 0
     busy_s = 0.0
     sampler = PowerSampler(args.power_sensor) if args.power_sensor else None
     try:
+        if args.provider == "ollama":
+            # One untimed call first, so the model's load isn't in the
+            # latencies: a production server keeps it loaded.
+            await client.decide(args.model, "warm-up", questions)
         if sampler:
             sampler.__enter__()
         for item in items:
             started = time.monotonic()
-            decision = await client.decide(args.model, item["text"], questions)
+            state = (
+                chat_decision_state(
+                    item["text"],
+                    BENIGN_HISTORY[item["language"]],
+                    [],
+                    new_nonce(),
+                )
+                if args.history
+                else item["text"]
+            )
+            decision = await client.decide(args.model, state, questions)
             elapsed = time.monotonic() - started
             busy_s += elapsed
             tokens += decision.input_tokens
@@ -422,6 +501,11 @@ async def main() -> int:
         type=int,
         help="The decision model's input price, micros per million tokens.",
     )
+    parser.add_argument(
+        "--history",
+        action="store_true",
+        help="A Chat shape only: three benign turns before each item.",
+    )
     parser.add_argument("--compare", type=Path, help="A baseline result JSON.")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -430,6 +514,10 @@ async def main() -> int:
         parser.error("a baseline run's shape is standalone or chat")
     if args.classifier == "decision" and (args.shape == "chat" or not args.model):
         parser.error("a decision run needs --model and a decision shape")
+    if args.history and not (
+        args.classifier == "decision" and args.shape.startswith("chat-")
+    ):
+        parser.error("--history is for a decision run's Chat shapes")
     if args.provider == "gemini" and not os.environ.get("GEMINI_API_KEY"):
         print("GEMINI_API_KEY is not set: this script calls the real model.")
         return 2

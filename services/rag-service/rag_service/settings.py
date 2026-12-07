@@ -54,6 +54,8 @@ AI_PROVIDERS: tuple[AiProvider, ...] = ("gemini", "ollama")
 #:   pricing decision rather than a merge.
 #: - `embedding_model`: never tenant- or tier-varying. Each embedding model
 #:   has its own Qdrant collection, reached by its alias.
+#: - `decision_model`: injection Layer B's decision model, or `None` where the
+#:   provider has none and Layer B asks the cheap model (`DECISION_SETTINGS`).
 MODELS_BY_PROVIDER: dict[AiProvider, dict] = {
     "gemini": {
         "generation_model_by_tier": {
@@ -62,6 +64,7 @@ MODELS_BY_PROVIDER: dict[AiProvider, dict] = {
         },
         "cheap_model": "gemini-3.5-flash-lite",
         "embedding_model": "gemini-embedding-2",
+        "decision_model": "gemini-decision-1",
     },
     "ollama": {
         "generation_model_by_tier": {
@@ -70,6 +73,7 @@ MODELS_BY_PROVIDER: dict[AiProvider, dict] = {
         },
         "cheap_model": "qwen2.5:3b-instruct-q4_K_M",
         "embedding_model": "nomic-embed-text:v1.5",
+        "decision_model": None,
     },
 }
 
@@ -121,6 +125,7 @@ ALL_CONFIGURED_MODELS: list[str] = [
         *models["generation_model_by_tier"].values(),
         models["cheap_model"],
         models["embedding_model"],
+        *([models["decision_model"]] if models["decision_model"] else []),
     )
 ]
 
@@ -156,6 +161,33 @@ CACHE_TTL_SECONDS = 5 * 60
 
 
 @dataclass(frozen=True)
+class DecisionSettings:
+    """How injection Layer B asks a provider's decision model.
+
+    The thresholds are each model's own, measured on the labeled set
+    (`eval/injection_eval.py`) and set at the middle of the window with no
+    false refusal and no more misses than the LLM classifier: a decision
+    model's probability measures concentration, not calibrated correctness,
+    so a threshold never carries from one model to another.
+    """
+
+    model: str
+    #: `Ask` and `Draft`: refuse when the injection answer is at least this.
+    #: `Chat`'s fused check stays on the LLM classifier.
+    threshold: float
+
+
+#: Provider -> its decision model's settings; a provider absent here uses the
+#: LLM classifier. Gemini Decision 1's window (2026-12-07): 0.08-0.19.
+DECISION_SETTINGS: dict[AiProvider, DecisionSettings] = {
+    "gemini": DecisionSettings(
+        model=MODELS_BY_PROVIDER["gemini"]["decision_model"],
+        threshold=0.13,
+    ),
+}
+
+
+@dataclass(frozen=True)
 class AiSettings:
     """What an AI request is allowed to know about models and retrieval.
 
@@ -175,6 +207,8 @@ class AiSettings:
     escalation_threshold: float
     co_rag_max_retries: int
     embedding_model: str
+    #: Layer B's decision model, from the generation provider, or `None`.
+    decision: DecisionSettings | None = None
 
 
 def clamp_setting(key: str, value: float) -> float:
@@ -247,6 +281,7 @@ def resolve_ai_settings(
                 "co_rag_max_retries", RETRIEVAL_DEFAULTS["co_rag_max_retries"]
             )
         ),
+        decision=DECISION_SETTINGS.get(providers.generation),
     )
 
 

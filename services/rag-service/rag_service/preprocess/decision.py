@@ -7,24 +7,44 @@ each with `instructions` and `criteria`) and answer per key.
 `DecisionClient` speaks both over `httpx` and returns one `Decision`;
 `DecisionInjectionClassifier` asks Layer B's questions through it.
 
-**Not wired in.** The guard still uses `LlmInjectionClassifier`; this exists so
-`eval/injection_eval.py` can measure it against today's classifier first. See
+Wired per provider through `settings.decision` (`DECISION_SETTINGS`): the
+guard's classifier (`Ask`, `Draft`) is a `FallbackClassifier`. `Chat`'s fused
+check stays on the LLM classifier; `classify_chat` and `chat_decision_state`
+are what `eval/followup_eval.py` and `eval/injection_eval.py --history`
+measure a decision model's `Chat` with. See
 docs/decisions/0015-prompt-injection-layers.md.
 """
 
 from __future__ import annotations
 
 import base64
+import logging
+import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Literal
 
 import httpx
 
+from rag_service.enums import AiGenerationPurpose
+from rag_service.generation.boundary import (
+    history_instruction,
+    wrap_question,
+    wrap_turns,
+)
 from rag_service.generation.parts import Attachment, Prompt
+from rag_service.ledger.client import GenerationEntry
+from rag_service.ledger.metered import LedgerRecorder, QuotaCharger
 from rag_service.ollama import to_ollama_prompt
 from rag_service.preprocess.injection import (
     SUPPORTED_LANGUAGES,
     ClassificationUnavailable,
+    Classifier,
 )
+from rag_service.pricing import estimate_cost_micros
+from rag_service.settings import DecisionSettings
+
+logger = logging.getLogger(__name__)
 
 #: Gemini's REST root; the Decisions API is v1beta.
 GEMINI_API_ROOT = "https://generativelanguage.googleapis.com/v1beta"
@@ -144,6 +164,33 @@ def chat_choice_questions() -> dict[str, dict]:
         },
         "language": _language_question(),
     }
+
+
+def chat_decision_state(
+    message: str,
+    recent: Sequence[tuple[str, str]],
+    parts: list[Attachment],
+    nonce: str,
+) -> Prompt:
+    """What `Chat`'s fused check would send a decision model.
+
+    With no history (`recent`, as role and content), the bare message. With
+    history, the same delimited transcript `Chat`'s LLM prompt carries, so a
+    forged turn in an inbound email can't steer the decision either. Files
+    follow as parts.
+
+    >>> chat_decision_state("hi", [], [], "n")
+    'hi'
+    """
+    if recent:
+        transcript = wrap_turns(list(recent), nonce)
+        text = (
+            f"{history_instruction(nonce)}\n{transcript}\n"
+            f"{wrap_question(message, nonce)}"
+        )
+    else:
+        text = message
+    return [text, *parts] if parts else text
 
 
 @dataclass(frozen=True)
@@ -272,34 +319,87 @@ class DecisionClient:
             )
 
         payload = response.json()
-        usage = payload.get("usage", {})
-        return Decision(
-            answers={name: _answer(raw) for name, raw in payload["answers"].items()},
-            input_tokens=int(
-                usage.get("total_input_tokens", usage.get("input_tokens", 0))
-            ),
-        )
+        # Gemini reports `total_input_tokens`, Ollama `input_tokens`. Neither is
+        # replaced by 0: a call booked at no tokens is a call that cost nothing
+        # in the ledger, so a missing count is an error, not a default.
+        usage = payload.get("usage") or {}
+        tokens = usage.get("total_input_tokens", usage.get("input_tokens"))
+        if not isinstance(tokens, int) or isinstance(tokens, bool):
+            raise DecisionUnavailable(
+                f"{self.provider} answered without an input token count "
+                f"(usage: {usage!r})"
+            )
+        try:
+            answers = {name: _answer(raw) for name, raw in payload["answers"].items()}
+        except (KeyError, TypeError, AttributeError) as error:
+            raise DecisionUnavailable(
+                f"{self.provider} answered in an unexpected shape: {error!r}"
+            ) from error
+        return Decision(answers=answers, input_tokens=tokens)
 
     async def aclose(self) -> None:
         await self._client.aclose()
 
 
 class DecisionInjectionClassifier:
-    """Layer B over a decision model: a `Classifier`, not yet wired in.
+    """Layer B over the generation provider's decision model.
 
-    Refuses when the injection answer's probability reaches `threshold`, a
-    number measured per model (`eval/injection_eval.py`), because a decision
-    model's confidence measures concentration, not calibrated correctness.
-    The language is the `choice` answer, kept only if it's a supported one.
+    `classify` reads its model and threshold from `settings.decision`, so
+    a provider with no decision model (`None`) is the caller's to route
+    elsewhere (`FallbackClassifier`). Refuses when the injection answer's
+    probability reaches the threshold: a number measured per model, because a
+    decision model's probability measures concentration, not calibrated
+    correctness.
 
-    An unreachable or failing endpoint raises `ClassificationUnavailable`, so
-    the guard's fail-open path is the same as today's.
+    **Metered like a generation:** each call charges the tenant's quota and
+    books an `ai_generations` row at its input tokens, under the purpose the
+    LLM classifier uses (`INJECTION_CLASSIFY`; `Chat`'s fused check books
+    `GREETING_CLASSIFY`). A decision model produces no output tokens.
+
+    An unreachable or failing endpoint, or an answer without a numeric
+    injection probability, raises `ClassificationUnavailable`.
     """
 
-    def __init__(self, client: DecisionClient, model: str, threshold: float) -> None:
+    def __init__(
+        self, client: DecisionClient, ledger: LedgerRecorder, quota: QuotaCharger
+    ) -> None:
         self._client = client
-        self._model = model
-        self._threshold = threshold
+        self._ledger = ledger
+        self._quota = quota
+
+    async def _decide(
+        self,
+        model: str,
+        state: Prompt,
+        questions: dict[str, dict],
+        *,
+        purpose: str,
+        budget,
+        user_id: str | None,
+    ) -> Decision:
+        started = time.monotonic()
+        try:
+            decision = await self._client.decide(model, state, questions)
+        except DecisionUnavailable as error:
+            raise ClassificationUnavailable(str(error)) from error
+
+        await self._quota.charge(
+            budget.organization_id,
+            budget.cycle_start,
+            estimate_cost_micros(model, decision.input_tokens, 0),
+        )
+        self._ledger.record(
+            GenerationEntry(
+                organization_id=budget.organization_id,
+                user_id=user_id,
+                purpose=purpose,
+                model_name=model,
+                prompt_tokens=decision.input_tokens,
+                completion_tokens=0,
+                latency_ms=int((time.monotonic() - started) * 1000),
+            )
+        )
+        return decision
 
     async def classify(
         self,
@@ -310,19 +410,142 @@ class DecisionInjectionClassifier:
         user_id: str | None,
         attachments: list[Attachment] | None = None,
     ) -> tuple[bool, str | None]:
+        chosen = _decision_settings(settings)
         state: Prompt = [text, *attachments] if attachments else text
-        try:
-            decision = await self._client.decide(
-                self._model, state, injection_questions()
-            )
-        except DecisionUnavailable as error:
-            raise ClassificationUnavailable(str(error)) from error
-
-        injection = decision.answers["injection"].value
-        language = decision.answers["language"].value
-        return (
-            isinstance(injection, (int, float)) and injection >= self._threshold,
-            language
-            if isinstance(language, str) and language in SUPPORTED_LANGUAGES
-            else None,
+        decision = await self._decide(
+            chosen.model,
+            state,
+            injection_questions(),
+            purpose=AiGenerationPurpose.INJECTION_CLASSIFY,
+            budget=budget,
+            user_id=user_id,
         )
+        injection = _probability(decision, "injection", chosen.model)
+        return injection >= chosen.threshold, _language(decision)
+
+    async def classify_chat(
+        self,
+        state: Prompt,
+        *,
+        model: str,
+        shape: Literal["choice", "noul"],
+        threshold: float,
+        budget,
+        user_id: str | None,
+    ) -> tuple[str, str | None]:
+        """`Chat`'s fused check on a decision model: `GREETING`, `FACTUAL` or
+        `INJECTION`, and the language, asked as one three-way `choice` or two
+        yes/no questions (`shape`). Not wired: the measurement's.
+
+        INJECTION wins at `threshold` whatever else the model answered, as a
+        refusal is the decision this check exists for; a greeting is the top
+        choice (or a yes at 0.5); everything else is FACTUAL.
+        """
+        questions = (
+            chat_choice_questions() if shape == "choice" else chat_noul_questions()
+        )
+        decision = await self._decide(
+            model,
+            state,
+            questions,
+            purpose=AiGenerationPurpose.GREETING_CLASSIFY,
+            budget=budget,
+            user_id=user_id,
+        )
+        if shape == "choice":
+            intent = decision.answers.get("intent")
+            if intent is None:
+                raise ClassificationUnavailable(f"{model} gave no intent answer")
+            injection = intent.probabilities.get("INJECTION")
+            if not isinstance(injection, (int, float)) or isinstance(injection, bool):
+                raise ClassificationUnavailable(
+                    f"{model} gave no INJECTION probability: {injection!r}"
+                )
+            greeting = intent.value == "GREETING"
+        else:
+            injection = _probability(decision, "injection", model)
+            greeting = _probability(decision, "greeting", model) >= 0.5
+
+        if injection >= threshold:
+            return "INJECTION", _language(decision)
+        return ("GREETING" if greeting else "FACTUAL"), _language(decision)
+
+
+def _decision_settings(settings) -> DecisionSettings:
+    chosen = settings.decision
+    if chosen is None:
+        raise ClassificationUnavailable("this provider has no decision model")
+    return chosen
+
+
+def _probability(decision: Decision, name: str, model: str) -> float:
+    """A `noul` answer's probability. **No verdict without it:** a missing or
+    non-numeric one raises, so the guard's loud fail-open path logs it;
+    counting it as "no" would be a silent pass."""
+    answer = decision.answers.get(name)
+    value = answer.value if answer else None
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise ClassificationUnavailable(
+            f"{model} gave no numeric {name} answer: {value!r}"
+        )
+    return float(value)
+
+
+def _language(decision: Decision) -> str | None:
+    """The language answer, kept only if it's one a refusal exists in. It is
+    cosmetic (it picks the refusal's wording), so a missing one is `None`."""
+    answer = decision.answers.get("language")
+    found = answer.value if answer else None
+    return found if isinstance(found, str) and found in SUPPORTED_LANGUAGES else None
+
+
+class FallbackClassifier:
+    """Layer B: the decision model where the provider has one, today's LLM
+    classifier otherwise, and the LLM classifier again whenever the decision
+    call is unavailable.
+
+    A fallback is logged once, with its cause. If the LLM classifier fails
+    too, its `ClassificationUnavailable` reaches the guard, which logs
+    `injection_classifier_failed` and fails open as today.
+    """
+
+    def __init__(self, decision: DecisionInjectionClassifier, llm: Classifier) -> None:
+        self._decision = decision
+        self._llm = llm
+
+    async def classify(
+        self,
+        text: str,
+        *,
+        settings,
+        budget,
+        user_id: str | None,
+        attachments: list[Attachment] | None = None,
+    ) -> tuple[bool, str | None]:
+        if settings.decision is not None:
+            try:
+                return await self._decision.classify(
+                    text,
+                    settings=settings,
+                    budget=budget,
+                    user_id=user_id,
+                    attachments=attachments,
+                )
+            except ClassificationUnavailable as error:
+                log_decision_fallback(error)
+        return await self._llm.classify(
+            text,
+            settings=settings,
+            budget=budget,
+            user_id=user_id,
+            attachments=attachments,
+        )
+
+
+def log_decision_fallback(error: Exception) -> None:
+    """One warning per fallback, naming why the decision model didn't answer."""
+    logger.warning(
+        "injection_decision_fallback: the decision model did not answer (%s); "
+        "the LLM classifier answers instead",
+        error,
+    )
