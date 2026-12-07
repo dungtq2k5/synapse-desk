@@ -68,7 +68,7 @@ The gateway never talks to Qdrant, Gemini or the ledger.
 | ticket-service | message persistence | the turn, and which attachments it carries |
 | rag-service | `RagServicer` in `server.py` | every stage below |
 | — preprocessing | `preprocess/pipeline.py` | Layer A, greeting, the fused Layer 2, reformulation |
-| — injection | `preprocess/injection.py` | Layer A patterns, `LlmInjectionClassifier` |
+| — injection | `preprocess/injection.py`, `preprocess/decision.py` | Layer A patterns; Layer B for `Ask` and `Draft`: `DecisionInjectionClassifier` behind `FallbackClassifier` on Gemini, `LlmInjectionClassifier` on Ollama |
 | — retrieval | `retrieval/service.py` | both arms, fusion, hydration, rerank |
 | — the boundary | `retrieval/tenant_scope.py` | the four-clause scope, rendered twice |
 | — generation | `generation/` | prompt assembly, the nonce boundary, the model call |
@@ -123,7 +123,14 @@ Layer A (injection regex)
 
 **Layer 2 is one call answering two questions**, returning an intent label *and* an ISO 639-1 language code. It books **`GREETING_CLASSIFY`**, not `INJECTION_CLASSIFY` — the injection question is *fused into it* on this path, because *"a separate injection call here would double the cheap-tier round trips on the highest-volume path in the system to ask one model two questions about one sentence."*
 
-`INJECTION_CLASSIFY` is booked by `LlmInjectionClassifier` — *"Layer B for the two surfaces with no Layer 2 to fuse into"*, `Ask` and `Draft`. **Reading the ledger for what the guard costs on chat means looking for `GREETING_CLASSIFY`.**
+`INJECTION_CLASSIFY` is booked by Layer B on the two surfaces with no Layer 2 to fuse into, `Ask` and `Draft`. **Reading the ledger for what the guard costs on chat means looking for `GREETING_CLASSIFY`.**
+
+**On `Ask` and `Draft`, Layer B depends on the provider** ([ADR 0015](../../decisions/0015-prompt-injection-layers.md)):
+
+- **Gemini:** a decision model, `gemini-decision-1` (`DecisionInjectionClassifier`), asks one yes/no question and one language choice, and refuses when the injection probability reaches the provider's measured threshold (`DECISION_SETTINGS` in `settings.py`). It produces no text, so there's no label to parse. `FallbackClassifier` puts it first: when the decision call is unavailable, it logs `injection_decision_fallback` with the cause, and the cheap-tier `LlmInjectionClassifier` answers instead. Either way the row is `INJECTION_CLASSIFY`; its model name says which one answered.
+- **Ollama:** `LlmInjectionClassifier` on the local cheap model. No decision model is configured (`decision_model` is `None`), because none stays loaded beside the embedding and generation models on the target GPU.
+
+**`Chat` keeps the fused Layer 2 on both providers.** Measured with conversation history, no decision model refused zero real questions while missing zero injections, and on the bare last message it read short replies such as "yes" as greetings.
 
 The language code is the only place the language is known, which is what gives a Spanish injection a Spanish refusal *"without a language detector anywhere in this service"*. A failed Layer 2 degrades to `FACTUAL` — never to `GREETING` or `REFUSED`.
 
@@ -241,7 +248,8 @@ The answer's shape is [`ai-output-contract.md`](../ai-output-contract.md).
 | Chat answers but the thread shows nothing | the completion's status — the gateway persists every non-`AT_CAP` completion |
 | A greeting got a real answer | the attachment condition, or Layer 2 skipped at the cap |
 | Retrieval empty for a document you can see | `is_deleted`, then the department clause — organization-wide is a separate flag |
-| The guard's cost is missing from the ledger | on `Chat` it books `GREETING_CLASSIFY`; `INJECTION_CLASSIFY` is `Ask` and `Draft` only |
+| The guard's cost is missing from the ledger | on `Chat` it books `GREETING_CLASSIFY`; `INJECTION_CLASSIFY` is `Ask` and `Draft` only, under `gemini-decision-1` on Gemini (or the cheap model after a fallback) |
+| `Ask` and `Draft` cost more than expected on Gemini | `injection_decision_fallback` warnings: each one is a decision call that failed and an LLM call that answered instead |
 | Spend does not match traffic | the fire-and-forget record, not the awaited charge |
 
 ---
