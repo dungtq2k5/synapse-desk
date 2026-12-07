@@ -6,16 +6,26 @@ import { ThrottlerModuleOptions } from '@nestjs/throttler';
 // instead would silently stop overriding anything if the library renamed it.
 import { THROTTLER_OPTIONS } from '@nestjs/throttler/dist/throttler.constants';
 import { ThrottlerStorageRedisService } from '../../src/common/throttler/throttler-storage-redis.service';
-import { AUTH_THROTTLER_TIER } from '../../src/common/config/throttler.config';
+import {
+  AUTH_THROTTLER_TIER,
+  REFRESH_IP_TIER,
+  ROUTE_THROTTLE,
+} from '../../src/common/config/throttler.config';
 import {
   API,
+  REFRESH_COOKIE,
   E2eFixture,
   anonymousAgent,
   authenticatedAgent,
   bootstrapE2eTest,
   flushTestRedis,
 } from '../utils';
-import { grpcError, wireLoginSuccess, wirePage } from '../fixtures/wire';
+import {
+  grpcError,
+  wireLoginSuccess,
+  wirePage,
+  wireUser,
+} from '../fixtures/wire';
 
 describe('SmartThrottlerGuard (e2e)', () => {
   let fx: E2eFixture;
@@ -33,6 +43,11 @@ describe('SmartThrottlerGuard (e2e)', () => {
    * hardcoded per-route limit anyway (`ROUTE_THROTTLE.login` = 5 per 15 minutes).
    */
   const TIGHT_GENERAL_LIMIT = 3;
+  /**
+   * The refresh ceiling per address, low here so a row reaches it in a few
+   * dozen requests: the mechanism is the same as the app's 600.
+   */
+  const REFRESH_CEILING = 40;
 
   // This suite's own storage, outside the app's shutdown order: closed below.
   const storage = new ThrottlerStorageRedisService(redisUrl(), {
@@ -52,6 +67,7 @@ describe('SmartThrottlerGuard (e2e)', () => {
           { name: 'long', ttl: 60_000, limit: 10_000 },
           // Left generous: the routes under test override it per-route.
           { name: AUTH_THROTTLER_TIER, ttl: 900_000, limit: 10_000 },
+          { name: REFRESH_IP_TIER, ttl: 900_000, limit: REFRESH_CEILING },
         ],
         storage,
       } satisfies ThrottlerModuleOptions);
@@ -325,6 +341,60 @@ describe('SmartThrottlerGuard (e2e)', () => {
         expect((await post()).status).toBe(401);
       }
       expect((await post()).status).toBe(429);
+    });
+  });
+
+  describe('the refresh is keyed by its session, under a per-address ceiling', () => {
+    /** One refresh with this refresh cookie, from the agent's one address. */
+    const refresh = (cookie?: string) => {
+      const request = anonymousAgent(fx.app).post(`${API}/auth/refresh`);
+      return cookie
+        ? request.set('Cookie', `${REFRESH_COOKIE}=${cookie}`)
+        : request;
+    };
+
+    beforeEach(() => {
+      fx.stubs.auth.refreshToken.mockReturnValue(
+        of({ accessToken: 'access', refreshToken: 'next', user: wireUser() }),
+      );
+    });
+
+    it('31 sessions behind one address all refresh', async () => {
+      // Keyed by the address, the 31st would answer 429 and sign that person
+      // out, as the load run's probe showed.
+      const statuses: number[] = [];
+      for (let i = 0; i < 31; i++) {
+        statuses.push((await refresh(`session-${i}`)).status);
+      }
+
+      expect(statuses.filter((s) => s !== 200)).toEqual([]);
+    });
+
+    it('one session hammering refresh is still limited', async () => {
+      const statuses: number[] = [];
+      for (let i = 0; i <= ROUTE_THROTTLE.refresh.limit; i++) {
+        statuses.push((await refresh('the-same-session')).status);
+      }
+
+      expect(statuses.slice(0, ROUTE_THROTTLE.refresh.limit)).not.toContain(
+        429,
+      );
+      expect(statuses.at(-1)).toBe(429);
+    });
+
+    it('many sessions from one address are stopped at the ceiling', async () => {
+      // Each made-up cookie is a fresh session key; the address bounds them.
+      const statuses: number[] = [];
+      for (let i = 0; i <= REFRESH_CEILING; i++) {
+        statuses.push((await refresh(`made-up-${i}`)).status);
+      }
+
+      expect(statuses.slice(0, REFRESH_CEILING)).not.toContain(429);
+      expect(statuses.at(-1)).toBe(429);
+    });
+
+    it('a refresh with no cookie is still a 401', async () => {
+      expect((await refresh()).status).toBe(401);
     });
   });
 });
