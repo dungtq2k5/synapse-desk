@@ -1,6 +1,7 @@
 /**
  * @file Writes `src/styles/tokens.css` from the designer's DTCG export in
- * `design-tokens/` (copied from Figma, never hand-edited): the primitives and
+ * `@synapsedesk/design-tokens` (copied from Figma, never hand-edited; the
+ * mobile app reads the same files): the primitives and
  * the Light semantics on `:root`, the Dark semantics on `.dark`.
  *
  * **Names come from each token's Figma code syntax**
@@ -14,11 +15,18 @@
  */
 import StyleDictionary from 'style-dictionary';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const TOKENS = join(HERE, '../design-tokens');
+// Through the package, not a relative path: the web image's pruned tree has
+// the package only because the web depends on it.
+const TOKENS = dirname(
+  createRequire(import.meta.url).resolve(
+    '@synapsedesk/design-tokens/package.json',
+  ),
+);
 const OUTPUT = join(HERE, '../src/styles/');
 
 /** The CSS variable a token's Figma code syntax names: `var(--x)` → `x`. */

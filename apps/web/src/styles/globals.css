@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-/* Generated from design-tokens/ by `npm run tokens`: never edited by hand. */
+/* Generated from @synapsedesk/design-tokens by `npm run tokens`: never edited by hand. */
 @import './tokens.css';
 
 @custom-variant dark (&:is(.dark *));
