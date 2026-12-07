@@ -116,13 +116,10 @@ erDiagram
     String refresh_token_hash
     String family_id
     DateTime rotated_at "❓"
-    String device_token_hash "❓"
-    DateTime trusted_until "❓"
     String trusted_device_id "❓"
     String device_name "❓"
     String ip_address
     String user_agent
-    Boolean is_trusted
     DateTime expires_at
     DateTime created_at
     DateTime updated_at

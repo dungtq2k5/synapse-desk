@@ -1,6 +1,7 @@
 import { status } from '@grpc/grpc-js';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import { MAX_REMEMBERED_ACCOUNTS_PER_BROWSER } from '@synapsedesk/contracts';
+import { toProtoTimestamp } from '@synapsedesk/grpc-proto';
 import { generateSync } from 'otplib';
 import {
   E2eFixture,
@@ -312,6 +313,33 @@ describe('Trusted devices (e2e)', () => {
     expect(
       await fx.prisma.deviceSession.count({ where: { id: session.id } }),
     ).toBe(1);
+  });
+
+  it('the sessions list reports isTrusted and trustedUntil from the device', async () => {
+    // The API's shape is unchanged since trust left `device_sessions`: both
+    // fields now come from the trusted device the session names.
+    const t = await twoStepUser();
+    const own = memberContext({ id: t.user.id, organizationId: t.org.id });
+    const remembered = await createTrustedDeviceSession(fx.prisma, t.user.id);
+    const plain = await createDeviceSession(fx.prisma, t.user.id);
+
+    const before = await sessions.listSessions({ refreshToken: '' }, own);
+    const item = (id: string, list: typeof before) =>
+      list.items.find((entry) => entry.id === id)!;
+    expect(item(remembered.session.id, before).isTrusted).toBe(true);
+    expect(item(remembered.session.id, before).trustedUntil).toEqual(
+      toProtoTimestamp(remembered.trustedDevice.trustedUntil),
+    );
+    expect(item(plain.session.id, before).isTrusted).toBe(false);
+    expect(item(plain.session.id, before).trustedUntil).toBeUndefined();
+
+    await sessions.revokeSessionTrust(
+      { sessionId: remembered.session.id, refreshToken: '' },
+      own,
+    );
+    const after = await sessions.listSessions({ refreshToken: '' }, own);
+    expect(item(remembered.session.id, after).isTrusted).toBe(false);
+    expect(item(remembered.session.id, after).trustedUntil).toBeUndefined();
   });
 
   it('forgetting every device ends every trust', async () => {

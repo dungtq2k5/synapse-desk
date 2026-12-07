@@ -859,9 +859,10 @@ export class UsersService {
   /**
    * Clears 2FA entirely — for the user who lost their authenticator.
    *
-   * Un-trusting every device is not optional here: leaving `device_token_hash`
-   * alive would let the lost device keep bypassing the 2FA that no longer
-   * exists, which turns a recovery action into a permanent hole.
+   * Forgetting every trusted device is not optional here: leaving a
+   * `trusted_devices` row alive would let the lost device keep bypassing the
+   * 2FA that no longer exists, which turns a recovery action into a permanent
+   * hole.
    *
    * This REMOVES a security control, so it is audited and the user is told.
    */

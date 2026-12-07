@@ -949,7 +949,7 @@ describe('Auth core (e2e)', () => {
     });
 
     it('18. logoutAll clears sessions AND device trust', async () => {
-      // The lost-laptop button. Leaving `device_token_hash` alive would let
+      // The lost-laptop button. Leaving a `trusted_devices` row alive would let
       // the thief skip 2FA on their next login, which defeats the point.
       const { user } = await seedTenantWithUser(fx.prisma);
       await createTrustedDeviceSession(fx.prisma, user.id);
