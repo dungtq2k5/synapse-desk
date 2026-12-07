@@ -397,6 +397,7 @@ model User {
 
   // Child Session & Security Relations
   deviceSessions       DeviceSession[]
+  trustedDevices       TrustedDevice[]
   twoFactorBackupCodes TwoFactorBackupCode[]
   otps                 Otp[]
   passwordResetTokens  PasswordResetToken[]
@@ -532,29 +533,70 @@ model DeviceSession {
   // theft would go unnoticed. Pruned by a scheduled job once expiresAt passes.
   rotatedAt DateTime? @map("rotated_at") @db.Timestamptz
 
-  // SHA-256 of the "remember this device" secret. Deliberately a SEPARATE
-  // column from refreshTokenHash: the refresh token rotates on every use, while
-  // device trust must survive those rotations for its full 30-day life.
-  deviceTokenHash String? @unique @map("device_token_hash") @db.VarChar(64)
+  // RETIRED: `deviceTokenHash`, `trustedUntil` and `isTrusted` held device
+  // trust until it moved to `trusted_devices`, whose migration copied what
+  // they held. Nothing reads or writes them; they are dropped in a later
+  // release (ADR 0044: expand and contract never ship together). Their unique
+  // hash is what made a remembered session's first refresh fail: rotation
+  // copied it onto the successor row.
+  deviceTokenHash String?   @unique @map("device_token_hash") @db.VarChar(64)
+  trustedUntil    DateTime? @map("trusted_until") @db.Timestamptz
 
-  // When trust lapses, independent of the session's own expiresAt.
-  trustedUntil DateTime? @map("trusted_until") @db.Timestamptz
+  // The remembered device this session was signed in from (or remembered on),
+  // carried across rotations: removing the session from the sessions list, or
+  // forgetting its device, ends that device's trust. Never the trust itself.
+  trustedDeviceId String? @map("trusted_device_id") @db.Uuid
 
   deviceName String?  @map("device_name") @db.VarChar(100)
   ipAddress  String   @map("ip_address") @db.VarChar(45)
   userAgent  String   @map("user_agent") @db.Text
-  isTrusted  Boolean  @default(false) @map("is_trusted")
+  isTrusted  Boolean  @default(false) @map("is_trusted") // RETIRED, see above
   expiresAt  DateTime @map("expires_at") @db.Timestamptz
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trustedDevice TrustedDevice? @relation(fields: [trustedDeviceId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([familyId])
   @@index([expiresAt])
+  @@index([trustedDeviceId])
   @@map("device_sessions")
+}
+
+// ==========================================
+// 7b. TRUSTED DEVICES
+// ==========================================
+// "Remember this device": a device that skips the two-step code at sign-in
+// until `trustedUntil`. Its own row, not a session's, so it outlives the
+// sessions signed in from it: a sign-out ends the session and keeps the trust.
+// What ends the trust deletes this row: signing out of all devices, a password
+// change (every device but the current one), a password reset, two-step turned
+// off, removing a session of this device, or forgetting it.
+model TrustedDevice {
+  id     String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+
+  // SHA-256 (hex) of the secret in the device's HttpOnly cookie: findable by
+  // an indexed lookup, as `refreshTokenHash` is, and safe for the same reason
+  // (32 random bytes, not a human password).
+  tokenHash String @unique @map("token_hash") @db.VarChar(64)
+
+  deviceName   String?   @map("device_name") @db.VarChar(100)
+  // Fixed at grant time (`TRUSTED_DEVICE_TTL_DAYS`), never extended by use.
+  trustedUntil DateTime  @map("trusted_until") @db.Timestamptz
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  // Relations
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions DeviceSession[]
+
+  @@index([userId])
+  @@index([trustedUntil])
+  @@map("trusted_devices")
 }
 
 // ==========================================

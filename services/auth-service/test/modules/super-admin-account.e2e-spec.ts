@@ -96,7 +96,7 @@ describe('a Super Admin’s own account (e2e)', () => {
     const row = await fx.prisma.deviceSession.findUniqueOrThrow({
       where: { id: session.id },
     });
-    expect(row.isTrusted).toBe(false);
+    expect(row.trustedDeviceId).toBeNull();
   });
 
   it('drops trust on every device', async () => {

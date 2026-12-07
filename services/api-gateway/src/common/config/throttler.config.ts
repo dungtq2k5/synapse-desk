@@ -23,6 +23,18 @@ import { BOUNDED_REDIS_OPTIONS } from '../redis/bounded-options';
 export const AUTH_THROTTLER_TIER = 'authTier';
 
 /**
+ * The outer bound on `POST /auth/refresh`, per IP, applied ONLY to routes
+ * marked `@RefreshThrottle()`. The refresh's own budget is per session (the
+ * auth tier, keyed by its refresh cookie), so a whole office behind one
+ * address refreshes freely; this ceiling, far above an office's size, is what
+ * still bounds one address sending refresh cookies it made up.
+ */
+export const REFRESH_IP_TIER = 'refreshIp';
+
+/** The ceiling's numbers: 600 refreshes per 15 minutes from one address. */
+export const REFRESH_IP_CEILING = { ttl: 15 * 60_000, limit: 600 } as const;
+
+/**
  * Every tier `getThrottlerConfig` defines, by name. `@SkipEveryTier()` skips
  * these; a spec holds the two lists equal.
  */
@@ -31,6 +43,7 @@ export const THROTTLER_TIERS = [
   'medium',
   'long',
   AUTH_THROTTLER_TIER,
+  REFRESH_IP_TIER,
 ] as const;
 
 /**
@@ -74,6 +87,12 @@ export const ROUTE_THROTTLE = {
    * being cheap.
    */
   changePassword: { ttl: 15 * 60_000, limit: 5 },
+  /**
+   * Per SESSION (the guard keys it by the refresh cookie), so a session
+   * hammering refresh is limited while 30 people behind one address are not
+   * limited by each other. `REFRESH_IP_CEILING` bounds the address.
+   */
+  refresh: { ttl: 15 * 60_000, limit: 30 },
   /** SMS pumping. This one costs real money per request. */
   otpRequest: { ttl: 10 * 60_000, limit: 3 },
   /** Second line behind `otps.max_attempts`. */
@@ -179,6 +198,7 @@ export const getThrottlerConfig = (
       ttl: configService.getOrThrow<number>('THROTTLER_AUTH_TTL'),
       limit: configService.getOrThrow<number>('THROTTLER_AUTH_LIMIT'),
     },
+    { name: REFRESH_IP_TIER, ...REFRESH_IP_CEILING },
   ],
   /**
    * The URL is handed over rather than a pre-built `new Redis(...)`.

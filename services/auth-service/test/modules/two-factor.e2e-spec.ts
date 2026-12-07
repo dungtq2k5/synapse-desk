@@ -280,16 +280,19 @@ describe('Two-factor auth (e2e)', () => {
 
       expect(result.deviceToken).toBeTruthy();
 
-      const session = await fx.prisma.deviceSession.findFirstOrThrow({
-        where: { userId: user.id, isTrusted: true },
+      // A device row of its own, which the new session names.
+      const device = await fx.prisma.trustedDevice.findFirstOrThrow({
+        where: { userId: user.id },
       });
-      expect(session.deviceTokenHash).not.toBeNull();
-      expect(session.trustedUntil).not.toBeNull();
+      const session = await fx.prisma.deviceSession.findFirstOrThrow({
+        where: { userId: user.id, trustedDeviceId: device.id },
+      });
+      expect(session.trustedDeviceId).toBe(device.id);
 
       // ~30 days out, per TRUSTED_DEVICE_TTL_DAYS. Asserted as a window rather
       // than an exact instant so the test does not fail on clock drift.
       const days =
-        (session.trustedUntil!.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+        (device.trustedUntil.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
       expect(days).toBeGreaterThan(29);
       expect(days).toBeLessThan(31);
     });
@@ -333,9 +336,8 @@ describe('Two-factor auth (e2e)', () => {
       const { deviceToken } = await createTrustedDeviceSession(
         fx.prisma,
         user.id,
-        {
-          trustedUntil: new Date(Date.now() - 1000),
-        },
+        {},
+        { trustedUntil: new Date(Date.now() - 1000) },
       );
 
       const login = await auth.login(
@@ -750,9 +752,7 @@ describe('Two-factor auth (e2e)', () => {
       expect(result.accessToken).toBeTruthy();
       expect(result.deviceToken).toBeFalsy();
       expect(
-        await fx.prisma.deviceSession.count({
-          where: { userId: user.id, isTrusted: true },
-        }),
+        await fx.prisma.trustedDevice.count({ where: { userId: user.id } }),
       ).toBe(0);
     });
 

@@ -35,23 +35,31 @@ export async function createDeviceSession(
 }
 
 /**
- * A session whose device is trusted — the "remember this device" state that
- * lets a later login skip the 2FA challenge. Returns the raw device token for
- * the same reason as above.
+ * A session signed in on a trusted device — the "remember this device" state
+ * that lets a later login skip the 2FA challenge: a `trusted_devices` row and
+ * a session naming it. Returns the raw device token for the same reason as
+ * above. `device` overrides the trusted device's row (`trustedUntil`, say).
  */
 export async function createTrustedDeviceSession(
   prisma: PrismaService,
   userId: string,
   overrides: Partial<Prisma.DeviceSessionUncheckedCreateInput> = {},
+  device: Partial<Prisma.TrustedDeviceUncheckedCreateInput> = {},
 ) {
   const deviceToken = randomBytes(32).toString('base64url');
 
+  const trustedDevice = await prisma.trustedDevice.create({
+    data: {
+      userId,
+      tokenHash: hashToken(deviceToken),
+      trustedUntil: addDays(new Date(), 30),
+      ...device,
+    },
+  });
   const { session, refreshToken } = await createDeviceSession(prisma, userId, {
-    isTrusted: true,
-    deviceTokenHash: hashToken(deviceToken),
-    trustedUntil: addDays(new Date(), 30),
+    trustedDeviceId: trustedDevice.id,
     ...overrides,
   });
 
-  return { session, refreshToken, deviceToken };
+  return { session, refreshToken, deviceToken, trustedDevice };
 }

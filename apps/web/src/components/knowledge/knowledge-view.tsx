@@ -27,11 +27,11 @@ import {
   ZapOffIcon,
 } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { handOffQuestion, ListCard } from '@/components/ask/ask-view';
-import { Markdown } from '@/components/markdown';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -46,6 +46,17 @@ import { KnowledgeHeader } from './knowledge-header';
 import { PageColumn } from '@/components/shell/page-column';
 
 const ARTICLES_PAGE = 8;
+
+/** The Markdown parser (react-markdown with GFM), fetched on its own. */
+const loadMarkdown = () =>
+  import('@/components/markdown').then((module) => module.Markdown);
+
+/**
+ * Only an AI answer is Markdown here, so the parser isn't part of the page's
+ * first load. `ask` starts fetching it, and it arrives while the answer is
+ * being written.
+ */
+const Markdown = dynamic(loadMarkdown);
 
 /**
  * Knowledge: a search of the organization's documents. The passages follow
@@ -82,6 +93,7 @@ export function KnowledgeView() {
 
   const ask = () => {
     if (!current) return;
+    void loadMarkdown();
     setSubmitted(current);
     // The same question again: a failed answer is asked again, an answered
     // one is already on screen and costs nothing.

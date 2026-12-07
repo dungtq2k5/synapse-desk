@@ -320,6 +320,19 @@ describe('the demo seeder', () => {
     expect(parseArgs([]).seed).toBe(DEFAULT_SEED);
   });
 
+  it('9a. **`--manifest` moves the manifest, relative to the repository root**', () => {
+    // The load seed lives beside the demo's, and must not overwrite the
+    // manifest the web e2e reads.
+    expect(parseArgs([]).manifest).toBe(
+      join(REPO, '.demo-seed', 'manifest.json'),
+    );
+    expect(
+      parseArgs(['--manifest=test/load/.seed/manifest.json']).manifest,
+    ).toBe(join(REPO, 'test/load/.seed/manifest.json'));
+    expect(parseArgs(['--manifest=/tmp/m.json']).manifest).toBe('/tmp/m.json');
+    expect(() => parseArgs(['--manifest='])).toThrow(/--manifest needs a path/);
+  });
+
   it('9b. …and an unknown profile or step is refused by name', () => {
     expect(() => parseArgs(['--profile=huge'])).toThrow(/Unknown profile/);
     expect(() => parseArgs(['--only=notification'])).toThrow(/Unknown step/);

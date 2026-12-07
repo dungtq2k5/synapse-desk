@@ -55,7 +55,10 @@ import {
   LogoutAllResponseDto,
   LogoutResponseDto,
 } from './dto/rest/logout-response.dto';
-import { AuthThrottle } from '../../common/decorators/auth-throttle.decorator';
+import {
+  AuthThrottle,
+  RefreshThrottle,
+} from '../../common/decorators/auth-throttle.decorator';
 import { Throttle } from '@nestjs/throttler';
 import {
   AUTH_THROTTLER_TIER,
@@ -383,6 +386,8 @@ export class AuthController {
   @ApiWrappedResponse(LoginResponseDto)
   @ApiFilterErrors(['401'])
   @Post('refresh')
+  @RefreshThrottle()
+  @Throttle({ [AUTH_THROTTLER_TIER]: ROUTE_THROTTLE.refresh })
   @HttpCode(HttpStatus.OK)
   async refresh(
     @CurrentOrigin() origin: RequestOrigin,

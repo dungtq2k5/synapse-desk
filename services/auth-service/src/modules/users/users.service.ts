@@ -882,13 +882,9 @@ export class UsersService {
           where: { userId: target.id },
         });
 
-        const { count } = await tx.deviceSession.updateMany({
+        // Every remembered device: two-step is off, so nothing is skipped.
+        const { count } = await tx.trustedDevice.deleteMany({
           where: { userId: target.id },
-          data: {
-            deviceTokenHash: null,
-            trustedUntil: null,
-            isTrusted: false,
-          },
         });
 
         return count;

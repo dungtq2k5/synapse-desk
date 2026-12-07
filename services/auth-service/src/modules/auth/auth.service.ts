@@ -880,12 +880,12 @@ export class AuthService {
       (user.isSuperAdmin || user.organization?.enforceTwoFactor === true) &&
       !user.isTwoFactorEnabled;
     const enforces2fa = user.isTwoFactorEnabled || requiresSetup;
+    const trusted =
+      enforces2fa && !user.isSuperAdmin
+        ? await this.findTrustedDevice(user.id, client.deviceToken)
+        : null;
 
-    if (
-      enforces2fa &&
-      (user.isSuperAdmin ||
-        !(await this.isTrustedDevice(user.id, client.deviceToken)))
-    ) {
+    if (enforces2fa && !trusted) {
       return {
         requiresTwoFactor: true,
         requiresTwoFactorSetup: requiresSetup,
@@ -900,6 +900,9 @@ export class AuthService {
     const session = await this.issueSession(user, {
       name: client.deviceName,
       ...device,
+      // The session names the device it skipped the code on, so removing it
+      // from the sessions list ends that device's trust.
+      trustedDeviceId: trusted?.id,
     });
 
     return {
@@ -1006,9 +1009,11 @@ export class AuthService {
       });
     if (!session) return { revokedSessionCount: 0 };
 
-    const count = await this.sessionsService.deleteAndMark(
-      request.allDevices ? { userId: session.userId } : { id: session.id },
-    );
+    // One device: the session ends and its device's trust stays, so the next
+    // sign-in there skips the code. Every device: the trust goes too.
+    const count = request.allDevices
+      ? await this.sessionsService.revokeAllForUser(session.userId)
+      : await this.sessionsService.deleteAndMark({ id: session.id });
 
     return { revokedSessionCount: count };
   }
@@ -1021,9 +1026,9 @@ export class AuthService {
    * usually lost the device holding the refresh cookie, so requiring one would
    * fail exactly when it is needed.
    *
-   * Takes device TRUST with it — `revokeAllForUser` deletes the rows, and
-   * `device_token_hash` lives on them. Leaving trust intact would let the thief
-   * skip 2FA on their next login, which defeats the entire purpose.
+   * Takes device TRUST with it — `revokeAllForUser` deletes the user's
+   * trusted devices as well as the sessions. Leaving trust intact would let
+   * the thief skip 2FA on their next login, which defeats the entire purpose.
    */
   async logoutAll(context: CallerContext): Promise<LogoutAllResponse> {
     const userId = requireActor(context);
@@ -1165,9 +1170,7 @@ export class AuthService {
           expiresAt: true,
           rotatedAt: true,
           deviceName: true,
-          isTrusted: true,
-          deviceTokenHash: true,
-          trustedUntil: true,
+          trustedDeviceId: true,
         },
       });
 
@@ -1179,8 +1182,10 @@ export class AuthService {
     }
 
     if (session.rotatedAt) {
-      // Replay of an already-spent token: burn the whole family.
-      await this.sessionsService.deleteAndMark({ familyId: session.familyId });
+      // Replay of an already-spent token: burn the whole family, and the
+      // trust of the device it names. Whoever replayed it likely holds that
+      // device's cookie too, so the next sign-in there asks for the code.
+      await this.sessionsService.revokeFamily(session.familyId);
       this.logger.warn(
         `Refresh token reuse detected for user ${session.userId}; ` +
           `revoked session family ${session.familyId}`,
@@ -1208,8 +1213,9 @@ export class AuthService {
     });
     if (!user || user.isLocked) {
       // Locked or deleted mid-session: the refresh is where that takes effect,
-      // and its access tokens stop now that their families are marked.
-      await this.sessionsService.deleteAndMark({ userId: session.userId });
+      // and its access tokens stop now that their families are marked. Trust
+      // goes with the sessions, as it does wherever every session ends.
+      await this.sessionsService.revokeAllForUser(session.userId);
       throw new RpcException({
         code: status.UNAUTHENTICATED,
         message: 'Account is no longer active',
@@ -1234,11 +1240,10 @@ export class AuthService {
           deviceName: session.deviceName,
           ipAddress: device.ip,
           userAgent: device.userAgent,
-          // Device trust rides along with the family, so refreshing does not
-          // silently re-prompt for 2FA.
-          isTrusted: session.isTrusted,
-          deviceTokenHash: session.deviceTokenHash,
-          trustedUntil: session.trustedUntil,
+          // The link to a remembered device rides along with the family; the
+          // trust itself lives in `trusted_devices`, so nothing unique is
+          // copied and a remembered session refreshes like any other.
+          trustedDeviceId: session.trustedDeviceId,
           expiresAt: addDays(new Date(), this.REFRESH_TOKEN_TTL_DAYS),
         },
       });
@@ -1278,13 +1283,26 @@ export class AuthService {
   async trustDevice(userId: string, deviceSessionId: string): Promise<string> {
     const deviceToken = generateSecureToken();
 
-    await this.prisma.unscoped('before a tenant').deviceSession.update({
-      where: { id: deviceSessionId, userId },
-      data: {
-        isTrusted: true,
-        deviceTokenHash: hashToken(deviceToken),
-        trustedUntil: addDays(new Date(), this.TRUSTED_DEVICE_TTL_DAYS),
-      },
+    // A `trusted_devices` row of its own, which outlives the session: a
+    // sign-out ends the session and keeps the trust. The session names it.
+    await this.prisma.unscoped('before a tenant').$transaction(async (tx) => {
+      const session = await tx.deviceSession.findUniqueOrThrow({
+        where: { id: deviceSessionId, userId },
+        select: { deviceName: true },
+      });
+      const device = await tx.trustedDevice.create({
+        data: {
+          userId,
+          tokenHash: hashToken(deviceToken),
+          deviceName: session.deviceName,
+          trustedUntil: addDays(new Date(), this.TRUSTED_DEVICE_TTL_DAYS),
+        },
+        select: { id: true },
+      });
+      await tx.deviceSession.update({
+        where: { id: deviceSessionId },
+        data: { trustedDeviceId: device.id },
+      });
     });
 
     return deviceToken;
@@ -1300,7 +1318,7 @@ export class AuthService {
    */
   async issueSession(
     user: UserWithAccess,
-    device: RequestOrigin & { name?: string },
+    device: RequestOrigin & { name?: string; trustedDeviceId?: string },
   ): Promise<IssuedSession> {
     const refreshToken = generateSecureToken();
 
@@ -1314,9 +1332,10 @@ export class AuthService {
             deviceName: device.name,
             ipAddress: device.ip,
             userAgent: device.userAgent,
-            // Trust is granted only after a successful 2FA challenge with
-            // explicit consent — never as a side effect of logging in.
-            isTrusted: false,
+            // Set only when the sign-in skipped the code on a remembered
+            // device. Trust itself is granted only after a passed two-step
+            // challenge with explicit consent (`trustDevice`).
+            trustedDeviceId: device.trustedDeviceId,
             expiresAt: addDays(new Date(), this.REFRESH_TOKEN_TTL_DAYS),
           },
           select: { id: true, familyId: true },
@@ -1563,6 +1582,8 @@ export class AuthService {
         const { count } = await tx.deviceSession.deleteMany({
           where: { userId: record.userId },
         });
+        // Trust lives apart from the sessions now, so it goes on its own.
+        await tx.trustedDevice.deleteMany({ where: { userId: record.userId } });
 
         return { count, families: families.map(({ familyId }) => familyId) };
       });
@@ -1580,28 +1601,39 @@ export class AuthService {
    * attacker-supplied strings, so trusting them would mean anyone who guesses
    * that the victim uses "Chrome on macOS" skips 2FA entirely.
    *
-   * The lookup is a plain indexed read because `deviceTokenHash` is SHA-256 of
-   * the presented value — deterministic, and therefore findable.
+   * The lookup is a plain indexed read because `tokenHash` is SHA-256 of the
+   * presented value — deterministic, and therefore findable. A match is the
+   * device's row, which the new session then names; using it stamps
+   * `lastUsedAt`.
    */
-  private async isTrustedDevice(
+  private async findTrustedDevice(
     userId: string,
     deviceToken: string | undefined,
-  ): Promise<boolean> {
-    if (!deviceToken) return false;
+  ): Promise<{ id: string } | null> {
+    if (!deviceToken) return null;
 
     const trusted = await this.prisma
       .unscoped('before a tenant')
-      .deviceSession.findFirst({
+      .trustedDevice.findFirst({
         where: {
           userId,
-          isTrusted: true,
-          deviceTokenHash: hashToken(deviceToken),
+          tokenHash: hashToken(deviceToken),
           trustedUntil: { gt: new Date() },
         },
         select: { id: true },
       });
+    if (!trusted) return null;
 
-    return Boolean(trusted);
+    // `updateMany`, and its count decides: a device forgotten or pruned between
+    // the find and here is simply not trusted, rather than an update of a
+    // missing row failing the sign-in.
+    const { count } = await this.prisma
+      .unscoped('before a tenant')
+      .trustedDevice.updateMany({
+        where: { id: trusted.id, trustedUntil: { gt: new Date() } },
+        data: { lastUsedAt: new Date() },
+      });
+    return count === 1 ? trusted : null;
   }
 
   /** Shared lookup: unused, unexpired, and belonging to a live account. */

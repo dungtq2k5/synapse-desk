@@ -197,7 +197,15 @@ export class TicketNotificationConsumer {
       body: event.isInternalNote
         ? 'An internal note was added.'
         : 'There is a new message on this ticket.',
-      priority: NotificationPriority.NORMAL,
+      // **HIGH for an agent's public reply, which is what pushes it** to the
+      // requester's phone (the push gate is HIGH). Everything else stays
+      // NORMAL, in-app only: an internal note and the requester's own message
+      // go to the assignee, who works the ticket from a screen; an AI answer
+      // lands seconds after the question, while the requester is still in the
+      // thread.
+      priority: isAgentReply(event)
+        ? NotificationPriority.HIGH
+        : NotificationPriority.NORMAL,
       occurredAt: event.occurredAt,
       // null for an AI-generated message, and then there is no actor to
       // suppress — which is right: the AI is not a recipient either.
@@ -287,6 +295,21 @@ export class TicketNotificationConsumer {
       );
     }
   }
+}
+
+/**
+ * A public message a person on the agent side wrote: not an internal note, not
+ * the requester's own, not the AI's. Its only recipient is the requester
+ * (`messageRecipients`), so raising it can't push to an agent.
+ */
+function isAgentReply(
+  event: TicketEventOf<typeof TICKET_PATTERNS.messageCreated>,
+): boolean {
+  return (
+    !event.isInternalNote &&
+    !event.isAiGenerated &&
+    event.senderId !== event.requesterId
+  );
 }
 
 /**

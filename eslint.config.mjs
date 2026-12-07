@@ -64,6 +64,8 @@ export default defineConfig(
           // `test/system/` is neither an app nor a lib, and the root tsconfig
           // does not include it.
           './test/system/tsconfig.json',
+          // The k6 scripts: k6's types, outside the root program.
+          './test/load/k6/tsconfig.json',
         ],
         tsconfigRootDir: import.meta.dirname,
       },
