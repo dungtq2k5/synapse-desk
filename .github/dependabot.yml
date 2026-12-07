@@ -49,6 +49,12 @@ updates:
       # `//overrides` note).
       - dependency-name: '@types/react'
       - dependency-name: '@types/react-dom'
+      # React Native runs only the React its renderer was built from, so
+      # `react` and `react-dom` move with the Expo SDK (the root `overrides` and
+      # its `//overrides` note), checked against Expo's pin first, even for a
+      # security release.
+      - dependency-name: react
+      - dependency-name: react-dom
       # `@nestjs/platform-socket.io` pins `socket.io` exactly; it moves with
       # Nest, and the web's client with it.
       - dependency-name: socket.io

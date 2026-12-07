@@ -10,10 +10,12 @@
     "services/*",
     "packages/*"
   ],
-  "//overrides": "`@nestjs/apollo@13` requires `@apollo/server@^5` while depending on `@apollo/server-plugin-landing-page-graphql-playground@4`, which peers on `^4` — an internal conflict in the package, not in this repo. Pinning one Apollo server for the whole tree resolves it. The plugin is only reached when `playground: true`, which the GraphQL config turns off, so the version it never loads against is the version it never runs on. `@types/react` is pinned for the same reason a copy is: a second version (Prisma Studio brings one) gives a hoisted package like `input-otp` different React types from the web app's, and the two don't assign to each other. `undici` is raised to ^7.30.1 under `@qdrant/js-client-rest` only: its latest release (1.20.0) pins `undici` 7.29.1, which four high advisories cover (GHSA-xjj6-f33q-929c, GHSA-4w7w-5xrc-9h26, GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm), and no in-major release reaches the fix. Remove it once a qdrant release depends on `undici` >= 7.30.1.",
+  "//overrides": "`@nestjs/apollo@13` requires `@apollo/server@^5` while depending on `@apollo/server-plugin-landing-page-graphql-playground@4`, which peers on `^4` — an internal conflict in the package, not in this repo. Pinning one Apollo server for the whole tree resolves it. The plugin is only reached when `playground: true`, which the GraphQL config turns off, so the version it never loads against is the version it never runs on. `@types/react` is pinned for the same reason a copy is: a second version (Prisma Studio brings one) gives a hoisted package like `input-otp` different React types from the web app's, and the two don't assign to each other. `react` and `react-dom` are pinned to the React that the Expo SDK's React Native renders with (19.3.0 for SDK 58): React Native runs only its own React, and a second copy in the tree (any workspace asking for a newer one) would give the mobile app two Reacts. They move with the Expo SDK, not on their own. `undici` is raised to ^7.30.1 under `@qdrant/js-client-rest` only: its latest release (1.20.0) pins `undici` 7.29.1, which four high advisories cover (GHSA-xjj6-f33q-929c, GHSA-4w7w-5xrc-9h26, GHSA-2m5v-pch6-74hx, GHSA-qrxm-fqhp-jwvm), and no in-major release reaches the fix. Remove it once a qdrant release depends on `undici` >= 7.30.1.",
   "overrides": {
     "@apollo/server": "^5.5.1",
     "@types/react": "19.3.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "@qdrant/js-client-rest": {
       "undici": "^7.30.1"
     }
