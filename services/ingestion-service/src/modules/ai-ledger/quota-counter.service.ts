@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
-import { quotaCounterKey } from '@synapsedesk/contracts';
+import { cycleEpochSeconds, quotaCounterKey } from '@synapsedesk/contracts';
 import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 export const QUOTA_REDIS = Symbol('QUOTA_REDIS');
@@ -88,7 +88,7 @@ export class QuotaCounterService {
         key,
         // Its own prefix, not under `quota:`: the counters are the only
         // keys there.
-        `quota-billed:${organizationId}:${billingCycleStart.getTime() / 1000}:${billingKey}`,
+        `quota-billed:${organizationId}:${cycleEpochSeconds(billingCycleStart)}:${billingKey}`,
         costMicros.toString(),
         COUNTER_TTL_SECONDS,
       )) as number | null;

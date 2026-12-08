@@ -16,6 +16,7 @@ import {
   STORAGE_SERVICE_NAME,
   StoragePurpose as ProtoStoragePurpose,
   StorageServiceClient,
+  requireProtoTimestamp,
 } from '@synapsedesk/grpc-proto';
 import {
   isStorageObjectPath,
@@ -120,7 +121,7 @@ export class StorageReferenceService implements OnModuleInit {
       uploadMethod: response.uploadMethod,
       uploadHeaders: response.uploadHeaders,
       objectPath: response.objectPath,
-      expiresAt: new Date((response.expiresAt?.seconds ?? 0) * 1000),
+      expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
     };
   }
 

@@ -200,9 +200,16 @@ export function quotaCounterKey(
   organizationId: string,
   billingCycleStart: Date,
 ): string {
-  const epochSeconds = Math.floor(billingCycleStart.getTime() / 1000);
+  return `quota:${organizationId}:${cycleEpochSeconds(billingCycleStart)}`;
+}
 
-  return `quota:${organizationId}:${epochSeconds}`;
+/**
+ * The cycle start as whole epoch seconds, the form every quota key carries.
+ *
+ * @example cycleEpochSeconds(new Date('2026-08-01T00:00:00.999Z')) // 1785542400
+ */
+export function cycleEpochSeconds(billingCycleStart: Date): number {
+  return Math.floor(billingCycleStart.getTime() / 1000);
 }
 
 /**

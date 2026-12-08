@@ -12,6 +12,7 @@ import {
   OrganizationServiceClient,
   packRequestContext,
   fromProtoAiModelTier,
+  requireProtoTimestamp,
 } from '@synapsedesk/grpc-proto';
 import {
   DEFAULT_AI_MODEL_TIER,
@@ -294,16 +295,14 @@ export class AuthReferenceService implements OnModuleInit {
           .pipe(timeout(GRPC_DEADLINE_MS)),
       );
 
-      const cycleStart = entitlements.billingCycleStart;
-
       return {
         budgetMicros: BigInt(entitlements.monthlyAiTokenBudget),
-        // A missing cycle start would silently share one Redis key across every
-        // cycle, so a tenant's spend would never reset. Falling back to the
-        // epoch makes that visible as "spend since 1970" rather than hiding it.
-        billingCycleStart: cycleStart
-          ? new Date(Number(cycleStart.seconds) * 1000)
-          : new Date(0),
+        // A missing cycle start would share one Redis key across every cycle,
+        // so it throws here and the catch below refuses the request.
+        billingCycleStart: requireProtoTimestamp(
+          entitlements.billingCycleStart,
+          'billingCycleStart',
+        ),
       };
     } catch (error) {
       this.logger.error(
@@ -482,12 +481,10 @@ export class AuthReferenceService implements OnModuleInit {
       );
 
       return new Map(
-        response.items
-          .filter((item) => item.billingCycleStart)
-          .map((item) => [
-            item.organizationId,
-            new Date(Number(item.billingCycleStart!.seconds) * 1000),
-          ]),
+        response.items.map((item) => [
+          item.organizationId,
+          requireProtoTimestamp(item.billingCycleStart, 'billingCycleStart'),
+        ]),
       );
     } catch (error) {
       this.logger.error(
