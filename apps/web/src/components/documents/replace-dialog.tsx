@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
 import { asSentence, checkFile, fileTypeLabel } from '@/lib/documents';
-import { fileSize } from '@/lib/format';
+import { fileSize } from '@synapsedesk/client-logic';
 import { sendFile } from '@/lib/upload';
 import { useDocumentCache } from './document-actions';
 import { OcrLanguagesField } from './upload-dialog';

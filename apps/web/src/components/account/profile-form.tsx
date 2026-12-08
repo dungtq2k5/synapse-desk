@@ -43,7 +43,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { isoDate, usDate } from '@/lib/format';
+import { isoDate, usDate } from '@synapsedesk/client-logic';
 import { PhoneDialog } from './phone-dialog';
 import { ProfilePhoto } from './profile-photo';
 import { useLeaveGuard } from './use-leave-guard';

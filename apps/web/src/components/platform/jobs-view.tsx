@@ -42,7 +42,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { addDays, duration, todayIso } from '@/lib/analytics';
-import { absoluteTime } from '@/lib/format';
+import { absoluteTime } from '@synapsedesk/client-logic';
 import {
   count,
   jobsOf,

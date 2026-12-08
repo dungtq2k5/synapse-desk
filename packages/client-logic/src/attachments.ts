@@ -1,0 +1,50 @@
+import {
+  ALLOWED_ATTACHMENT_MIME_TYPES,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENT_FILE_NAME_LENGTH,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+} from '@synapsedesk/contracts';
+
+/** What these rules read of a file: a browser's `File` or a picked asset. */
+export type AttachmentFile = { type: string; size: number; name: string };
+
+const ALLOWED: ReadonlySet<string> = new Set(ALLOWED_ATTACHMENT_MIME_TYPES);
+
+/**
+ * The name a file is stored under: a name over the limit keeps its extension
+ * and loses the end of the rest.
+ *
+ * @example storedName('report.pdf') // 'report.pdf'
+ */
+export function storedName(name: string): string {
+  if (name.length <= MAX_ATTACHMENT_FILE_NAME_LENGTH) return name;
+  const dot = name.lastIndexOf('.');
+  const extension = dot > 0 ? name.slice(dot) : '';
+  return (
+    name.slice(0, MAX_ATTACHMENT_FILE_NAME_LENGTH - extension.length) +
+    extension
+  );
+}
+
+/**
+ * Why a file can't be attached, checked before any upload; null when it can.
+ *
+ * @example refusal({ type: 'image/png', size: 1024, name: 'a.png' }) // null
+ */
+export function refusal(
+  file: AttachmentFile,
+): 'too-large' | 'unsupported' | null {
+  if (!ALLOWED.has(file.type)) return 'unsupported';
+  if (file.size > MAX_ATTACHMENT_BYTES) return 'too-large';
+  return null;
+}
+
+/**
+ * How many more files a message takes beside the `taken` it holds (a refused
+ * file takes no place); none once it's full.
+ *
+ * @example attachmentRoom(3) // 2
+ */
+export function attachmentRoom(taken: number): number {
+  return Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - taken);
+}

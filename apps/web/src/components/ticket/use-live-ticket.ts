@@ -18,7 +18,11 @@ import {
   useRealtimeEvent,
 } from '@/components/realtime/realtime-provider';
 import { useNotificationActions } from '@/components/notifications/store';
-import type { LiveAnswer, Notice, PendingSend } from '@/lib/thread';
+import type {
+  LiveAnswer,
+  Notice,
+  PendingSend,
+} from '@synapsedesk/client-logic';
 import { skippedText, type Skipped } from './entries';
 import { announce } from '@/lib/toast';
 

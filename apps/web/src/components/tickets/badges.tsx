@@ -5,7 +5,11 @@ import type {
 } from '@synapsedesk/api-client';
 import { CodeIcon, GlobeIcon, MailIcon, MessageCircleIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { PRIORITY_LABEL, SOURCE_LABEL, STATUS_LABEL } from '@/lib/tickets';
+import {
+  PRIORITY_LABEL,
+  SOURCE_LABEL,
+  STATUS_LABEL,
+} from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 
 // Whole class names, so Tailwind sees each one.

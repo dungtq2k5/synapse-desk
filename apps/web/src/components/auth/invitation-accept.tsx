@@ -11,8 +11,11 @@ import { useRef, useState, type SubmitEvent } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { andList, calendarDate } from '@/lib/format';
-import { passwordNeeds } from '@/lib/password-rules';
+import {
+  andList,
+  calendarDate,
+  passwordNeeds,
+} from '@synapsedesk/client-logic';
 import { deviceName, signInStep, type SignInStep } from '@/lib/sign-in';
 import { cn } from '@/lib/utils';
 import { AuthCard } from './auth-card';

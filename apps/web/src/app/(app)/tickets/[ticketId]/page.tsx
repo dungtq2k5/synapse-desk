@@ -9,7 +9,7 @@ import { HydrationBoundary } from '@tanstack/react-query';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { TicketNotFound, TicketView } from '@/components/ticket/ticket-view';
-import { THREAD_PAGE } from '@/lib/tickets';
+import { THREAD_PAGE } from '@synapsedesk/client-logic';
 import { prefetch, renderClient } from '@/server/prefetch';
 import { serverFetcher } from '@/server/server-fetcher';
 

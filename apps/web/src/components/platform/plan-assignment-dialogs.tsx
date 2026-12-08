@@ -25,7 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { andList } from '@/lib/format';
+import { andList } from '@synapsedesk/client-logic';
 import { changeLines, overLimitLine } from '@/lib/platform';
 import { ReasonField } from './fields';
 import { awaitNewAct } from './recent-acts';

@@ -22,7 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { absoluteTime, calendarDate } from '@/lib/format';
+import { absoluteTime, calendarDate } from '@synapsedesk/client-logic';
 import { ConsolePage } from './console-page';
 import { ChoiceFilter, SearchBox, SwitchFilter, Toolbar } from './toolbar';
 

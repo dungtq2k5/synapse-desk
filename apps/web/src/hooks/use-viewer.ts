@@ -4,7 +4,7 @@ import {
   useUsersControllerGetCurrentUserV1,
   type CurrentUserResponseDtoPermissionCodesItem as PermissionCode,
 } from '@synapsedesk/api-client';
-import { isAgent } from '@/lib/tickets';
+import { isAgent } from '@synapsedesk/client-logic';
 
 /**
  * Who is looking: the signed-in user and what they may do.

@@ -44,7 +44,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useViewer } from '@/hooks/use-viewer';
-import { dayDate } from '@/lib/format';
+import { dayDate } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { PrimaryBadge } from '../badges';
 import { RefusalAlert, type Refusal } from '../confirm-dialog';

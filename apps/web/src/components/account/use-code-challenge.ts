@@ -7,7 +7,7 @@ import {
   type VerifyOtpResponseDto,
 } from '@synapsedesk/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RESEND_WAIT_SECONDS } from '@/lib/codes';
+import { RESEND_WAIT_SECONDS } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 
 /** The code that's out: where it went, how long it lasts, its digits. */

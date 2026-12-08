@@ -50,7 +50,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { calendarDate } from '@/lib/format';
+import { calendarDate } from '@synapsedesk/client-logic';
 import { SectionCard } from './section-card';
 
 /** What the server's refusal says, for a dialog's alert. */

@@ -6,7 +6,7 @@ import { Landing } from '@/components/landing/landing';
 import { RoleHome } from '@/components/shell/role-home';
 import { home } from '@/lib/home';
 import { ACCESS_COOKIE, REFRESH_COOKIE } from '@/lib/session-cookies';
-import { isAgent } from '@/lib/tickets';
+import { isAgent } from '@synapsedesk/client-logic';
 import { serverFetcher, Unauthenticated } from '@/server/server-fetcher';
 
 export const metadata: Metadata = {

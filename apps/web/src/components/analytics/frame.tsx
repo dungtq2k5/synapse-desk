@@ -26,7 +26,7 @@ import {
   todayIso,
   writeFilters,
 } from '@/lib/analytics';
-import { clockTime } from '@/lib/format';
+import { clockTime } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { ExportButton, ExportStatus } from './export';
 import { RangePicker } from './range-picker';

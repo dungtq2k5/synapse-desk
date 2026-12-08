@@ -35,7 +35,7 @@ import {
   NOTIFICATION_TYPES,
   typesFor,
   type NotificationType,
-} from '@/lib/notifications';
+} from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 

@@ -1,21 +1,10 @@
 /**
  * @jest-environment node
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { TICKET_STATUS_TRANSITIONS, WEB_ROUTES } from '@synapsedesk/contracts';
-import {
-  absoluteTime,
-  clockTime,
-  fileSize,
-  firstName,
-  initials,
-  relativeTime,
-} from './format';
-import { PASSWORD_RULES } from './password-rules';
+import { WEB_ROUTES } from '@synapsedesk/contracts';
 import { historyTimeline } from './history';
-import { dayHeading, notificationHref } from './notifications';
-import { statusMoves, titleFrom } from './tickets';
 import { ok, stubApi } from '@/test/api';
 import {
   afterSignIn,
@@ -161,133 +150,6 @@ describe('deviceName and minutesFrom', () => {
   });
 });
 
-describe('the password checklist', () => {
-  // The document's pattern for ResetPasswordDto.newPassword, as auth-service
-  // enforces it.
-  const document = JSON.parse(
-    readFileSync(
-      join(__dirname, '../../../../docs/reference/openapi.json'),
-      'utf8',
-    ),
-  ) as {
-    components: {
-      schemas: Record<
-        string,
-        { properties: Record<string, { pattern?: string }> }
-      >;
-    };
-  };
-  const serverRule = new RegExp(
-    document.components.schemas.ResetPasswordDto.properties.newPassword
-      .pattern as string,
-  );
-
-  it.each([
-    'Correct-Horse1',
-    'Abcdefg1€',
-    'abcdefg1!',
-    'ABCDEFG1!',
-    'Abcdefgh!',
-    'Abc1!',
-    'Abcdefg1 ',
-    'Abcdefg1£',
-    'Abcdefg1\\',
-    'Abcdefg1§',
-  ])('agrees with the server on %j', (password) => {
-    expect(PASSWORD_RULES.every((rule) => rule.test(password))).toBe(
-      serverRule.test(password),
-    );
-  });
-});
-
-describe('format', () => {
-  const now = new Date('2026-10-12T12:00:00Z');
-  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
-
-  it.each([
-    [ago(20_000), 'Just now'],
-    [ago(5 * 60_000), '5 min ago'],
-    [ago(3 * 3_600_000), '3 hr ago'],
-    ['2026-10-11T20:00:00Z', 'Yesterday'],
-    ['2026-10-09T08:00:00Z', '3 days ago'],
-    ['2026-10-03T08:00:00Z', 'Last week'],
-    ['2026-09-20T08:00:00Z', '20 Sept'],
-  ])('relativeTime(%s) is %s', (at, expected) => {
-    expect(relativeTime(at, now, 'UTC')).toBe(expected);
-  });
-
-  it('formats absolute times, clock times, sizes and names', () => {
-    expect(absoluteTime('2026-10-10T09:12:00Z', 'UTC')).toBe(
-      '10 Oct 2026, 09:12',
-    );
-    expect(clockTime('2026-10-10T09:12:00Z', 'UTC')).toBe('09:12');
-    expect(fileSize(217_088)).toBe('212 KB');
-    expect(fileSize(5 * 1024 ** 3)).toBe('5 GB');
-    expect(fileSize(4.2 * 1024 ** 3)).toBe('4.2 GB');
-    expect(fileSize(1_258_291)).toBe('1.2 MB');
-    expect(fileSize(900)).toBe('900 B');
-    expect(initials('Maya Chen')).toBe('MC');
-    expect(initials('Priya Anand Shah')).toBe('PS');
-    expect(initials('Cher')).toBe('C');
-    expect(firstName('Priya Shah')).toBe('Priya');
-  });
-});
-
-describe('titleFrom', () => {
-  it.each([
-    [
-      'When does the allowance reset? I started in March.',
-      'When does the allowance reset?',
-    ],
-    ['  Does   it\nreset in January  ', 'Does it reset in January'],
-    ['A? Where is the form?', 'A? Where is the form?'],
-    ['v1.2 is broken. Help', 'v1.2 is broken.'],
-    ['Hi', null],
-    ['   ', null],
-  ])('%j → %j', (question, title) => {
-    expect(titleFrom(question)).toBe(title);
-  });
-
-  it('cuts a long first sentence at the last word within 255', () => {
-    const title = titleFrom(`${'word '.repeat(60)}end.`)!;
-    expect(title.length).toBeLessThanOrEqual(255);
-    expect(title.endsWith('word')).toBe(true);
-    expect(titleFrom('x'.repeat(300))).toHaveLength(255);
-  });
-});
-
-describe('statusMoves', () => {
-  const moves = (from: Parameters<typeof statusMoves>[0]) =>
-    statusMoves(from, TICKET_STATUS_TRANSITIONS).map(
-      ({ item, route, permission }) => [item, route, permission],
-    );
-
-  it('from New: open through the status route, escalate through its own', () => {
-    expect(moves('NEW')).toEqual([
-      ['Mark as open…', 'status', 'ticket.update'],
-      ['Escalate…', 'escalate', null],
-    ]);
-  });
-
-  it('from Resolved: back to Open is a reopen; Close needs ticket.resolve', () => {
-    expect(moves('RESOLVED')).toEqual([
-      ['Close…', 'close', 'ticket.resolve'],
-      ['Reopen…', 'reopen', 'ticket.update'],
-    ]);
-  });
-
-  it('every status offers exactly the moves the server allows', () => {
-    for (const [from, allowed] of Object.entries(TICKET_STATUS_TRANSITIONS)) {
-      expect(
-        statusMoves(
-          from as keyof typeof TICKET_STATUS_TRANSITIONS,
-          TICKET_STATUS_TRANSITIONS,
-        ).map(({ to }) => to),
-      ).toEqual(allowed);
-    }
-  });
-});
-
 describe('historyTimeline', () => {
   const assignment = (
     id: string,
@@ -345,32 +207,5 @@ describe('historyTimeline', () => {
     ]);
     expect(events[1]).toMatchObject({ reason: 'department change' });
     expect(events[3]).toMatchObject({ from: 'New', to: 'Open' });
-  });
-});
-
-describe('notificationHref', () => {
-  it.each([
-    ['/tickets/1042', '/tickets/1042?from=notification'],
-    ['/settings/billing', '/settings/billing'],
-    [null, null],
-    ['', null],
-    ['tickets/1042', null],
-    ['//evil.example/tickets', null],
-    ['/\\evil.example', null],
-    ['https://evil.example/tickets/1', null],
-    ['javascript:alert(1)', null],
-  ])('%j → %j', (actionUrl, href) => {
-    expect(notificationHref(actionUrl)).toBe(href);
-  });
-});
-
-describe('dayHeading', () => {
-  const now = new Date('2026-10-16T12:00:00Z');
-  it.each([
-    ['2026-10-16T01:00:00Z', 'Today'],
-    ['2026-10-15T23:00:00Z', 'Yesterday'],
-    ['2026-10-14T09:00:00Z', '14 Oct'],
-  ])('%s → %s', (at, heading) => {
-    expect(dayHeading(at, now, 'UTC')).toBe(heading);
   });
 });

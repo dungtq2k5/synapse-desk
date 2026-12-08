@@ -1,7 +1,7 @@
 import type { KnowledgeArticleResponseDto } from '@synapsedesk/api-client';
 import { BookOpenIcon } from 'lucide-react';
 import Link from 'next/link';
-import { dayDate } from '@/lib/format';
+import { dayDate } from '@synapsedesk/client-logic';
 
 /** An article in a list: its title, linking to the reader, and when it changed. */
 export function ArticleRow({

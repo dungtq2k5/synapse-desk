@@ -30,7 +30,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { absoluteTime, andList } from '@/lib/format';
+import { absoluteTime, andList } from '@synapsedesk/client-logic';
 import {
   changeLines,
   count,

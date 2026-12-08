@@ -44,7 +44,12 @@ import {
 } from '@/components/ui/table';
 import { useViewer } from '@/hooks/use-viewer';
 import { EVENT_TYPE_WORDS } from '@/lib/administration';
-import { clockTime, dayDate, logTime, relativeTime } from '@/lib/format';
+import {
+  clockTime,
+  dayDate,
+  logTime,
+  relativeTime,
+} from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { DeliveryStatus, EndpointStatus } from '../badges';
 import { ConfirmDialog, useMenuHandoff } from '../confirm-dialog';

@@ -37,7 +37,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { aiMoney } from '@/lib/billing';
-import { absoluteTime, dayDate, fileSize } from '@/lib/format';
+import { absoluteTime, dayDate, fileSize } from '@synapsedesk/client-logic';
 import {
   consequence,
   consoleStatus,

@@ -66,8 +66,11 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useViewer } from '@/hooks/use-viewer';
-import { absoluteTime, relativeTime } from '@/lib/format';
-import { FIRST_PAGE } from '@/lib/tickets';
+import {
+  absoluteTime,
+  FIRST_PAGE,
+  relativeTime,
+} from '@synapsedesk/client-logic';
 import { announce, toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { PriorityBadge, SourceLabel, StatusBadge } from './badges';

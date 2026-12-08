@@ -7,7 +7,7 @@ import {
   SCHEDULED_JOBS,
   type ScheduledJobName,
 } from '@synapsedesk/contracts';
-import { dayDate } from './format';
+import { dayDate } from '@synapsedesk/client-logic';
 
 /**
  * The platform console's words (design 11's deck): statuses and what they do,

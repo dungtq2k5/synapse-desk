@@ -35,7 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { calendarDate } from '@/lib/format';
+import { calendarDate } from '@synapsedesk/client-logic';
 import { announce, toastError } from '@/lib/toast';
 
 /** The latest export, kept so reopening the dialog after a reload resumes it. */

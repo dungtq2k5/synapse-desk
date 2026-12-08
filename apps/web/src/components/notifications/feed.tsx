@@ -38,7 +38,7 @@ import {
   NOTIFICATION_TYPES,
   typesFor,
   type NotificationType,
-} from '@/lib/notifications';
+} from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { actorName } from './bell';
 import { NotificationItem } from './notification-item';

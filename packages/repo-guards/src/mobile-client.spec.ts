@@ -20,8 +20,9 @@ import { stripComments } from '@synapsedesk/testing/strip-comments';
  * - **Google's "G" is the web's**: the same four paths, each filled with the
  *   `color.google.*` primitive the web's button draws it in.
  * - **The thread is the web's**, byte for byte: `lib/thread.ts`, which orders
- *   a request's entries and decides where "Ask a person" goes, is the web's
- *   file copied, so the two clients can't tell a conversation differently.
+ *   a request's entries and decides where "Ask a person" goes, is
+ *   `packages/client-logic/src/thread.ts` copied, so the two clients can't
+ *   tell a conversation differently.
  */
 describe('the mobile client', () => {
   const LOCKUP = 'apps/mobile/src/components/brand/lockup-svg.ts';
@@ -104,10 +105,11 @@ describe('the mobile client', () => {
   });
 
   it('**the thread is the web’s**: `lib/thread.ts`, byte for byte', () => {
-    const read = (app: string) =>
-      readFileSync(join(REPO_ROOT, `apps/${app}/src/lib/thread.ts`), 'utf8');
+    const read = (path: string) => readFileSync(join(REPO_ROOT, path), 'utf8');
 
-    expect(read('mobile')).toBe(read('web'));
+    expect(read('apps/mobile/src/lib/thread.ts')).toBe(
+      read('packages/client-logic/src/thread.ts'),
+    );
   });
 
   it('**Google’s “G” is the web’s**: its paths, in the Google primitives', () => {

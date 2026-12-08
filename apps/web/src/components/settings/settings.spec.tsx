@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { roleDescription } from '@/lib/administration';
-import { logTime } from '@/lib/format';
+import { logTime } from '@synapsedesk/client-logic';
 import { fail, ok, stubApi } from '@/test/api';
 import { changes, rangeBounds, rangeLabel } from './audit/audit-view';
 import { DepartmentView } from './departments/department-view';

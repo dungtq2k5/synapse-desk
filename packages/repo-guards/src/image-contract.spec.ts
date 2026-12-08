@@ -148,6 +148,7 @@ describe('the image contract (static half)', () => {
      * For them the floor below is inverted — any external import fails.
      */
     const IMPORTS_NOTHING_EXTERNAL: ReadonlySet<string> = new Set([
+      'packages/client-logic',
       'packages/contracts',
       'packages/core',
       'packages/design-tokens',

@@ -13,7 +13,7 @@ import {
 import { useId, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { dayDate, fileSize } from '@/lib/format';
+import { dayDate, fileSize } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 
 /** How full a meter is: under 90%, from 90%, or full. */

@@ -1,5 +1,5 @@
 import { CircleCheckIcon, CircleXIcon } from 'lucide-react';
-import { PASSWORD_RULES, type PasswordRule } from '@/lib/password-rules';
+import { PASSWORD_RULES, type PasswordRule } from '@synapsedesk/client-logic';
 
 /**
  * The password rules, ticked as they're met: the one checklist every password

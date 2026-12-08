@@ -24,7 +24,11 @@ import {
 } from '@/components/ui/select';
 import { Toggle } from '@/components/ui/toggle';
 import { useViewer } from '@/hooks/use-viewer';
-import { PRIORITY_LABEL, SOURCE_LABEL, STATUS_LABEL } from '@/lib/tickets';
+import {
+  PRIORITY_LABEL,
+  SOURCE_LABEL,
+  STATUS_LABEL,
+} from '@synapsedesk/client-logic';
 
 /** The filters the toolbar sets; one value each, as the API takes them. */
 export type Filters = Pick<

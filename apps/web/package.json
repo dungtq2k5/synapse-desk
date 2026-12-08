@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@synapsedesk/api-client": "*",
+    "@synapsedesk/client-logic": "*",
     "@synapsedesk/contracts": "*",
     "@synapsedesk/design-tokens": "*",
     "@tanstack/react-query": "5.105.0",
