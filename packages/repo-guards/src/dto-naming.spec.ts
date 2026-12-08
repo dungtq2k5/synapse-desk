@@ -149,4 +149,37 @@ describe('response DTO classes carry the ResponseDto suffix', () => {
       [...source.matchAll(EXPORTED_CONST)].map(([, name]) => name),
     ).toEqual(['LIMITS']);
   });
+
+  /** `export type Foo` or `export interface Foo` at the start of a line. */
+  const EXPORTED_TYPE = /^export (?:type|interface) ([A-Za-z0-9_]+)/gm;
+
+  it('**7. every exported type in a response file is named for what it is**', () => {
+    // A response shape declared as a type (a union of response classes, as
+    // `LoginOutcomeResponseDto` is) answers the same question a class does:
+    // what a route returns. And a type in a response file that isn't one
+    // belongs beside its producer, not among the responses.
+    const violations: string[] = [];
+
+    for (const { path: file, text: source } of readListed(responseFiles())) {
+      for (const [, name] of source.matchAll(EXPORTED_TYPE)) {
+        if (name.endsWith('ResponseDto')) continue;
+        violations.push(`${file}: ${name} — expected a ResponseDto suffix`);
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('**8. …and that scan can see one**', () => {
+    const source = [
+      'export type OutcomeResponseDto = A | B;',
+      'export type Outcome = A | B;',
+      'export interface Shape { a: string }',
+      '// export type Old = A;',
+    ].join('\n');
+
+    expect([...source.matchAll(EXPORTED_TYPE)].map(([, name]) => name)).toEqual(
+      ['OutcomeResponseDto', 'Outcome', 'Shape'],
+    );
+  });
 });

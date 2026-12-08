@@ -50,8 +50,8 @@ import { InboundEmailDto } from './dto/rest/inbound-email.dto';
 import type {
   InboundRemoteAttachmentDto,
   InboundUploadedAttachmentDto,
-  RemoteAttachmentSource,
 } from './dto/rest/inbound-email.dto';
+import type { RemoteAttachmentSource } from './resend-inbound.service';
 import { InboundEmailPublisher } from './inbound-email.publisher';
 import { toStoredBody } from './quoted-reply';
 

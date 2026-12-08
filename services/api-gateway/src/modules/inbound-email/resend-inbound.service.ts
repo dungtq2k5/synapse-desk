@@ -13,16 +13,16 @@ import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { MetricsRegistry } from '../metrics/metrics.registry';
 import { MAX_INBOUND_BODY_LENGTH } from '../../common/config/dto.config';
 import { VALIDATION_PIPE_OPTIONS } from '../../common/config/validation.config';
-import {
-  InboundEmailDto,
-  type RemoteAttachmentSource,
-} from './dto/rest/inbound-email.dto';
+import { InboundEmailDto } from './dto/rest/inbound-email.dto';
 import { InboundEmailService } from './inbound-email.service';
 import {
   RESEND_INBOUND_CLIENT,
   type ResendInboundClient,
 } from './resend-inbound.client';
 import { toMappedInboundEmail } from './resend-inbound.mapper';
+
+/** A signed source for one remote attachment, fetched once routing has a ticket. */
+export type RemoteAttachmentSource = { sourceUrl: string; expiresAt: Date };
 
 /** The Standard Webhooks headers Resend signs a delivery with. */
 export const RESEND_SIGNATURE_HEADERS = {
