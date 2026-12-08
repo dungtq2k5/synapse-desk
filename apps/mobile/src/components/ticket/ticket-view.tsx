@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/lib/auth';
-import { buildThread, lastNonAnswerId } from '@/lib/thread';
+import { buildThread, lastNonAnswerId } from '@synapsedesk/client-logic';
 import { BEFORE_ESCALATION, THREAD_PAGE, isAgent } from '@/lib/tickets';
 import { Composer } from './composer';
 import {

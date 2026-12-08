@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/lib/auth';
-import { relativeTime } from '@/lib/format';
+import { relativeTime } from '@synapsedesk/client-logic';
 import { offerAfterQuestion } from '@/lib/push-offer';
 import { minutesFrom } from '@/lib/sign-in';
 import { isAgent, titleFrom } from '@/lib/tickets';

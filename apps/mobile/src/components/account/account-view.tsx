@@ -12,7 +12,7 @@ import { PageTitle } from '@/components/shell/page-title';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/lib/auth';
-import { initials } from '@/lib/format';
+import { initials } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { useTheme, type Theme } from '@/lib/theme';
 

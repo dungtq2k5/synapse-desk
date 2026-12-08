@@ -13,7 +13,11 @@ import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useRealtime, useRealtimeEvent } from '@/lib/realtime';
-import type { LiveAnswer, Notice, PendingSend } from '@/lib/thread';
+import type {
+  LiveAnswer,
+  Notice,
+  PendingSend,
+} from '@synapsedesk/client-logic';
 
 /** The gateway's own frames (typing, the answer stream, acks) come wrapped. */
 type Frame<T> = { success: boolean; message: string; data: T | null };

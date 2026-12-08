@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
-import { relativeTime } from '@/lib/format';
+import { relativeTime } from '@synapsedesk/client-logic';
 import { LIST_PAGE } from '@/lib/tickets';
 import { SourceLabel, StatusBadge } from './badges';
 

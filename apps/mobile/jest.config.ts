@@ -26,6 +26,8 @@ const config: Config = {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@synapsedesk/api-client$':
       '<rootDir>/../../packages/api-client/src/index.ts',
+    '^@synapsedesk/client-logic$':
+      '<rootDir>/../../packages/client-logic/src/index.ts',
     '^@synapsedesk/contracts$':
       '<rootDir>/../../packages/contracts/src/index.ts',
   },

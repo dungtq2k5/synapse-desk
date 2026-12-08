@@ -25,8 +25,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text, TextClassContext } from '@/components/ui/text';
-import { clockTime, fileSize, initials } from '@/lib/format';
-import type { LiveAnswer, Notice, PendingSend } from '@/lib/thread';
+import { clockTime, fileSize, initials } from '@synapsedesk/client-logic';
+import type {
+  LiveAnswer,
+  Notice,
+  PendingSend,
+} from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 
 /** Who is reading: decides each footer's wording and the "Ask a person" offer. */
