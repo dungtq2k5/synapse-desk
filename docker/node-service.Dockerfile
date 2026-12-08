@@ -134,7 +134,15 @@ COPY --from=prune /app/out/json/ ./
 # from platform packages, and the migrate image still carries the musl schema
 # engine `prisma migrate deploy` needs, because `prisma generate` in the build
 # stage fetches it.
-RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
+#
+# **And `@swc/core` must load before the layer is kept.** Its binary is an
+# optional package (`@swc/core-linux-x64-musl`), and npm skips an optional
+# package whose download fails without a word: the layer builds, BuildKit
+# caches it, and every later build fails at `nest build` with "Failed to load
+# @swc/core" until the cache is pruned. Checked in the SAME `RUN`, so a lost
+# download fails this step and nothing is cached.
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts \
+  && node -e "try { require('@swc/core') } catch (error) { console.error('@swc/core does not load after npm ci, so nest build would fail: its platform binary (an optional package) was probably not installed. Rebuild; if it repeats, prune the build cache.'); console.error(error.message); process.exit(1) }"
 
 # --------------------------------------------------------------- build
 FROM deps AS build
