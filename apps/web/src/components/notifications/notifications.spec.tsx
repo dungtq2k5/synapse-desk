@@ -447,6 +447,40 @@ describe('all notifications', () => {
     expect(MAX_SELECTION).toBe(50);
   });
 
+  it('at the cap, the toolbar says so and the rest can’t be selected', async () => {
+    const many = Array.from({ length: MAX_SELECTION + 1 }, (_, n) =>
+      notification({ id: `n${n}`, title: `Notification ${n}` }),
+    );
+    const { user } = show(<NotificationFeed />, {
+      'GET /api/v1/notifications/unread-count': ok({ count: many.length }),
+      'GET /api/v1/notifications': page(many, null),
+    });
+    await screen.findByText('Notification 0');
+
+    for (let n = 0; n < MAX_SELECTION - 1; n++) {
+      await user.click(
+        screen.getByRole('checkbox', { name: `Select Notification ${n}` }),
+      );
+    }
+    const toolbar = screen.getByRole('toolbar');
+    expect(toolbar).not.toHaveTextContent('You can select up to');
+
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: `Select Notification ${MAX_SELECTION - 1}`,
+      }),
+    );
+    expect(toolbar).toHaveTextContent(
+      `${MAX_SELECTION} selected` +
+        `You can select up to ${MAX_SELECTION} at a time.`,
+    );
+    expect(
+      screen.getByRole('checkbox', {
+        name: `Select Notification ${MAX_SELECTION}`,
+      }),
+    ).toBeDisabled();
+  }, 30_000);
+
   it('empty, and empty under a filter', async () => {
     const { user } = show(<NotificationFeed />, {
       'GET /api/v1/notifications/unread-count': ok({ count: 0 }),

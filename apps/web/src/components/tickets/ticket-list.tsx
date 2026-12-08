@@ -218,7 +218,19 @@ export function TicketList() {
         </div>
       </div>
 
-      <TicketFilters filters={filters} onChange={changeFilters} />
+      <TicketFilters
+        filters={filters}
+        onChange={changeFilters}
+        sort={paging.sortBy ?? 'updatedAt'}
+        onSort={(column) =>
+          setPaging((current) => ({
+            ...current,
+            page: 1,
+            sortBy: column,
+            sortOrder: 'DESC',
+          }))
+        }
+      />
 
       {list.isError && !page ? (
         <Alert variant="destructive">

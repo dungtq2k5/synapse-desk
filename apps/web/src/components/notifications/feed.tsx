@@ -206,8 +206,13 @@ export function NotificationFeed() {
           aria-label="Selected notifications"
           className="flex flex-wrap items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground"
         >
-          <span aria-live="polite" className="mr-auto font-medium">
-            {selected.size} selected
+          <span aria-live="polite" className="mr-auto flex flex-col">
+            <span className="font-medium">{selected.size} selected</span>
+            {selected.size >= MAX_SELECTION && (
+              <span className="text-xs">
+                You can select up to {MAX_SELECTION} at a time.
+              </span>
+            )}
           </span>
           <Button
             variant="outline"
