@@ -214,9 +214,7 @@ describe('auth at the HTTP boundary (e2e)', () => {
         .send({ organizationId: '00000000-0000-4000-8000-000000000001' });
 
       expect(res.status).toBe(200);
-      const [request] = fx.stubs.auth.loginWithTenant.mock.calls[0] as [
-        { tenantSelectionToken: string; organizationId: string },
-      ];
+      const [request] = fx.stubs.auth.loginWithTenant.mock.calls[0];
       expect(request.tenantSelectionToken).toBe('opaque-string-from-leg-one');
 
       // Spent either way: a set of accounts was named and one has been chosen.

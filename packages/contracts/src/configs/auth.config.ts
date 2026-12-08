@@ -104,3 +104,17 @@ export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
  * account gets a password at birth.
  */
 export const MAX_PASSWORD_ACCOUNTS_PER_ADDRESS = 5;
+
+/**
+ * The most accounts one browser remembers at once ("Remember this device").
+ *
+ * Each remembered account has its own device token, minted for it alone, and
+ * the browser's `sd_device_token` cookie holds a list of them, newest last. A
+ * token is never shared between accounts: a shared secret would let someone
+ * who plants their own token in another person's browser skip that person's
+ * code. Past the cap the gateway drops the oldest, so the cookie stays small
+ * (five 43-character tokens) and a sign-in matches at most this many hashes.
+ * Five covers a household or a shared desk; more than that is a kiosk, which
+ * shouldn't remember anyone.
+ */
+export const MAX_REMEMBERED_ACCOUNTS_PER_BROWSER = 5;

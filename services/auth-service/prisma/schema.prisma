@@ -533,15 +533,6 @@ model DeviceSession {
   // theft would go unnoticed. Pruned by a scheduled job once expiresAt passes.
   rotatedAt DateTime? @map("rotated_at") @db.Timestamptz
 
-  // RETIRED: `deviceTokenHash`, `trustedUntil` and `isTrusted` held device
-  // trust until it moved to `trusted_devices`, whose migration copied what
-  // they held. Nothing reads or writes them; they are dropped in a later
-  // release (ADR 0044: expand and contract never ship together). Their unique
-  // hash is what made a remembered session's first refresh fail: rotation
-  // copied it onto the successor row.
-  deviceTokenHash String?   @unique @map("device_token_hash") @db.VarChar(64)
-  trustedUntil    DateTime? @map("trusted_until") @db.Timestamptz
-
   // The remembered device this session was signed in from (or remembered on),
   // carried across rotations: removing the session from the sessions list, or
   // forgetting its device, ends that device's trust. Never the trust itself.
@@ -550,7 +541,6 @@ model DeviceSession {
   deviceName String?  @map("device_name") @db.VarChar(100)
   ipAddress  String   @map("ip_address") @db.VarChar(45)
   userAgent  String   @map("user_agent") @db.Text
-  isTrusted  Boolean  @default(false) @map("is_trusted") // RETIRED, see above
   expiresAt  DateTime @map("expires_at") @db.Timestamptz
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz

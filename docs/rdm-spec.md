@@ -45,12 +45,12 @@ All conversation threads—whether between a customer/employee and the AI assist
 
 When the AI generates an answer, it must provide accurate, clickable citations (e.g., *"Source: 2026 Employee Handbook, Page 4, Paragraph 2"*). PostgreSQL handles metadata queries, join operations, and foreign key integrity far better than a vector database.
 
-### **1.5 Purpose of `device_sessions` & Security Features**
+### **1.5 Purpose of `device_sessions`, `trusted_devices` & Security Features**
 
-The **`device_sessions`** entity serves two distinct security purposes:
+Two entities serve two distinct security purposes, each with its own lifetime:
 
 1. **Active Session & Refresh Token Revocation:** Stores active refresh token hashes, client IP addresses, and user agents. If a user's laptop is stolen, they can click "Log out of all devices," which invalidates these session rows.
-2. **2FA "Remember This Device" (Trusted Devices):** When a user completes Two-Factor Authentication (2FA), they can check "Remember this device for 30 days." A unique cryptographic token is issued and stored as `device_token_hash` with `is_trusted = true`. Future logins on that specific browser bypass the 2FA prompt until `trusted_until` is reached.
+2. **2FA "Remember This Device" (`trusted_devices`, Table 47):** When a user completes Two-Factor Authentication (2FA), they can check "Remember this device for 30 days." A unique cryptographic token is issued to the browser, and its hash is stored as a `trusted_devices` row. Future logins on that browser bypass the 2FA prompt until `trusted_until` is reached. **The trust is its own row, not a session's,** because the two end at different times: a session lasts 7 days, ends at sign-out and is replaced on every refresh, while the trust lasts 30 days across however many sessions the browser has. A session names its device through `device_sessions.trusted_device_id`.
 
 **Refresh Token Rotation & Reuse Detection (`family_id` + `rotated_at`):**
 
@@ -58,11 +58,11 @@ Refresh tokens are single-use. Each `/auth/refresh` call issues a new token and 
 
 * **The spent row is kept, not deleted.** This is the entire mechanism. If a rotated row were deleted, a stolen token replayed later would simply look like an *unknown* token — indistinguishable from a typo or an expired login, and silently ignored. Because the row survives with `rotated_at` set, the server can tell "this token was genuinely issued and has already been used," which is only possible if two parties hold it.
 * **On reuse, revoke the family, not the row.** By the time a replay is observed, the legitimate client and the attacker have both been issued tokens in the same lineage, and there is no way to tell which is which. Revoking every row sharing that `family_id` logs both out and forces a fresh authentication that the attacker cannot complete.
-* **Trust survives rotation.** `device_token_hash` and `trusted_until` are separate columns precisely because the refresh token changes on every use while a 30-day device trust must not. Binding trust to `refresh_token_hash` would silently break 2FA bypass on the first refresh.
+* **Trust survives rotation, and a sign-out.** A refresh copies only `trusted_device_id`, a plain link, onto the successor row; nothing about the trust is on the session, so rotating or deleting session rows leaves it alone. On reuse, the family's revocation also deletes the trusted device it names: whoever replayed the token likely holds that browser's device cookie too.
 
 **Why SHA-256 and not bcrypt/Argon2 for these hashes:**
 
-`refresh_token_hash`, `device_token_hash`, `password_reset_tokens.token_hash` and `user_invitations.token_hash` are all UNIQUE columns looked up **by value** — the server receives a token and must find its row in one indexed read. bcrypt and Argon2 embed a random salt, so the same input hashes differently every time and could never be found by such an index; verification would require scanning every row and comparing one by one. SHA-256 is the correct choice here, not a compromise: these are 32 bytes of cryptographic randomness, and the slow-KDF family exists to protect *low-entropy human passwords* from offline guessing — a threat that does not apply to a 256-bit secret. `users.password_hash` remains Argon2/bcrypt, where that threat is real. Hex SHA-256 is fixed-width, hence VARCHAR(64).
+`refresh_token_hash`, `trusted_devices.token_hash`, `password_reset_tokens.token_hash` and `user_invitations.token_hash` are all UNIQUE columns looked up **by value** — the server receives a token and must find its row in one indexed read. bcrypt and Argon2 embed a random salt, so the same input hashes differently every time and could never be found by such an index; verification would require scanning every row and comparing one by one. SHA-256 is the correct choice here, not a compromise: these are 32 bytes of cryptographic randomness, and the slow-KDF family exists to protect *low-entropy human passwords* from offline guessing — a threat that does not apply to a 256-bit secret. `users.password_hash` remains Argon2/bcrypt, where that threat is real. Hex SHA-256 is fixed-width, hence VARCHAR(64).
 
 **This reasoning covers those four columns and no others.** The two columns holding a code a *human types* — `otps.code_hash` and `two_factor_backup_codes.code_hash` — are found by index and only then compared, so they are not looked up by value and use a slow KDF instead — salted **scrypt**, via `hashCode()`. Passwords are the third case, bcrypt. The rule behind all three is §8.1 of [development-conventions.md](./development-conventions.md): *pick the hash by how the value is looked up*.
 
@@ -265,14 +265,14 @@ customer.subscription.created | updated | deleted
 | SYNAPSEDESK DOMAINS |
 
 [ Domain A: Tenant & User ]  ---> organizations, departments, users, user_departments, roles, permissions,
-                                  user_roles, role_permissions, device_sessions, two_factor_backup_codes,
+                                  user_roles, role_permissions, device_sessions, trusted_devices, two_factor_backup_codes,
                                   otps, password_reset_tokens, user_invitations, subscription_plans,
                                   subscription_plan_prices
 [ Domain B: Support Engine ] ---> tickets, ticket_messages, message_attachments, ai_summaries,
                                   ticket_assignments, ticket_status_changes, ticket_read_states,
                                   inbound_emails
 [ Domain C: Knowledge & RAG] ---> documents, department_documents, document_chunks, ingestion_jobs,
-                                  document_flags
+                                  document_flags, conflict_verdicts
 [ Domain D: Analytics,      ---> ai_response_feedbacks, audit_logs, ai_generations, billing_events,
     Feedback & Compliance  ]      ticket_daily_stats, agent_daily_stats, ai_generation_daily_stats,
                                   analytics_exports, job_runs, limit_alert_generations,
@@ -282,9 +282,9 @@ customer.subscription.created | updated | deleted
                                   device_tokens
 ```
 
-**46 tables**, across four Postgres databases — one per owning service, with no cross-database foreign keys (§1.13). Two are replicated per-service rather than shared, so a service can record its own state without a cross-service write: `job_runs` (Table 38) exists **four times**, once in every service database; `limit_alert_generations` (Table 42) exists **twice**, in `postgres_auth` and `postgres_ingestion`.
+**48 tables**, across four Postgres databases — one per owning service, with no cross-database foreign keys (§1.13). Two are replicated per-service rather than shared, so a service can record its own state without a cross-service write: `job_runs` (Table 38) exists **four times**, once in every service database; `limit_alert_generations` (Table 42) exists **twice**, in `postgres_auth` and `postgres_ingestion`.
 
-Table numbers are **stable identifiers, not reading order** — they are cited from other documents (`api-endpoints-plan` §0.5, §1.1, §1.6, §9, §11) and from code docblocks, so a table keeps its number for life. Tables added after the original 1–25 were assigned are placed in their *domain's* section rather than at the end, which is why the sequence reads **1–12, 28, 40–41, 13–16, 26, 31–33, 17–20, 27, 21–22, 29–30, 34–38, 42, 46, 23–25, 39, 44–45, 43**:
+Table numbers are **stable identifiers, not reading order** — they are cited from other documents (`api-endpoints-plan` §0.5, §1.1, §1.6, §9, §11) and from code docblocks, so a table keeps its number for life. Tables added after the original 1–25 were assigned are placed in their *domain's* section rather than at the end, which is why the sequence reads **1–9, 47, 10–12, 28, 40–41, 13–16, 26, 31–33, 17–20, 27, 48, 21–22, 29–30, 34–38, 42, 46, 23–25, 39, 44–45, 43**:
 
 | Late addition | Sits in | Why it was added |
 | :--- | :--- | :--- |
@@ -309,6 +309,8 @@ Table numbers are **stable identifiers, not reading order** — they are cited f
 | **Table 44** `webhook_endpoints` | Domain E | Outbound webhooks are tenant configuration, not a user preference — `WEBHOOK` is deliberately absent from `PREFERENCE_CHANNELS` |
 | **Table 45** `webhook_deliveries` | Domain E | `notification_deliveries` answers "did we tell this person"; a webhook tells an integration, and the two are anchored to different things |
 | **Table 46** `projection_cursors` | Domain D | A counter updated with `+=` is only correct if no interval is projected twice; an overlapping window had inflated chunk usage roughly fourfold |
+| **Table 47** `trusted_devices` | Domain A | "Remember this device" lasts 30 days across sign-outs and refreshes; on a session row it died with the session, and its unique hash broke rotation |
+| **Table 48** `conflict_verdicts` | Domain C | A conflict check stopped partway keeps what it judged, so a pair of passages is judged, and paid for, once |
 
 Domain membership, not the number, is what tells you where a table belongs.
 
@@ -529,7 +531,7 @@ Earlier revisions of this document specified both columns on both tables. The sc
 
 #### **Table 9: device_sessions**
 
-*Manages active user sessions, rotating refresh tokens, and trusted 2FA devices.*
+*Manages active user sessions and rotating refresh tokens. Device trust is Table 47.*
 
 | Field Name | Data Type | Constraints / Default | Description & Business Logic |
 | :--- | :--- | :--- | :--- |
@@ -538,19 +540,36 @@ Earlier revisions of this document specified both columns on both tables. The sc
 | **refresh_token_hash** | VARCHAR(64) | NOT NULL, UNIQUE, Indexed | **SHA-256 hex** of the opaque refresh token — deliberately not bcrypt (see §1.5). Rotated on every refresh. |
 | **family_id** | UUID | NOT NULL, gen_random_uuid(), Indexed | Constant across every rotation in one login lineage. Revoking a stolen token revokes the whole family. |
 | **rotated_at** | TIMESTAMPTZ | Nullable | Set when this token is exchanged for a successor. A non-NULL value marks the row *spent* — the row is retained (not deleted) so replay of the spent token is detectable. |
-| **device_token_hash** | VARCHAR(64) | Nullable, UNIQUE | SHA-256 of the "remember this device" secret. Separate from refresh_token_hash because device trust must survive refresh rotations. |
-| **trusted_until** | TIMESTAMPTZ | Nullable | When device trust lapses — independent of the session's own expires_at. |
+| **trusted_device_id** | UUID | Nullable, FK ➔ trusted_devices.id, On Delete SET NULL, Indexed | The remembered device this session was signed in from, or remembered on. Carried across rotations. A link, never the trust itself: removing the session from the sessions list, or a replayed token, ends that device's trust through it. |
+| **device_token_hash**, **trusted_until**, **is_trusted** | — | Retired | Held device trust before Table 47. Nothing reads or writes them; a later release drops them ([ADR 0044](./decisions/0044-expand-and-contract-never-in-one-release.md)). |
 | **device_name** | VARCHAR(100) | Nullable | Human-readable client (e.g., "Chrome on macOS"). |
 | **ip_address** | VARCHAR(45) | NOT NULL | Client IP address at login (IPv4 or IPv6). |
 | **user_agent** | TEXT | NOT NULL | Browser header string used for device fingerprinting. |
-| **is_trusted** | BOOLEAN | NOT NULL, false | True if user checked "Remember this device" to bypass 2FA. Meaningful only while `trusted_until > NOW()`. |
 | **expires_at** | TIMESTAMPTZ | NOT NULL, Indexed | Expiration of this refresh token. |
 | **created_at** | TIMESTAMPTZ | NOT NULL, NOW() | Session establishment timestamp. |
 | **updated_at** | TIMESTAMPTZ | NOT NULL, NOW() | Last active activity timestamp. |
 
 * **Live-Session Predicate:** `rotated_at IS NULL AND expires_at > NOW()`. A row with `rotated_at` set is history, not an active session — session-listing endpoints must filter on it or the UI will show one "device" per refresh performed.
-* **Indexes:** `(user_id)` for session listings, `(family_id)` for family-wide revocation, `(expires_at)` for the pruning job.
+* **Indexes:** `(user_id)` for session listings, `(family_id)` for family-wide revocation, `(expires_at)` for the pruning job, `(trusted_device_id)` for finding a device's sessions.
 * **Retention:** Spent rows are pruned by a scheduled job only once `expires_at` has passed, since replay detection needs them until then.
+
+#### **Table 47: trusted_devices**
+
+*"Remember this device": a browser that skips the two-step code at sign-in until `trusted_until`.*
+
+| Field Name | Data Type | Constraints / Default | Description & Business Logic |
+| :--- | :--- | :--- | :--- |
+| **id** | UUID | Primary Key, gen_random_uuid() | Unique trusted-device identifier. |
+| **user_id** | UUID | NOT NULL, FK ➔ users.id, On Delete CASCADE, Indexed | The account the trust belongs to. Trust never crosses accounts: the sign-in lookup matches this user **and** the token. |
+| **token_hash** | VARCHAR(64) | NOT NULL, UNIQUE | **SHA-256 hex** of the secret in the device's HttpOnly cookie (see §1.5). |
+| **device_name** | VARCHAR(100) | Nullable | Human-readable client, copied from the session it was granted on. |
+| **trusted_until** | TIMESTAMPTZ | NOT NULL, Indexed | When the trust lapses: 30 days from the grant, never extended by use. |
+| **last_used_at** | TIMESTAMPTZ | Nullable | The last sign-in that skipped the code on it. |
+| **created_at** | TIMESTAMPTZ | NOT NULL, NOW() | When the trust was granted. |
+
+* **Granted only** after a passed two-step challenge with the box checked, never as a side effect of signing in.
+* **Kept by:** signing out of one device, and a refresh.
+* **Ended by deleting the row:** signing out of all devices; a password change (every device except the current one); a password reset; two-step turned off, or an admin's two-step reset; removing one of the device's sessions from the sessions list; "forget this device" or "forget all"; a replayed refresh token of one of its sessions; the account being locked or deleted; and `trusted_until` passing (the nightly prune).
 
 #### **Table 10: two_factor_backup_codes**
 
@@ -604,7 +623,7 @@ Earlier revisions of this document specified both columns on both tables. The sc
 
 * **Validity Predicate:** `is_used = false AND expires_at > NOW()`. No attempt counter is needed — the token is long and random, so guessing is infeasible.
 * **No Enumeration:** `POST /auth/password/forgot` always responds 202 whether or not the email exists; a row is only created when it does.
-* **On Success:** password_hash is replaced, is_used is set, every other outstanding token for that user is invalidated, and **all device_sessions rows for the user are revoked** so a stolen session cannot survive the reset.
+* **On Success:** password_hash is replaced, is_used is set, every other outstanding token for that user is invalidated, and **all device_sessions and trusted_devices rows for the user are deleted** so a stolen session cannot survive the reset.
 * **Provenance Disclosure:** ip_address and user_agent are rendered in the reset email so an unexpected request is recognizable as an attack, and are copied into the PASSWORD_RESET_REQUESTED audit_logs entry.
 
 #### **Table 28: user_invitations**
@@ -969,6 +988,24 @@ Written in the **same transaction** as the ticket or message it produced. Provid
 
 ### **Domain D: Analytics, Feedback & Compliance Audit**
 
+#### **Table 48: conflict_verdicts**
+
+*The conflict check's judge, kept per pair of passages as it answers.*
+
+| Field Name | Data Type | Constraints / Default | Description & Business Logic |
+| :--- | :--- | :--- | :--- |
+| **id** | UUID | Primary Key, gen_random_uuid() | Unique verdict identifier. |
+| **organization_id** | UUID | NOT NULL | Tenant the passages belong to. Logical reference only (§1.13). |
+| **chunk_id** | UUID | NOT NULL, FK ➔ document_chunks.id, On Delete CASCADE | The checked document's passage. |
+| **other_chunk_id** | UUID | NOT NULL, FK ➔ document_chunks.id, On Delete CASCADE, Indexed | The other document's passage. |
+| **conflicting** | BOOLEAN | NOT NULL | The judge's answer. |
+| **confidence** | FLOAT | NOT NULL | The judge's confidence in it. |
+| **detail** | TEXT | NOT NULL | The judge's explanation. |
+| **created_at** | TIMESTAMPTZ | NOT NULL, NOW() | When the pair was judged. |
+
+* **Unique:** `(chunk_id, other_chunk_id)`. A pair is judged, and paid for, once: a check that stops partway (the AI cap, a judge failure, a closing worker) keeps what it judged, and the next run judges only the pairs it hasn't.
+* **A new document version is judged again by construction:** its chunks are new rows with new ids, and the old verdicts go with the old chunks.
+
 #### **Table 21: ai_response_feedbacks**
 
 *User ratings on AI-generated answers for quality monitoring and RAG refinement.*
@@ -1035,6 +1072,8 @@ Written in the **same transaction** as the ticket or message it produced. Provid
 | **attachment_count** | INT | NOT NULL, Default 0 | How many attachment **parts** this generation was given — parts, not files the user attached, because a skipped attachment grounded nothing. Exists because the `empty_retrieval_rate` axis was missing one: that rate counts generations whose `retrieved_chunk_ids` is empty and is read as "the corpus is failing to answer questions it should answer", but a customer who attaches an invoice and asks "what is my Q1 total?" retrieves nothing **correctly** — the corpus was never the intended source — and would land in the numerator of a metric named for knowledge gaps. The `ANSWERING_PURPOSES` filter is about *purpose*; this is about whether the corpus was the intended source at all. **`Default 0` makes it forward-only**: rows written before it existed read as attachment-free and stay in that denominator, so the rate changes definition at the cutover rather than being retroactively corrected. |
 | **outcome** | VARCHAR(20) | Nullable | **Drafts only**, set later: `ACCEPTED \| EDITED \| DISCARDED`. NULL until the agent acts (or never, if they ignore it). |
 | **resulting_message_id** | UUID | Nullable | The `ticket_messages` row this generation became, once sent. Links a draft to what the agent actually posted. |
+| **billing_key** | VARCHAR(200) | Nullable | The unit of work this call was charged for, when a retry can repeat it: an ingestion embedding batch is `embedding:<job>:<model>:<first chunk index>`. NULL for a call nothing retries (every rag-service request). |
+| **billed** | BOOLEAN | NOT NULL, Default true | Whether this call counts toward the tenant's spend. A repeat of a unit already billed is kept (the call happened and cost the platform) but unbilled. At most one billed row per key (the partial unique index `ai_generations_billed_key`). **Spend is `SUM(estimated_cost_micros) WHERE billed`.** |
 | **created_at** | TIMESTAMPTZ | NOT NULL, NOW(), Indexed | — |
 
 * **Indexes:** `(organization_id, created_at DESC)` — the metering sum and the analytics range scans; `(organization_id, purpose, created_at)` — spend broken down by surface; `(ticket_id)` — a ticket's AI history; **GIN on `retrieved_chunk_ids` and `cited_chunk_ids`** — the daily projection into Table 19's usage counters is an array-containment scan, which without GIN is a sequential scan of the largest table in the system.
@@ -1407,7 +1446,9 @@ To prevent accidental database corruption or orphaned child records:
    * ticket_assignments ➔ tickets (If a ticket is hard-deleted, drop its assignment history).
    * message_attachments ➔ ticket_messages, and ➔ tickets for an opening's files.
    * document_chunks ➔ documents.
+   * conflict_verdicts ➔ document_chunks (either passage).
    * device_sessions ➔ users.
+   * trusted_devices ➔ users.
    * two_factor_backup_codes ➔ users.
    * otps ➔ users (an expired verification code has no compliance value).
    * password_reset_tokens ➔ users.

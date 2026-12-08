@@ -412,7 +412,7 @@ describe('Users (e2e)', () => {
 
   describe('resetUserTwoFactor', () => {
     it('9. resetting 2FA clears the secret, the codes AND every trusted device', async () => {
-      // Leaving `device_token_hash` alive defeats the whole point: the device the
+      // Leaving a `trusted_devices` row alive defeats the whole point: the device the
       // reset exists to lock out would still skip the challenge.
       const t = await seedTenantWithUser(fx.prisma);
       const target = await addMember(fx.prisma, t.org.id, {

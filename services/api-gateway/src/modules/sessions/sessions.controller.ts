@@ -116,8 +116,8 @@ export class SessionsController {
     );
 
     if (result.wasCurrent) {
+      // Not the device cookie: it may list other accounts' tokens.
       this.jwtCookieService.clearSessionCookies(response);
-      this.jwtCookieService.clearDeviceTokenCookie(response);
     }
 
     return { revokedCount: result.revokedCount };

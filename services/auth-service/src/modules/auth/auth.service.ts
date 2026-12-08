@@ -37,6 +37,7 @@ import {
   TwoFactorJwtPayload,
   WEB_ROUTES,
   FREE_TIER_ORGANIZATION_GRANTS,
+  MAX_REMEMBERED_ACCOUNTS_PER_BROWSER,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -649,10 +650,10 @@ export class AuthService {
    * address — the account is usable, just limited.
    */
   async login(
-    loginRequest: LoginRequest,
+    loginRequest: SignIn<LoginRequest>,
     device: RequestOrigin,
   ): Promise<LoginResponse> {
-    const { password, deviceName, deviceToken } = loginRequest;
+    const { password, deviceName } = loginRequest;
     const email = normalizeEmail(loginRequest.email);
 
     // findMany, not findUnique: an address is unique per TENANT now, so one
@@ -717,7 +718,7 @@ export class AuthService {
 
     return this.completeLogin(matched[0], device, {
       deviceName,
-      deviceToken,
+      deviceTokens: deviceTokensOf(loginRequest),
     });
   }
 
@@ -729,7 +730,7 @@ export class AuthService {
    * already matched these specific accounts.
    */
   async loginWithTenant(
-    request: LoginWithTenantRequest,
+    request: SignIn<LoginWithTenantRequest>,
     device: RequestOrigin,
   ): Promise<LoginResponse> {
     let payload: TenantSelectionJwtPayload;
@@ -776,7 +777,7 @@ export class AuthService {
 
     return this.completeLogin(user, device, {
       deviceName: request.deviceName,
-      deviceToken: request.deviceToken,
+      deviceTokens: deviceTokensOf(request),
     });
   }
 
@@ -830,7 +831,7 @@ export class AuthService {
   private async completeLogin(
     user: UserWithAccess,
     device: RequestOrigin,
-    client: { deviceName?: string; deviceToken?: string },
+    client: { deviceName?: string; deviceTokens: string[] },
   ): Promise<LoginResponse> {
     // **Lazy unlock, before the check**.
     //
@@ -882,7 +883,7 @@ export class AuthService {
     const enforces2fa = user.isTwoFactorEnabled || requiresSetup;
     const trusted =
       enforces2fa && !user.isSuperAdmin
-        ? await this.findTrustedDevice(user.id, client.deviceToken)
+        ? await this.findTrustedDevice(user.id, client.deviceTokens)
         : null;
 
     if (enforces2fa && !trusted) {
@@ -928,7 +929,7 @@ export class AuthService {
    * makes `login()`'s OAuth-only guard reject them from the password path.
    */
   async googleSignIn(
-    request: GoogleSignInRequest,
+    request: SignIn<GoogleSignInRequest>,
     device: RequestOrigin,
   ): Promise<LoginResponse> {
     const identity = await this.firebase.verifyGoogleIdToken(request.idToken);
@@ -980,7 +981,7 @@ export class AuthService {
     // Same tail as password login — locked, frozen, 2FA, session.
     return this.completeLogin(user, device, {
       deviceName: request.deviceName,
-      deviceToken: request.deviceToken,
+      deviceTokens: deviceTokensOf(request),
     });
   }
 
@@ -1608,16 +1609,18 @@ export class AuthService {
    */
   private async findTrustedDevice(
     userId: string,
-    deviceToken: string | undefined,
+    deviceTokens: string[],
   ): Promise<{ id: string } | null> {
-    if (!deviceToken) return null;
+    if (deviceTokens.length === 0) return null;
 
+    // Matched against THIS user's rows only: another account's token in the
+    // browser's list (or one planted there) counts for nobody but its owner.
     const trusted = await this.prisma
       .unscoped('before a tenant')
       .trustedDevice.findFirst({
         where: {
           userId,
-          tokenHash: hashToken(deviceToken),
+          tokenHash: { in: deviceTokens.map(hashToken) },
           trustedUntil: { gt: new Date() },
         },
         select: { id: true },
@@ -1858,4 +1861,34 @@ export class AuthService {
 
     return user;
   }
+}
+
+/**
+ * A sign-in request whose device-token list may be left out. The wire always
+ * carries it (an empty list when the browser remembers nobody); in-process
+ * callers, such as the specs, needn't spell out an empty one.
+ */
+type SignIn<T extends { deviceTokens: string[] }> = Omit<T, 'deviceTokens'> & {
+  deviceTokens?: string[];
+};
+
+/**
+ * The device tokens a sign-in presents: the browser's list (`device_tokens`),
+ * plus the superseded single field a gateway of the previous release still
+ * sends. Deduplicated, and **truncated to the newest
+ * `MAX_REMEMBERED_ACCOUNTS_PER_BROWSER`**: the gateway never sends more, so a
+ * longer list came from somewhere else, and refusing the sign-in would fail a
+ * person over a cookie they can't see; truncating keeps the lookup bounded.
+ *
+ * @example deviceTokensOf({ deviceTokens: ['a', 'b'], deviceToken: 'b' }) // ['a', 'b']
+ */
+export function deviceTokensOf(request: {
+  deviceTokens?: string[];
+  deviceToken?: string;
+}): string[] {
+  const all = [
+    ...(request.deviceTokens ?? []),
+    ...(request.deviceToken ? [request.deviceToken] : []),
+  ].filter((token) => token.length > 0);
+  return [...new Set(all)].slice(-MAX_REMEMBERED_ACCOUNTS_PER_BROWSER);
 }

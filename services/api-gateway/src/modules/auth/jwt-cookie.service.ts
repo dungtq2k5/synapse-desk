@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CookieSameSite, NodeEnv } from '@synapsedesk/contracts';
+import {
+  CookieSameSite,
+  MAX_REMEMBERED_ACCOUNTS_PER_BROWSER,
+  NodeEnv,
+} from '@synapsedesk/contracts';
 import type { Response } from 'express';
 
 /** Anything cookie-parser has run over. */
@@ -85,25 +89,45 @@ export class JwtCookieService {
   }
 
   /**
-   * The "remember this device" secret. Not a JWT and not a session token — an
-   * opaque value whose only job is to prove, on a later login, that this
-   * browser already passed a 2FA challenge.
+   * Remembers one more account on this browser: the "remember this device"
+   * secret auth-service just minted for it, appended to the cookie's list
+   * (newest last), the oldest dropped past `MAX_REMEMBERED_ACCOUNTS_PER_BROWSER`,
+   * and the cookie's max age reset.
    *
-   * It must be a server-issued secret rather than anything the client can
-   * describe about itself: trusting `deviceName` or the user-agent would mean
-   * anyone who guesses the victim uses "Chrome on macOS" skips 2FA entirely.
+   * Each secret belongs to one account. Not a JWT and not a session token — an
+   * opaque value whose only job is to prove, on a later login, that this
+   * browser already passed that account's 2FA challenge. It must be a
+   * server-issued secret rather than anything the client can describe about
+   * itself: trusting `deviceName` or the user-agent would mean anyone who
+   * guesses the victim uses "Chrome on macOS" skips 2FA entirely.
+   *
+   * **Never cleared on a sign-out, a reset or two-step turned off.** The list
+   * holds other accounts' tokens, and auth-service has already deleted the
+   * rows of the account that ended its trust: its token is now inert, matching
+   * nobody, and the cap evicts it in time.
    */
-  setDeviceTokenCookie(response: Response, deviceToken: string): void {
+  rememberDevice(
+    request: CookieCarrier,
+    response: Response,
+    deviceToken: string,
+  ): void {
+    const tokens = [
+      ...this.readDeviceTokens(request).filter(
+        (token) => token !== deviceToken,
+      ),
+      deviceToken,
+    ].slice(-MAX_REMEMBERED_ACCOUNTS_PER_BROWSER);
     this.setTokenCookie(
       response,
       this.DEVICE_TOKEN_NAME,
-      deviceToken,
+      tokens.join(DEVICE_TOKEN_SEPARATOR),
       this.COOKIE_DEVICE_MAX_AGE,
     );
   }
 
-  readDeviceToken(request: CookieCarrier): string | undefined {
-    return request.cookies?.[this.DEVICE_TOKEN_NAME];
+  /** Every account token the browser holds, for auth-service to match. */
+  readDeviceTokens(request: CookieCarrier): string[] {
+    return parseDeviceTokens(request.cookies?.[this.DEVICE_TOKEN_NAME]);
   }
 
   readRefreshToken(request: CookieCarrier): string | undefined {
@@ -147,10 +171,6 @@ export class JwtCookieService {
     this.clearTokenCookie(response, this.TENANT_SELECTION_NAME);
   }
 
-  clearDeviceTokenCookie(response: Response): void {
-    this.clearTokenCookie(response, this.DEVICE_TOKEN_NAME);
-  }
-
   clearAccessTokenCookie(response: Response): void {
     this.clearTokenCookie(response, this.JWT_ACCESS_NAME);
   }
@@ -191,4 +211,30 @@ export class JwtCookieService {
       path, // Ensure this matches the path where the cookie was originally set (default '/')
     });
   }
+}
+
+/**
+ * Between the tokens in the device cookie. Each token is base64url
+ * (`A–Z a–z 0–9 - _`), so `.` can't occur inside one, and it's a character a
+ * cookie value may hold unquoted.
+ */
+export const DEVICE_TOKEN_SEPARATOR = '.';
+
+/** One token as auth-service mints it: 32 random bytes, base64url (43 characters). */
+const DEVICE_TOKEN = /^[A-Za-z0-9_-]{20,128}$/;
+
+/**
+ * The device cookie's tokens. **A malformed or oversized cookie is read as no
+ * tokens, never an error:** the person can't see this cookie, so a sign-in
+ * must not fail over it. They are asked for their code, and their next
+ * "Remember" writes a clean list.
+ *
+ * @example parseDeviceTokens('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb') // ['aaa…', 'bbb…']
+ * @example parseDeviceTokens('not a token') // []
+ */
+export function parseDeviceTokens(cookie: string | undefined): string[] {
+  if (!cookie) return [];
+  const tokens = cookie.split(DEVICE_TOKEN_SEPARATOR);
+  if (tokens.length > MAX_REMEMBERED_ACCOUNTS_PER_BROWSER) return [];
+  return tokens.every((token) => DEVICE_TOKEN.test(token)) ? tokens : [];
 }
