@@ -42,3 +42,7 @@ apps/web/next-env.d.ts
 apps/mobile/android/
 apps/mobile/ios/
 apps/mobile/src/theme/
+
+# The Firebase Android config each developer downloads (gitignored): the
+# console's file as it is, never reformatted.
+apps/mobile/google-services.json

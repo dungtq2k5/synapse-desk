@@ -1,6 +1,5 @@
-# Leaves the app on Ask, signed in: keeps a session an earlier flow left (the
-# device only ever runs as EMAIL), or signs in. Signing in only when needed
-# keeps a run under the gateway's sign-in throttle.
+# Leaves the app on Ask, signed in as EMAIL: signs out a session left by an
+# earlier flow first, since it may be another account's.
 appId: com.synapsedesk.mobile
 ---
 - launchApp
@@ -12,8 +11,14 @@ appId: com.synapsedesk.mobile
 - runFlow:
     when:
       visible:
-        id: sign-in
-    file: credentials.yaml
-- extendedWaitUntil:
-    visible: Ask a question
-    timeout: 30000
+        id: open-menu
+    commands:
+      - tapOn:
+          id: open-menu
+      - tapOn:
+          id: sign-out
+      - extendedWaitUntil:
+          visible:
+            id: sign-in
+          timeout: 15000
+- runFlow: credentials.yaml

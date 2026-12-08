@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ExpoConfig } from 'expo/config';
 
 /**
@@ -28,6 +30,59 @@ function origin(name: string, fallback: string): string {
   return url.origin;
 }
 
+/** The Android application id, as registered in the Firebase project. */
+const PACKAGE = 'com.synapsedesk.mobile';
+
+/** Where each developer puts the Firebase Android config; gitignored. */
+const GOOGLE_SERVICES = join(__dirname, 'google-services.json');
+
+type GoogleServices = {
+  project_info?: { project_id?: string };
+  client?: {
+    client_info?: { android_client_info?: { package_name?: string } };
+    api_key?: { current_key?: string }[];
+    oauth_client?: { client_id?: string; client_type?: number }[];
+  }[];
+};
+
+/**
+ * What Google sign-in needs from the Firebase project, read from
+ * `google-services.json`: the project, its API key, and its web OAuth client
+ * (type 3), whose audience Google's ID token carries. Fails the start or the
+ * build, naming the file, when it is missing or lacks any of them.
+ *
+ * @example firebase() // { projectId: 'synapse-desk-9f270', apiKey: '…', webClientId: '….apps.googleusercontent.com' }
+ */
+function firebase(): {
+  projectId: string;
+  apiKey: string;
+  webClientId: string;
+} {
+  if (!existsSync(GOOGLE_SERVICES)) {
+    throw new Error(
+      `${GOOGLE_SERVICES} is missing: download it from the Firebase console (Project settings, the Android app ${PACKAGE}) and put it there.`,
+    );
+  }
+  const json = JSON.parse(
+    readFileSync(GOOGLE_SERVICES, 'utf8'),
+  ) as GoogleServices;
+  // One entry per Android app in the project: this app's, by its package.
+  const client = json.client?.find(
+    (entry) => entry.client_info?.android_client_info?.package_name === PACKAGE,
+  );
+  const projectId = json.project_info?.project_id;
+  const apiKey = client?.api_key?.[0]?.current_key;
+  const webClientId = client?.oauth_client?.find(
+    (oauth) => oauth.client_type === 3,
+  )?.client_id;
+  if (!projectId || !apiKey || !webClientId) {
+    throw new Error(
+      `${GOOGLE_SERVICES} lacks ${[!projectId && 'project_info.project_id', !client && `the Android app ${PACKAGE}`, !apiKey && 'an API key', !webClientId && 'a web OAuth client (client_type 3)'].filter(Boolean).join(', ')}: download it again after adding the Android app's SHA-1 in the Firebase console.`,
+    );
+  }
+  return { projectId, apiKey, webClientId };
+}
+
 /** Inter and JetBrains Mono, as on the web, embedded as Android font families with their weights. */
 const font = (
   family: string,
@@ -51,11 +106,14 @@ const config: ExpoConfig = {
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   android: {
-    package: 'com.synapsedesk.mobile',
+    package: PACKAGE,
+    // FCM's registration token, for push, comes from this project.
+    googleServicesFile: './google-services.json',
   },
   plugins: [
     'expo-router',
     'expo-web-browser',
+    'expo-notifications',
     [
       'expo-font',
       {
@@ -80,6 +138,7 @@ const config: ExpoConfig = {
     // The development gateway and web, through `adb reverse` on each port.
     gatewayUrl: origin('GATEWAY_URL', 'http://localhost:3000'),
     webUrl: origin('WEB_URL', 'http://localhost:5173'),
+    firebase: firebase(),
   },
 };
 

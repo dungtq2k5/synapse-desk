@@ -1,5 +1,6 @@
 import {
   messagesControllerCreateV1,
+  notificationsControllerMarkManyReadV1,
   ticketsControllerMarkReadV1,
 } from '@synapsedesk/api-client';
 import {
@@ -73,13 +74,20 @@ export function useLiveTicket(
     [queryClient, ticketId],
   );
 
-  // The ticket read: it's on screen. The lists show the new count.
+  // The ticket read, and its notifications with it: it's on screen. The lists
+  // show the new count. An unread notification would also take in the next
+  // reply as a grouped one, which pushes nothing, so the phone would stay
+  // silent for it.
   const markRead = useCallback(() => {
     void ticketsControllerMarkReadV1(ticketId, {})
       .then(() =>
         queryClient.invalidateQueries({ queryKey: ['/api/v1/tickets'] }),
       )
       .catch(() => undefined);
+    void notificationsControllerMarkManyReadV1({
+      resourceType: 'TICKET',
+      resourceId: ticketId,
+    }).catch(() => undefined);
   }, [queryClient, ticketId]);
 
   // Read when opened, and again when the app comes back to the front.

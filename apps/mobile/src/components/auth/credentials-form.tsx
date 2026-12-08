@@ -14,8 +14,11 @@ import { EMAIL, signInStep, type SignInStep } from '@/lib/sign-in';
 import { cn } from '@/lib/utils';
 import { AuthScreen } from './auth-screen';
 import { Field } from './field';
+import { GoogleButton } from './google-button';
+import { OrDivider } from './or-divider';
 import { PasswordInput } from './password-input';
 import { RetryAlert } from './retry-alert';
+import { useGoogleSignIn } from './use-google-sign-in';
 
 type Failure =
   | { kind: 'credentials' }
@@ -23,7 +26,7 @@ type Failure =
   | { kind: 'frozen' }
   | { kind: 'other'; message: string };
 
-/** The first leg: email and password, with why the person is here. */
+/** The first leg: Google, or email and password, with why the person is here. */
 export function CredentialsForm({
   notice,
   email,
@@ -41,6 +44,7 @@ export function CredentialsForm({
   );
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  const google = useGoogleSignIn(onAnswer);
   const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -73,7 +77,24 @@ export function CredentialsForm({
 
   return (
     <AuthScreen title="Sign in" lead="Use your work email and password.">
+      <GoogleButton
+        disabled={google.busy || busy}
+        accessibilityState={{
+          busy: google.busy,
+          disabled: google.busy || busy,
+        }}
+        onPress={() => void google.start()}
+      />
+      <OrDivider />
       <NoticeAlert notice={notice} />
+      {google.failed && (
+        <Alert variant="destructive" icon={CircleAlertIcon}>
+          <AlertTitle>Couldn’t sign in with Google</AlertTitle>
+          <AlertDescription>
+            Try again, or sign in with your email and password.
+          </AlertDescription>
+        </Alert>
+      )}
       {failure?.kind === 'credentials' && (
         <Alert variant="destructive" icon={CircleAlertIcon}>
           <AlertTitle>Email or password is incorrect</AlertTitle>

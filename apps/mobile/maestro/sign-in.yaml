@@ -3,26 +3,7 @@
 # passes the demo seed's requester.
 appId: com.synapsedesk.mobile
 ---
-- launchApp
-- extendedWaitUntil:
-    visible:
-      id: sign-in|open-menu
-    timeout: 30000
-# A session left by an earlier flow: sign out first.
-- runFlow:
-    when:
-      visible:
-        id: open-menu
-    commands:
-      - tapOn:
-          id: open-menu
-      - tapOn:
-          id: sign-out
-      - extendedWaitUntil:
-          visible:
-            id: sign-in
-          timeout: 15000
-- runFlow: subflows/credentials.yaml
+- runFlow: subflows/signed-in.yaml
 - tapOn:
     id: open-menu
 - tapOn:
