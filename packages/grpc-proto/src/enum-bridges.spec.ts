@@ -366,10 +366,16 @@ describe('every enum bridge round-trips', () => {
       ([, name]) => name,
     );
 
+    // GENDER's domain has `UNSPECIFIED` as a real member on the zero value, so
+    // rule 2 can't hold for it and `fromProtoGender` is total by design.
+    // `mappers.spec.ts` covers its round trip and its refusal instead.
+    const EXEMPT = ['GENDER'];
+
     expect(built.length).toBeGreaterThan(0);
     expect(
       built.filter(
         (name) =>
+          !EXEMPT.includes(name) &&
           !bridges.some(
             ([label]) => label.toLowerCase() === name.toLowerCase(),
           ),

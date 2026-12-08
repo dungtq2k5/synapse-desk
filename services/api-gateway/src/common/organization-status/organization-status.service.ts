@@ -18,7 +18,7 @@ import {
   fromProtoOrgStatus,
 } from '@synapsedesk/grpc-proto';
 import { OrgStatus, UNKNOWN_ORIGIN } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 import { CacheService } from '../cache/cache.service';
 import { CACHE_SCOPES } from '../config/cache.config';
 
@@ -184,9 +184,9 @@ export class OrganizationStatusService
     } catch (error) {
       // Non-fatal: the entry expires on its own within the TTL.
       this.logger.warn(
-        `Could not invalidate cached status for ${organizationId}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `Could not invalidate cached status for ${organizationId}: ${formatErrorMsg(
+          error,
+        )}`,
       );
     }
   }
@@ -236,9 +236,9 @@ export class OrganizationStatusService
       };
     } catch (error) {
       this.logger.warn(
-        `Status cache unavailable, falling through to auth-service: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `Status cache unavailable, falling through to auth-service: ${formatErrorMsg(
+          error,
+        )}`,
       );
       return null;
     }
@@ -273,7 +273,7 @@ export class OrganizationStatusService
  */
 function unreachableCode(error: unknown): string | null {
   if (error instanceof GatewayTimeoutException) return 'DEADLINE_EXCEEDED';
-  const code = (error as { code?: unknown } | null)?.code;
+  const code = grpcStatusCodeOf(error);
 
   return code === GrpcStatus.UNAVAILABLE ||
     code === GrpcStatus.DEADLINE_EXCEEDED

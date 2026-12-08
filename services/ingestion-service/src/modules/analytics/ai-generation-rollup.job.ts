@@ -4,6 +4,7 @@ import {
   RollupWindow,
   safeTimezone,
   trailingWindow,
+  toIsoDay,
 } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -61,8 +62,8 @@ export class AiGenerationRollupJob {
     organizationId?: string,
   ): Promise<AiRollupOutcome> {
     this.logger.log(
-      `Backfilling AI rollups ${fromDay.toISOString().slice(0, 10)} → ` +
-        `${toDay.toISOString().slice(0, 10)}` +
+      `Backfilling AI rollups ${toIsoDay(fromDay)} → ` +
+        `${toIsoDay(toDay)}` +
         (organizationId ? ` for ${organizationId}` : ''),
     );
 

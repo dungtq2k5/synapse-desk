@@ -7,7 +7,6 @@ import {
   ThrottlerRequest,
 } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { verify } from 'jsonwebtoken';
 import { normalizeEmail } from '@synapsedesk/core';
@@ -21,6 +20,7 @@ import {
 } from '../decorators/auth-throttle.decorator';
 import { requestIp } from '../utils/client-ip';
 import { isSocketFrame } from '../utils/socket-frame.util';
+import { formatErrorMsg, sha256Hex } from '@synapsedesk/nest-common';
 
 /**
  * Routes requests to ONE tier set instead of all of them.
@@ -219,7 +219,7 @@ export class SmartThrottlerGuard extends ThrottlerGuard {
   private refreshTracker(req: Request): string {
     const cookie = req.cookies?.[this.refreshCookieName] as string | undefined;
     if (!cookie) return `ip:${requestIp(req) || 'unknown'}`;
-    return `refresh:${createHash('sha256').update(cookie).digest('hex')}`;
+    return `refresh:${sha256Hex(cookie)}`;
   }
 
   /** One tier's check through the library, failing open if storage fails. */
@@ -241,9 +241,9 @@ export class SmartThrottlerGuard extends ThrottlerGuard {
       // Redis is down the strict tiers are not enforced, so this log line is
       // the signal that the protection is off, and it must be alerted on.
       this.log.error(
-        `Rate-limit storage unavailable; allowing request unthrottled: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `Rate-limit storage unavailable; allowing request unthrottled: ${formatErrorMsg(
+          error,
+        )}`,
       );
 
       return true;

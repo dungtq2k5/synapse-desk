@@ -7,7 +7,8 @@
  * them is mail that routes in tests and drops in production.
  */
 
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
+import { safeCompareHex } from '../utils/webhook-signature.util';
 
 /**
  * The fixed local part every inbound address begins with.
@@ -204,11 +205,7 @@ export function parseTicketReplyToken(
 
   // Constant-time, on the same reasoning as every other MAC compare here. The
   // channel is weak over email latency; closing it is free.
-  const given = Buffer.from(mac, 'hex');
-  const want = Buffer.from(expected, 'hex');
-  if (given.length !== want.length || given.length === 0) return null;
-
-  return timingSafeEqual(given, want) ? ticketNumber : null;
+  return safeCompareHex(mac, expected) ? ticketNumber : null;
 }
 
 function replyMac(

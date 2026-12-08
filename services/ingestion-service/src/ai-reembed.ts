@@ -49,6 +49,7 @@ import {
   ENV_VALIDATION_OPTIONS,
   ShutdownModule,
   ShutdownTrigger,
+  formatErrorMsg,
 } from '@synapsedesk/nest-common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -445,9 +446,7 @@ async function main(): Promise<void> {
 
 if (require.main === module) {
   main().catch((error: unknown) => {
-    new Logger('ai-reembed').error(
-      error instanceof Error ? error.message : String(error),
-    );
+    new Logger('ai-reembed').error(formatErrorMsg(error));
     process.exitCode = 1;
   });
 }

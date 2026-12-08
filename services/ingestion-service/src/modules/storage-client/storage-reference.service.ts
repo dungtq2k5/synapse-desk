@@ -29,7 +29,11 @@ import {
   systemContext,
 } from '@synapsedesk/contracts';
 import { withHttpStatus } from '@synapsedesk/core';
-import { formatErrorMsg, NATS_CLIENT } from '@synapsedesk/nest-common';
+import {
+  formatErrorMsg,
+  NATS_CLIENT,
+  grpcStatusCodeOf,
+} from '@synapsedesk/nest-common';
 
 /**
  * Longer than `GRPC_DEADLINE_MS`, and it has to be: a document is up to 25 MB
@@ -266,7 +270,7 @@ export class StorageReferenceService implements OnModuleInit {
 
   /** Maps a storage failure into something the caller can act on. */
   static asClientError(error: unknown): RpcException {
-    const code = (error as { code?: number })?.code;
+    const code = grpcStatusCodeOf(error);
 
     // INVALID_ARGUMENT and NOT_FOUND are the caller's problem and pass through;
     // anything else is storage-service being unwell, which is not.

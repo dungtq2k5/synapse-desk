@@ -21,7 +21,11 @@ import {
   MAX_ATTACHMENTS_PER_MESSAGE,
   systemContext,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg, requireTenant } from '@synapsedesk/nest-common';
+import {
+  formatErrorMsg,
+  requireTenant,
+  grpcStatusCodeOf,
+} from '@synapsedesk/nest-common';
 
 /** What a tenant will accept on one message, platform ceilings already applied. */
 export type AttachmentLimits = {
@@ -363,7 +367,7 @@ export class AuthReferenceService implements OnModuleInit {
     try {
       await call();
     } catch (error) {
-      const code = (error as { code?: number })?.code;
+      const code = grpcStatusCodeOf(error);
 
       if (code === status.NOT_FOUND || code === status.PERMISSION_DENIED) {
         throw new RpcException({

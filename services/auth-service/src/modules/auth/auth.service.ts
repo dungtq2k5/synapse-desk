@@ -316,9 +316,9 @@ export class AuthService {
       });
     } catch (error) {
       this.logger.error(
-        `Registered ${user.created.id} but could not dispatch the verification code: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `Registered ${user.created.id} but could not dispatch the verification code: ${formatErrorMsg(
+          error,
+        )}`,
       );
     }
 

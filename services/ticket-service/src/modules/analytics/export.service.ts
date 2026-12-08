@@ -15,13 +15,14 @@ import {
   EXPORT_FILTER_VALUES,
   MAX_EXPORT_SPAN_DAYS,
 } from '@synapsedesk/contracts';
-import { safeTimezone, withHttpStatus } from '@synapsedesk/core';
+import { safeTimezone, withHttpStatus, toIsoDay } from '@synapsedesk/core';
 import {
   AuditPublisher,
   formatErrorMsg,
   parseAnalyticsRange,
   requireActor,
   requireTenant,
+  inclusiveDays,
 } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
@@ -323,10 +324,7 @@ export class ExportService {
       });
     }
 
-    // Inclusive of both ends, matching how the range reads to a caller asking
-    // for "1 March to 31 March".
-    const days =
-      Math.round((to.getTime() - from.getTime()) / (24 * 60 * 60 * 1000)) + 1;
+    const days = inclusiveDays(from, to);
 
     if (days > MAX_EXPORT_SPAN_DAYS) {
       throw new RpcException({
@@ -348,8 +346,8 @@ export class ExportService {
     context: CallerContext,
   ): Promise<void> {
     parseAnalyticsRange(
-      from.toISOString().slice(0, 10),
-      to.toISOString().slice(0, 10),
+      toIsoDay(from),
+      toIsoDay(to),
       await this.authReference.getAnalyticsRangeDays(context),
     );
   }

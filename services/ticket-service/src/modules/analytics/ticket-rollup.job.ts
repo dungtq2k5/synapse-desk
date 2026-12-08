@@ -4,6 +4,7 @@ import {
   RollupWindow,
   safeTimezone,
   trailingWindow,
+  toIsoDay,
 } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -70,8 +71,8 @@ export class TicketRollupJob {
     organizationId?: string,
   ): Promise<RollupOutcome> {
     this.logger.log(
-      `Backfilling ticket rollups ${fromDay.toISOString().slice(0, 10)} → ` +
-        `${toDay.toISOString().slice(0, 10)}` +
+      `Backfilling ticket rollups ${toIsoDay(fromDay)} → ` +
+        `${toIsoDay(toDay)}` +
         (organizationId ? ` for ${organizationId}` : ''),
     );
 

@@ -947,7 +947,7 @@ export class InvitationsService {
     }
 
     this.logger.error(
-      `Unexpected invitation failure: ${error instanceof Error ? error.message : String(error)}`,
+      `Unexpected invitation failure: ${formatErrorMsg(error)}`,
     );
     return 'Could not create this invitation';
   }

@@ -298,9 +298,7 @@ export class RealtimeGateway
         `Socket ${client.id} authenticated as ${payload.sub} (tenant ${payload.organizationId ?? 'platform'})`,
       );
     } catch (error) {
-      this.logger.warn(
-        `Refused socket ${client.id}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.warn(`Refused socket ${client.id}: ${formatErrorMsg(error)}`);
       this.metrics.websocketHandshakesRefused.inc({
         reason: 'unauthenticated',
       });
@@ -737,7 +735,7 @@ export class RealtimeGateway
       }
       return {
         kind: 'unverified',
-        reason: error instanceof Error ? error.message : String(error),
+        reason: formatErrorMsg(error),
       };
     }
 

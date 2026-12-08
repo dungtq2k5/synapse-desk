@@ -39,6 +39,7 @@ import {
 } from '@synapsedesk/grpc-proto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
+import { toIsoDay } from '@synapsedesk/core';
 
 // `ReadonlySet<string>` but BUILT from enum members, and both halves matter:
 // `row.purpose` is a Prisma `VarChar` so `has()` must take a string, while a
@@ -291,7 +292,7 @@ export class AiAnalyticsService {
         select: { day: true },
       });
 
-    return newest ? newest.day.toISOString().slice(0, 10) : undefined;
+    return newest ? toIsoDay(newest.day) : undefined;
   }
 
   private async dailyRows(

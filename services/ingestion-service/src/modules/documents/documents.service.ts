@@ -2,7 +2,7 @@ import { STORED_BYTES_SUM, storedBytes } from './stored-bytes';
 import { Injectable, Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   ListDocumentChunksByIdsRequest,
   ListDocumentChunksByIdsResponse,
@@ -68,6 +68,7 @@ import {
   restoreData,
   softDeleteData,
   LimitAlertPublisher,
+  sha256Hex,
 } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
@@ -327,9 +328,7 @@ export class DocumentsService {
     // this dedups REPEATED CONFIRMS of one upload, not two uploads of the same
     // file. True content dedup needs the worker to hash while it parses, and
     // that is where it belongs — it is already reading the bytes.
-    const fileHash = createHash('sha256')
-      .update(request.objectPath)
-      .digest('hex');
+    const fileHash = sha256Hex(request.objectPath);
 
     // Narrowed BEFORE the transaction, and reused by the event below. The
     // parse has to happen somewhere, and the publish is the wrong somewhere:
@@ -1097,9 +1096,7 @@ export class DocumentsService {
     // `ReplaceDocumentRequest` carries no type or size for exactly this reason.
     this.assertUploadable(confirmed.contentType, confirmed.sizeBytes);
 
-    const fileHash = createHash('sha256')
-      .update(request.objectPath)
-      .digest('hex');
+    const fileHash = sha256Hex(request.objectPath);
 
     try {
       const replaced = await this.prisma

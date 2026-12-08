@@ -75,3 +75,15 @@ export function formatErrorMsg(
 
   return formattedMsg.slice(0, end) + '!';
 }
+
+/**
+ * A gRPC error's status code, or undefined when it carries none. The error
+ * crosses the wire as a plain object, so the code is read, not instance-checked.
+ *
+ * @example grpcStatusCodeOf({ code: 5, details: 'gone' }) // 5
+ */
+export function grpcStatusCodeOf(error: unknown): number | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+
+  return typeof code === 'number' ? code : undefined;
+}

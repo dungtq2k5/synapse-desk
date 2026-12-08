@@ -21,7 +21,7 @@ import {
   resolveAnalyticsRangeDays,
   systemContext,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 
 /**
  * Validates the ids this service stores but does not own, and reads the one
@@ -381,7 +381,7 @@ export class AuthReferenceService implements OnModuleInit {
     try {
       await call();
     } catch (error) {
-      const code = (error as { code?: number })?.code;
+      const code = grpcStatusCodeOf(error);
 
       if (code === status.NOT_FOUND || code === status.PERMISSION_DENIED) {
         throw new RpcException({

@@ -15,18 +15,17 @@
  */
 
 import { RpcException } from '@nestjs/microservices';
+import { toIsoDay } from '@synapsedesk/core';
 import { status } from '@grpc/grpc-js';
 import {
   ANALYTICS_GRANULARITIES,
   AnalyticsGranularity,
   Mean,
   Rate,
+  ISO_DATE_PATTERN,
 } from '@synapsedesk/contracts';
 
-/** A `date` column as `YYYY-MM-DD` — never a locale-formatted string. */
-export function toIsoDay(day: Date): string {
-  return day.toISOString().slice(0, 10);
-}
+export { toIsoDay };
 
 /**
  * `YYYY-MM-DD` → the `date` column's domain.
@@ -35,7 +34,7 @@ export function toIsoDay(day: Date): string {
  * sent `01/02/2026` is told which of `from` or `to` was wrong.
  */
 export function parseDay(value: string, field: string): Date {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? '')) {
+  if (!ISO_DATE_PATTERN.test(value ?? '')) {
     throw new RpcException({
       code: status.INVALID_ARGUMENT,
       message: `\`${field}\` must be YYYY-MM-DD`,
@@ -115,7 +114,7 @@ export function parseAnalyticsRange(
     });
   }
 
-  const days = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+  const days = inclusiveDays(start, end);
 
   if (days > maxRangeDays) {
     throw new RpcException({
@@ -170,4 +169,14 @@ export function newestComputedAt<Row extends { computedAt: Date }>(
     (latest, row) => (row.computedAt > latest ? row.computedAt : latest),
     rows[0].computedAt,
   );
+}
+
+/**
+ * How many calendar days a range covers, counting both ends: 1 March to
+ * 31 March is 31.
+ *
+ * @example inclusiveDays(new Date('2026-03-01'), new Date('2026-03-31')) // 31
+ */
+export function inclusiveDays(from: Date, to: Date): number {
+  return Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1;
 }

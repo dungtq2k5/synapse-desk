@@ -9,7 +9,8 @@
  * contract is versioned independently of the notification copy.
  */
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac } from 'node:crypto';
+import { safeCompareHex } from '../utils/webhook-signature.util';
 import type {
   NotificationResourceType,
   NotificationType,
@@ -85,13 +86,10 @@ export function verifyWebhookSignature(
   rawBody: string,
   signatureHex: string,
 ): boolean {
-  const expected = Buffer.from(
+  return safeCompareHex(
     signWebhook(secret, timestampSeconds, rawBody),
-    'hex',
+    signatureHex,
   );
-  const actual = Buffer.from(signatureHex, 'hex');
-
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
 // ---------------------------------------------------------------- Operation

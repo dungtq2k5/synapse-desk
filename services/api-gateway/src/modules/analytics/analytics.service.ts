@@ -38,6 +38,7 @@ import {
   VolumeResponseDto,
   ExportResponseDto,
 } from './dto/rest/analytics-response.dto';
+import { toIsoDay } from '@synapsedesk/core';
 
 /**
  * The composition layer
@@ -486,7 +487,7 @@ function lastYear(): AnalyticsRangeQueryDto {
   from.setUTCFullYear(from.getUTCFullYear() - 1);
 
   return {
-    from: from.toISOString().slice(0, 10),
-    to: to.toISOString().slice(0, 10),
+    from: toIsoDay(from),
+    to: toIsoDay(to),
   };
 }

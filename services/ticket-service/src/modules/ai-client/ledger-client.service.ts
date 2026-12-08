@@ -10,7 +10,7 @@ import {
   packRequestContext,
   fromProtoAiGenerationOutcome,
 } from '@synapsedesk/grpc-proto';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 import { status } from '@grpc/grpc-js';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -128,9 +128,7 @@ export class LedgerClientService implements OnModuleInit {
       this.logger.error(
         `Could not record the outcome for generation ${generationId}: ${formatErrorMsg(error)}`,
       );
-      const code = (error as { code?: unknown } | null)?.code;
-
-      return { ok: false, code: typeof code === 'number' ? code : null };
+      return { ok: false, code: grpcStatusCodeOf(error) ?? null };
     }
   }
 }

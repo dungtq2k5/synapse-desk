@@ -35,6 +35,7 @@ import {
   formatErrorMsg,
   NATS_CLIENT,
   requireActor,
+  grpcStatusCodeOf,
 } from '@synapsedesk/nest-common';
 
 /**
@@ -463,7 +464,7 @@ export class StorageReferenceService implements OnModuleInit {
       });
     }
 
-    const code = (error as { code?: number })?.code;
+    const code = grpcStatusCodeOf(error);
     if (
       code === status.FAILED_PRECONDITION ||
       code === status.DEADLINE_EXCEEDED
@@ -475,7 +476,7 @@ export class StorageReferenceService implements OnModuleInit {
   }
 
   static asClientError(error: unknown): RpcException {
-    const code = (error as { code?: number })?.code;
+    const code = grpcStatusCodeOf(error);
 
     // INVALID_ARGUMENT and NOT_FOUND are the caller's problem and pass through;
     // anything else is storage-service being unwell, which is not.
