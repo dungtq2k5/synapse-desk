@@ -139,6 +139,19 @@ export const SCHEDULED_JOBS = {
 export type ScheduledJobName =
   (typeof SCHEDULED_JOBS)[keyof typeof SCHEDULED_JOBS];
 
+/**
+ * The BullMQ options every scheduled job is registered with. A run that fails
+ * is retried twice within the hour rather than waiting for the next tick.
+ * Beyond that the schedule itself is the retry: these jobs recompute a
+ * trailing window, so the next run repairs whatever this one missed.
+ */
+export const SCHEDULED_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 60_000 },
+  removeOnComplete: 100,
+  removeOnFail: 500,
+} as const;
+
 /** Cron expression per job. Daily jobs run at 02:00 UTC for every tenant. */
 // One UTC schedule is only correct because the rollups recompute a trailing
 // window — see ROLLUP_TRAILING_DAYS. Narrow that to one day and every tenant

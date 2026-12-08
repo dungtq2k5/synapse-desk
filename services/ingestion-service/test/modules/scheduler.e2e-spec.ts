@@ -17,11 +17,11 @@ import {
   AuditPublisher,
   JobHealthService,
   JobRunRecorder,
+  SchedulerRegistrar,
 } from '@synapsedesk/nest-common';
 import { packRequestContext } from '@synapsedesk/grpc-proto';
 import { E2eFixture, bootstrapE2eTest } from '../utils';
 import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
-import { SchedulerRegistrar } from '../../src/modules/scheduler/scheduler.registrar';
 import { ChunkUsageProjection } from '../../src/modules/scheduled/chunk-usage.projection';
 import { DiscardedDraftSweep } from '../../src/modules/scheduled/discarded-draft.sweep';
 import { DocumentFlagWriter } from '../../src/modules/scheduled/document-flag-writer';

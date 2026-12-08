@@ -1,4 +1,4 @@
-import { BullModule } from '@nestjs/bullmq';
+import { BullModule, getQueueToken } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { SCHEDULER_QUEUE } from '@synapsedesk/contracts';
 import { AnalyticsModule } from '../analytics/analytics.module';
@@ -8,7 +8,8 @@ import { AiClientModule } from '../ai-client/ai-client.module';
 import { StorageClientModule } from '../storage-client/storage-client.module';
 import { OutageRetries } from './outage-retries';
 import { SchedulerProcessor } from './scheduler.processor';
-import { SchedulerRegistrar } from './scheduler.registrar';
+import { SchedulerRegistrar } from '@synapsedesk/nest-common';
+import type { Queue } from 'bullmq';
 
 /**
  * The clock for `TicketRollupJob`.
@@ -31,6 +32,15 @@ import { SchedulerRegistrar } from './scheduler.registrar';
     AiClientModule,
     StorageClientModule,
   ],
-  providers: [SchedulerProcessor, SchedulerRegistrar, OutageRetries],
+  providers: [
+    SchedulerProcessor,
+    {
+      // The shared registrar, bound to this service's queue and jobs.
+      provide: SchedulerRegistrar,
+      useFactory: (queue: Queue) => new SchedulerRegistrar(queue, 'ticket'),
+      inject: [getQueueToken(SCHEDULER_QUEUE.ticket)],
+    },
+    OutageRetries,
+  ],
 })
 export class SchedulerModule {}

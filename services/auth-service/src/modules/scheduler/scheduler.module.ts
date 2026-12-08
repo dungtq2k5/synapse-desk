@@ -1,4 +1,4 @@
-import { BullModule } from '@nestjs/bullmq';
+import { BullModule, getQueueToken } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SCHEDULER_QUEUE } from '@synapsedesk/contracts';
@@ -9,7 +9,8 @@ import { JobRunsModule } from '../job-runs/job-runs.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { ExpiredRecordsPruner } from '../sessions/expired-records.job';
 import { SchedulerProcessor } from './scheduler.processor';
-import { SchedulerRegistrar } from './scheduler.registrar';
+import { SchedulerRegistrar } from '@synapsedesk/nest-common';
+import type { Queue } from 'bullmq';
 
 /**
  * auth-service's scheduler.
@@ -41,7 +42,16 @@ import { SchedulerRegistrar } from './scheduler.registrar';
     UsersModule,
     FinanceModule,
   ],
-  providers: [ExpiredRecordsPruner, SchedulerProcessor, SchedulerRegistrar],
+  providers: [
+    ExpiredRecordsPruner,
+    SchedulerProcessor,
+    {
+      // The shared registrar, bound to this service's queue and jobs.
+      provide: SchedulerRegistrar,
+      useFactory: (queue: Queue) => new SchedulerRegistrar(queue, 'auth'),
+      inject: [getQueueToken(SCHEDULER_QUEUE.auth)],
+    },
+  ],
   exports: [ExpiredRecordsPruner],
 })
 export class SchedulerModule {}

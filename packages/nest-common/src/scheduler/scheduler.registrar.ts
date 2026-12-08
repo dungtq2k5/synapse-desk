@@ -1,17 +1,33 @@
-import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import { Queue } from 'bullmq';
+import { Logger, OnApplicationBootstrap } from '@nestjs/common';
 import {
   jobsOwnedBy,
   repeatJobId,
   SCHEDULE_CRON,
-  ScheduledJobName,
-  SCHEDULER_QUEUE,
+  SCHEDULED_JOB_OPTIONS,
+  type ScheduledJobName,
+  type SchedulerService,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg } from '../utils/format-error';
 
 /**
- * Registers this service's repeat entry on boot.
+ * The one BullMQ call the registrar makes, typed structurally: nest-common has
+ * no bullmq dependency, and a service's `Queue` satisfies this.
+ */
+export type SchedulerQueue = {
+  upsertJobScheduler(
+    jobSchedulerId: string,
+    repeatOpts: { pattern: string },
+    jobTemplate: {
+      name: string;
+      data: Record<string, never>;
+      opts: typeof SCHEDULED_JOB_OPTIONS;
+    },
+  ): Promise<unknown>;
+};
+
+/**
+ * Registers a service's repeat entries on boot. Each service binds it with
+ * `useFactory`, passing its scheduler queue and its name.
  *
  * **`onApplicationBootstrap`, not `onModuleInit`.** The first scheduled tick
  * can arrive as soon as the entry exists, and it calls into jobs across several
@@ -24,12 +40,12 @@ import { formatErrorMsg } from '@synapsedesk/nest-common';
  * anywhere, because each run individually succeeds. With one, re-registering is
  * idempotent and a redeploy REPLACES the schedule.
  */
-@Injectable()
 export class SchedulerRegistrar implements OnApplicationBootstrap {
   private readonly logger = new Logger(SchedulerRegistrar.name);
 
   constructor(
-    @InjectQueue(SCHEDULER_QUEUE.auth) private readonly queue: Queue,
+    private readonly queue: SchedulerQueue,
+    private readonly service: SchedulerService,
   ) {}
 
   /**
@@ -40,7 +56,7 @@ export class SchedulerRegistrar implements OnApplicationBootstrap {
    * produced a job `/platform/jobs` expected and BullMQ had never heard of.
    */
   async onApplicationBootstrap(): Promise<void> {
-    for (const name of jobsOwnedBy('auth')) {
+    for (const name of jobsOwnedBy(this.service)) {
       await this.register(name);
     }
   }
@@ -73,16 +89,7 @@ export class SchedulerRegistrar implements OnApplicationBootstrap {
         {
           name,
           data: {},
-          opts: {
-            // A run that fails is retried twice within the hour rather than
-            // waiting for the next tick. Beyond that the schedule itself is the
-            // retry — these jobs recompute a trailing window, so the next run
-            // repairs whatever this one missed.
-            attempts: 3,
-            backoff: { type: 'exponential', delay: 60_000 },
-            removeOnComplete: 100,
-            removeOnFail: 500,
-          },
+          opts: SCHEDULED_JOB_OPTIONS,
         },
       );
 

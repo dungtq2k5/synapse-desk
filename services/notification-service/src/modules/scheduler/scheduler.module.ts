@@ -1,10 +1,11 @@
-import { BullModule } from '@nestjs/bullmq';
+import { BullModule, getQueueToken } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { SCHEDULER_QUEUE } from '@synapsedesk/contracts';
 import { JobRunsModule } from '../job-runs/job-runs.module';
 import { WebhooksModule } from '../webhooks/webhooks.module';
 import { SchedulerProcessor } from './scheduler.processor';
-import { SchedulerRegistrar } from './scheduler.registrar';
+import { SchedulerRegistrar } from '@synapsedesk/nest-common';
+import type { Queue } from 'bullmq';
 
 /**
  * The fourth scheduler, on the shape the other three share.
@@ -20,6 +21,15 @@ import { SchedulerRegistrar } from './scheduler.registrar';
     JobRunsModule,
     WebhooksModule,
   ],
-  providers: [SchedulerProcessor, SchedulerRegistrar],
+  providers: [
+    SchedulerProcessor,
+    {
+      // The shared registrar, bound to this service's queue and jobs.
+      provide: SchedulerRegistrar,
+      useFactory: (queue: Queue) =>
+        new SchedulerRegistrar(queue, 'notification'),
+      inject: [getQueueToken(SCHEDULER_QUEUE.notification)],
+    },
+  ],
 })
 export class SchedulerModule {}

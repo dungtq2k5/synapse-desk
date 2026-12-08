@@ -7,12 +7,15 @@ import {
   SCHEDULED_JOBS,
   SCHEDULER_QUEUE,
 } from '@synapsedesk/contracts';
-import { JobHealthService, JobRunRecorder } from '@synapsedesk/nest-common';
+import {
+  JobHealthService,
+  JobRunRecorder,
+  SchedulerRegistrar,
+} from '@synapsedesk/nest-common';
 import { E2eFixture, bootstrapE2eTest } from '../utils';
 import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
 import { OutageRetries } from '../../src/modules/scheduler/outage-retries';
 import { StorageReferenceService } from '../../src/modules/storage-client/storage-reference.service';
-import { SchedulerRegistrar } from '../../src/modules/scheduler/scheduler.registrar';
 import { TicketRollupJob } from '../../src/modules/analytics/ticket-rollup.job';
 
 /**

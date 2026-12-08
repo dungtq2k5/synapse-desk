@@ -338,7 +338,7 @@ describe('the schema contract', () => {
       (service) => {
         for (const [entry, call] of [
           ['database-check', /runDatabaseCheck\(\)/],
-          ['schema-apply', /applySchemaObjects\(\)/],
+          ['schema-apply', /runSchemaApply\(/],
         ] as const) {
           const file = `services/${service}/src/${entry}.ts`;
           expect([file, call.test(stripComments(read(file)))]).toEqual([

@@ -9,11 +9,14 @@ import {
   SCHEDULER_QUEUE,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
-import { JobHealthService, JobRunRecorder } from '@synapsedesk/nest-common';
+import {
+  JobHealthService,
+  JobRunRecorder,
+  SchedulerRegistrar,
+} from '@synapsedesk/nest-common';
 import { E2eFixture, bootstrapE2eTest } from '../utils';
 import { createInvitation, createOtp, seedTenantWithUser } from '../factories';
 import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
-import { SchedulerRegistrar } from '../../src/modules/scheduler/scheduler.registrar';
 
 /**
  * Auth-service off `@nestjs/schedule`.

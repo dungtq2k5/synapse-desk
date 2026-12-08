@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, assertTablesExist } from '@synapsedesk/nest-common';
 import { PrismaService } from './prisma.service';
 
 // The names as the SQL below spells them, LITERALLY: `schema-contract.spec`
@@ -116,29 +116,11 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
    * touch — because this is a smoke check, not a schema diff.
    */
   async assertSchemaExists(): Promise<void> {
-    const expected = [
+    await assertTablesExist(this.db, [
       'notifications',
       'device_tokens',
       'notification_preferences',
-    ];
-
-    const rows = await this.db.$queryRaw<{ table_name: string }[]>`
-      SELECT table_name FROM information_schema.tables
-      WHERE table_schema = 'public' AND table_name = ANY(${expected})
-    `;
-
-    const missing = expected.filter(
-      (table) => !rows.some((row) => row.table_name === table),
-    );
-
-    if (missing.length) {
-      throw new Error(
-        `The database is missing ${missing.length} expected table(s): ` +
-          `${missing.join(', ')}. Nothing has migrated it, or a migration ` +
-          'was interrupted. Run `npm run db:apply` (dev) or ' +
-          '`npm run db:apply:test` (test) and start again.',
-      );
-    }
+    ]);
   }
 
   /**
