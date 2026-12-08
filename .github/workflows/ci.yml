@@ -486,17 +486,17 @@ jobs:
   # with nothing started." Do not let a unit suite acquire an infrastructure
   # dependency to make a test easier.
   #
-  # **Two jobs, one per half of the suite** (`test:apps`, `test:rest`; see
-  # the `//test` note in package.json): one process couldn't hold both module
-  # graphs, and ran out of heap with coverage (run 47277212417). Each writes
-  # its own lcov; `sonar` reads both.
+  # **Three jobs, one per half of the suite** (`test:web`, `test:mobile`,
+  # `test:rest`; see the `//test` note in package.json): one process couldn't
+  # hold the module graphs together, and ran out of heap with coverage (run
+  # 47277212417). Each writes its own lcov; `sonar` reads all three.
   unit:
     name: unit (${{ matrix.half }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        half: [apps, rest]
+        half: [web, mobile, rest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -537,8 +537,10 @@ jobs:
       # Coverage for Sonar: one lcov per half, at the repository root.
       # The directory must be ABSOLUTE: Jest resolves a relative one against the
       # first project's folder, so `coverage` lands in that project's folder.
-      - if: matrix.half == 'apps'
-        run: npm run test:apps -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
+      - if: matrix.half == 'web'
+        run: npm run test:web -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
+      - if: matrix.half == 'mobile'
+        run: npm run test:mobile -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
       - if: matrix.half == 'rest'
         run: npm run test:rest -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
       - uses: actions/upload-artifact@v7
@@ -816,7 +818,7 @@ jobs:
         with:
           # Full history: blame decides which lines are new code.
           fetch-depth: 0
-      # Both halves' lcov, each in its own folder: coverage/coverage-unit-<half>/.
+      # Each half's lcov, in its own folder: coverage/coverage-unit-<half>/.
       - uses: actions/download-artifact@v8
         if: env.SONAR_TOKEN != ''
         with:
@@ -845,7 +847,7 @@ jobs:
         if: env.SONAR_TOKEN != ''
         run: >-
           node scripts/merge-lcov.mjs --out coverage-merged/lcov.info
-          --same coverage/coverage-unit-apps/lcov.info coverage/coverage-unit-rest/lcov.info
+          --same coverage/coverage-unit-web/lcov.info coverage/coverage-unit-mobile/lcov.info coverage/coverage-unit-rest/lcov.info
           coverage-e2e/api-gateway/lcov.info
           coverage-e2e/auth-service/lcov.info coverage-e2e/ticket-service/lcov.info
           coverage-e2e/notification-service/lcov.info

@@ -280,7 +280,7 @@ In the cluster the Ingress sends `/api`, `/graphql` and `/socket.io` to the gate
 ## Running the tests
 
 ```sh
-npm test                 # unit, every workspace, in two halves: the web, then the rest
+npm test                 # unit, every workspace, in three halves: the web, the mobile app, then the rest
 npm run test:py          # pytest, rag-service
 npm run check            # lint, lint:py, format:check, typecheck, typecheck:py
 ```
