@@ -1,5 +1,5 @@
 import { type ComponentRef, useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { type LayoutChangeEvent, TextInput, View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 
@@ -25,6 +25,7 @@ export function CodeSlots({
   label = 'Verification code',
   autoFocus = true,
   testID = 'code',
+  onLayout,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -34,6 +35,7 @@ export function CodeSlots({
   label?: string;
   autoFocus?: boolean;
   testID?: string;
+  onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(false);
@@ -65,7 +67,10 @@ export function CodeSlots({
   };
 
   return (
-    <View className="flex-row items-center gap-3 self-start">
+    <View
+      className="flex-row items-center gap-3 self-start"
+      onLayout={onLayout}
+    >
       <View className="flex-row">{[0, 1, 2].map(slot)}</View>
       <Text className="text-muted-foreground">–</Text>
       <View className="flex-row">{[3, 4, 5].map(slot)}</View>

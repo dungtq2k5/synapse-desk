@@ -16,7 +16,14 @@ import {
   TriangleAlertIcon,
 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Image, Linking, Share, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Image,
+  type LayoutChangeEvent,
+  Linking,
+  Share,
+  View,
+} from 'react-native';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -25,7 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 import { deviceName } from '@/lib/session';
 import { manualKey } from '@/lib/sign-in';
-import { AuthScreen } from './auth-screen';
+import { AuthScreen, useReach } from './auth-screen';
 import { CodeSlots } from './code-slots';
 
 type Enabled = { codes: string[]; signedIn: boolean };
@@ -54,6 +61,7 @@ export function TwoStepSetup({
   const [enabled, setEnabled] = useState<Enabled | null>(null);
   const [saved, setSaved] = useState(false);
   const started = useRef(false);
+  const { reach, onFieldLayout, onInputLayout, onButtonLayout } = useReach();
 
   // Asked for once: a second secret would replace the one the QR code shows.
   useEffect(() => {
@@ -119,13 +127,20 @@ export function TwoStepSetup({
     <AuthScreen
       above="Step 1 of 2"
       title="Set up two-step verification"
+      reach={reach}
       lead={
         superAdmin
           ? 'Super Admins must use a second step when they sign in. Add this key to an authenticator app.'
           : 'Your organization requires a second step when you sign in. Add this key to an authenticator app.'
       }
     >
-      <ScanAndConfirm secret={secret} onEnabled={setEnabled} />
+      <ScanAndConfirm
+        secret={secret}
+        onEnabled={setEnabled}
+        onFieldLayout={onFieldLayout}
+        onInputLayout={onInputLayout}
+        onButtonLayout={onButtonLayout}
+      />
       <Button
         variant="link"
         size="sm"
@@ -147,9 +162,15 @@ export function TwoStepSetup({
 function ScanAndConfirm({
   secret,
   onEnabled,
+  onFieldLayout,
+  onInputLayout,
+  onButtonLayout,
 }: {
   secret: GenerateTwoFactorResponseDto | null;
   onEnabled: (enabled: Enabled) => void;
+  onFieldLayout: (event: LayoutChangeEvent) => void;
+  onInputLayout: (event: LayoutChangeEvent) => void;
+  onButtonLayout: (event: LayoutChangeEvent) => void;
 }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -270,9 +291,10 @@ function ScanAndConfirm({
       </View>
 
       <View className="gap-5">
-        <View className="gap-2">
+        <View className="gap-2" onLayout={onFieldLayout}>
           <Label>Enter the 6-digit code from the app</Label>
           <CodeSlots
+            onLayout={onInputLayout}
             label="Enter the 6-digit code from the app"
             value={code}
             onChange={setCode}
@@ -291,6 +313,7 @@ function ScanAndConfirm({
         </View>
         <Button
           testID="verify-setup"
+          onLayout={onButtonLayout}
           disabled={busy || !secret}
           accessibilityState={{ busy, disabled: busy || !secret }}
           onPress={() => void submit()}

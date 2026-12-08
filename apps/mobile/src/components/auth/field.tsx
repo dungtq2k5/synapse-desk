@@ -1,6 +1,6 @@
 import { CircleAlertIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { type LayoutChangeEvent, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
@@ -21,6 +21,7 @@ export function Field({
   description,
   error,
   announce = false,
+  onLayout,
   children,
 }: {
   label: string;
@@ -29,10 +30,11 @@ export function Field({
   description?: ReactNode;
   error?: string | null;
   announce?: boolean;
+  onLayout?: (event: LayoutChangeEvent) => void;
   children: ReactNode;
 }) {
   return (
-    <View className="gap-2">
+    <View className="gap-2" onLayout={onLayout}>
       <View className="flex-row items-center justify-between gap-2">
         <Label>{label}</Label>
         {labelAside}

@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 import { deviceName } from '@/lib/session';
-import { AuthScreen } from './auth-screen';
+import { AuthScreen, useReach } from './auth-screen';
 import { CodeSlots } from './code-slots';
 import { Field } from './field';
 import { RetryAlert } from './retry-alert';
@@ -45,6 +45,7 @@ export function TwoStepCode({
   );
   const [busy, setBusy] = useState(false);
   const backupRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const { reach, onFieldLayout, onInputLayout, onButtonLayout } = useReach();
 
   const verify = async (value: { code?: string; backupCode?: string }) => {
     if (busy) return;
@@ -88,6 +89,7 @@ export function TwoStepCode({
   return (
     <AuthScreen
       title="Two-step verification"
+      reach={reach}
       lead={
         mode === 'code'
           ? 'Enter the 6-digit code from your authenticator app.'
@@ -113,8 +115,9 @@ export function TwoStepCode({
 
       <View className="gap-5">
         {mode === 'code' ? (
-          <View className="gap-2">
+          <View className="gap-2" onLayout={onFieldLayout}>
             <CodeSlots
+              onLayout={onInputLayout}
               value={code}
               onChange={setCode}
               onComplete={(value) => void verify({ code: value })}
@@ -132,6 +135,7 @@ export function TwoStepCode({
           </View>
         ) : (
           <Field
+            onLayout={onFieldLayout}
             announce
             label="Backup code"
             description="Each code works once. Capitals and the dash are optional."
@@ -139,6 +143,7 @@ export function TwoStepCode({
           >
             <Input
               ref={backupRef}
+              onLayout={onInputLayout}
               testID="backup-code"
               accessibilityLabel="Backup code"
               invalid={Boolean(error)}
@@ -174,6 +179,7 @@ export function TwoStepCode({
 
         <Button
           testID="verify"
+          onLayout={onButtonLayout}
           disabled={busy}
           accessibilityState={{ busy, disabled: busy }}
           onPress={submit}

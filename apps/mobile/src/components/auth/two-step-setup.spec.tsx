@@ -62,6 +62,34 @@ describe('TwoStepSetup', () => {
     expect(screen.getByText('JBSW Y3DP EHPK 3PXP')).toBeOnTheScreen();
   });
 
+  it('keeps "Verify and continue" above the keyboard with the code', async () => {
+    await renderSetup();
+    // The view itself must listen: `fireEvent` would otherwise reach a
+    // handler further up.
+    const lay = async (
+      element: ReturnType<typeof screen.getByTestId>,
+      y: number,
+      height: number,
+    ) => {
+      expect(element.props.onLayout).toBeInstanceOf(Function);
+      await fireEvent(element, 'layout', {
+        nativeEvent: { layout: { x: 0, y, width: 300, height } },
+      });
+    };
+
+    // The field starts 8 down; under its label, the slots end 72 into it (80
+    // down). The button ends 140 down: 60 below the slots.
+    const slots = screen.getByTestId('code').parent!;
+    await lay(slots.parent!, 8, 72);
+    await lay(slots, 28, 44);
+    await lay(screen.getByTestId('verify-setup'), 100, 40);
+
+    expect(screen.getByTestId('auth-screen')).toHaveProp(
+      'bottomOffset',
+      24 + 60,
+    );
+  });
+
   it('folds the QR code away until asked for', async () => {
     await renderSetup();
     expect(
