@@ -120,8 +120,33 @@ function picked(
   };
 }
 
-const fromImage = (asset: ImagePickerAsset) =>
-  picked(asset.uri, asset.fileName, asset.mimeType, asset.fileSize);
+const two = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * A photo's name, since Android gives none worth showing (the photo picker
+ * names it by its media id, the camera by a random one): "Photo", the phone's
+ * local date and time it was picked (dots in the time, which every system
+ * allows in a file name), a number when one pick holds several, and the
+ * extension its type has.
+ *
+ * @example photoName(new Date(2026, 11, 8, 21, 5, 9), 'image/jpeg') // 'Photo 2026-12-08 21.05.09.jpg'
+ */
+export function photoName(at: Date, type: string, nth = 1): string {
+  const date = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  const time = `${two(at.getHours())}.${two(at.getMinutes())}.${two(at.getSeconds())}`;
+  const subtype = type.split('/')[1] ?? '';
+  const extension = subtype === 'jpeg' ? 'jpg' : subtype;
+  return `Photo ${date} ${time}${nth > 1 ? ` (${nth})` : ''}.${extension}`;
+}
+
+/** Picked photos, each named by `photoName` at the moment they were picked. */
+function fromImages(assets: ImagePickerAsset[]): Picked[] {
+  const at = new Date();
+  return assets.map((asset, index) => {
+    const file = picked(asset.uri, null, asset.mimeType, asset.fileSize);
+    return { ...file, name: photoName(at, file.type, index + 1) };
+  });
+}
 
 /** Images from Android's photo picker, up to `room` of them. */
 export async function pickPhotos(room: number): Promise<Picked[]> {
@@ -130,7 +155,7 @@ export async function pickPhotos(room: number): Promise<Picked[]> {
     allowsMultipleSelection: true,
     selectionLimit: room,
   });
-  return chosen.canceled ? [] : chosen.assets.map(fromImage);
+  return chosen.canceled ? [] : fromImages(chosen.assets);
 }
 
 /**
@@ -141,7 +166,7 @@ export async function takePhoto(): Promise<Picked[] | 'denied'> {
   const permission = await requestCameraPermissionsAsync();
   if (!permission.granted) return 'denied';
   const taken = await launchCameraAsync({ mediaTypes: 'images' });
-  return taken.canceled ? [] : taken.assets.map(fromImage);
+  return taken.canceled ? [] : fromImages(taken.assets);
 }
 
 /**

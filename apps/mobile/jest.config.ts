@@ -3,6 +3,12 @@ import { requireVmModules } from '../../jest.vm-modules.ts';
 
 requireVmModules();
 
+// One zone for every run, away from UTC and without daylight saving, so a
+// rule about the phone's local time fails on a UTC machine (CI) as it does
+// anywhere else. Set before any test starts: a test sees a copy of the
+// environment, and changing it there moves nothing.
+process.env.TZ = 'Asia/Ho_Chi_Minh';
+
 /**
  * The app's tests, on `jest-expo`'s Android preset: Babel through Expo's own
  * preset, React Native mocked as Expo mocks it. The shared packages map to

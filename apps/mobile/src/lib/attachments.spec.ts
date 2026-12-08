@@ -8,6 +8,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import {
   leaveOpeningSkipped,
   pickFiles,
+  photoName,
   pickPhotos,
   sendFile,
   takePhoto,
@@ -60,6 +61,8 @@ const pdf = (over: Partial<Picked> = {}): Picked => ({
   size: 2048,
   ...over,
 });
+
+afterEach(() => jest.useRealTimers());
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -120,15 +123,22 @@ describe('the pickers', () => {
     });
   });
 
-  it('picks no more photos than there is room for', async () => {
+  it('picks no more photos than there is room for, each named by when', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 11, 8, 21, 5, 9) });
     jest.mocked(launchImageLibraryAsync).mockResolvedValue({
       canceled: false,
       assets: [
         {
           uri: 'file:///cache/ImagePicker/a.jpg',
-          fileName: 'IMG_1.jpg',
+          fileName: '21.jpg',
           mimeType: 'image/jpeg',
           fileSize: 3000,
+        },
+        {
+          uri: 'file:///cache/ImagePicker/b.png',
+          fileName: '22.png',
+          mimeType: 'image/png',
+          fileSize: 4000,
         },
       ],
     } as never);
@@ -136,9 +146,15 @@ describe('the pickers', () => {
     expect(await pickPhotos(2)).toEqual([
       {
         uri: 'file:///cache/ImagePicker/a.jpg',
-        name: 'IMG_1.jpg',
+        name: 'Photo 2026-12-08 21.05.09.jpg',
         type: 'image/jpeg',
         size: 3000,
+      },
+      {
+        uri: 'file:///cache/ImagePicker/b.png',
+        name: 'Photo 2026-12-08 21.05.09 (2).png',
+        type: 'image/png',
+        size: 4000,
       },
     ]);
     expect(launchImageLibraryAsync).toHaveBeenCalledWith({
@@ -149,6 +165,7 @@ describe('the pickers', () => {
   });
 
   it('reads the file for what the picker didn’t say', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 0, 2, 3, 4, 5) });
     jest.mocked(requestCameraPermissionsAsync).mockResolvedValue({
       granted: true,
     } as never);
@@ -160,7 +177,7 @@ describe('the pickers', () => {
     expect(await takePhoto()).toEqual([
       {
         uri: 'file:///cache/ImagePicker/photo.jpg',
-        name: 'photo.jpg',
+        name: 'Photo 2026-01-02 03.04.05.octet-stream',
         type: 'application/octet-stream',
         size: 7,
       },
@@ -180,6 +197,16 @@ describe('the pickers', () => {
       .mocked(getDocumentAsync)
       .mockResolvedValue({ canceled: true, assets: null } as never);
     expect(await pickFiles()).toEqual([]);
+  });
+});
+
+describe('photoName', () => {
+  it.each([
+    ['image/jpeg', 1, 'Photo 2026-12-08 21.05.09.jpg'],
+    ['image/png', 1, 'Photo 2026-12-08 21.05.09.png'],
+    ['image/heic', 3, 'Photo 2026-12-08 21.05.09 (3).heic'],
+  ])('names a %s, number %s, %s', (type, nth, name) => {
+    expect(photoName(new Date(2026, 11, 8, 21, 5, 9), type, nth)).toBe(name);
   });
 });
 
