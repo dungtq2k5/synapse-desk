@@ -1,7 +1,7 @@
 import * as Joi from 'joi';
+import { DEFAULT_SHUTDOWN_GRACE_MS } from '@synapsedesk/nest-common';
 import { isStrongPassword } from 'class-validator';
 import {
-  LOG_LEVELS,
   NODE_ENV_OPTIONS,
   PASSWORD_POLICY,
   SUPER_ADMIN_PASSWORD_MIN_LENGTH,
@@ -31,9 +31,6 @@ export const envValidationSchema = Joi.object({
   NODE_ENV: Joi.string()
     .required()
     .valid(...NODE_ENV_OPTIONS),
-  LOG_LEVEL: Joi.string()
-    .required()
-    .valid(...LOG_LEVELS),
 
   GRPC_HOST: Joi.string().required(),
   GRPC_PORT: Joi.number().required(),
@@ -58,6 +55,9 @@ export const envValidationSchema = Joi.object({
   DATABASE_URL: Joi.string().required(),
 
   REDIS_URL: Joi.string().required(),
+  // The BullMQ-facing clients' database. `RevokedSessions` ignores it on
+  // purpose: the gateway reads that key from `REDIS_URL`'s database.
+  REDIS_DB: Joi.number().integer().min(0).default(0),
 
   // ----------------------------------------------------------- 4 MESSAGING
 
@@ -291,5 +291,8 @@ export const envValidationSchema = Joi.object({
 
   // How long readiness is red before the servers stop accepting at shutdown
   // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
-  SHUTDOWN_GRACE_MS: Joi.number().integer().min(0).default(5000),
+  SHUTDOWN_GRACE_MS: Joi.number()
+    .integer()
+    .min(0)
+    .default(DEFAULT_SHUTDOWN_GRACE_MS),
 });

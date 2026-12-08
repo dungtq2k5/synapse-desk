@@ -1,4 +1,5 @@
 import * as Joi from 'joi';
+import { DEFAULT_SHUTDOWN_GRACE_MS } from '@synapsedesk/nest-common';
 import { NODE_ENV_OPTIONS } from '@synapsedesk/contracts';
 
 /**
@@ -119,5 +120,8 @@ export const envValidationSchema = Joi.object({
 
   // How long readiness is red before the servers stop accepting at shutdown
   // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
-  SHUTDOWN_GRACE_MS: Joi.number().integer().min(0).default(5000),
+  SHUTDOWN_GRACE_MS: Joi.number()
+    .integer()
+    .min(0)
+    .default(DEFAULT_SHUTDOWN_GRACE_MS),
 });
