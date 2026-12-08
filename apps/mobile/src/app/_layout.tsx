@@ -18,7 +18,7 @@ import '@/lib/session';
 
 // NativeWind wraps React Native's ImageBackground when it loads, which React
 // Native now reports as deprecated; the app uses no ImageBackground. Shown,
-// the development warning box sits over the menu's Sign out button.
+// the development warning box sits over the navigation bar.
 LogBox.ignoreLogs(['ImageBackground is deprecated']);
 
 /**
@@ -73,8 +73,7 @@ function Screens() {
   const stack = (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="requests" />
+        <Stack.Screen name="(tabs)" />
         <Stack.Screen name="tickets/[ticketId]" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>

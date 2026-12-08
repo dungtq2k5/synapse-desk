@@ -1,80 +1,76 @@
 import { type Href, router } from 'expo-router';
-import { InfoIcon, PanelLeftIcon } from 'lucide-react-native';
-import { Fragment, useState } from 'react';
+import { ArrowLeftIcon, InfoIcon } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useRealtime } from '@/lib/realtime';
-import { cn } from '@/lib/utils';
-import { NavSheet } from './nav-sheet';
 
 /**
- * The bar above a screen, as the web's phone header draws it: the menu
- * button, then where the person is. The last crumb is the current screen; the
- * others go back to theirs. Under it, "Live updates paused" while the socket
- * that was ready is reconnecting.
+ * The bar above a screen. A top-level screen (one of the bar's five) shows
+ * its name alone. A pushed screen names where it came from (`trail`) and
+ * shows a back button, which goes back, or to `trail` when there's nothing
+ * to go back to (opened from a notification); the trail goes there too.
+ * Under it, "Live updates paused" while the socket that was ready is
+ * reconnecting.
  *
- * @example <AppHeader crumbs={[{ label: 'My requests', href: '/requests' }, { label: '#1042' }]} />
+ * @example <AppHeader page="Ask" />
+ * @example <AppHeader trail={{ label: 'My requests', href: '/requests' }} page="#1042" />
  */
 export function AppHeader({
-  crumbs,
+  page,
+  trail,
 }: {
-  crumbs: { label: string; href?: Href }[];
+  page: string;
+  trail?: { label: string; href: Href };
 }) {
-  const [menu, setMenu] = useState(false);
   const { lost } = useRealtime();
+
+  const back = () => {
+    if (!trail) return;
+    if (router.canGoBack()) router.back();
+    else router.navigate(trail.href);
+  };
 
   return (
     <>
-      <View className="h-14 flex-row items-center gap-2 border-b border-border px-2">
-        <Button
-          testID="open-menu"
-          variant="ghost"
-          size="icon"
-          accessibilityLabel="Open menu"
-          onPress={() => setMenu(true)}
-        >
-          <Icon as={PanelLeftIcon} className="size-4" />
-        </Button>
-        <View className="mr-1 h-4 w-px bg-border" />
-        <View className="min-w-0 flex-1 flex-row items-center">
-          {crumbs.map((crumb, index) => {
-            const last = index === crumbs.length - 1;
-            const href = crumb.href;
-            return (
-              <Fragment key={crumb.label}>
-                {index > 0 && (
-                  <Text className="px-1.5 text-sm text-muted-foreground">
-                    /
-                  </Text>
-                )}
-                {href ? (
-                  <Pressable
-                    role="link"
-                    className={cn('min-w-0', !last && 'shrink-0')}
-                    onPress={() => router.navigate(href)}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      className="text-sm text-muted-foreground"
-                    >
-                      {crumb.label}
-                    </Text>
-                  </Pressable>
-                ) : (
-                  <Text
-                    numberOfLines={1}
-                    role="heading"
-                    className="min-w-0 shrink text-sm text-foreground"
-                  >
-                    {crumb.label}
-                  </Text>
-                )}
-              </Fragment>
-            );
-          })}
+      <View className="h-14 flex-row items-center gap-2 border-b border-border px-4">
+        {trail && (
+          <>
+            <Button
+              testID="back"
+              variant="ghost"
+              size="icon"
+              className="-ml-2"
+              accessibilityLabel="Back"
+              onPress={back}
+            >
+              <Icon as={ArrowLeftIcon} className="size-4" />
+            </Button>
+            <View className="mr-1 h-4 w-px bg-border" />
+          </>
+        )}
+        <View className="min-w-0 flex-1 flex-row items-center gap-1">
+          {trail && (
+            <Pressable
+              role="link"
+              className="shrink-0"
+              onPress={() => router.navigate(trail.href)}
+            >
+              <Text numberOfLines={1} className="text-sm text-muted-foreground">
+                {trail.label} /
+              </Text>
+            </Pressable>
+          )}
+          <Text
+            testID="page"
+            numberOfLines={1}
+            role="heading"
+            className="min-w-0 shrink text-sm text-foreground"
+          >
+            {page}
+          </Text>
         </View>
       </View>
       {lost && (
@@ -87,7 +83,6 @@ export function AppHeader({
           </Alert>
         </View>
       )}
-      <NavSheet open={menu} onClose={() => setMenu(false)} />
     </>
   );
 }

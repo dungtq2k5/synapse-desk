@@ -5,8 +5,8 @@ import { RequestList } from '@/components/tickets/request-list';
 /** An end user's requests: every ticket they raised, however it started. */
 export default function RequestsScreen() {
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <AppHeader crumbs={[{ label: 'My requests' }]} />
+    <SafeAreaView edges={['top']} className="flex-1 bg-background">
+      <AppHeader page="My requests" />
       <RequestList />
     </SafeAreaView>
   );

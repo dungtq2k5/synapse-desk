@@ -1,4 +1,7 @@
-import { usersControllerGetCurrentUserV1 } from '@synapsedesk/api-client';
+import {
+  getNotificationsControllerUnreadCountV1QueryKey,
+  usersControllerGetCurrentUserV1,
+} from '@synapsedesk/api-client';
 import {
   CONNECTION_REFUSED_CODES,
   REALTIME_EVENTS,
@@ -87,7 +90,8 @@ export function reconnectDelay(
  *   which shows what the gateway says.
  *   Anything else, or a second refusal in a row, waits {@link reconnectDelay}.
  * - **Events update the query cache;** they aren't a second store. The lists
- *   are invalidated here; a ticket's screen handles its own room.
+ *   and the unread count are invalidated here; a ticket's screen handles its
+ *   own room.
  */
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -129,6 +133,14 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
     const lists = () =>
       void queryClient.invalidateQueries({ queryKey: ['/api/v1/tickets'] });
+    const unread = () =>
+      void queryClient.invalidateQueries({
+        queryKey: getNotificationsControllerUnreadCountV1QueryKey(),
+      });
+    const arrived = () => {
+      lists();
+      unread();
+    };
 
     socket.on(REALTIME_EVENTS.connectionReady, () => {
       attempt = 0;
@@ -168,9 +180,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     socket.on(REALTIME_EVENTS.ticketUpdated, lists);
     socket.on(REALTIME_EVENTS.ticketAssigned, lists);
     // A reply to the viewer's ticket arrives as a notification, which is
-    // what moves its unread count.
-    socket.on(REALTIME_EVENTS.notificationNew, lists);
-    socket.on(REALTIME_EVENTS.notificationUpdated, lists);
+    // what moves the ticket's unread count and the navigation bar's.
+    socket.on(REALTIME_EVENTS.notificationNew, arrived);
+    socket.on(REALTIME_EVENTS.notificationUpdated, arrived);
+    // Read on this phone or another, or recounted: the bar's count.
+    socket.on(REALTIME_EVENTS.notificationRead, unread);
+    socket.on(REALTIME_EVENTS.notificationUnreadCount, unread);
 
     socket.connect();
     return () => {

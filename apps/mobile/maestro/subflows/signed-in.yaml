@@ -6,15 +6,15 @@ appId: com.synapsedesk.mobile
 # The launch check settles on sign-in or a signed-in screen.
 - extendedWaitUntil:
     visible:
-      id: sign-in|open-menu
+      id: sign-in|tab-account
     timeout: 30000
 - runFlow:
     when:
       visible:
-        id: open-menu
+        id: tab-account
     commands:
       - tapOn:
-          id: open-menu
+          id: tab-account
       - tapOn:
           id: sign-out
       - extendedWaitUntil:

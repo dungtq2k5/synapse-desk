@@ -1,7 +1,8 @@
 # Ask a question, see its conversation open with the assistant's answer on
 # its way, then see the support team's reply arrive live (the socket's
-# connection:ready and the ticket's room, end to end), and find the request in
-# My requests. Run by `npm run test:e2e:mobile`, which passes HOOK_URL.
+# connection:ready and the ticket's room, end to end), then go back and find
+# the request under Requests on the navigation bar. Run by
+# `npm run test:e2e:mobile`, which passes HOOK_URL.
 appId: com.synapsedesk.mobile
 ---
 - runFlow: subflows/signed-in.yaml
@@ -23,7 +24,11 @@ appId: com.synapsedesk.mobile
 - extendedWaitUntil:
     visible: ${output.reply}
     timeout: 30000
-- tapOn: My requests
+# The system back key, not the header's Back: the reply's push can be a
+# heads-up notification over the header just then.
+- back
+- tapOn:
+    id: tab-requests
 - extendedWaitUntil:
     visible: Where is the expenses policy?
     timeout: 15000

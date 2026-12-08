@@ -6,8 +6,8 @@ import { AppHeader } from '@/components/shell/app-header';
 /** Ask, the signed-in home: a question becomes a conversation the AI answers first. */
 export default function AskScreen() {
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <AppHeader crumbs={[{ label: 'Ask' }]} />
+    <SafeAreaView edges={['top']} className="flex-1 bg-background">
+      <AppHeader page="Ask" />
       <KeyboardAwareScrollView
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"

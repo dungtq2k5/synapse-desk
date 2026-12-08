@@ -55,9 +55,7 @@ export function TicketView({ ticketId }: { ticketId: string }) {
 
   return (
     <View className="flex-1">
-      <AppHeader
-        crumbs={[REQUESTS, { label: data ? `#${data.ticketNumber}` : '…' }]}
-      />
+      <AppHeader trail={REQUESTS} page={data ? `#${data.ticketNumber}` : '…'} />
       {data ? (
         <Loaded ticket={data} />
       ) : ticket.isError ? (
@@ -384,7 +382,7 @@ function useOpeningAnswer(
 function TicketNotFound() {
   return (
     <View className="flex-1">
-      <AppHeader crumbs={[REQUESTS, { label: 'Not found' }]} />
+      <AppHeader trail={REQUESTS} page="Not found" />
       <View className="m-4 items-center gap-3 rounded-lg border border-dashed border-border px-6 py-16">
         <Text role="heading" className="text-lg font-semibold">
           We can’t find that ticket
