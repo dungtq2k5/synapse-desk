@@ -11,7 +11,7 @@ import { useEffect, useRef } from 'react';
 import { AuthCard } from '@/components/auth/auth-card';
 import { Button } from '@/components/ui/button';
 import { useViewer } from '@/hooks/use-viewer';
-import { maskEmail } from '@/lib/codes';
+import { maskEmail } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { CodeEntry, SentTo } from './code-entry';
 import { useCodeChallenge } from './use-code-challenge';

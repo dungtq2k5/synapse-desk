@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { PRIORITY_LABEL } from '@/lib/tickets';
+import { PRIORITY_LABEL } from '@synapsedesk/client-logic';
 import { serverMessage } from './use-directory';
 
 const TITLE_MIN = 3;

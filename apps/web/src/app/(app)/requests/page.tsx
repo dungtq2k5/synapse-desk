@@ -3,7 +3,7 @@ import { HydrationBoundary } from '@tanstack/react-query';
 import type { Metadata } from 'next';
 import { AppHeader } from '@/components/shell/app-header';
 import { TicketList } from '@/components/tickets/ticket-list';
-import { FIRST_PAGE } from '@/lib/tickets';
+import { FIRST_PAGE } from '@synapsedesk/client-logic';
 import { prefetch, renderClient } from '@/server/prefetch';
 import { serverFetcher } from '@/server/server-fetcher';
 

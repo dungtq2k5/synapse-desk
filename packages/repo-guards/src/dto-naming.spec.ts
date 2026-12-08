@@ -113,4 +113,40 @@ describe('response DTO classes carry the ResponseDto suffix', () => {
     expect(files.every((file) => file.endsWith('-response.dto.ts'))).toBe(true);
     expect(requestFiles().length).toBeGreaterThan(10);
   });
+
+  /** `export const FOO` at the start of a line: a value exported from the file. */
+  const EXPORTED_CONST = /^export const ([A-Za-z0-9_]+)/gm;
+
+  it('**5. a DTO file exports no `const`**', () => {
+    // `development-conventions.md` §10: constants and literal unions go in a
+    // topic-named config file, and a cross-service one in
+    // `packages/contracts`. A constant declared beside a DTO is found only by
+    // whoever opens that DTO, and the next service needing it copies it.
+    const violations: string[] = [];
+
+    for (const { path: file, text: source } of readListed([
+      ...responseFiles(),
+      ...requestFiles(),
+    ])) {
+      for (const [, name] of source.matchAll(EXPORTED_CONST)) {
+        violations.push(
+          `${file}: ${name} — a constant belongs in a config file`,
+        );
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('**6. …and that scan can see one**', () => {
+    const source = [
+      'export const LIMITS = [1, 2] as const;',
+      '// export const OLD = 1;',
+      'export class LimitResponseDto {}',
+    ].join('\n');
+
+    expect(
+      [...source.matchAll(EXPORTED_CONST)].map(([, name]) => name),
+    ).toEqual(['LIMITS']);
+  });
 });

@@ -26,7 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { aiMoney } from '@/lib/billing';
-import { fileSize } from '@/lib/format';
+import { fileSize } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { ConsoleCard, ConsolePage } from './console-page';
 import { conflictField } from './organization-create';

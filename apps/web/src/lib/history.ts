@@ -2,7 +2,10 @@ import type {
   AssignmentResponseDto,
   TicketStatusChangeResponseDto,
 } from '@synapsedesk/api-client';
-import { ASSIGNMENT_REASON_LABEL, STATUS_LABEL } from './tickets';
+import {
+  ASSIGNMENT_REASON_LABEL,
+  STATUS_LABEL,
+} from '@synapsedesk/client-logic';
 
 /** One line of a ticket's history, before names are filled in. */
 export type HistoryEvent =

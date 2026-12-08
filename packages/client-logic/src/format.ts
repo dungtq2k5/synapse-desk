@@ -29,16 +29,29 @@ export function relativeTime(
   }).format(then);
 }
 
+/**
+ * A moment's calendar day in `timeZone` (the runtime's when absent), as the
+ * UTC timestamp of that day's midnight, so two days compare and subtract.
+ * Read from `formatToParts`, which names each part, never from a locale's
+ * pattern.
+ *
+ * @example calendarDay(new Date('2026-10-12T23:30:00Z'), 'Asia/Ho_Chi_Minh') === Date.UTC(2026, 9, 13) // true
+ */
+export function calendarDay(date: Date, timeZone?: string): number {
+  const part: Record<string, number> = {};
+  for (const { type, value } of new Intl.DateTimeFormat('en-US', {
+    timeZone,
+  }).formatToParts(date)) {
+    part[type] = Number(value);
+  }
+  return Date.UTC(part.year, part.month - 1, part.day);
+}
+
 /** Whole calendar days between two moments, in the viewer's zone. */
 function calendarDays(from: Date, to: Date, timeZone?: string): number {
-  const day = (date: Date) => {
-    const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone })
-      .format(date)
-      .split('-')
-      .map(Number);
-    return Date.UTC(y, m - 1, d);
-  };
-  return Math.round((day(to) - day(from)) / DAY);
+  return Math.round(
+    (calendarDay(to, timeZone) - calendarDay(from, timeZone)) / DAY,
+  );
 }
 
 /**

@@ -68,7 +68,7 @@ import {
   updatedLabel,
   visibilityLabel,
 } from '@/lib/documents';
-import { fileSize } from '@/lib/format';
+import { fileSize } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { KnowledgeHeader } from '../knowledge/knowledge-header';
 import {

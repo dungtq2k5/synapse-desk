@@ -26,7 +26,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Citations } from '@/components/knowledge/citations';
-import { firstName } from '@/lib/format';
+import { firstName } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { AttachmentList, DropOverlay, useFileDrop } from './attachment-list';

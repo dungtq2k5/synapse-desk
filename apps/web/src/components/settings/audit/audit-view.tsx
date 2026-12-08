@@ -75,7 +75,7 @@ import {
 } from '@/components/ui/table';
 import { useViewer } from '@/hooks/use-viewer';
 import { RESOURCE_TYPE_WORDS, auditActionWords } from '@/lib/administration';
-import { dayDate, fileSize, logTime } from '@/lib/format';
+import { dayDate, fileSize, logTime } from '@synapsedesk/client-logic';
 import { useStoredExport } from '@/lib/stored-export';
 import { cn } from '@/lib/utils';
 import { announce } from '@/lib/toast';

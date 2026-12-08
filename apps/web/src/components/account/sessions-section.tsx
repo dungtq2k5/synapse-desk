@@ -33,9 +33,10 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { calendarDate, calendarTime } from '@/lib/format';
+import { calendarDate, calendarTime } from '@synapsedesk/client-logic';
 import { deviceName } from '@/lib/sign-in';
 import { leaveFor } from '@/lib/leave';
+import { serverMessage } from '@/components/ticket/use-directory';
 import { toastError } from '@/lib/toast';
 import { SectionCard } from './section-card';
 
@@ -79,8 +80,8 @@ export function SessionsSection() {
       await queryClient.invalidateQueries({
         queryKey: getSessionsControllerListV1QueryKey(),
       });
-    } catch {
-      toastError(failed, 'Check your connection and try again.');
+    } catch (error) {
+      toastError(failed, serverMessage(error));
     }
     setBusy(null);
   };
@@ -94,14 +95,11 @@ export function SessionsSection() {
       leaveFor(
         `/login?signed-out-everywhere=${answer.data?.revokedSessionCount ?? 1}`,
       );
-    } catch {
+    } catch (error) {
       realtime.resume();
       setBusy(null);
       setConfirming(false);
-      toastError(
-        'Couldn’t sign out everywhere',
-        'Check your connection and try again.',
-      );
+      toastError('Couldn’t sign out everywhere', serverMessage(error));
     }
   };
 

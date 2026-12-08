@@ -16,7 +16,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
-import { dayDate } from '@/lib/format';
+import { dayDate } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { PageColumn } from '@/components/shell/page-column';
 

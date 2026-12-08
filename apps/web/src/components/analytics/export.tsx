@@ -39,7 +39,7 @@ import {
   rangeWords,
   spanDays,
 } from '@/lib/analytics';
-import { clockTime } from '@/lib/format';
+import { clockTime } from '@synapsedesk/client-logic';
 import { useStoredExport } from '@/lib/stored-export';
 import { announce, toastError } from '@/lib/toast';
 import type { AnalyticsFilters } from './frame';

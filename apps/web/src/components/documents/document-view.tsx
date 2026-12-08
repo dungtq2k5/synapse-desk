@@ -92,7 +92,12 @@ import {
   visibilityLabel,
   type Stage,
 } from '@/lib/documents';
-import { absoluteTime, clockTime, dayDate, fileSize } from '@/lib/format';
+import {
+  absoluteTime,
+  clockTime,
+  dayDate,
+  fileSize,
+} from '@synapsedesk/client-logic';
 import { announce, toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import {

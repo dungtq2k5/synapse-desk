@@ -73,7 +73,7 @@ import {
   type PlanAction,
 } from '@/lib/billing';
 import { celebrate } from '@/lib/celebrate';
-import { dayDate } from '@/lib/format';
+import { dayDate } from '@synapsedesk/client-logic';
 import { useSupportEmail } from '@/lib/support';
 import { announce } from '@/lib/toast';
 import { IntervalSwitch } from './interval-switch';

@@ -7,7 +7,7 @@
  * clock change never moves one.
  */
 
-import { dayDate } from './format';
+import { dayDate } from '@synapsedesk/client-logic';
 
 export type Granularity = 'DAY' | 'WEEK' | 'MONTH';
 

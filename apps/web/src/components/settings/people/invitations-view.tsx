@@ -28,7 +28,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useViewer } from '@/hooks/use-viewer';
-import { dayDate, relativeTime } from '@/lib/format';
+import { dayDate, relativeTime } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { InvitationStatus } from '../badges';
 import { ConfirmDialog } from '../confirm-dialog';

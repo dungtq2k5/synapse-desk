@@ -38,11 +38,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { useViewer } from '@/hooks/use-viewer';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { ALLOWED_ATTACHMENT_MIME_TYPES } from '@synapsedesk/contracts';
-
-const TITLE_MIN = 3;
-const TITLE_MAX = 255;
-const DESCRIPTION_MAX = 20_000;
+import {
+  ALLOWED_ATTACHMENT_MIME_TYPES,
+  MAX_TICKET_DESCRIPTION_LENGTH,
+  MAX_TICKET_TITLE_LENGTH,
+  MIN_TICKET_TITLE_LENGTH,
+} from '@synapsedesk/contracts';
 
 type Person = { id: string; fullName: string; email: string };
 type Failure = { kind: 'failed' } | { kind: 'busy'; minutes: number };
@@ -79,7 +80,7 @@ export function NewTicketForm() {
     event.preventDefault();
     const next = {
       title:
-        title.trim().length < TITLE_MIN
+        title.trim().length < MIN_TICKET_TITLE_LENGTH
           ? 'Enter a title of at least 3 characters.'
           : undefined,
       description: !description.trim() ? 'Describe what you need.' : undefined,
@@ -165,13 +166,13 @@ export function NewTicketForm() {
           id="new-title"
           label="Title"
           error={errors.title}
-          count={{ length: title.length, max: TITLE_MAX }}
+          count={{ length: title.length, max: MAX_TICKET_TITLE_LENGTH }}
         >
           {(aria) => (
             <Input
               id="new-title"
               autoFocus={!chooses}
-              maxLength={TITLE_MAX}
+              maxLength={MAX_TICKET_TITLE_LENGTH}
               placeholder="Summarize it in a few words"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
@@ -183,13 +184,16 @@ export function NewTicketForm() {
           id="new-description"
           label="Description"
           error={errors.description}
-          count={{ length: description.length, max: DESCRIPTION_MAX }}
+          count={{
+            length: description.length,
+            max: MAX_TICKET_DESCRIPTION_LENGTH,
+          }}
         >
           {(aria) => (
             <Textarea
               id="new-description"
               rows={6}
-              maxLength={DESCRIPTION_MAX}
+              maxLength={MAX_TICKET_DESCRIPTION_LENGTH}
               placeholder="What happened, and what do you need?"
               value={description}
               onChange={(event) => setDescription(event.target.value)}

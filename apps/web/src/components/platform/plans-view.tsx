@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/table';
 import { aiMoney, money } from '@/lib/billing';
 import { count } from '@/lib/platform';
-import { fileSize } from '@/lib/format';
+import { fileSize } from '@synapsedesk/client-logic';
 import { PlanBadges } from './badges';
 import { ConsolePage } from './console-page';
 import { SearchBox, SwitchFilter, Toolbar } from './toolbar';

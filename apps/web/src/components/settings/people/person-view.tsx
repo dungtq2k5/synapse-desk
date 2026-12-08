@@ -65,7 +65,7 @@ import {
   isoDate,
   relativeTime,
   usDate,
-} from '@/lib/format';
+} from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { PersonStatus, PrimaryBadge, TwoStep } from '../badges';

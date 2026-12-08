@@ -48,7 +48,7 @@ import {
   fileTypeLabel,
   ocrLanguageAllowed,
 } from '@/lib/documents';
-import { fileSize } from '@/lib/format';
+import { fileSize } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { sendFile } from '@/lib/upload';
 import { cn } from '@/lib/utils';

@@ -270,6 +270,37 @@ describe('the ticket list for an agent', () => {
     expect(listCalls(calls).at(-1)!.get('limit')).toBe('20');
   });
 
+  it('the phone’s Sort select sorts by its column, newest first, and says which', async () => {
+    const { calls, user } = show({
+      'GET /api/v1/users/me': me(['ticket.read.all']),
+      'GET /api/v1/tickets': page(THREE),
+    });
+    await screen.findByText('Page 1 of 1');
+
+    await user.click(
+      screen.getByRole('combobox', { name: 'Sort: Last updated' }),
+    );
+    expect(
+      screen.getAllByRole('option').map((option) => option.textContent),
+    ).toEqual([
+      'Last updated',
+      'Created',
+      'Resolved',
+      'Priority',
+      'Status',
+      'Ticket number',
+    ]);
+    await user.click(screen.getByRole('option', { name: 'Created' }));
+
+    await waitFor(() =>
+      expect(listCalls(calls).at(-1)!.get('sortBy')).toBe('createdAt'),
+    );
+    expect(listCalls(calls).at(-1)!.get('sortOrder')).toBe('DESC');
+    expect(
+      screen.getByRole('combobox', { name: 'Sort: Created' }),
+    ).toBeInTheDocument();
+  });
+
   it('searches once typing pauses, and says when nothing matches', async () => {
     const { calls, user } = show({
       'GET /api/v1/users/me': me(['ticket.read.all']),
@@ -449,7 +480,7 @@ describe('the ticket list for an agent', () => {
 
 describe('My requests: the list for an end user', () => {
   it('shows their requests with how each started', async () => {
-    show({
+    const { user } = show({
       'GET /api/v1/users/me': me(['ticket.create']),
       'GET /api/v1/tickets': page([
         ticket(7, { status: 'RESOLVED', source: 'WEB' }),
@@ -475,6 +506,22 @@ describe('My requests: the list for an end user', () => {
     expect(
       screen.getByRole('combobox', { name: 'Status' }),
     ).toBeInTheDocument();
+
+    // The phone's sort offers the same six as an agent's: an end user sees
+    // each request's priority in its Details.
+    await user.click(
+      screen.getByRole('combobox', { name: 'Sort: Last updated' }),
+    );
+    expect(
+      screen.getAllByRole('option').map((option) => option.textContent),
+    ).toEqual([
+      'Last updated',
+      'Created',
+      'Resolved',
+      'Priority',
+      'Status',
+      'Ticket number',
+    ]);
   });
 
   it('New request: ask a question, or open a ticket', async () => {

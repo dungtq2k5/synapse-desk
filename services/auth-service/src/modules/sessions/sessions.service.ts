@@ -121,7 +121,7 @@ export class SessionsService {
     if (!session) {
       throw new RpcException({
         code: status.NOT_FOUND,
-        message: 'No session with that id',
+        message: 'That session has already ended.',
       });
     }
 
@@ -172,7 +172,7 @@ export class SessionsService {
     if (!session) {
       throw new RpcException({
         code: status.NOT_FOUND,
-        message: 'No session with that id',
+        message: 'That session has already ended.',
       });
     }
 

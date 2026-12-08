@@ -28,8 +28,15 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { absoluteTime, andList, clockTime, fileSize } from '@/lib/format';
-import type { LiveAnswer, Notice, PendingSend } from '@/lib/thread';
+import {
+  absoluteTime,
+  andList,
+  clockTime,
+  fileSize,
+  type LiveAnswer,
+  type Notice,
+  type PendingSend,
+} from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 

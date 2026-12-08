@@ -1,0 +1,33 @@
+{
+  "name": "@synapsedesk/client-logic",
+  "version": "1.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "module": "./dist/esm/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.esm.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "dev:esm": "tsc -p tsconfig.esm.json --watch --preserveWatchOutput",
+    "clean": "rimraf dist *.tsbuildinfo",
+    "lint": "eslint \"src/**/*.ts\""
+  },
+  "dependencies": {
+    "@synapsedesk/contracts": "*"
+  },
+  "devDependencies": {
+    "@synapsedesk/api-client": "*",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.19.2",
+    "typescript": "^6.0.3"
+  }
+}

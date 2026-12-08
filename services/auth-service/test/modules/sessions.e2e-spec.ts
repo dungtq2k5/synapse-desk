@@ -273,6 +273,27 @@ describe('Sessions (e2e)', () => {
       ).not.toBeNull();
     });
 
+    it('a session already ended is refused in words its owner reads, for either removal', async () => {
+      // The web and the app show this message as it comes: a session signed
+      // out elsewhere, or expired, while the list was open.
+      const t = await seedTenantWithUser(fx.prisma);
+      const gone = await createDeviceSession(fx.prisma, t.user.id);
+      await fx.prisma.deviceSession.delete({ where: { id: gone.session.id } });
+      const request = { sessionId: gone.session.id, refreshToken: '' };
+
+      for (const call of [
+        sessions.revokeSession(request, own(t)),
+        sessions.revokeSessionTrust(request, own(t)),
+      ]) {
+        await expect(call).rejects.toMatchObject({
+          error: {
+            code: status.NOT_FOUND,
+            message: 'That session has already ended.',
+          },
+        });
+      }
+    });
+
     // -------------------------------------------------------------------- trust
   });
 

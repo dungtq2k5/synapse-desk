@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { useViewer } from '@/hooks/use-viewer';
-import { absoluteTime } from '@/lib/format';
+import { absoluteTime } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import type { Suggestion } from './assign-dialog';
 import { useDepartments } from './use-directory';

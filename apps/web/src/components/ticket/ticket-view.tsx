@@ -26,13 +26,15 @@ import { AppHeader, useTicketsCrumb } from '@/components/shell/app-header';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
-import { buildThread, lastNonAnswerId, type Entry } from '@/lib/thread';
 import {
   BEFORE_ESCALATION,
+  buildThread,
+  type Entry,
+  lastNonAnswerId,
   PRIORITY_LABEL,
   STATUS_LABEL,
   THREAD_PAGE,
-} from '@/lib/tickets';
+} from '@synapsedesk/client-logic';
 import { announce, toastError } from '@/lib/toast';
 import { PriorityBadge, StatusBadge } from '@/components/tickets/badges';
 import { ActionBar, DeletedNotice } from './action-bar';

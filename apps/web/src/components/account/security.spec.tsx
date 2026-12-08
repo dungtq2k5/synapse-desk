@@ -404,6 +404,49 @@ describe('the sessions section', () => {
     );
   });
 
+  it('a session that has already ended is said in the server’s words', async () => {
+    const { user } = wrap(<SessionsSection />, {
+      ...LIST,
+      'DELETE /api/v1/auth/sessions/s2': fail(
+        404,
+        'That session has already ended.',
+      ),
+    });
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Sign out of Firefox on Windows',
+      }),
+    );
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Couldn’t sign out that session',
+        expect.objectContaining({
+          description: 'That session has already ended.',
+        }),
+      ),
+    );
+  });
+
+  it('with no answer at all, the connection is named instead', async () => {
+    const { user } = wrap(<SessionsSection />, LIST);
+    const signOut = await screen.findByRole('button', {
+      name: 'Sign out of Firefox on Windows',
+    });
+    // The list is on screen; the next request never reaches a server.
+    (globalThis.fetch as jest.Mock).mockRejectedValue(
+      new TypeError('Failed to fetch'),
+    );
+    await user.click(signOut);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Couldn’t sign out that session',
+        expect.objectContaining({
+          description: 'Check your connection and try again.',
+        }),
+      ),
+    );
+  });
+
   it('signs out everywhere only after asking, then says how many ended', async () => {
     const { calls, user } = wrap(<SessionsSection />, {
       ...LIST,

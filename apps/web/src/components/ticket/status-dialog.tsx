@@ -23,7 +23,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { STATUS_LABEL, type StatusMove } from '@/lib/tickets';
+import { STATUS_LABEL, type StatusMove } from '@synapsedesk/client-logic';
 
 const REASON_MAX = 500;
 

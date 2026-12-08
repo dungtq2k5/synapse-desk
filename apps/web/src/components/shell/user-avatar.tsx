@@ -1,6 +1,6 @@
 import { UserIcon } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { initials } from '@/lib/format';
+import { initials } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 
 /**

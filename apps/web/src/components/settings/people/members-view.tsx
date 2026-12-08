@@ -56,7 +56,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useViewer } from '@/hooks/use-viewer';
-import { calendarDate, relativeTime } from '@/lib/format';
+import { calendarDate, relativeTime } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { PersonStatus, TwoStep } from '../badges';
 import { ConfirmDialog, useMenuHandoff } from '../confirm-dialog';

@@ -25,7 +25,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
 import { addDays, longDay, periods, shortDay, todayIso } from '@/lib/analytics';
 import { money } from '@/lib/billing';
-import { absoluteTime, dayDate } from '@/lib/format';
+import { absoluteTime, dayDate } from '@synapsedesk/client-logic';
 import {
   count,
   jobWords,
