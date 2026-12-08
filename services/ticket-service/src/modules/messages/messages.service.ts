@@ -84,15 +84,6 @@ import {
 } from './message.mapper';
 
 /**
- * How long a download URL is advertised as valid.
- *
- * storage-service owns the real TTL; this is the value reported to the client,
- * deliberately a little SHORTER so a client that refreshes on expiry does so
- * before the URL actually dies rather than after.
- */
-const READ_URL_GRACE_MS = 14 * 60 * 1000;
-
-/**
  * How many messages the `invokeAi` reply path sends as context.
  *
  * The same bound the co-pilot uses and for the same reason: a long thread is
@@ -926,13 +917,12 @@ export class MessagesService {
       context,
     );
 
-    const urls = await this.storage.resolveReadUrls(
-      [attachment.fileUrl],
+    const signed = await this.storage.resolveReadUrl(
+      attachment.fileUrl,
       context,
     );
-    const downloadUrl = urls[attachment.fileUrl];
 
-    if (!downloadUrl) {
+    if (!signed) {
       // The row exists but the object does not — a delete that outran its row,
       // or a bucket restored from a backup the database has moved past.
       throw new RpcException({
@@ -942,8 +932,8 @@ export class MessagesService {
     }
 
     return {
-      downloadUrl,
-      expiresAt: toProtoTimestamp(new Date(Date.now() + READ_URL_GRACE_MS)),
+      downloadUrl: signed.url,
+      expiresAt: toProtoTimestamp(signed.expiresAt),
     };
   }
 

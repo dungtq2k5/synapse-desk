@@ -35,6 +35,7 @@ export * from './ops-controller';
 export * from './metadata';
 export * from './mappers';
 export * from './pagination';
+export * from './storage-read-url';
 
 /**
  * The protobuf package every generated module above belongs to.

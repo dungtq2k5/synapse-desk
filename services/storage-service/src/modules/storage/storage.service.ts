@@ -39,6 +39,7 @@ import {
 import { FirebaseStorageService } from '../firebase/firebase-storage.service';
 import { isAbandoned, PENDING_SHAPES } from './pending-sweep';
 import { extensionFor, PURPOSE_POLICY } from '../../common/purpose-registry';
+import { READ_URL_EXPIRY_MARGIN_SECONDS } from '../../common/configs/env.validation';
 import {
   matchesDeclaredType,
   SIGNATURE_SAMPLE_BYTES,
@@ -589,6 +590,9 @@ export class StorageService {
     );
 
     return {
+      expiresAt: toProtoTimestamp(
+        new Date(expires.getTime() - READ_URL_EXPIRY_MARGIN_SECONDS * 1000),
+      ),
       // A type PREDICATE, not a bare `!== null`. Narrowing a
       // `(readonly [string, string] | null)[]` through `.filter` only works
       // implicitly on TS 5.5+; below that the `null` survives in the type and

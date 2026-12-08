@@ -2,6 +2,14 @@ import * as Joi from 'joi';
 import { NODE_ENV_OPTIONS } from '@synapsedesk/contracts';
 
 /**
+ * How much earlier than a read URL's real expiry its advertised `expiresAt`
+ * falls, so a client refreshing on that time does it while the URL still works
+ * rather than after a download 403s. Ticket and ingestion pass the advertised
+ * time on unchanged.
+ */
+export const READ_URL_EXPIRY_MARGIN_SECONDS = 60;
+
+/**
  * Keys in the shared section order (RUNTIME, BUILD, DATA, MESSAGING, THIRD
  * PARTY, POLICY, DEVELOPMENT), the same order `.env.example` uses — one of
  * them is the schema and the other is the documentation, and a reader
@@ -67,7 +75,12 @@ export const envValidationSchema = Joi.object({
   // How long a signed READ url lives. Short: revoking access to a ticket takes
   // effect on the next issuance, so a long TTL is how long a revoked user keeps
   // reading.
-  READ_URL_TTL_SECONDS: Joi.number().default(900),
+  // Above the advertised margin, or every URL would be advertised as already
+  // expired.
+  READ_URL_TTL_SECONDS: Joi.number()
+    .integer()
+    .greater(READ_URL_EXPIRY_MARGIN_SECONDS)
+    .default(900),
 
   // --------------------------------------------------------- 9 DEVELOPMENT
 

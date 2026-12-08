@@ -129,22 +129,6 @@ export const envValidationSchema = Joi.object({
 
   // -------------------------------------------------------------- 8 POLICY
 
-  // How long a download URL is ADVERTISED as valid, in seconds.
-  //
-  // storage-service mints the URL and owns its real lifetime
-  // (`READ_URL_TTL_SECONDS`, 900); this service only reports an expiry to the
-  // client. The two are separate settings in separate services and nothing
-  // enforces the relationship, so it is stated here:
-  //
-  //   DOWNLOAD_URL_TTL_SECONDS  <  storage-service's READ_URL_TTL_SECONDS
-  //
-  // Strictly shorter, deliberately. A client refreshing on expiry then does so
-  // just BEFORE the URL dies rather than just after — the failure mode of
-  // getting this backwards is a download that 403s for a URL the client was
-  // told was still good, which reads like a permissions bug rather than a
-  // clock-skew one. The default leaves a 60-second margin.
-  DOWNLOAD_URL_TTL_SECONDS: Joi.number().default(840),
-
   // Mirrors every audit event AuditPublisher sends to the log as well.
   AUDIT_LOG_TO_CONSOLE: Joi.boolean().default(true),
 

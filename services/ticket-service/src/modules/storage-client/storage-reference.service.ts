@@ -18,6 +18,7 @@ import {
   StoragePurpose as ProtoStoragePurpose,
   StorageServiceClient,
   requireProtoTimestamp,
+  resolveReadUrl,
 } from '@synapsedesk/grpc-proto';
 import {
   INGEST_DEADLINE_MS,
@@ -375,6 +376,14 @@ export class StorageReferenceService implements OnModuleInit {
     }
 
     return bytes;
+  }
+
+  /** One object's read URL and its advertised expiry; see `resolveReadUrl`. */
+  resolveReadUrl(
+    objectPath: string,
+    context: CallerContext,
+  ): Promise<{ url: string; expiresAt: Date } | null> {
+    return resolveReadUrl(this.storageService, objectPath, context);
   }
 
   /**

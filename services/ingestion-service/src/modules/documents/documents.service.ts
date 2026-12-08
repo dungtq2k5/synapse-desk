@@ -1,5 +1,4 @@
 import { STORED_BYTES_SUM, storedBytes } from './stored-bytes';
-import { ConfigService } from '@nestjs/config';
 import { Injectable, Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
@@ -118,15 +117,6 @@ export const DOCUMENT_LIMIT_MESSAGE =
 export class DocumentsService {
   private readonly logger = new Logger(DocumentsService.name);
 
-  /**
-   * How long a download URL is ADVERTISED as valid.
-   *
-   * Deliberately shorter than the real lifetime storage-service signs it for —
-   * see DOWNLOAD_URL_TTL_SECONDS in env.validation.ts for the constraint and
-   * why the margin points this way.
-   */
-  private readonly downloadUrlTtlMs: number;
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly authReference: AuthReferenceService,
@@ -136,11 +126,7 @@ export class DocumentsService {
     private readonly scopeWriter: ScopeWriterService,
     private readonly fanoutQueue: ScopeFanoutQueueService,
     private readonly ingestionQueue: IngestionQueueService,
-    configService: ConfigService,
-  ) {
-    this.downloadUrlTtlMs =
-      configService.getOrThrow<number>('DOWNLOAD_URL_TTL_SECONDS') * 1000;
-  }
+  ) {}
 
   // ---------------------------------------------------------------- Upload — presign, then confirm
 
@@ -526,13 +512,9 @@ export class DocumentsService {
   ): Promise<DownloadDocumentResponse> {
     const document = await this.load(request.id, context);
 
-    const urls = await this.storage.resolveReadUrls(
-      [document.fileUrl],
-      context,
-    );
-    const downloadUrl = urls[document.fileUrl];
+    const signed = await this.storage.resolveReadUrl(document.fileUrl, context);
 
-    if (!downloadUrl) {
+    if (!signed) {
       throw new RpcException({
         code: status.NOT_FOUND,
         message: 'That file is no longer available',
@@ -540,8 +522,8 @@ export class DocumentsService {
     }
 
     return {
-      downloadUrl,
-      expiresAt: toProtoTimestamp(new Date(Date.now() + this.downloadUrlTtlMs)),
+      downloadUrl: signed.url,
+      expiresAt: toProtoTimestamp(signed.expiresAt),
     };
   }
 
