@@ -69968,18 +69968,12 @@
       "KnowledgeAskResponseDto": {
         "type": "object",
         "properties": {
-          "content": {
-            "type": "string"
-          },
           "status": {
             "type": "string",
-            "enum": [
-              "AT_CAP",
-              "DOC_ANSWER",
-              "DOC_MISSING",
-              "GREETING",
-              "REFUSED"
-            ]
+            "enum": ["DOC_ANSWER", "DOC_MISSING", "REFUSED"]
+          },
+          "content": {
+            "type": "string"
           },
           "citations": {
             "type": "array",
@@ -69992,7 +69986,7 @@
             "description": "The `ai_generations` row this answer was billed to.\n\nReturned so the answer is identifiable after the fact. Nothing can rate it\nyet — `ai_response_feedbacks` is keyed on `ticket_message_id` and an ask\nproduces no message."
           }
         },
-        "required": ["content", "status", "citations", "generationId"]
+        "required": ["status", "content", "citations", "generationId"]
       },
       "KnowledgeAskDto": {
         "type": "object",

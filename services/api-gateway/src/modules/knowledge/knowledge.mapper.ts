@@ -1,3 +1,9 @@
+import { BadGatewayException, Logger } from '@nestjs/common';
+import {
+  KNOWLEDGE_ASK_STATUSES,
+  type AnswerStatus,
+  type KnowledgeAskStatus,
+} from '@synapsedesk/contracts';
 import { requiredEnum } from '../../common/grpc/required-enum';
 import {
   ChatRequest,
@@ -13,6 +19,8 @@ import {
   KnowledgeSearchResponseDto,
 } from './dto/rest/knowledge-response.dto';
 import { toCitationResponseDto } from '../tickets/citation.mapper';
+
+const logger = new Logger('KnowledgeMapper');
 
 /**
  * Builds a `SearchRequest` from the REST query.
@@ -65,9 +73,7 @@ export function toChatRequest(dto: KnowledgeAskDto): ChatRequest {
   // message, so there is nothing to attach. `rag-service`'s `Ask` says the same
   // — the field is on `ChatRequest` for the chat path.
   //
-  // `attachmentCount: 0` for the same reason, and it is not a placeholder: the
-  // greeting short-circuit is CORRECT here. "hi" typed into the help centre
-  // carries no file and should cost nothing.
+  // `attachmentCount: 0` for the same reason: no file ever arrives here.
   return {
     message: dto.message,
     history: [],
@@ -82,8 +88,23 @@ export function toKnowledgeAskResponseDto(
 ): KnowledgeAskResponseDto {
   return {
     content: response.content,
-    status: requiredEnum('status', response.status, fromProtoRagAnswerStatus),
+    status: askStatus(
+      requiredEnum('status', response.status, fromProtoRagAnswerStatus),
+    ),
     citations: response.citations.map(toCitationResponseDto),
     generationId: response.generationId,
   };
+}
+
+/**
+ * The status as this route's contract allows it, or a 502 naming the one that
+ * isn't: a `GREETING` or `AT_CAP` here would be rag-service breaking `Ask`'s
+ * own rule, never something a client should be shown.
+ */
+function askStatus(status: AnswerStatus): KnowledgeAskStatus {
+  if ((KNOWLEDGE_ASK_STATUSES as readonly AnswerStatus[]).includes(status)) {
+    return status as KnowledgeAskStatus;
+  }
+  logger.error(`rag-service answered an ask with ${status}`);
+  throw new BadGatewayException(`rag-service answered an ask with ${status}`);
 }

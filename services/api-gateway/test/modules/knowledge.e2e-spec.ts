@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { of, throwError } from 'rxjs';
 import { faker } from '@faker-js/faker';
 import { status as GrpcStatus } from '@grpc/grpc-js';
@@ -124,6 +125,31 @@ describe('Knowledge ask at the HTTP boundary (e2e)', () => {
     expect(res.body.error).not.toContain('[http:');
     expect(res.body.error).toContain('AI allowance');
   });
+
+  it.each([
+    ['GREETING', ProtoAnswerStatus.ANSWER_STATUS_GREETING],
+    ['AT_CAP', ProtoAnswerStatus.ANSWER_STATUS_AT_CAP],
+  ])(
+    '**3b. %s is outside this route’s contract: a 502 naming it, never passed on**',
+    async (name, status) => {
+      // `Ask` never runs the greeting short-circuit, and the cap is a 402
+      // (row 3): either status here is rag-service breaking its own rule.
+      fx.stubs.rag.ask.mockReturnValue(of(wireAnswer({ status })));
+      const logged = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      const res = await authenticatedAgent(fx.app)
+        .post(`${API}/knowledge/ask`)
+        .send({ message: 'hi' });
+
+      expect(res.status).toBe(502);
+      expect(res.body.error).toBe(`rag-service answered an ask with ${name}!`);
+      expect(logged).toHaveBeenCalledWith(
+        `rag-service answered an ask with ${name}`,
+      );
+    },
+  );
 
   it('4. DOC_MISSING comes back as a status, not as invented prose', async () => {
     fx.stubs.rag.ask.mockReturnValue(

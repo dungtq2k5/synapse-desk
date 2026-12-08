@@ -148,6 +148,18 @@ export enum AnswerStatus {
 export const ANSWER_STATUSES = Object.values(AnswerStatus);
 
 /**
+ * The statuses `POST /knowledge/ask` answers with: three of `AnswerStatus`.
+ * rag-service's `Ask` never runs the greeting short-circuit (so no
+ * `GREETING`), and the AI cap arrives as a 402 (so no `AT_CAP`).
+ */
+export const KNOWLEDGE_ASK_STATUSES = [
+  AnswerStatus.DOC_ANSWER,
+  AnswerStatus.DOC_MISSING,
+  AnswerStatus.REFUSED,
+] as const satisfies readonly AnswerStatus[];
+export type KnowledgeAskStatus = (typeof KNOWLEDGE_ASK_STATUSES)[number];
+
+/**
  * How a retrieval-backed answer was cheapened when AI spend was unavailable.
  *
  * Mirrors `synapsedesk.rag.SearchDegradation` and
