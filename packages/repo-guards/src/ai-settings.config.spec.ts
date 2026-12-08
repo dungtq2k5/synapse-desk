@@ -19,6 +19,8 @@ import {
   collectionAlias,
   clampAiSetting,
   resolveAiSettings,
+  AI_MODELS,
+  type AiModel,
 } from '@synapsedesk/contracts';
 import {
   assertPricingTableCovers,
@@ -199,7 +201,9 @@ describe('B AI settings (unit)', () => {
       expect(QDRANT_COLLECTION).toBe(contract.qdrant.collection);
       expect(QDRANT_MODEL_METADATA_KEY).toBe(contract.qdrant.modelMetadataKey);
       for (const [model, alias] of Object.entries(contract.qdrant.aliases)) {
-        expect(collectionAlias(model)).toBe(alias);
+        // A key the JSON adds must be a model this side knows.
+        expect(AI_MODELS).toContain(model);
+        expect(collectionAlias(model as AiModel)).toBe(alias);
       }
       expect(DEFAULT_AI_MODEL_TIER).toBe(contract.defaultTier);
       expect(AI_RETRIEVAL_DEFAULTS).toEqual(contract.retrievalDefaults);

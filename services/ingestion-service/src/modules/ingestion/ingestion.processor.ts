@@ -23,6 +23,8 @@ import {
   estimateCostMicros,
   parseOcrLanguages,
   systemContext,
+  type DocumentFileType,
+  type AiModel,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import {
@@ -71,7 +73,7 @@ export type IngestionJobData = {
   documentId: string;
   ingestionJobId: string;
   objectPath: string;
-  fileType: string;
+  fileType: DocumentFileType;
   /**
    * ISO 639-1 codes for OCR.
    *
@@ -1110,7 +1112,7 @@ export class IngestionProcessor {
    */
   private async embedWaitingOutRateLimits(
     texts: string[],
-    model: string,
+    model: AiModel,
     closing?: AbortSignal,
   ): Promise<EmbeddingResult> {
     for (let waits = 0; ; waits += 1) {

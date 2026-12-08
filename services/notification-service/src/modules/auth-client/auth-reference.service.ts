@@ -9,7 +9,7 @@ import {
   UserServiceClient,
   packRequestContext,
 } from '@synapsedesk/grpc-proto';
-import { systemContext } from '@synapsedesk/contracts';
+import { systemContext, type PermissionCode } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import {
   NotificationRecipient,
@@ -53,7 +53,7 @@ export class AuthReferenceService implements OnModuleInit {
    */
   async listPermissionHolders(
     organizationId: string,
-    permissionCode: string,
+    permissionCode: PermissionCode,
     departmentId?: string,
   ): Promise<NotificationRecipient[]> {
     try {

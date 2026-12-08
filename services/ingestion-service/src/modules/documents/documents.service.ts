@@ -54,6 +54,7 @@ import {
   MAX_DOCUMENT_BYTES,
   MAX_DOCUMENT_TITLE_LENGTH,
   systemContext,
+  asDocumentFileType,
 } from '@synapsedesk/contracts';
 import {
   exceedsLimit,
@@ -393,7 +394,7 @@ export class DocumentsService {
         occurredAt: new Date().toISOString(),
         ingestionJobId: document.job.id,
         objectPath: request.objectPath,
-        fileType: document.created.fileType,
+        fileType: asDocumentFileType(document.created.fileType),
         // On the EVENT rather than read from the row by the worker
         // The processor's only document read happens after the parse, so
         // carrying this here is what keeps the "no lookup to start" property
@@ -1031,7 +1032,7 @@ export class DocumentsService {
       documentId: document.id,
       ingestionJobId: job.id,
       objectPath: document.fileUrl,
-      fileType: document.fileType,
+      fileType: asDocumentFileType(document.fileType),
       ocrLanguages: document.ocrLanguages,
     });
 
@@ -1161,7 +1162,7 @@ export class DocumentsService {
         documentId: document.id,
         ingestionJobId: replaced.job.id,
         objectPath: request.objectPath,
-        fileType: extensionFor(confirmed.contentType),
+        fileType: asDocumentFileType(extensionFor(confirmed.contentType)),
         ocrLanguages: replaced.updated.ocrLanguages,
       });
 

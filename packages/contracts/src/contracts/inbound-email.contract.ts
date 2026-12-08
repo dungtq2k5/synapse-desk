@@ -18,6 +18,9 @@ export const EMAIL_INBOUND_PATTERNS = {
   rejected: 'email.inbound_rejected',
 } as const;
 
+export type EmailInboundPattern =
+  (typeof EMAIL_INBOUND_PATTERNS)[keyof typeof EMAIL_INBOUND_PATTERNS];
+
 /**
  * Why a message was refused.
  *

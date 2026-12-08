@@ -21,6 +21,7 @@ import {
 } from './document.config';
 import { MAX_ATTACHMENT_BYTES } from './ticket.config';
 import { MAX_ANALYTICS_RANGE_DAYS } from './analytics.config';
+import { OrgStatus } from './organization.config';
 
 /**
  * The limits a plan apply can put a tenant over.
@@ -367,13 +368,13 @@ export enum BillingEventStatus {
  * built. `incomplete` is deliberately absent: it means checkout has not
  * completed, and a tenant mid-checkout has whatever status they already had.
  */
-export const STRIPE_STATUS_TO_ORG_STATUS: Record<string, string> = {
-  active: 'ACTIVE',
-  trialing: 'ACTIVE',
-  past_due: 'SUSPENDED_PAST_DUE',
-  unpaid: 'SUSPENDED_PAST_DUE',
-  canceled: 'FROZEN',
-  incomplete_expired: 'FROZEN',
+export const STRIPE_STATUS_TO_ORG_STATUS: Partial<Record<string, OrgStatus>> = {
+  active: OrgStatus.ACTIVE,
+  trialing: OrgStatus.ACTIVE,
+  past_due: OrgStatus.SUSPENDED_PAST_DUE,
+  unpaid: OrgStatus.SUSPENDED_PAST_DUE,
+  canceled: OrgStatus.FROZEN,
+  incomplete_expired: OrgStatus.FROZEN,
 };
 
 // ---------------------------------------------------------------- Finance

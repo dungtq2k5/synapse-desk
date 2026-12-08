@@ -178,7 +178,7 @@ export const EXPORT_FILTER_VALUES: Partial<Record<string, readonly string[]>> =
     priority: TICKET_PRIORITIES,
     action: AUDIT_ACTIONS,
     resourceType: Object.values(AuditResourceType),
-  };
+  } satisfies Partial<Record<ExportFilterKey, readonly string[]>>;
 
 /**
  * The filter keys each export kind accepts, declared ONCE for both edges.
@@ -196,3 +196,6 @@ export const EXPORT_FILTER_KEYS = {
   TICKET: ['status', 'priority', 'assigneeId'],
   AUDIT_LOG: ['action', 'resourceType', 'userId'],
 } as const satisfies Record<ExportKind, readonly string[]>;
+
+/** A filter some export kind accepts. */
+export type ExportFilterKey = (typeof EXPORT_FILTER_KEYS)[ExportKind][number];

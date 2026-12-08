@@ -12,6 +12,8 @@ import {
   NotificationResourceType,
   quotaThresholdEventId,
   limitThresholdEventId,
+  type PermissionCode,
+  type AlertThreshold,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { UnprocessableMessage } from '@synapsedesk/nest-common';
@@ -49,7 +51,7 @@ describe('In-app notification delivery (e2e)', () => {
   const ORG = '11111111-1111-4111-8111-111111111111';
 
   /** The permission `quota-alert.service.ts` addresses its alerts to. */
-  const AUDIENCE = 'organization.update';
+  const AUDIENCE: PermissionCode = 'organization.update';
   const CYCLE_START = new Date('2026-08-01T00:00:00.000Z');
 
   const ADMINS = [
@@ -72,7 +74,7 @@ describe('In-app notification delivery (e2e)', () => {
   ];
 
   /** A seat/storage/document level alert — `LimitAlertPublisher`'s command. */
-  const limitAlert = (threshold: number) => ({
+  const limitAlert = (threshold: AlertThreshold) => ({
     ...quotaAlert(threshold),
     type: NOTIFICATION_TYPES.limitThreshold,
     eventId: limitThresholdEventId(ORG, 'seats', threshold, 0),
@@ -110,7 +112,7 @@ describe('In-app notification delivery (e2e)', () => {
   });
 
   /** The command `quota-alert.service.ts` actually emits. */
-  const quotaAlert = (threshold: number, overrides = {}) => {
+  const quotaAlert = (threshold: AlertThreshold, overrides = {}) => {
     return {
       organizationId: ORG,
       // The ORIGINATING event, never the transport subject.

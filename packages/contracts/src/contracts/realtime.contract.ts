@@ -217,6 +217,9 @@ export const REALTIME_EVENTS = {
   notificationUnreadCount: 'notification:unread-count',
 } as const;
 
+export type RealtimeEvent =
+  (typeof REALTIME_EVENTS)[keyof typeof REALTIME_EVENTS];
+
 /**
  * Why a socket was refused (`connectionRefused`'s `data.code`).
  *
@@ -241,6 +244,20 @@ export const CONNECTION_REFUSED_CODES = {
 
 export type ConnectionRefusedCode =
   (typeof CONNECTION_REFUSED_CODES)[keyof typeof CONNECTION_REFUSED_CODES];
+
+/**
+ * A refusal frame's code, narrowed: socket data is untyped, and a code this
+ * client doesn't know reads as no code.
+ *
+ * @example connectionRefusedCodeOf('RATE_LIMITED') // 'RATE_LIMITED'
+ */
+export function connectionRefusedCodeOf(
+  value: unknown,
+): ConnectionRefusedCode | undefined {
+  return (Object.values(CONNECTION_REFUSED_CODES) as unknown[]).includes(value)
+    ? (value as ConnectionRefusedCode)
+    : undefined;
+}
 
 /** One agent in a ticket; `fullName` is null when it couldn't be resolved. */
 export type TicketViewer = { id: string; fullName: string | null };

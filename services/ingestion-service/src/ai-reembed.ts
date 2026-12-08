@@ -66,6 +66,7 @@ import {
   QDRANT_UPSERT_BATCH,
   QdrantChunkPayload,
   collectionAlias,
+  type AiModel,
 } from '@synapsedesk/contracts';
 import { envValidationSchema } from './common/configs/env.validation';
 import { parseArgs, refuseActive } from './ai-reembed.args';
@@ -147,7 +148,7 @@ class Reembed {
     this.logger.log(`Dropped ${target} and its alias ${alias} (${model}).`);
   }
 
-  async run(model: string, embedder: EmbeddingClient): Promise<void> {
+  async run(model: AiModel, embedder: EmbeddingClient): Promise<void> {
     const startedAt = Date.now();
     const alias = collectionAlias(model);
     const existing = await this.aliasTarget(alias);
@@ -281,7 +282,7 @@ class Reembed {
    * at the end of a complete build. Gemini's pre-alias collection is adopted
    * instead, as the services' boot does.
    */
-  private async newCollection(model: string, alias: string): Promise<string> {
+  private async newCollection(model: AiModel, alias: string): Promise<string> {
     if (
       model === EMBEDDING_MODEL &&
       (await this.qdrant.collectionExists(QDRANT_COLLECTION)).exists
@@ -324,7 +325,7 @@ class Reembed {
   private async embedWaiting(
     embedder: EmbeddingClient,
     texts: string[],
-    model: string,
+    model: AiModel,
   ) {
     for (let waits = 0; ; waits += 1) {
       try {

@@ -6,8 +6,11 @@ import {
 } from '@synapsedesk/api-client';
 import {
   CONNECTION_REFUSED_CODES,
+  connectionRefusedCodeOf,
   REALTIME_EVENTS,
   REALTIME_SOCKET,
+  type ConnectionRefusedCode,
+  type RealtimeEvent,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -56,7 +59,7 @@ export function useRealtime(): Realtime {
  * @example useRealtimeEvent(REALTIME_EVENTS.typing, (frame) => …);
  */
 export function useRealtimeEvent<T>(
-  event: string,
+  event: RealtimeEvent,
   handler: (frame: T) => void,
 ): void {
   const { socket } = useRealtime();
@@ -133,7 +136,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     // is, and whether this run of them has already refreshed the session.
     let attempt = 0;
     let refreshed = false;
-    let refusedFor: string | undefined;
+    let refusedFor: ConnectionRefusedCode | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
 
     const reconnectLater = () => {
@@ -199,8 +202,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     });
     socket.on(
       REALTIME_EVENTS.connectionRefused,
-      (frame?: { data?: { code?: string } }) => {
-        refusedFor = frame?.data?.code;
+      (frame?: { data?: { code?: unknown } }) => {
+        refusedFor = connectionRefusedCodeOf(frame?.data?.code);
       },
     );
     // The transport failed: socket.io retries on its own backoff while it's

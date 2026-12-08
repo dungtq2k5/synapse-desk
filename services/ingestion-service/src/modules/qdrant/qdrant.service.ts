@@ -13,6 +13,7 @@ import {
   EMBEDDING_DIMENSION,
   EMBEDDING_MODEL,
   collectionAlias,
+  type AiModel,
 } from '@synapsedesk/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -61,7 +62,7 @@ export class QdrantService implements OnApplicationBootstrap {
   private readonly client: QdrantClient;
 
   /** The configured embedding model, from `AI_EMBEDDING_PROVIDER`. */
-  readonly model: string;
+  readonly model: AiModel;
 
   /** That model's alias: every point operation below addresses it. */
   readonly collection: string;

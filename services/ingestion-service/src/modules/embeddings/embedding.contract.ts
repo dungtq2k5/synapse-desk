@@ -1,3 +1,4 @@
+import { type AiModel } from '@synapsedesk/contracts';
 /**
  * @file The embedding capability, as an interface plus a token.
  *
@@ -64,7 +65,7 @@ export interface EmbeddingClient {
    *   leaves the chunk rows without a `vector_point_id` — recoverable by
    *   re-running, which is why it must throw rather than return empties.
    */
-  embedBatch(texts: string[], model: string): Promise<EmbeddingResult>;
+  embedBatch(texts: string[], model: AiModel): Promise<EmbeddingResult>;
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   limitThresholdEventId,
   TICKET_PATTERNS,
   ticketMessageGroupKey,
+  type AlertThreshold,
 } from '@synapsedesk/contracts';
 import {
   DevicePlatform as ProtoDevicePlatform,
@@ -48,7 +49,7 @@ describe('Push notifications (e2e)', () => {
 
   const ORG = '11111111-1111-4111-8111-111111111111';
   const USER = '22222222-2222-4222-8222-222222222222';
-  const AUDIENCE = 'organization.update';
+  const AUDIENCE = 'organization.update' as const;
 
   const RECIPIENT = {
     userId: USER,
@@ -71,7 +72,10 @@ describe('Push notifications (e2e)', () => {
     };
   };
 
-  const alert = (priority: NotificationPriority, threshold = 80) => ({
+  const alert = (
+    priority: NotificationPriority,
+    threshold: AlertThreshold = 80,
+  ) => ({
     organizationId: ORG,
     type: NOTIFICATION_TYPES.limitThreshold,
     audience: { kind: 'permission' as const, permission: AUDIENCE },

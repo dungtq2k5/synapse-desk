@@ -4,6 +4,7 @@ import {
   DocumentStatus,
   PROJECTION_LAG_MS,
   ROLLUP_TRAILING_DAYS,
+  type ScheduledJobStep,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg, JobRunRecorder } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -34,7 +35,7 @@ export interface LedgerDailyOutcome {
 export async function runStep(
   runs: JobRunRecorder,
   logger: Logger,
-  name: string,
+  name: ScheduledJobStep,
   run: () => Promise<string>,
 ): Promise<boolean> {
   const startedAt = Date.now();

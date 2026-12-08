@@ -572,6 +572,20 @@ export const DOCUMENT_FILE_TYPES: readonly DocumentFileType[] = [
   UNKNOWN_EXTENSION,
 ];
 
+/**
+ * A stored `documents.file_type`, narrowed. Confirm writes only these, so
+ * another value is a corrupt row, and it throws naming it.
+ *
+ * @example asDocumentFileType('pdf') // 'pdf'
+ */
+export function asDocumentFileType(value: string): DocumentFileType {
+  if (!(DOCUMENT_FILE_TYPES as readonly string[]).includes(value)) {
+    throw new Error(`Unknown document file type '${value}'`);
+  }
+
+  return value as DocumentFileType;
+}
+
 export const DOCUMENT_SORTABLE_FIELDS = [
   'createdAt',
   'title',

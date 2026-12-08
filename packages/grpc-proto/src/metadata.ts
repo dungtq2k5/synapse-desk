@@ -5,6 +5,7 @@ import {
   type PermissionCode,
   type RequestContext,
   type RequestOrigin,
+  type GrpcContextMetadataKey,
 } from '@synapsedesk/contracts';
 
 // Re-exported, not redefined: `CallerContext` and `hasIdentity` live in
@@ -120,7 +121,10 @@ export function unpackCallerContext(metadata?: Metadata): CallerContext {
   };
 }
 
-export function readOne(metadata: Metadata | undefined, key: string): string {
+export function readOne(
+  metadata: Metadata | undefined,
+  key: GrpcContextMetadataKey,
+): string {
   return (metadata?.get(key)[0] as string | undefined) ?? '';
 }
 
@@ -134,7 +138,7 @@ export function readOne(metadata: Metadata | undefined, key: string): string {
  */
 function readJson<T>(
   metadata: Metadata | undefined,
-  key: string,
+  key: GrpcContextMetadataKey,
   fallback: T,
 ): T {
   const raw = readOne(metadata, key);

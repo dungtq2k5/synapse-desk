@@ -498,10 +498,10 @@ describe('The scheduler (e2e)', () => {
     it('13. a tracked run writes a row readable through this service’s Prisma', async () => {
       const recorder = fx.moduleRef.get(JobRunRecorder);
 
-      await recorder.track('binding-probe', () => Promise.resolve(null));
+      await recorder.track('invitations-expiry', () => Promise.resolve(null));
 
       const row = await fx.prisma.jobRun.findUniqueOrThrow({
-        where: { jobName: 'binding-probe' },
+        where: { jobName: 'invitations-expiry' },
       });
       expect(row.lastSucceededAt).not.toBeNull();
     });
@@ -513,10 +513,10 @@ describe('The scheduler (e2e)', () => {
       const recorder = fx.moduleRef.get(JobRunRecorder);
       const health = fx.moduleRef.get(JobHealthService);
 
-      await recorder.track('binding-probe', () => Promise.resolve(null));
+      await recorder.track('invitations-expiry', () => Promise.resolve(null));
 
       expect((await health.list()).map((row) => row.jobName)).toContain(
-        'binding-probe',
+        'invitations-expiry',
       );
     });
   });

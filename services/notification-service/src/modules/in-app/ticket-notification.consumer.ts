@@ -10,6 +10,7 @@ import {
   TicketEventOf,
   TERMINAL_TICKET_STATUSES,
   TicketStatus,
+  type TicketPattern,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { InAppNotificationService } from './in-app-notification.service';
@@ -285,7 +286,7 @@ export class TicketNotificationConsumer {
    * the process down, losing every other queued notification.
    */
   private async deliver(
-    pattern: string,
+    pattern: TicketPattern,
     command: CreateInAppNotificationCommand,
   ): Promise<void> {
     try {

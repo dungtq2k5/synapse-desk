@@ -9,6 +9,7 @@
  */
 
 import type { InboundRejectionReason } from './inbound-email.contract';
+import type { PermissionCode } from '../configs/rbac.config';
 
 /**
  * Subjects for {@link SendEmailCommand}, {@link SendSmsCommand} and
@@ -21,6 +22,9 @@ export const NOTIFICATION_PATTERNS = {
   /** In-app notifications, the subject notification-service subscribes to. */
   createInApp: 'notification.in_app.create',
 } as const;
+
+export type NotificationPattern =
+  (typeof NOTIFICATION_PATTERNS)[keyof typeof NOTIFICATION_PATTERNS];
 
 /** Which template to render. The value doubles as the discriminant. */
 export enum EmailTemplateName {
@@ -513,7 +517,7 @@ export type NotificationAudience =
    * Set `departmentId` to narrow it to one queue — without it, every holder in
    * the tenant is notified.
    */
-  | { kind: 'permission'; permission: string; departmentId?: string }
+  | { kind: 'permission'; permission: PermissionCode; departmentId?: string }
   /** The producer knows exactly who. Every ticket event. */
   | { kind: 'users'; userIds: string[] };
 
@@ -583,6 +587,9 @@ export const NOTIFICATION_REALTIME_PATTERNS = {
   /** Read or archived, so a second tab can catch up. */
   read: 'notification.read',
 } as const;
+
+export type NotificationRealtimePattern =
+  (typeof NOTIFICATION_REALTIME_PATTERNS)[keyof typeof NOTIFICATION_REALTIME_PATTERNS];
 
 /** The row, as the SPA needs it — enough to render and deep-link without a fetch. */
 export type NotificationRealtimePayload = {

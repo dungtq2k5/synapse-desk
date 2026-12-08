@@ -1,3 +1,4 @@
+import { type TrackedJobName } from '@synapsedesk/contracts';
 import { Injectable, Logger } from '@nestjs/common';
 import { formatErrorMsg } from './format-error';
 import type { JobHeartbeat } from '@synapsedesk/core';
@@ -103,7 +104,7 @@ export class JobRunRecorder {
    * already did its work; throwing here would turn a heartbeat outage into a
    * lost night's rollup, which inverts the entire point of the table.
    */
-  async track<T>(jobName: string, run: () => Promise<T>): Promise<T> {
+  async track<T>(jobName: TrackedJobName, run: () => Promise<T>): Promise<T> {
     const startedAt = new Date();
 
     await this.swallow(() => this.start(jobName, startedAt));

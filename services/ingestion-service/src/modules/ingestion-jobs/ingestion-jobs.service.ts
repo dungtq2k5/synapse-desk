@@ -19,6 +19,7 @@ import {
   IngestionJobStatus,
   IngestionWaitingReason,
   RESUMABLE_INGESTION_STATUSES,
+  asDocumentFileType,
 } from '@synapsedesk/contracts';
 import { requireTenant } from '@synapsedesk/nest-common';
 import {
@@ -274,7 +275,9 @@ export class IngestionJobsService {
       // A failed or cancelled update keeps its file pending, so Retry
       // processes the new file again rather than the live one.
       objectPath: document.pendingFileUrl ?? document.fileUrl,
-      fileType: document.pendingFileType ?? document.fileType,
+      fileType: asDocumentFileType(
+        document.pendingFileType ?? document.fileType,
+      ),
       ocrLanguages: document.ocrLanguages,
     });
 

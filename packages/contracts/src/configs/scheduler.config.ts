@@ -171,6 +171,7 @@ export const JOB_SEQUENCES = {
     'chunk-usage-projection',
     'ai-generation-rollup',
     'document-flags',
+    'conflict-sweep',
     // Retention belongs here, LAST, when it is built. Anywhere else in this
     // list destroys the inputs of whatever follows it.
   ],
@@ -188,6 +189,12 @@ export const JOB_SEQUENCES = {
   [SCHEDULED_JOBS.SCOPE_RECONCILE]: ['scope-reconcile'],
   [SCHEDULED_JOBS.WEBHOOK_RETENTION]: ['webhook-retention'],
 } as const satisfies Record<ScheduledJobName, readonly string[]>;
+
+/** A step a scheduled job runs. */
+export type ScheduledJobStep = (typeof JOB_SEQUENCES)[ScheduledJobName][number];
+
+/** What a tracked run is recorded under: a job, or one of its steps. */
+export type TrackedJobName = ScheduledJobName | ScheduledJobStep;
 
 /**
  * How many days each daily rollup recomputes.

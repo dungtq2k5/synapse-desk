@@ -223,13 +223,16 @@ export function cycleEpochSeconds(billingCycleStart: Date): number {
 export function quotaThresholdEventId(
   organizationId: string,
   billingCycleStart: Date,
-  threshold: number,
+  threshold: AlertThreshold,
 ): string {
   return `${quotaCounterKey(organizationId, billingCycleStart)}:${threshold}`;
 }
 
 /** 80 / 95 / 100, in the order they fire. */
 export const QUOTA_ALERT_THRESHOLDS = [80, 95, 100] as const;
+
+/** One rung of the alert ladder: the budget's and every level limit's. */
+export type AlertThreshold = (typeof QUOTA_ALERT_THRESHOLDS)[number];
 
 // ---------------------------------------------------------------------------
 // What happens at the cap, per surface

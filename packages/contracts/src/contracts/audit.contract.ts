@@ -18,6 +18,8 @@ export const AUDIT_PATTERNS = {
   record: 'audit.record',
 } as const;
 
+export type AuditPattern = (typeof AUDIT_PATTERNS)[keyof typeof AUDIT_PATTERNS];
+
 /**
  * What happened, in SCREAMING_SNAKE.
  *
