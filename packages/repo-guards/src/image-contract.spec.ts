@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { join, matchesGlob } from 'node:path';
 import { stripComments } from '@synapsedesk/testing/strip-comments';
@@ -782,6 +782,48 @@ describe('the image contract (static half)', () => {
       // The examples stay tracked.
       ['deploy/demo/env/api-gateway.env.example', false],
       ['deploy/demo/cloudflared.example.yaml', false],
+    ]);
+  });
+
+  it('every app without an image stays out of the build context, and the web’s own output with it', () => {
+    // An app with no `docker/<name>.Dockerfile` (the mobile app) is in no
+    // image, but the Node build's first stage is `COPY . .`: left in the
+    // context, its edits would rebuild every image, and its native build and
+    // gitignored config would be uploaded with it. A `!apps/web` placed below
+    // the `node_modules` rules would let the web's own output back in.
+    const apps = repoFiles('apps/*/package.json').map(
+      (file) => file.split('/')[1],
+    );
+    // The corpus is real: the web has an image, the mobile app doesn't.
+    expect(apps).toEqual(expect.arrayContaining(['mobile', 'web']));
+
+    const imaged = (app: string) =>
+      existsSync(join(REPO_ROOT, `docker/${app}.Dockerfile`));
+    expect(
+      apps.map((app) => [
+        app,
+        imaged(app),
+        dockerignored(`apps/${app}/package.json`),
+      ]),
+    ).toEqual(apps.map((app) => [app, imaged(app), !imaged(app)]));
+
+    // And what an imaged app's folder must still keep out.
+    expect(
+      [
+        'apps/web/node_modules/next/package.json',
+        'apps/web/.env',
+        'apps/web/.env.local',
+        'apps/web/.next/BUILD_ID',
+        'apps/web/.swc/plugins/cache',
+        'apps/web/src/app/layout.tsx',
+      ].map((path) => [path, dockerignored(path)]),
+    ).toEqual([
+      ['apps/web/node_modules/next/package.json', true],
+      ['apps/web/.env', true],
+      ['apps/web/.env.local', true],
+      ['apps/web/.next/BUILD_ID', true],
+      ['apps/web/.swc/plugins/cache', true],
+      ['apps/web/src/app/layout.tsx', false],
     ]);
   });
 

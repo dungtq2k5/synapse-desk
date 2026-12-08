@@ -10,6 +10,21 @@
 # accounts; `.env` holds real credentials. Both are gitignored, which protects
 # the repository and does nothing at all for an image build.
 
+# Only the apps that have an image (`docker/<name>.Dockerfile`): today the web.
+# The others stay out because:
+# - the Node build's first stage is `COPY . .`, so a mobile edit would be in
+#   every image's cache key and rebuild them all;
+# - `apps/mobile/android/` (Gradle and native build output) is huge, and the
+#   context is uploaded to the daemon before the first instruction runs;
+# - `apps/mobile/google-services.json` is gitignored but would be in the
+#   context, and a context's `COPY . .` layer is extractable.
+# **Above the `node_modules`, `.env` and `.next` rules, on purpose:** the last
+# matching rule wins, so a `!apps/web` placed below them would let the web's
+# own `node_modules`, `.env` and `.next` back in. `turbo prune` still works
+# without the other apps: it prunes the lockfile to the web's dependencies.
+apps/*
+!apps/web
+
 node_modules
 **/node_modules
 dist
@@ -104,7 +119,7 @@ deploy
 ci-artifacts
 coverage-e2e
 pytest.xml
-.swc
+**/.swc
 **/.mypy_cache
 docker/firebase/.cache
 docker/firebase/.config
