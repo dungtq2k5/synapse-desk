@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import type { ExpoConfig } from 'expo/config';
 
 /**
@@ -83,6 +84,57 @@ function firebase(): {
   return { projectId, apiKey, webClientId };
 }
 
+/**
+ * A theme color as hex, for native config that can't read the app's CSS:
+ * `--{name}` in `src/theme/tokens.css`, the light block or the dark one.
+ * Fails the start or the build, naming the token, when it isn't there.
+ *
+ * @example themeColor('background', 'dark') // '#21282b'
+ */
+function themeColor(name: string, scheme: 'light' | 'dark'): string {
+  const css = readFileSync(join(__dirname, 'src/theme/tokens.css'), 'utf8');
+  const [light, dark] = css.split('@media (prefers-color-scheme: dark)');
+  const match = new RegExp(`--${name}: (\\d+) (\\d+) (\\d+);`).exec(
+    (scheme === 'light' ? light : dark) ?? '',
+  );
+  if (!match) {
+    throw new Error(`src/theme/tokens.css has no ${scheme} --${name}`);
+  }
+  return `#${match
+    .slice(1)
+    .map((channel) => Number(channel).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+/**
+ * A brand primitive from `@synapsedesk/design-tokens`, for the icon, the
+ * splash and the notification, which are fixed brand colors, not themed.
+ *
+ * @example primitive('teal', '700') // '#006e75'
+ */
+function primitive(hue: string, step: string): string {
+  const file = join(
+    dirname(
+      createRequire(__filename).resolve(
+        '@synapsedesk/design-tokens/package.json',
+      ),
+    ),
+    'primitives.json',
+  );
+  const value = (
+    JSON.parse(readFileSync(file, 'utf8')) as {
+      color?: Record<string, Record<string, { $value?: unknown }>>;
+    }
+  ).color?.[hue]?.[step]?.$value;
+  if (typeof value !== 'string') {
+    throw new Error(`${file} has no color.${hue}.${step}`);
+  }
+  return value;
+}
+
+/** The brand's teal: the icon's background, the splash's circle, the notification's accent. */
+const BRAND = primitive('teal', '700');
+
 /** Inter and JetBrains Mono, as on the web, embedded as Android font families with their weights. */
 const font = (
   family: string,
@@ -105,15 +157,39 @@ const config: ExpoConfig = {
   version: '1.0.0',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
+  // The legacy icon; Android 8+ draws the adaptive one. The glyph is Figma's
+  // `App glyph` (443:109), white.
+  icon: './assets/icon.png',
   android: {
     package: PACKAGE,
+    adaptiveIcon: {
+      foregroundImage: './assets/adaptive-icon-foreground.png',
+      // Android 13's themed icon tints the same glyph.
+      monochromeImage: './assets/adaptive-icon-foreground.png',
+      backgroundColor: BRAND,
+    },
     // FCM's registration token, for push, comes from this project.
     googleServicesFile: './google-services.json',
   },
   plugins: [
     'expo-router',
     'expo-web-browser',
-    'expo-notifications',
+    [
+      'expo-notifications',
+      // The notification's small icon (white on transparent) and its accent.
+      { icon: './assets/notification-icon.png', color: BRAND },
+    ],
+    [
+      'expo-splash-screen',
+      // Android 12's splash: the glyph in a teal circle, on the theme's
+      // background, which follows the phone's light or dark setting.
+      {
+        image: './assets/splash-icon.png',
+        imageWidth: 160,
+        backgroundColor: themeColor('background', 'light'),
+        dark: { backgroundColor: themeColor('background', 'dark') },
+      },
+    ],
     [
       'expo-font',
       {

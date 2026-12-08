@@ -7,7 +7,7 @@ import {
   type TicketResponseDto,
 } from '@synapsedesk/api-client';
 import { router } from 'expo-router';
-import { UsersIcon } from 'lucide-react-native';
+import { CircleAlertIcon, UsersIcon } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -19,6 +19,7 @@ import {
   KeyboardAwareScrollView,
   type KeyboardAwareScrollViewRef,
 } from 'react-native-keyboard-controller';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AppHeader } from '@/components/shell/app-header';
 import { PriorityBadge, StatusBadge } from '@/components/tickets/badges';
 import { Button } from '@/components/ui/button';
@@ -37,6 +38,7 @@ import {
   PersonEntry,
   type Perspective,
 } from './entries';
+import { PushOfferCard } from './push-offer-card';
 import { useLiveTicket } from './use-live-ticket';
 
 const REQUESTS = { label: 'My requests', href: '/requests' } as const;
@@ -60,9 +62,12 @@ export function TicketView({ ticketId }: { ticketId: string }) {
         <Loaded ticket={data} />
       ) : ticket.isError ? (
         <View className="gap-3 p-4">
-          <Text role="alert" className="text-sm text-destructive">
-            Couldn’t load this request. Check your connection and try again.
-          </Text>
+          <Alert variant="destructive" icon={CircleAlertIcon}>
+            <AlertTitle>Couldn’t load this request</AlertTitle>
+            <AlertDescription>
+              Check your connection and try again.
+            </AlertDescription>
+          </Alert>
           <Button
             variant="outline"
             size="sm"
@@ -345,7 +350,10 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
                 : 'Only the assignee can reply or add notes.'}
           </Text>
         ) : (
-          <Composer onSend={live.send} onTyping={live.signalTyping} />
+          <>
+            {requester && <PushOfferCard />}
+            <Composer onSend={live.send} onTyping={live.signalTyping} />
+          </>
         )}
       </View>
     </KeyboardAwareScrollView>

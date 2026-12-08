@@ -5,13 +5,17 @@ import { AppHeader } from './app-header';
 jest.mock('expo-router', () => ({
   router: { back: jest.fn(), canGoBack: jest.fn(), navigate: jest.fn() },
 }));
+let mockLost = false;
 jest.mock('@/lib/realtime', () => ({
-  useRealtime: () => ({ socket: null, ready: false, lost: false }),
+  useRealtime: () => ({ socket: null, ready: false, lost: mockLost }),
 }));
 
 const REQUESTS = { label: 'My requests', href: '/requests' } as const;
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockLost = false;
+});
 
 describe('AppHeader', () => {
   it('names a top-level screen alone, with no way back', async () => {
@@ -37,5 +41,18 @@ describe('AppHeader', () => {
     await fireEvent.press(screen.getByLabelText('Back'));
     expect(router.back).not.toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith('/requests');
+  });
+
+  it('says live updates paused in a banner while the socket reconnects', async () => {
+    mockLost = true;
+    await render(<AppHeader page="Ask" />);
+
+    expect(screen.getByTestId('live-paused')).toHaveProp('role', 'status');
+    expect(screen.getByText('Live updates paused')).toBeOnTheScreen();
+  });
+
+  it('shows no banner while live', async () => {
+    await render(<AppHeader page="Ask" />);
+    expect(screen.queryByTestId('live-paused')).toBeNull();
   });
 });

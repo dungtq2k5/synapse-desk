@@ -1,16 +1,53 @@
-import { type Href, router, useRootNavigationState } from 'expo-router';
+import {
+  type Href,
+  router,
+  usePathname,
+  useRootNavigationState,
+} from 'expo-router';
 import {
   addPushTokenListener,
   clearLastNotificationResponseAsync,
+  setNotificationHandler,
   useLastNotificationResponse,
 } from 'expo-notifications';
 import { useEffect, useRef } from 'react';
-import { registerForPush, registerToken, tappedTarget } from './push';
+import {
+  registerForPush,
+  registerToken,
+  shownWhileOpen,
+  tappedTarget,
+} from './push';
+
+/** The screen on show, for the handler below, which runs outside React. */
+let onScreen: string | null = null;
+
+// A push while the app is open: Android's notification on any screen but
+// the request it's about.
+setNotificationHandler({
+  handleNotification: (notification) => {
+    const shown = shownWhileOpen(notification, onScreen);
+    return Promise.resolve({
+      shouldShowBanner: shown,
+      shouldShowList: shown,
+      shouldPlaySound: shown,
+      shouldSetBadge: false,
+    });
+  },
+});
+
+/** Keeps the screen on show where the notification handler can read it. */
+export function useScreenForPush(): void {
+  const pathname = usePathname();
+  useEffect(() => {
+    onScreen = pathname;
+  }, [pathname]);
+}
 
 /**
  * While signed in: this phone's FCM token registered for the person's pushes
  * when notifications are allowed (each launch, and again whenever FCM rotates
- * it). Never asks for permission here; Ask does, after the first question.
+ * it). Never asks for permission here; the thread's card does, after a
+ * question is sent.
  * A failure is logged and changes nothing on screen: pushes are an extra.
  */
 export function usePushRegistration(signedIn: boolean): void {
@@ -31,7 +68,9 @@ export function usePushRegistration(signedIn: boolean): void {
 
 /**
  * A tapped notification opens its request, from a cold start or a running
- * app. Signed out, it waits for sign-in, then opens; each tap opens once.
+ * app. Signed out, it waits for sign-in, then opens; each tap opens once. A
+ * tap that started the app puts My requests under the request, so back lands
+ * on the list rather than leaving the app.
  *
  * In a development build, a tap that cold-starts the app opens it where it
  * was: the dev launcher starts first and the tap doesn't reach the app. A
@@ -41,14 +80,21 @@ export function useOpenTappedNotification(signedIn: boolean): void {
   const response = useLastNotificationResponse();
   const ready = Boolean(useRootNavigationState()?.key);
   const opened = useRef<string | null>(null);
+  // Settled by the hook's first answer: a tap there is the one that started the app.
+  const cold = useRef<boolean | null>(null);
 
   useEffect(() => {
+    if (response === undefined) return;
+    cold.current ??= response !== null;
     if (!response || !signedIn || !ready) return;
     const id = response.notification.request.identifier;
     if (opened.current === id) return;
     opened.current = id;
     const target: Href | null = tappedTarget(response);
     void clearLastNotificationResponseAsync();
-    if (target) router.push(target);
+    if (!target) return;
+    if (cold.current) router.navigate('/requests');
+    cold.current = false;
+    router.push(target);
   }, [response, signedIn, ready]);
 }

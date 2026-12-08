@@ -31,4 +31,40 @@ jest.mock('expo-notifications', () => ({
   useLastNotificationResponse: jest.fn(() => null),
   clearLastNotificationResponseAsync: jest.fn(() => Promise.resolve()),
   unregisterForNotificationsAsync: jest.fn(() => Promise.resolve()),
+  setNotificationHandler: jest.fn(),
 }));
+
+/** The splash's native module: nothing to hold up or hide under Jest. */
+jest.mock('expo-splash-screen', () => ({
+  preventAutoHideAsync: jest.fn(() => Promise.resolve()),
+  hideAsync: jest.fn(() => Promise.resolve()),
+}));
+
+/**
+ * The file system, as files in memory, empty for each test file: what the
+ * app keeps on the phone (the theme, the push offer). `mockFiles` holds them.
+ */
+jest.mock('expo-file-system', () => {
+  const files = new Map<string, string>();
+  class File {
+    private readonly name: string;
+    constructor(_directory: unknown, name: string) {
+      this.name = name;
+    }
+    get exists() {
+      return files.has(this.name);
+    }
+    create() {
+      files.set(this.name, '');
+    }
+    textSync() {
+      const text = files.get(this.name);
+      if (text === undefined) throw new Error(`No file ${this.name}`);
+      return text;
+    }
+    writeSync(text: string) {
+      files.set(this.name, text);
+    }
+  }
+  return { File, Paths: { document: 'documents' }, mockFiles: files };
+});

@@ -24,7 +24,7 @@ import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/lib/auth';
 import { relativeTime } from '@/lib/format';
-import { registerForPush } from '@/lib/push';
+import { offerAfterQuestion } from '@/lib/push-offer';
 import { minutesFrom } from '@/lib/sign-in';
 import { isAgent, titleFrom } from '@/lib/tickets';
 import { cn } from '@/lib/utils';
@@ -74,11 +74,9 @@ export function AskView() {
       setQuestion('');
       setBusy(false);
       router.push(`/tickets/${answer.data.id}`);
-      // A reply is what they're waiting for now: the moment to ask for
-      // notifications (Android asks once; later questions only register).
-      registerForPush({ ask: true }).catch((error: unknown) =>
-        console.warn('Push registration failed', error),
-      );
+      // A reply is what they're waiting for now: the thread offers
+      // notifications, before Android's own prompt.
+      offerAfterQuestion();
     } catch (error) {
       setFailure(
         error instanceof ApiError && error.status === 429

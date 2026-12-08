@@ -24,9 +24,10 @@ appId: com.synapsedesk.mobile
 - extendedWaitUntil:
     visible: ${output.reply}
     timeout: 30000
-# The system back key, not the header's Back: the reply's push can be a
-# heads-up notification over the header just then.
-- back
+# The header's Back: no heads-up covers it, since a push for the request on
+# screen shows no notification.
+- tapOn:
+    id: back
 - tapOn:
     id: tab-requests
 - extendedWaitUntil:

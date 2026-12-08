@@ -2,17 +2,22 @@ import '../global.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { CircleAlertIcon } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, LogBox, View } from 'react-native';
+import { LogBox, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Text } from '@/components/ui/text';
+import {
+  LaunchSplash,
+  Unreachable,
+  useLaunchSplash,
+} from '@/components/shell/launch';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { RealtimeProvider } from '@/lib/realtime';
-import { useOpenTappedNotification, usePushRegistration } from '@/lib/use-push';
+import { applyStoredTheme } from '@/lib/theme';
+import {
+  useOpenTappedNotification,
+  usePushRegistration,
+  useScreenForPush,
+} from '@/lib/use-push';
 // Registers the session fetcher as every generated call's default, before any call.
 import '@/lib/session';
 
@@ -20,6 +25,9 @@ import '@/lib/session';
 // Native now reports as deprecated; the app uses no ImageBackground. Shown,
 // the development warning box sits over the navigation bar.
 LogBox.ignoreLogs(['ImageBackground is deprecated']);
+
+// The saved theme, before the first frame draws.
+applyStoredTheme();
 
 /**
  * The root: the theme's CSS, the keyboard's insets, the server-state cache,
@@ -40,34 +48,24 @@ export default function RootLayout() {
 }
 
 /**
- * Signed in, the app with its socket; signed out, sign-in. While the launch check runs, a
- * spinner; when the gateway didn't answer it, the error and "Try again".
+ * Signed in, the app with its socket; signed out, sign-in. While the launch
+ * check runs, the splash (Android's, then the app's with a spinner); when the
+ * gateway didn't answer it, the error and "Try again".
  */
 function Screens() {
   const { state, check } = useAuth();
   const signedIn = state.status === 'signed-in';
   usePushRegistration(signedIn);
   useOpenTappedNotification(signedIn);
+  useScreenForPush();
+  const own = useLaunchSplash(state.status === 'checking');
 
   if (state.status === 'checking') {
-    return (
-      <View className="flex-1 items-center justify-center bg-background">
-        <ActivityIndicator accessibilityLabel="Loading" />
-      </View>
-    );
+    // Android's splash covers this until the app draws its own.
+    return own ? <LaunchSplash /> : <View className="flex-1 bg-background" />;
   }
   if (state.status === 'unreachable') {
-    return (
-      <SafeAreaView className="flex-1 gap-6 bg-background px-4 py-12">
-        <Alert variant="destructive" icon={CircleAlertIcon}>
-          <AlertTitle>Couldn’t reach SynapseDesk</AlertTitle>
-          <AlertDescription>{state.message}</AlertDescription>
-        </Alert>
-        <Button onPress={() => void check()}>
-          <Text>Try again</Text>
-        </Button>
-      </SafeAreaView>
-    );
+    return <Unreachable message={state.message} onRetry={() => void check()} />;
   }
 
   const stack = (

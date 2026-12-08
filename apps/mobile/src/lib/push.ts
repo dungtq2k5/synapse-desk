@@ -8,6 +8,7 @@ import {
   getPermissionsAsync,
   requestPermissionsAsync,
   unregisterForNotificationsAsync,
+  type Notification,
   type NotificationResponse,
 } from 'expo-notifications';
 import { deviceName } from './session';
@@ -94,17 +95,40 @@ export async function dropPushToken(): Promise<void> {
 }
 
 /**
- * Where a tapped notification leads: a ticket's push opens its request. Any
- * other notification opens nothing.
+ * Where a notification leads: a ticket's push opens its request. Any other
+ * notification opens nothing.
  *
- * @example tappedTarget(response) // '/tickets/0b6c…'
+ * @example notificationTarget(notification) // '/tickets/0b6c…'
  */
-export function tappedTarget(response: NotificationResponse): Href | null {
-  const data = response.notification.request.content.data as
+export function notificationTarget(notification: Notification): Href | null {
+  const data = notification.request.content.data as
     Record<string, unknown> | null | undefined;
   const id = data?.resourceId;
   if (data?.resourceType !== 'TICKET' || typeof id !== 'string' || !id) {
     return null;
   }
   return `/tickets/${id}`;
+}
+
+/**
+ * Where a tapped notification leads.
+ *
+ * @example tappedTarget(response) // '/tickets/0b6c…'
+ */
+export function tappedTarget(response: NotificationResponse): Href | null {
+  return notificationTarget(response.notification);
+}
+
+/**
+ * Whether a push that arrives while the app is open shows as Android's
+ * notification: on any screen but the request it's about, where the reply
+ * arrives live instead.
+ *
+ * @example shownWhileOpen(notification, '/tickets/t1') // false for t1's reply
+ */
+export function shownWhileOpen(
+  notification: Notification,
+  pathname: string | null,
+): boolean {
+  return notificationTarget(notification) !== pathname;
 }

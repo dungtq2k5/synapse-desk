@@ -43,6 +43,7 @@ jest.mock('@/lib/auth', () => ({
   }),
 }));
 const mockRefetch = jest.fn();
+const mockTicketRefetch = jest.fn();
 jest.mock('./use-live-ticket', () => ({
   useLiveTicket: () => ({
     pending: [],
@@ -150,5 +151,21 @@ describe('TicketView', () => {
     await render(<TicketView ticketId="t1" />);
 
     expect(screen.getByText('We can’t find that ticket')).toBeOnTheScreen();
+  });
+
+  it('says a thread that didn’t load as an alert, with Try again', async () => {
+    jest.mocked(useTicketsControllerGetV1).mockReturnValue({
+      isError: true,
+      error: new TypeError('Network request failed'),
+      refetch: mockTicketRefetch,
+    } as never);
+    await render(<TicketView ticketId="t1" />);
+
+    expect(screen.getByText('Couldn’t load this request')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Check your connection and try again.'),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Try again'));
+    expect(mockTicketRefetch).toHaveBeenCalled();
   });
 });

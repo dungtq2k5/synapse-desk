@@ -7,13 +7,16 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import {
   CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   CircleAlertIcon,
   CopyIcon,
+  ExternalLinkIcon,
   Share2Icon,
   TriangleAlertIcon,
 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Image, Share, View } from 'react-native';
+import { AccessibilityInfo, Image, Linking, Share, View } from 'react-native';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -29,8 +32,9 @@ type Enabled = { codes: string[]; signedIn: boolean };
 
 /**
  * Two-step setup, for an organization that requires it (or a Super Admin, who
- * always must): scan the QR code (or type the key), confirm with a code, then
- * the backup codes, shown once. Both calls are allowed on the sign-in
+ * always must): add the key to an authenticator app (opened with it, typed,
+ * or scanned from another device), confirm with a code, then the backup
+ * codes, shown once. Both calls are allowed on the sign-in
  * challenge alone; confirming through it also signs the member in, so
  * `onEnrolled` says whether a code is still due.
  */
@@ -91,7 +95,7 @@ export function TwoStepSetup({
         <Alert variant="warning" icon={TriangleAlertIcon}>
           <AlertTitle>You won’t see these codes again</AlertTitle>
           <AlertDescription>
-            Copy or download them now and keep them somewhere safe.
+            Copy or share them now and keep them somewhere safe.
           </AlertDescription>
         </Alert>
         <BackupCodeList
@@ -117,8 +121,8 @@ export function TwoStepSetup({
       title="Set up two-step verification"
       lead={
         superAdmin
-          ? 'Super Admins must use a second step when they sign in. Scan this QR code with an authenticator app.'
-          : 'Your organization requires a second step when you sign in. Scan this QR code with an authenticator app.'
+          ? 'Super Admins must use a second step when they sign in. Add this key to an authenticator app.'
+          : 'Your organization requires a second step when you sign in. Add this key to an authenticator app.'
       }
     >
       <ScanAndConfirm secret={secret} onEnabled={setEnabled} />
@@ -134,7 +138,12 @@ export function TwoStepSetup({
   );
 }
 
-/** The QR code, the key to type instead, and the code that confirms it. */
+/**
+ * The key first, as a phone adds it: "Open in authenticator app" hands the
+ * `otpauth://` link to whichever app takes it, with a line when none does;
+ * then the key to type, with Copy; then the QR code, folded away, for an
+ * authenticator on another device; then the code that confirms it.
+ */
 function ScanAndConfirm({
   secret,
   onEnabled,
@@ -146,7 +155,20 @@ function ScanAndConfirm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [noApp, setNoApp] = useState(false);
+  const [qr, setQr] = useState(false);
   const key = secret ? manualKey(secret.otpauthUri) : '';
+
+  const openApp = async () => {
+    if (!secret) return;
+    setNoApp(false);
+    try {
+      await Linking.openURL(secret.otpauthUri);
+    } catch {
+      // No app on the phone takes the otpauth scheme.
+      setNoApp(true);
+    }
+  };
 
   const submit = async () => {
     if (code.length !== 6 || busy) return;
@@ -182,36 +204,38 @@ function ScanAndConfirm({
 
   return (
     <>
-      <View className="items-center">
-        {secret ? (
-          // Black on white in both themes, as the gateway draws it, so a phone can scan it.
-          <Image
-            source={{ uri: secret.qrCodeDataUrl }}
-            accessibilityLabel="QR code for setting up two-step verification"
-            className="size-44 rounded-md"
-          />
-        ) : (
-          <View
-            className="size-44 rounded-md bg-muted"
-            accessibilityLabel="Loading the QR code"
-          />
+      <View className="gap-2">
+        <Button
+          testID="open-authenticator"
+          variant="outline"
+          disabled={!secret}
+          onPress={() => void openApp()}
+        >
+          <Icon as={ExternalLinkIcon} className="size-4" />
+          <Text>Open in authenticator app</Text>
+        </Button>
+        {noApp && (
+          <Text role="alert" className="text-sm text-destructive">
+            No app on this phone opened the key. Copy it into your authenticator
+            app instead.
+          </Text>
         )}
       </View>
 
       <View className="gap-2">
         <Text className="text-sm text-muted-foreground">
-          Can’t scan it? Enter this key in your app instead:
+          Or enter this key in your app:
         </Text>
-        <View className="flex-row items-center gap-2">
+        <View className="flex-row items-center gap-2 rounded-md bg-muted py-1 pl-3 pr-1">
           <Text
             selectable
             testID="setup-key"
-            className="flex-1 rounded-md bg-muted px-3 py-2 font-mono text-sm"
+            className="flex-1 font-mono text-sm"
           >
             {key}
           </Text>
           <Button
-            variant="outline"
+            variant="ghost"
             size="icon"
             accessibilityLabel={copied ? 'Key copied' : 'Copy key'}
             disabled={!secret}
@@ -220,6 +244,29 @@ function ScanAndConfirm({
             <Icon as={copied ? CheckIcon : CopyIcon} className="size-4" />
           </Button>
         </View>
+      </View>
+
+      <View className="gap-3">
+        <Button
+          testID="toggle-qr"
+          variant="ghost"
+          size="sm"
+          className="self-start px-0"
+          accessibilityState={{ expanded: qr }}
+          disabled={!secret}
+          onPress={() => setQr((shown) => !shown)}
+        >
+          <Icon as={qr ? ChevronUpIcon : ChevronDownIcon} className="size-4" />
+          <Text>{qr ? 'Hide QR code' : 'Show QR code'}</Text>
+        </Button>
+        {qr && secret && (
+          // Black on white in both themes, as the gateway draws it, so a phone can scan it.
+          <Image
+            source={{ uri: secret.qrCodeDataUrl }}
+            accessibilityLabel="QR code for setting up two-step verification"
+            className="size-44 rounded-md"
+          />
+        )}
       </View>
 
       <View className="gap-5">

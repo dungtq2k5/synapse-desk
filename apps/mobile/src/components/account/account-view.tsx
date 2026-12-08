@@ -1,4 +1,11 @@
-import { LogOutIcon } from 'lucide-react-native';
+import {
+  CheckIcon,
+  LogOutIcon,
+  MonitorIcon,
+  MoonIcon,
+  SunIcon,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { PageTitle } from '@/components/shell/page-title';
@@ -6,10 +13,12 @@ import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/lib/auth';
 import { initials } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import { useTheme, type Theme } from '@/lib/theme';
 
 /**
- * The Account screen: who is signed in and to which organization, then Sign
- * out. A sign-out that fails leaves the person here, signed in, with the
+ * The Account screen: who is signed in and to which organization, the
+ * theme, then Sign out. A sign-out that fails leaves the person here, signed in, with the
  * reason under the button.
  */
 export function AccountView() {
@@ -60,6 +69,8 @@ export function AccountView() {
           )}
         </View>
 
+        <ThemeCard />
+
         <View className="gap-3">
           <Pressable
             testID="sign-out"
@@ -77,6 +88,51 @@ export function AccountView() {
             </Text>
           )}
         </View>
+      </View>
+    </View>
+  );
+}
+
+const THEMES: { theme: Theme; label: string; icon: LucideIcon }[] = [
+  { theme: 'light', label: 'Light', icon: SunIcon },
+  { theme: 'dark', label: 'Dark', icon: MoonIcon },
+  { theme: 'system', label: 'System', icon: MonitorIcon },
+];
+
+/**
+ * Light, Dark or System (the phone's own setting, the default): the check
+ * moves to the chosen one, and the change is instant and kept on the phone.
+ */
+function ThemeCard() {
+  const [current, choose] = useTheme();
+  return (
+    <View className="overflow-hidden rounded-xl border border-border bg-card">
+      <Text className="px-4 pb-1 pt-3 text-xs font-medium text-muted-foreground">
+        Theme
+      </Text>
+      <View role="radiogroup" aria-label="Theme">
+        {THEMES.map(({ theme, label, icon }, index) => {
+          const checked = theme === current;
+          return (
+            <Pressable
+              key={theme}
+              testID={`theme-${theme}`}
+              role="radio"
+              accessibilityState={{ checked }}
+              onPress={() => choose(theme)}
+              className={cn(
+                'h-11 flex-row items-center gap-3 px-4 active:bg-accent',
+                index > 0 && 'border-t border-border',
+              )}
+            >
+              <Icon as={icon} className="size-4 text-foreground" />
+              <Text className="flex-1">{label}</Text>
+              {checked && (
+                <Icon as={CheckIcon} className="size-4 text-foreground" />
+              )}
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );

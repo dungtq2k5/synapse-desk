@@ -17,7 +17,18 @@ jest.mock('@/lib/auth', () => ({
   }),
 }));
 
-beforeEach(() => jest.clearAllMocks());
+jest.mock('nativewind', () => ({
+  ...jest.requireActual<object>('nativewind'),
+  colorScheme: { set: jest.fn() },
+}));
+const { mockFiles } = jest.requireMock<{ mockFiles: Map<string, string> }>(
+  'expo-file-system',
+);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockFiles.clear();
+});
 
 describe('AccountView', () => {
   it('says who is signed in, to which organization', async () => {
@@ -48,5 +59,21 @@ describe('AccountView', () => {
       ),
     ).toBeOnTheScreen();
     expect(screen.getByText('Sign out')).toBeEnabled();
+  });
+
+  it('follows the phone’s theme by default, and moves the check to a choice', async () => {
+    await render(<AccountView />);
+    const checked = (theme: string) =>
+      (
+        screen.getByTestId(`theme-${theme}`).props as {
+          accessibilityState?: { checked?: boolean };
+        }
+      ).accessibilityState?.checked;
+    expect(checked('system')).toBe(true);
+
+    await act(() => fireEvent.press(screen.getByText('Dark')));
+    expect(checked('dark')).toBe(true);
+    expect(checked('system')).toBe(false);
+    expect(mockFiles.get('theme')).toBe('dark');
   });
 });
