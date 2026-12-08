@@ -26,7 +26,7 @@ import { useAuth } from '@/lib/auth';
 import { relativeTime } from '@synapsedesk/client-logic';
 import { offerAfterQuestion } from '@/lib/push-offer';
 import { minutesFrom } from '@/lib/sign-in';
-import { isAgent, titleFrom } from '@/lib/tickets';
+import { isAgent, titleFrom } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 
 const MESSAGE_MAX = 20_000;

@@ -1,13 +1,22 @@
 import {
+  useTicketsControllerGetByNumberV1,
   useTicketsControllerListV1,
   type TicketResponseDto,
+  type TicketResponseDtoStatus,
+  type TicketsControllerListV1SortBy,
 } from '@synapsedesk/api-client';
+import { relativeTime, STATUS_LABEL } from '@synapsedesk/client-logic';
 import { keepPreviousData } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
+  ArrowRightIcon,
+  ArrowUpDownIcon,
+  ChevronDownIcon,
   CircleAlertIcon,
+  FileTextIcon,
   InboxIcon,
   MessageCircleIcon,
+  PlusIcon,
   SearchIcon,
   SearchXIcon,
   type LucideIcon,
@@ -25,64 +34,148 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
+import { Sheet, SheetAction, SheetOption } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
-import { relativeTime } from '@synapsedesk/client-logic';
+import { useAuth } from '@/lib/auth';
 import { LIST_PAGE } from '@/lib/tickets';
 import { SourceLabel, StatusBadge } from './badges';
 
 const SEARCH_DELAY_MS = 300;
+const PAGE = LIST_PAGE.limit ?? 20;
+
+/** "#1042" or "1042": a request number to go to, as the web reads it. */
+const NUMBER = /^#?(\d{1,9})$/;
+
+/** Each column the list sorts by, as design 02's phone Sort names it. */
+export const SORT_LABEL: Record<TicketsControllerListV1SortBy, string> = {
+  updatedAt: 'Last updated',
+  createdAt: 'Created',
+  resolvedAt: 'Resolved',
+  priority: 'Priority',
+  status: 'Status',
+  ticketNumber: 'Ticket number',
+};
+
+type Status = NonNullable<TicketResponseDtoStatus>;
+type Filters = { searchTerm?: string; status?: Status };
 
 /**
- * An end user's requests: every ticket they raised, however it started,
- * newest activity first, as the web's phone list draws them. Searching
- * narrows it; scrolling to the end loads more; pulling down reads it again.
+ * An end user's requests, as the web's phone list: every ticket they raised,
+ * newest activity first. "New request" asks a question or (with
+ * `ticket.create`) opens a ticket. Search narrows it, and a number finds that
+ * request; Status filters it and Sort orders it, each in a sheet. Scrolling
+ * to the end loads more; pulling down reads it again.
  */
 export function RequestList() {
+  const auth = useAuth();
+  const openTicket =
+    auth.state.status === 'signed-in' &&
+    auth.state.me.permissionCodes.includes('ticket.create');
   const [typed, setTyped] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [limit, setLimit] = useState(LIST_PAGE.limit ?? 20);
+  const [filters, setFilters] = useState<Filters>({});
+  const [sortBy, setSortBy] =
+    useState<TicketsControllerListV1SortBy>('updatedAt');
+  const [limit, setLimit] = useState(PAGE);
+  const [sheet, setSheet] = useState<'new' | 'status' | 'sort' | null>(null);
+  const number = NUMBER.exec(typed.trim())?.[1];
+
   const list = useTicketsControllerListV1(
-    { ...LIST_PAGE, limit, searchTerm: searchTerm || undefined },
+    { ...LIST_PAGE, limit, sortBy, ...filters },
     { query: { placeholderData: keepPreviousData } },
   );
   const page = list.data?.data;
   const total = page?.meta.totalItems ?? 0;
+  const filtered = Object.values(filters).some((value) => value !== undefined);
 
+  const change = (next: Filters) => {
+    setFilters(next);
+    setLimit(PAGE);
+  };
+
+  // The search is sent once typing pauses; a number is found, not searched.
   useEffect(() => {
     const timer = setTimeout(() => {
-      setSearchTerm(typed.trim());
-      setLimit(LIST_PAGE.limit ?? 20);
+      const text = typed.trim();
+      const searchTerm = NUMBER.test(text) ? undefined : text || undefined;
+      if (searchTerm !== filters.searchTerm) change({ ...filters, searchTerm });
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [typed]);
+  }, [typed, filters]);
+
+  const go = (choose: () => void) => {
+    setSheet(null);
+    choose();
+  };
 
   const header = (
-    <View className="gap-4 pb-4">
-      <View className="gap-1">
-        <Text role="heading" className="text-2xl font-semibold tracking-tight">
-          My requests
-        </Text>
-        <Text
-          accessibilityLiveRegion="polite"
-          className="text-sm text-muted-foreground"
-        >
-          {page &&
-            `${total} ${total === 1 ? 'request' : 'requests'}${searchTerm ? ' match' : ''}`}
-        </Text>
-      </View>
-      <View className="justify-center">
-        <Input
-          testID="search-requests"
-          accessibilityLabel="Search requests"
-          placeholder="Search requests"
-          returnKeyType="search"
-          value={typed}
-          onChangeText={setTyped}
-          className="pl-9"
-        />
-        <View className="absolute left-3" pointerEvents="none">
-          <Icon as={SearchIcon} className="size-4 text-muted-foreground" />
+    <View className="gap-3 pb-4">
+      <View className="flex-row items-center gap-3">
+        <View className="min-w-0 flex-1 gap-1">
+          <Text
+            role="heading"
+            className="text-2xl font-semibold tracking-tight"
+          >
+            My requests
+          </Text>
+          <Text
+            accessibilityLiveRegion="polite"
+            className="text-sm text-muted-foreground"
+          >
+            {page &&
+              `${total} ${total === 1 ? 'request' : 'requests'}${filtered ? ' match' : ''}`}
+          </Text>
         </View>
+        <Button testID="new-request" size="sm" onPress={() => setSheet('new')}>
+          <Icon as={PlusIcon} className="size-4" />
+          <Text>New request</Text>
+          <Icon as={ChevronDownIcon} className="size-4" />
+        </Button>
+      </View>
+      <View className="gap-1">
+        <View className="justify-center">
+          <Input
+            testID="search-requests"
+            accessibilityLabel="Search requests"
+            placeholder="Search requests"
+            returnKeyType="search"
+            value={typed}
+            onChangeText={setTyped}
+            className="pl-9"
+          />
+          <View className="absolute left-3" pointerEvents="none">
+            <Icon as={SearchIcon} className="size-4 text-muted-foreground" />
+          </View>
+        </View>
+        {number && <FindByNumber number={Number(number)} />}
+      </View>
+      <View className="flex-row flex-wrap items-center gap-2">
+        <Button
+          testID="status-filter"
+          variant="outline"
+          size="sm"
+          accessibilityLabel={`Status: ${filters.status ? STATUS_LABEL[filters.status] : 'All'}`}
+          onPress={() => setSheet('status')}
+        >
+          <Text className="text-muted-foreground">Status:</Text>
+          <Text>{filters.status ? STATUS_LABEL[filters.status] : 'All'}</Text>
+          <Icon
+            as={ChevronDownIcon}
+            className="size-3.5 text-muted-foreground"
+          />
+        </Button>
+        <Button
+          testID="sort"
+          variant="outline"
+          size="sm"
+          accessibilityLabel={`Sort: ${SORT_LABEL[sortBy]}`}
+          onPress={() => setSheet('sort')}
+        >
+          <Icon as={ArrowUpDownIcon} className="size-3.5" />
+          <Icon
+            as={ChevronDownIcon}
+            className="size-3.5 text-muted-foreground"
+          />
+        </Button>
       </View>
     </View>
   );
@@ -105,14 +198,21 @@ export function RequestList() {
       </Alert>
     ) : !page ? (
       <ActivityIndicator accessibilityLabel="Loading requests" />
-    ) : searchTerm ? (
+    ) : filtered ? (
       <Empty
         icon={SearchXIcon}
         title="No requests match"
-        description="Try another search, or clear it."
+        description="Try another search, or clear the filters."
         action={
-          <Button variant="outline" size="sm" onPress={() => setTyped('')}>
-            <Text>Clear search</Text>
+          <Button
+            variant="outline"
+            size="sm"
+            onPress={() => {
+              setTyped('');
+              change({});
+            }}
+          >
+            <Text>Clear filters</Text>
           </Button>
         }
       />
@@ -122,42 +222,158 @@ export function RequestList() {
         title="No requests yet"
         description="Ask a question and the answer appears here, with any replies from the support team."
         action={
-          <Button size="sm" onPress={() => router.navigate('/')}>
-            <Icon as={MessageCircleIcon} className="size-4" />
-            <Text>Ask a question</Text>
-          </Button>
+          <View className="flex-row flex-wrap justify-center gap-2">
+            <Button size="sm" onPress={() => router.navigate('/')}>
+              <Icon as={MessageCircleIcon} className="size-4" />
+              <Text>Ask a question</Text>
+            </Button>
+            {openTicket && (
+              <Button
+                variant="outline"
+                size="sm"
+                onPress={() => router.push('/new-ticket')}
+              >
+                <Icon as={FileTextIcon} className="size-4" />
+                <Text>Open a ticket</Text>
+              </Button>
+            )}
+          </View>
         }
       />
     );
 
   return (
-    <FlatList
-      data={page?.items ?? []}
-      keyExtractor={(ticket) => ticket.id}
-      renderItem={({ item }) => <RequestCard ticket={item} />}
-      ItemSeparatorComponent={() => <View className="h-2" />}
-      ListHeaderComponent={header}
-      ListEmptyComponent={empty}
-      ListFooterComponent={
-        page && page.items.length < total ? (
-          <ActivityIndicator className="py-4" />
-        ) : undefined
-      }
-      contentContainerClassName="px-4 py-6"
-      keyboardShouldPersistTaps="handled"
-      // ponytail: each scroll refetches one longer page; page by page (an infinite query) when lists get long.
-      onEndReached={() => {
-        if (page && page.items.length < total && !list.isFetching) {
-          setLimit((current) => current + (LIST_PAGE.limit ?? 20));
+    <>
+      <FlatList
+        testID="request-list"
+        data={page?.items ?? []}
+        keyExtractor={(ticket) => ticket.id}
+        renderItem={({ item }) => <RequestCard ticket={item} />}
+        ItemSeparatorComponent={() => <View className="h-2" />}
+        ListHeaderComponent={header}
+        ListEmptyComponent={empty}
+        ListFooterComponent={
+          page && page.items.length < total ? (
+            <ActivityIndicator className="py-4" />
+          ) : undefined
         }
-      }}
-      refreshControl={
-        <RefreshControl
-          refreshing={list.isRefetching && !list.isPlaceholderData}
-          onRefresh={() => void list.refetch()}
+        contentContainerClassName="px-4 py-6"
+        keyboardShouldPersistTaps="handled"
+        // ponytail: each scroll refetches one longer page; page by page (an infinite query) when lists get long.
+        onEndReached={() => {
+          if (page && page.items.length < total && !list.isFetching) {
+            setLimit((current) => current + PAGE);
+          }
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={list.isRefetching && !list.isPlaceholderData}
+            onRefresh={() => void list.refetch()}
+          />
+        }
+      />
+      <Sheet
+        title="New request"
+        open={sheet === 'new'}
+        onClose={() => setSheet(null)}
+      >
+        <SheetAction
+          role="link"
+          icon={MessageCircleIcon}
+          label="Ask a question"
+          onPress={() => go(() => router.navigate('/'))}
         />
-      }
-    />
+        {openTicket && (
+          <SheetAction
+            role="link"
+            icon={FileTextIcon}
+            label="Open a ticket"
+            onPress={() => go(() => router.push('/new-ticket'))}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        title="Status"
+        open={sheet === 'status'}
+        onClose={() => setSheet(null)}
+      >
+        <SheetOption
+          label="All"
+          checked={!filters.status}
+          onPress={() => go(() => change({ ...filters, status: undefined }))}
+        />
+        {(Object.keys(STATUS_LABEL) as Status[]).map((status) => (
+          <SheetOption
+            key={status}
+            label={STATUS_LABEL[status]}
+            checked={filters.status === status}
+            onPress={() => go(() => change({ ...filters, status }))}
+          />
+        ))}
+      </Sheet>
+      <Sheet
+        title="Sort"
+        open={sheet === 'sort'}
+        onClose={() => setSheet(null)}
+      >
+        {(Object.keys(SORT_LABEL) as TicketsControllerListV1SortBy[]).map(
+          (column) => (
+            <SheetOption
+              key={column}
+              label={SORT_LABEL[column]}
+              checked={sortBy === column}
+              onPress={() =>
+                go(() => {
+                  setSortBy(column);
+                  setLimit(PAGE);
+                })
+              }
+            />
+          ),
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+/**
+ * Under the search box, for "#1042" or "1042": "Go to #1042" with its title,
+ * or that there's no such request.
+ */
+function FindByNumber({ number }: { number: number }) {
+  const found = useTicketsControllerGetByNumberV1(number, {
+    query: { retry: false, staleTime: 30_000 },
+  });
+  const ticket = found.data?.data;
+  if (ticket) {
+    return (
+      <Pressable
+        testID="go-to-request"
+        role="link"
+        accessibilityLabel={`Go to #${ticket.ticketNumber}, ${ticket.title}`}
+        onPress={() => router.push(`/tickets/${ticket.id}`)}
+        className="flex-row items-center gap-2 rounded-md bg-accent px-2 py-2"
+      >
+        <Icon as={ArrowRightIcon} className="size-4 text-accent-foreground" />
+        <Text className="font-medium text-accent-foreground">
+          {`Go to #${ticket.ticketNumber}`}
+        </Text>
+        <Text
+          numberOfLines={1}
+          className="min-w-0 flex-1 text-muted-foreground"
+        >
+          {ticket.title}
+        </Text>
+      </Pressable>
+    );
+  }
+  return (
+    <Text
+      accessibilityLiveRegion="polite"
+      className="px-3 py-2 text-sm text-muted-foreground"
+    >
+      {found.isError ? `No ticket #${number}` : ''}
+    </Text>
   );
 }
 

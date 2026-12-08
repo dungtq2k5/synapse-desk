@@ -13,7 +13,11 @@ import { View } from 'react-native';
 import { Badge } from '@/components/ui/badge';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { PRIORITY_LABEL, SOURCE_LABEL, STATUS_LABEL } from '@/lib/tickets';
+import {
+  PRIORITY_LABEL,
+  SOURCE_LABEL,
+  STATUS_LABEL,
+} from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 
 // Whole class names, so Tailwind sees each one.
@@ -70,7 +74,10 @@ const SOURCE_ICON = {
   API: CodeIcon,
 } as const;
 
-/** How a request started: an icon and its name. */
+/**
+ * How a request started: an icon and its name. The app shows a person their
+ * own requests, so Web reads "Web form", as the web says it to them.
+ */
 export function SourceLabel({
   source,
   className,
@@ -85,7 +92,7 @@ export function SourceLabel({
         className="size-3.5 text-muted-foreground"
       />
       <Text className={cn('text-sm text-muted-foreground', className)}>
-        {SOURCE_LABEL[source]}
+        {source === 'WEB' ? 'Web form' : SOURCE_LABEL[source]}
       </Text>
     </View>
   );

@@ -376,6 +376,8 @@ describe('NotificationFeed', () => {
     expect(
       await screen.findByText('New reply on ticket #1001'),
     ).toBeOnTheScreen();
+    // The retry's settled state lands on the next tick: inside act.
+    await act(() => new Promise((done) => setTimeout(done, 0)));
   });
 
   it('loads the next page by its cursor', async () => {

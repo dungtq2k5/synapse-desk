@@ -1,4 +1,4 @@
-import { CheckIcon } from 'lucide-react-native';
+import { CheckIcon, type LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -100,20 +100,25 @@ export function SheetLabel({ children }: { children: string }) {
   );
 }
 
-/** An action in a sheet, which closes it. */
+/** An action in a sheet, which closes it; an icon before it when given. */
 export function SheetAction({
   label,
+  icon,
+  role = 'button',
   onPress,
 }: {
   label: string;
+  icon?: LucideIcon;
+  role?: 'button' | 'link';
   onPress: () => void;
 }) {
   return (
     <Pressable
-      role="button"
+      role={role}
       onPress={onPress}
-      className="h-12 w-full flex-row items-center px-4 active:bg-accent"
+      className="h-12 w-full flex-row items-center gap-3 px-4 active:bg-accent"
     >
+      {icon && <Icon as={icon} className="size-4 text-popover-foreground" />}
       <Text className="text-sm text-popover-foreground">{label}</Text>
     </Pressable>
   );

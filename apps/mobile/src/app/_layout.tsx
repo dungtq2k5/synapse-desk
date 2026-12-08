@@ -74,6 +74,7 @@ function Screens() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="tickets/[ticketId]" />
         <Stack.Screen name="notification-settings" />
+        <Stack.Screen name="new-ticket" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />

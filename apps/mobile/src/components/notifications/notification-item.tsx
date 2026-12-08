@@ -11,7 +11,7 @@ import {
   UserIcon,
 } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { MARK_DARK, MARK_LIGHT } from '@/components/brand/mark-svg';
@@ -126,9 +126,11 @@ export function spokenName(notification: NotificationResponseDto): string {
 /**
  * One notification, as the web's feed row: pressing it marks it read and
  * opens its request, when it's about one; its actions in a sheet; and a
- * checkbox to select it.
+ * checkbox to select it. Its callbacks take the notification's id, so the
+ * feed passes the same ones to every row, and a row renders again only when
+ * its own props change.
  */
-export function NotificationItem({
+export const NotificationItem = memo(function NotificationItem({
   notification,
   onMarkRead,
   onArchive,
@@ -138,12 +140,12 @@ export function NotificationItem({
 }: {
   notification: NotificationResponseDto;
   /** `quiet`: opening it, which says nothing. */
-  onMarkRead: (quiet?: boolean) => void;
-  onArchive: () => void;
+  onMarkRead: (id: string, quiet?: boolean) => unknown;
+  onArchive: (id: string) => unknown;
   selected: boolean;
   /** The selection is full: this one can't join it. */
   selectDisabled: boolean;
-  onSelect: (selected: boolean) => void;
+  onSelect: (id: string, selected: boolean) => void;
 }) {
   const [actions, setActions] = useState(false);
   const unread = !notification.readAt;
@@ -151,7 +153,7 @@ export function NotificationItem({
   const route = notificationRoute(notification);
 
   const open = () => {
-    if (unread) onMarkRead(true);
+    if (unread) void onMarkRead(notification.id, true);
     if (route) router.push(route);
   };
   const act = (action: () => void) => {
@@ -172,7 +174,7 @@ export function NotificationItem({
           accessibilityLabel={`Select ${notification.title}`}
           checked={selected}
           disabled={selectDisabled}
-          onCheckedChange={onSelect}
+          onCheckedChange={(on) => onSelect(notification.id, on)}
         />
       </View>
       <Pressable
@@ -244,13 +246,16 @@ export function NotificationItem({
         {unread && (
           <SheetAction
             label="Mark as read"
-            onPress={() => act(() => onMarkRead())}
+            onPress={() => act(() => void onMarkRead(notification.id))}
           />
         )}
         {!notification.archivedAt && (
-          <SheetAction label="Archive" onPress={() => act(onArchive)} />
+          <SheetAction
+            label="Archive"
+            onPress={() => act(() => void onArchive(notification.id))}
+          />
         )}
       </Sheet>
     </View>
   );
-}
+});

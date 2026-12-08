@@ -23,7 +23,7 @@ import {
   SettingsIcon,
   type LucideIcon,
 } from 'lucide-react-native';
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -95,13 +95,16 @@ export function NotificationFeed() {
     setFilters(next);
     setSelected(new Set());
   };
-  const toggle = (id: string, on: boolean) =>
-    setSelected((current) => {
-      const next = new Set(current);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+  const toggle = useCallback(
+    (id: string, on: boolean) =>
+      setSelected((current) => {
+        const next = new Set(current);
+        if (on) next.add(id);
+        else next.delete(id);
+        return next;
+      }),
+    [],
+  );
   const chooseType = (type: NotificationType | undefined) => {
     setChoosingType(false);
     change({ ...filters, type });
@@ -312,11 +315,9 @@ export function NotificationFeed() {
                         selected.size >= MAX_SELECTION &&
                         !selected.has(notification.id)
                       }
-                      onSelect={(on) => toggle(notification.id, on)}
-                      onMarkRead={(quiet) =>
-                        void actions.markRead(notification.id, quiet)
-                      }
-                      onArchive={() => void actions.archive(notification.id)}
+                      onSelect={toggle}
+                      onMarkRead={actions.markRead}
+                      onArchive={actions.archive}
                     />
                   </Fragment>
                 ))}
