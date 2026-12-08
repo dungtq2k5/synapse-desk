@@ -11,7 +11,7 @@ The decision behind the mechanism is [ADR 0003](../decisions/0003-bullmq-over-ne
 | Job | Cron | Service | Steps, in order |
 | :--- | :--- | :--- | :--- |
 | `LEDGER_HOURLY` | `0 * * * *` | ingestion | `discarded-draft-sweep`, `quota-reconcile` |
-| `LEDGER_DAILY` | `0 2 * * *` | ingestion | `chunk-usage-projection`, `ai-generation-rollup`, `document-flags` |
+| `LEDGER_DAILY` | `0 2 * * *` | ingestion | `chunk-usage-projection`, `ai-generation-rollup`, `document-flags`, `conflict-sweep` |
 | `ANALYTICS_DAILY` | `0 2 * * *` | ticket | `ticket-rollup` |
 | `AUTH_HOURLY` | `0 * * * *` | auth | `invitations-expiry` |
 | `AUTH_DAILY` | `0 3 * * *` | auth | `expired-records` |
