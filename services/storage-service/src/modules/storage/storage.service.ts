@@ -246,7 +246,9 @@ export class StorageService {
    * 5. the head sniffed against the declared type when 4096 bytes have arrived
    *    OR the body has ended — a mismatch writes nothing;
    * 6. the body streamed into the bucket, counted, and cut one byte past the
-   *    ceiling.
+   *    ceiling;
+   * 7. the record rewritten with the counted size, which confirm holds the
+   *    object to.
    *
    * Every failure after step 3 consumes the record and deletes any partial
    * object, so a refused ingest leaves neither a record nor an object behind.
@@ -287,19 +289,17 @@ export class StorageService {
     // **Before the fetch**, so a crash mid-stream leaves an orphan under
     // `pending/` that confirm refuses — never a confirmable object nobody
     // authorized.
-    await this.pending.put(
-      {
-        objectPath,
-        committedPath,
-        organizationId,
-        actorId,
-        purpose,
-        contentType: request.contentType,
-        sizeBytes: request.sizeBytes,
-        originalFileName: request.originalFileName,
-      },
-      this.uploadTtlSeconds,
-    );
+    const record = {
+      objectPath,
+      committedPath,
+      organizationId,
+      actorId,
+      purpose,
+      contentType: request.contentType,
+      sizeBytes: request.sizeBytes,
+      originalFileName: request.originalFileName,
+    };
+    await this.pending.put(record, this.uploadTtlSeconds);
 
     const file = this.firebase.bucket.file(objectPath);
     let writeStarted = false;
@@ -317,6 +317,16 @@ export class StorageService {
             resumable: false,
           });
         },
+      );
+
+      // **The landed size replaces the claimed one**, keeping the same expiry.
+      // The claim came from the source's metadata (a mail provider's), and
+      // confirm refuses anything over the recorded size: a body larger than
+      // claimed but inside the ceiling was counted here, by this service, so
+      // it is what the record vouches for.
+      await this.pending.put(
+        { ...record, sizeBytes },
+        Math.max(1, Math.ceil((expiresAt.getTime() - Date.now()) / 1000)),
       );
 
       return {
@@ -418,6 +428,29 @@ export class StorageService {
 
     const [metadata] = await file.getMetadata();
     const contentType = metadata.contentType ?? pending.contentType;
+    // `metadata.size` is typed `string | number | undefined` by the SDK (GCS
+    // returns it as a string over JSON), so it is normalized rather than
+    // trusted to be a number.
+    const sizeBytes = Number(metadata.size ?? 0);
+
+    // **The declared size is a ceiling, enforced on what was STORED.** The
+    // emulator's upload takes any body, and nothing before this line has
+    // measured one. The purpose's cap is checked as well as the declaration,
+    // for a record that somehow declared past it; a caller's narrower ceiling
+    // (a tenant's attachment limit, a plan's) was checked against the
+    // declaration at presign, so it holds here through this one comparison.
+    // Deleted and the record kept, as for a type mismatch below: the caller
+    // can upload the right file to the same path.
+    const policyMax = PURPOSE_POLICY[pending.purpose].maxSizeBytes;
+    if (exceedsLimit(sizeBytes, Math.min(pending.sizeBytes, policyMax))) {
+      await file.delete({ ignoreNotFound: true });
+      throw new RpcException({
+        code: status.INVALID_ARGUMENT,
+        message: exceedsLimit(sizeBytes, policyMax)
+          ? `The file is larger than ${pending.purpose} uploads allow (${policyMax} bytes)`
+          : `The file is larger than its declared size (${pending.sizeBytes} bytes)`,
+      });
+    }
 
     // The one point in the whole flow where the server can see the bytes.
     //
@@ -478,12 +511,8 @@ export class StorageService {
       // about to delete.
       objectPath: pending.committedPath,
       // The REAL values from the object, not the ones the client declared at
-      // presign. Those were a hint for the policy check; these are what is
-      // actually stored, and the caller writes them into its own row.
-      // `metadata.size` is typed `string | number | undefined` by the SDK
-      // (GCS returns it as a string over JSON), so it is normalized rather than
-      // trusted to be a number.
-      sizeBytes: Number(metadata.size ?? 0),
+      // presign; the caller writes them into its own row.
+      sizeBytes,
       contentType,
     };
   }

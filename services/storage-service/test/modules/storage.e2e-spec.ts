@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { RpcException } from '@nestjs/microservices';
 import { Socket } from 'node:net';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import { faultInjector } from '@synapsedesk/testing/fault';
@@ -12,6 +13,7 @@ import {
 import {
   INGEST_TIMEOUT_MS,
   MAX_ATTACHMENT_BYTES,
+  MAX_AVATAR_BYTES,
   organizationIdFromObjectPath,
   systemContext,
 } from '@synapsedesk/contracts';
@@ -681,6 +683,111 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
         ),
       ).resolves.toBeDefined();
     });
+
+    // ------------------------------------------- the size, as stored
+
+    /** The error a refused call raised, as `{ code, message }`. */
+    const refusal = (call: Promise<unknown>) =>
+      call.then(
+        () => {
+          throw new Error('expected a refusal');
+        },
+        (error: RpcException) => error.getError(),
+      );
+
+    /** A real PNG of exactly `bytes` bytes: the signature head, then padding. */
+    const pngOf = (bytes: number) =>
+      Buffer.concat([PNG_BYTES, Buffer.alloc(bytes - PNG_BYTES.length, 0x41)]);
+
+    it('11. REFUSES an object larger than DECLARED, deletes it, and keeps the record', async () => {
+      // The client declares the size, and the emulator's upload (a real
+      // bucket's too, without the signed range) takes any body. Confirm is
+      // the first moment the size is measured.
+      const presigned = await storage.presignUpload(
+        avatarRequest({ sizeBytes: 1024 }),
+        caller(),
+      );
+      await putBytes(presigned.objectPath, 'image/png', pngOf(1025));
+
+      expect(
+        await refusal(
+          storage.confirmUpload(
+            { objectPath: presigned.objectPath, expectedPurposes: [] },
+            caller(),
+          ),
+        ),
+      ).toEqual({
+        code: status.INVALID_ARGUMENT,
+        message: expect.stringContaining(
+          'larger than its declared size (1024 bytes)',
+        ),
+      });
+
+      const [stillThere] = await fx.firebase.bucket
+        .file(presigned.objectPath)
+        .exists();
+      expect(stillThere).toBe(false);
+      expect(await pendingStore.get(presigned.objectPath)).not.toBeNull();
+
+      // The record kept is what lets the right file go to the same path.
+      await putBytes(presigned.objectPath, 'image/png', pngOf(1024));
+      await expect(
+        storage.confirmUpload(
+          { objectPath: presigned.objectPath, expectedPurposes: [] },
+          caller(),
+        ),
+      ).resolves.toEqual(expect.objectContaining({ sizeBytes: 1024 }));
+    });
+
+    it("12. REFUSES an object within its declaration but over the PURPOSE's limit, and deletes it", async () => {
+      // Presign can't record a declaration past the cap, so the record is
+      // written directly: what a store holding a bad record would answer.
+      const presigned = await storage.presignUpload(avatarRequest(), caller());
+      const record = (await pendingStore.get(presigned.objectPath))!;
+      await pendingStore.put(
+        { ...record, sizeBytes: MAX_AVATAR_BYTES * 2 },
+        60,
+      );
+      await putBytes(
+        presigned.objectPath,
+        'image/png',
+        pngOf(MAX_AVATAR_BYTES + 1),
+      );
+
+      expect(
+        await refusal(
+          storage.confirmUpload(
+            { objectPath: presigned.objectPath, expectedPurposes: [] },
+            caller(),
+          ),
+        ),
+      ).toEqual({
+        code: status.INVALID_ARGUMENT,
+        message: expect.stringContaining(
+          `larger than AVATAR uploads allow (${MAX_AVATAR_BYTES} bytes)`,
+        ),
+      });
+
+      const [stillThere] = await fx.firebase.bucket
+        .file(presigned.objectPath)
+        .exists();
+      expect(stillThere).toBe(false);
+    });
+
+    it('13. ACCEPTS an object of exactly the declared size', async () => {
+      const presigned = await storage.presignUpload(
+        avatarRequest({ sizeBytes: 4096 }),
+        caller(),
+      );
+      await putBytes(presigned.objectPath, 'image/png', pngOf(4096));
+
+      await expect(
+        storage.confirmUpload(
+          { objectPath: presigned.objectPath, expectedPurposes: [] },
+          caller(),
+        ),
+      ).resolves.toEqual(expect.objectContaining({ sizeBytes: 4096 }));
+    });
   });
 
   // ---------------------------------------------------------- read URLs
@@ -1195,6 +1302,27 @@ describe('Ingesting an object from a URL (e2e)', () => {
         .file(ingested.objectPath)
         .getMetadata();
       expect(Number(metadata.size)).toBe(big.length);
+    });
+
+    it('**a body larger than CLAIMED but inside the ceiling still confirms**', async () => {
+      // A mail provider's size is a claim this service never checked; the
+      // count is its own. Confirm holds the object to the counted size, so
+      // the attachment isn't refused for being larger than someone said.
+      openHatch();
+      const body = Buffer.concat([PNG_BYTES, Buffer.alloc(10_000, 0x41)]);
+      source.route('/under-claimed.png', { body });
+
+      const ingested = await ingest({
+        sizeBytes: 100,
+        sourceUrl: source.url('/under-claimed.png'),
+      });
+
+      await expect(
+        storage.confirmUpload(
+          { objectPath: ingested.objectPath, expectedPurposes: [] },
+          caller(),
+        ),
+      ).resolves.toEqual(expect.objectContaining({ sizeBytes: body.length }));
     });
 
     it('**a 302 to the same server is followed**, and a second one too', async () => {
