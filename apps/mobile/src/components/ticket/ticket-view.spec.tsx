@@ -8,11 +8,15 @@ import {
   type TicketResponseDto,
 } from '@synapsedesk/api-client';
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { TicketView } from './ticket-view';
 
 jest.mock('@synapsedesk/api-client', () => ({
@@ -21,10 +25,15 @@ jest.mock('@synapsedesk/api-client', () => ({
   useMessagesControllerListV1: jest.fn(),
   useTicketsControllerGetV1: jest.fn(),
   useTicketsControllerListStatusChangesV1: jest.fn(),
+  useMessageFeedbackControllerOwnV1: jest.fn(() => ({ data: undefined })),
 }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn() },
   usePathname: () => '/tickets/t1',
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual<object>('react-native-safe-area-context'),
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 jest.mock('@/lib/realtime', () => ({
   useRealtime: () => ({ socket: null, ready: false, lost: false }),
@@ -106,13 +115,19 @@ function given(data: TicketResponseDto | Error, messages = [aiMessage]) {
   } as never);
 }
 
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>
+    {children}
+  </QueryClientProvider>
+);
+
 beforeEach(() => jest.clearAllMocks());
 
 describe('TicketView', () => {
   it('offers the requester a person after an answer the documents didn’t have', async () => {
     jest.mocked(ticketsControllerEscalateV1).mockResolvedValue({} as never);
     given(ticket());
-    await render(<TicketView ticketId="t1" />);
+    await render(<TicketView ticketId="t1" />, { wrapper });
 
     expect(
       screen.getByText(
@@ -128,7 +143,7 @@ describe('TicketView', () => {
 
   it('offers no person once the support team has it', async () => {
     given(ticket({ status: 'ESCALATED' }));
-    await render(<TicketView ticketId="t1" />);
+    await render(<TicketView ticketId="t1" />, { wrapper });
 
     expect(
       screen.getByText(
@@ -140,7 +155,7 @@ describe('TicketView', () => {
 
   it('says a closed ticket is closed, with no reply box', async () => {
     given(ticket({ status: 'CLOSED' }));
-    await render(<TicketView ticketId="t1" />);
+    await render(<TicketView ticketId="t1" />, { wrapper });
 
     expect(screen.getByText('This ticket is closed.')).toBeOnTheScreen();
     expect(screen.queryByTestId('reply')).toBeNull();
@@ -148,7 +163,7 @@ describe('TicketView', () => {
 
   it('gives one answer for a ticket that’s gone or not the viewer’s', async () => {
     given(new ApiError(404, null));
-    await render(<TicketView ticketId="t1" />);
+    await render(<TicketView ticketId="t1" />, { wrapper });
 
     expect(screen.getByText('We can’t find that ticket')).toBeOnTheScreen();
   });
@@ -159,7 +174,7 @@ describe('TicketView', () => {
       error: new TypeError('Network request failed'),
       refetch: mockTicketRefetch,
     } as never);
-    await render(<TicketView ticketId="t1" />);
+    await render(<TicketView ticketId="t1" />, { wrapper });
 
     expect(screen.getByText('Couldn’t load this request')).toBeOnTheScreen();
     expect(
@@ -167,5 +182,135 @@ describe('TicketView', () => {
     ).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('Try again'));
     expect(mockTicketRefetch).toHaveBeenCalled();
+  });
+  it('shows a requester the ticket’s details in a sheet', async () => {
+    given(
+      ticket({
+        status: 'ESCALATED',
+        currentAssigneeId: 'maya',
+        assignee: { id: 'maya', fullName: 'Maya Chen' },
+        currentDepartmentId: 'd1',
+        department: { id: 'd1', name: 'People Operations' },
+        createdAt: '2026-12-08T09:12:00Z',
+        updatedAt: '2026-12-08T09:30:00Z',
+        escalatedAt: '2026-12-08T09:15:00Z',
+        resolvedAt: null,
+      } as Partial<TicketResponseDto>),
+    );
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    await fireEvent.press(screen.getByTestId('ticket-details'));
+    const sheet = screen.getByLabelText('Ticket #1051');
+    for (const text of [
+      'Assignee',
+      'Maya Chen',
+      'People Operations',
+      'Resolved',
+      '—',
+    ]) {
+      expect(within(sheet).getByText(text)).toBeOnTheScreen();
+    }
+    // The status, and the row for when it was escalated.
+    expect(within(sheet).getAllByText('Escalated')).toHaveLength(2);
+    await fireEvent.press(within(sheet).getByLabelText('Close'));
+    expect(screen.queryByLabelText('Ticket #1051')).toBeNull();
+  });
+
+  it('says a ticket is unassigned, in no department, in its details', async () => {
+    given(ticket({ currentDepartmentId: null }));
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    await fireEvent.press(screen.getByTestId('ticket-details'));
+    const sheet = screen.getByLabelText('Ticket #1051');
+    expect(within(sheet).getByText('Unassigned')).toBeOnTheScreen();
+    expect(within(sheet).getByLabelText('Department: —')).toBeOnTheScreen();
+  });
+
+  it('asks Helpful? under an AI answer, but not one that was removed', async () => {
+    given(ticket(), [
+      aiMessage,
+      { ...aiMessage, id: 'ai2', redactedAt: '2026-10-10T09:40:00Z' },
+    ]);
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    expect(screen.getAllByText('Helpful?')).toHaveLength(1);
+  });
+
+  it('offers Edit on the person’s own message while its window is open', async () => {
+    const mine = (id: string, editableUntil: string | null) =>
+      ({
+        id,
+        content: `Message ${id}`,
+        isAiGenerated: false,
+        isInternalNote: false,
+        senderId: 'priya',
+        sender: { id: 'priya', fullName: 'Priya Shah' },
+        attachments: [],
+        redactedAt: null,
+        editedAt: null,
+        editableUntil,
+        createdAt: '2026-10-10T09:32:00Z',
+      }) as unknown as MessageResponseDto;
+    const later = new Date(Date.now() + 10 * 60_000).toISOString();
+    const earlier = new Date(Date.now() - 60_000).toISOString();
+    given(ticket(), [mine('m1', later), mine('m2', earlier), mine('m3', null)]);
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    expect(screen.getAllByTestId('edit-message')).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId('edit-message'));
+    expect(screen.getByTestId('edit-box')).toHaveProp('value', 'Message m1');
+    expect(screen.queryByTestId('edit-message')).toBeNull();
+  });
+
+  it('counts new entries in a pill while the reader is scrolled up', async () => {
+    given(ticket(), [aiMessage]);
+    const view = await render(<TicketView ticketId="t1" />, { wrapper });
+    const scrolled = (y: number) =>
+      fireEvent.scroll(screen.getByTestId('thread'), {
+        nativeEvent: {
+          contentOffset: { y },
+          contentSize: { height: 2000 },
+          layoutMeasurement: { height: 800 },
+        },
+      });
+
+    await scrolled(100);
+    given(ticket(), [aiMessage, { ...aiMessage, id: 'ai2' }]);
+    await view.rerender(<TicketView ticketId="t1" />);
+    expect(screen.getByText('1 new message')).toBeOnTheScreen();
+
+    await act(() => fireEvent.press(screen.getByTestId('new-messages')));
+    expect(screen.queryByTestId('new-messages')).toBeNull();
+  });
+
+  it('shows no pill for entries that arrive at the bottom, and clears it there', async () => {
+    given(ticket(), [aiMessage]);
+    const view = await render(<TicketView ticketId="t1" />, { wrapper });
+    given(ticket(), [aiMessage, { ...aiMessage, id: 'ai2' }]);
+    await view.rerender(<TicketView ticketId="t1" />);
+    expect(screen.queryByTestId('new-messages')).toBeNull();
+
+    await fireEvent.scroll(screen.getByTestId('thread'), {
+      nativeEvent: {
+        contentOffset: { y: 0 },
+        contentSize: { height: 2000 },
+        layoutMeasurement: { height: 800 },
+      },
+    });
+    given(ticket(), [
+      aiMessage,
+      { ...aiMessage, id: 'ai2' },
+      { ...aiMessage, id: 'ai3' },
+    ]);
+    await view.rerender(<TicketView ticketId="t1" />);
+    expect(screen.getByText('1 new message')).toBeOnTheScreen();
+    await fireEvent.scroll(screen.getByTestId('thread'), {
+      nativeEvent: {
+        contentOffset: { y: 1200 },
+        contentSize: { height: 2000 },
+        layoutMeasurement: { height: 800 },
+      },
+    });
+    expect(screen.queryByTestId('new-messages')).toBeNull();
   });
 });

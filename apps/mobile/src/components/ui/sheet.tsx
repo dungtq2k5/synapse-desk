@@ -1,14 +1,16 @@
-import { CheckIcon, type LucideIcon } from 'lucide-react-native';
+import { CheckIcon, XIcon, type LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 
 /**
  * A bottom sheet, as design 13 draws Sort: a handle, the title, then its rows,
  * over a scrim. A modal named by its title; tapping the scrim or Back closes
- * it. Scrolls when its rows don't fit.
+ * it, and so does its Close button when it has one (`closable`). Scrolls when
+ * its rows don't fit.
  *
  * @example
  * <Sheet title="Type" open={open} onClose={() => setOpen(false)}>
@@ -19,11 +21,13 @@ export function Sheet({
   title,
   open,
   onClose,
+  closable = false,
   children,
 }: {
   title: string;
   open: boolean;
   onClose: () => void;
+  closable?: boolean;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -39,7 +43,9 @@ export function Sheet({
       <View className="flex-1 justify-end">
         <Pressable
           testID="sheet-scrim"
-          accessibilityLabel="Close"
+          // Back closes the sheet for a screen reader; the scrim is for touch.
+          accessible={false}
+          importantForAccessibility="no"
           onPress={onClose}
           className="absolute inset-0 bg-overlay"
         />
@@ -51,13 +57,23 @@ export function Sheet({
           style={{ paddingBottom: 24 + insets.bottom }}
         >
           <View className="h-1 w-8 rounded-full bg-muted-foreground" />
-          <View className="w-full py-2 pl-4 pr-2">
+          <View className="w-full flex-row items-center py-2 pl-4 pr-2">
             <Text
               role="heading"
-              className="text-base font-semibold tracking-[-0.08px] text-popover-foreground"
+              className="flex-1 text-base font-semibold tracking-[-0.08px] text-popover-foreground"
             >
               {title}
             </Text>
+            {closable && (
+              <Button
+                variant="ghost"
+                size="icon"
+                accessibilityLabel="Close"
+                onPress={onClose}
+              >
+                <Icon as={XIcon} className="size-4 text-popover-foreground" />
+              </Button>
+            )}
           </View>
           <ScrollView className="w-full">{children}</ScrollView>
         </View>

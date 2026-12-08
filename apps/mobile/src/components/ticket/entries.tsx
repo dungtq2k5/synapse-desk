@@ -69,6 +69,8 @@ export function PersonEntry({
   removed,
   attachments,
   markdown,
+  actions,
+  editor,
   children,
 }: {
   mine: boolean;
@@ -83,6 +85,10 @@ export function PersonEntry({
   attachments?: AttachmentResponseDto[];
   /** An agent's words render as Markdown; a requester's stay as typed. */
   markdown?: boolean;
+  /** What the reader may do to it (Edit), beside the header, not in it. */
+  actions?: ReactNode;
+  /** In place of the text while it's being edited. */
+  editor?: ReactNode;
   children: string;
 }) {
   const author = mine ? 'You' : (name ?? 'Unknown user');
@@ -113,6 +119,7 @@ export function PersonEntry({
               mine && !note && 'justify-end',
             )}
           >
+            {mine && !note && actions}
             {note && (
               <View className="flex-row items-center gap-1">
                 <Icon as={LockIcon} className="size-3.5" />
@@ -136,9 +143,14 @@ export function PersonEntry({
               </>
             )}
             <Time at={at} edited={editedAt} />
+            {(!mine || note) && actions && (
+              <View className="ml-auto">{actions}</View>
+            )}
           </View>
           {removed ? (
             <Removed />
+          ) : editor ? (
+            editor
           ) : markdown ? (
             <Markdown>{children}</Markdown>
           ) : (
@@ -328,10 +340,13 @@ export function AiMessage({
   message,
   perspective,
   askAPerson,
+  feedback,
 }: {
   message: MessageResponseDto;
   perspective: Perspective;
   askAPerson?: ReactNode;
+  /** Helpful?, under the sources. */
+  feedback?: ReactNode;
 }) {
   const status = message.answerStatus;
   const citations = message.citations ?? [];
@@ -349,6 +364,7 @@ export function AiMessage({
       {status === 'DOC_ANSWER' && citations.length > 0 && (
         <Citations citations={citations} />
       )}
+      {!message.redactedAt && feedback}
       {status === 'DOC_MISSING' && (
         <Footer icon={SearchXIcon}>{FOOTER.DOC_MISSING[perspective]}</Footer>
       )}

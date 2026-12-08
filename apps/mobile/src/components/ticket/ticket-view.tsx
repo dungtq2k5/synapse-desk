@@ -4,11 +4,16 @@ import {
   useMessagesControllerListV1,
   useTicketsControllerGetV1,
   useTicketsControllerListStatusChangesV1,
+  type MessageResponseDto,
   type TicketResponseDto,
 } from '@synapsedesk/api-client';
 import { router } from 'expo-router';
-import { CircleAlertIcon, UsersIcon } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronDownIcon,
+  CircleAlertIcon,
+  UsersIcon,
+} from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   type NativeScrollEvent,
@@ -26,11 +31,15 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/lib/auth';
-import { buildThread, lastNonAnswerId } from '@synapsedesk/client-logic';
+import { cn } from '@/lib/utils';
+import { Sheet } from '@/components/ui/sheet';
 import {
+  absoluteTime,
   BEFORE_ESCALATION,
-  THREAD_PAGE,
+  buildThread,
   isAgent,
+  lastNonAnswerId,
+  THREAD_PAGE,
 } from '@synapsedesk/client-logic';
 import { Composer } from './composer';
 import {
@@ -42,6 +51,7 @@ import {
   PersonEntry,
   type Perspective,
 } from './entries';
+import { AiFeedback, EditButton, Editor, useBefore } from './message-tools';
 import { PushOfferCard } from './push-offer-card';
 import { useLiveTicket } from './use-live-ticket';
 
@@ -202,165 +212,323 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
     .filter((id) => id !== viewerId)
     .map((id) => names.get(id) ?? 'Someone');
 
-  // New entries scroll into view when the reader is at the bottom.
+  // New entries scroll into view when the reader is at the bottom;
+  // otherwise a pill counts them, as the web's.
   const scroll = useRef<KeyboardAwareScrollViewRef>(null);
   const atBottom = useRef(true);
+  const seen = useRef(entries.length);
+  const [unseen, setUnseen] = useState(0);
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
     atBottom.current =
       contentOffset.y + layoutMeasurement.height >= contentSize.height - 48;
+    if (atBottom.current) setUnseen(0);
   };
+  useEffect(() => {
+    const added = entries.length - seen.current;
+    seen.current = entries.length;
+    if (added > 0 && !atBottom.current) setUnseen((count) => count + added);
+  }, [entries.length]);
+  const [details, setDetails] = useState(false);
 
   return (
-    <KeyboardAwareScrollView
-      ref={scroll}
-      style={{ flex: 1 }}
-      keyboardShouldPersistTaps="handled"
-      bottomOffset={24}
-      onScroll={onScroll}
-      scrollEventThrottle={100}
-      onContentSizeChange={() => {
-        if (atBottom.current) scroll.current?.scrollToEnd({ animated: true });
-      }}
-    >
-      <View className="gap-4 p-4">
-        <View className="gap-2">
-          <Text
-            role="heading"
-            testID="ticket-title"
-            className="text-2xl font-semibold tracking-tight"
+    <View className="flex-1">
+      <KeyboardAwareScrollView
+        testID="thread"
+        ref={scroll}
+        style={{ flex: 1 }}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={24}
+        onScroll={onScroll}
+        scrollEventThrottle={100}
+        onContentSizeChange={() => {
+          if (atBottom.current) scroll.current?.scrollToEnd({ animated: true });
+        }}
+      >
+        <View className="gap-4 p-4">
+          <View className="gap-2">
+            <Text
+              role="heading"
+              testID="ticket-title"
+              className="text-2xl font-semibold tracking-tight"
+            >
+              {ticket.title}
+            </Text>
+            <View className="flex-row flex-wrap items-center gap-2">
+              <StatusBadge status={ticket.status} />
+              <PriorityBadge priority={ticket.priority} />
+            </View>
+            <Button
+              testID="ticket-details"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onPress={() => setDetails(true)}
+            >
+              <Text>Details</Text>
+              <Icon as={ChevronDownIcon} className="size-4" />
+            </Button>
+          </View>
+
+          <View
+            accessibilityLabel="Conversation"
+            accessibilityLiveRegion="polite"
+            className="gap-3"
           >
-            {ticket.title}
+            {entries.map((entry) => {
+              switch (entry.kind) {
+                case 'description':
+                  return (
+                    <PersonEntry
+                      key={entry.id}
+                      mine={entry.mine}
+                      name={ticket.author?.fullName ?? null}
+                      unknown={!ticket.author}
+                      role="Requester"
+                      at={ticket.createdAt}
+                      attachments={ticket.attachments}
+                    >
+                      {ticket.description}
+                    </PersonEntry>
+                  );
+                case 'message': {
+                  const message = entry.message;
+                  return message.isAiGenerated ? (
+                    <AiMessage
+                      key={entry.id}
+                      message={message}
+                      perspective={perspective}
+                      askAPerson={offerFor === entry.id ? askButton : undefined}
+                      feedback={
+                        <AiFeedback
+                          messageId={message.id}
+                          cited={(message.citations ?? []).length > 0}
+                        />
+                      }
+                    />
+                  ) : (
+                    <ThreadMessage
+                      key={entry.id}
+                      ticket={ticket}
+                      message={message}
+                      mine={entry.mine}
+                    />
+                  );
+                }
+                case 'pending':
+                  return (
+                    <PendingEntry
+                      key={entry.id}
+                      pending={entry.pending}
+                      onRetry={() => live.retry(entry.pending.clientMessageId)}
+                    />
+                  );
+                case 'answer':
+                  return (
+                    <LiveAnswerEntry
+                      key={entry.id}
+                      answer={entry.answer}
+                      perspective={perspective}
+                      onStop={() => live.stop(entry.answer.streamId)}
+                      askAPerson={offerFor === entry.id ? askButton : undefined}
+                    />
+                  );
+                case 'notice':
+                  return (
+                    <NoticeEntry
+                      key={entry.id}
+                      notice={entry.notice}
+                      perspective={perspective}
+                    />
+                  );
+              }
+            })}
+            {answering === 'waiting' && (
+              <AnsweringEntry at={ticket.createdAt} />
+            )}
+            {answering === 'timed-out' && (
+              // No answer and no word of one: the failed answer, with the
+              // person on offer.
+              <LiveAnswerEntry
+                answer={{
+                  streamId: 'opening',
+                  text: '',
+                  startedAt: ticket.createdAt,
+                  state: 'failed',
+                }}
+                perspective={perspective}
+                onStop={() => undefined}
+                askAPerson={askButton}
+              />
+            )}
+            {messages.isPending && (
+              <ActivityIndicator accessibilityLabel="Loading conversation" />
+            )}
+          </View>
+
+          {typers.length > 0 && (
+            <Text className="text-sm text-muted-foreground">
+              {typers.join(', ')} {typers.length === 1 ? 'is' : 'are'} typing…
+            </Text>
+          )}
+
+          {deleted || closed || !(requester || holder) ? (
+            <Text className="rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground">
+              {deleted
+                ? 'This ticket is deleted.'
+                : closed
+                  ? 'This ticket is closed.'
+                  : 'Only the assignee can reply or add notes.'}
+            </Text>
+          ) : (
+            <>
+              {requester && <PushOfferCard />}
+              <Composer onSend={live.send} onTyping={live.signalTyping} />
+            </>
+          )}
+        </View>
+      </KeyboardAwareScrollView>
+      {unseen > 0 && (
+        <Button
+          testID="new-messages"
+          variant="secondary"
+          size="sm"
+          className="absolute bottom-4 self-center rounded-full shadow-md"
+          onPress={() => {
+            scroll.current?.scrollToEnd({ animated: true });
+            setUnseen(0);
+          }}
+        >
+          <Icon as={ChevronDownIcon} className="size-4" />
+          <Text>
+            {unseen} new {unseen === 1 ? 'message' : 'messages'}
           </Text>
-          <View className="flex-row flex-wrap items-center gap-2">
-            <StatusBadge status={ticket.status} />
-            <PriorityBadge priority={ticket.priority} />
+        </Button>
+      )}
+      <Sheet
+        title={`Ticket #${ticket.ticketNumber}`}
+        open={details}
+        onClose={() => setDetails(false)}
+        closable
+      >
+        <Details ticket={ticket} />
+      </Sheet>
+    </View>
+  );
+}
+
+const when = (at: string | null) => (at ? absoluteTime(at) : '—');
+
+/**
+ * The ticket's details, as the web gives a requester them: status, priority,
+ * who has it and in which department, and when it was created, last updated,
+ * escalated and resolved ("—" when it hasn't been).
+ */
+export function Details({ ticket }: { ticket: TicketResponseDto }) {
+  const rows: [string, ReactNode][] = [
+    ['Status', <StatusBadge key="s" status={ticket.status} />],
+    ['Priority', <PriorityBadge key="p" priority={ticket.priority} />],
+    [
+      'Assignee',
+      !ticket.currentAssigneeId ? (
+        <Text className="text-sm text-muted-foreground">Unassigned</Text>
+      ) : (
+        <Text
+          className={cn('text-sm', !ticket.assignee && 'text-muted-foreground')}
+        >
+          {ticket.assignee?.fullName ?? 'Unknown user'}
+        </Text>
+      ),
+    ],
+    [
+      'Department',
+      !ticket.currentDepartmentId ? (
+        '—'
+      ) : ticket.department?.name ? (
+        ticket.department.name
+      ) : (
+        <Text className="text-sm text-muted-foreground">
+          Unknown department
+        </Text>
+      ),
+    ],
+    ['Created', when(ticket.createdAt)],
+    ['Updated', when(ticket.updatedAt)],
+    ['Escalated', when(ticket.escalatedAt)],
+    ['Resolved', when(ticket.resolvedAt)],
+  ];
+  return (
+    <View className="w-full gap-3 px-4 py-2">
+      {rows.map(([term, value]) => (
+        <View
+          key={term}
+          accessible
+          accessibilityLabel={
+            typeof value === 'string' ? `${term}: ${value}` : undefined
+          }
+          className="flex-row items-center gap-4"
+        >
+          <Text className="w-24 text-sm text-muted-foreground">{term}</Text>
+          <View className="min-w-0 flex-1 items-start">
+            {typeof value === 'string' ? (
+              <Text className="text-sm text-popover-foreground">{value}</Text>
+            ) : (
+              value
+            )}
           </View>
         </View>
+      ))}
+    </View>
+  );
+}
 
-        <View
-          accessibilityLabel="Conversation"
-          accessibilityLiveRegion="polite"
-          className="gap-3"
-        >
-          {entries.map((entry) => {
-            switch (entry.kind) {
-              case 'description':
-                return (
-                  <PersonEntry
-                    key={entry.id}
-                    mine={entry.mine}
-                    name={ticket.author?.fullName ?? null}
-                    unknown={!ticket.author}
-                    role="Requester"
-                    at={ticket.createdAt}
-                    attachments={ticket.attachments}
-                  >
-                    {ticket.description}
-                  </PersonEntry>
-                );
-              case 'message': {
-                const message = entry.message;
-                return message.isAiGenerated ? (
-                  <AiMessage
-                    key={entry.id}
-                    message={message}
-                    perspective={perspective}
-                    askAPerson={offerFor === entry.id ? askButton : undefined}
-                  />
-                ) : (
-                  <PersonEntry
-                    key={entry.id}
-                    mine={entry.mine}
-                    name={message.sender?.fullName ?? null}
-                    unknown={Boolean(message.senderId) && !message.sender}
-                    role={
-                      message.senderId === ticket.authorId
-                        ? 'Requester'
-                        : 'Support agent'
-                    }
-                    at={message.createdAt}
-                    editedAt={message.editedAt}
-                    note={message.isInternalNote}
-                    removed={Boolean(message.redactedAt)}
-                    attachments={message.attachments}
-                    markdown={message.senderId !== ticket.authorId}
-                  >
-                    {message.content}
-                  </PersonEntry>
-                );
-              }
-              case 'pending':
-                return (
-                  <PendingEntry
-                    key={entry.id}
-                    pending={entry.pending}
-                    onRetry={() => live.retry(entry.pending.clientMessageId)}
-                  />
-                );
-              case 'answer':
-                return (
-                  <LiveAnswerEntry
-                    key={entry.id}
-                    answer={entry.answer}
-                    perspective={perspective}
-                    onStop={() => live.stop(entry.answer.streamId)}
-                    askAPerson={offerFor === entry.id ? askButton : undefined}
-                  />
-                );
-              case 'notice':
-                return (
-                  <NoticeEntry
-                    key={entry.id}
-                    notice={entry.notice}
-                    perspective={perspective}
-                  />
-                );
-            }
-          })}
-          {answering === 'waiting' && <AnsweringEntry at={ticket.createdAt} />}
-          {answering === 'timed-out' && (
-            // No answer and no word of one: the failed answer, with the
-            // person on offer.
-            <LiveAnswerEntry
-              answer={{
-                streamId: 'opening',
-                text: '',
-                startedAt: ticket.createdAt,
-                state: 'failed',
-              }}
-              perspective={perspective}
-              onStop={() => undefined}
-              askAPerson={askButton}
-            />
-          )}
-          {messages.isPending && (
-            <ActivityIndicator accessibilityLabel="Loading conversation" />
-          )}
-        </View>
-
-        {typers.length > 0 && (
-          <Text className="text-sm text-muted-foreground">
-            {typers.join(', ')} {typers.length === 1 ? 'is' : 'are'} typing…
-          </Text>
-        )}
-
-        {deleted || closed || !(requester || holder) ? (
-          <Text className="rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground">
-            {deleted
-              ? 'This ticket is deleted.'
-              : closed
-                ? 'This ticket is closed.'
-                : 'Only the assignee can reply or add notes.'}
-          </Text>
-        ) : (
-          <>
-            {requester && <PushOfferCard />}
-            <Composer onSend={live.send} onTyping={live.signalTyping} />
-          </>
-        )}
-      </View>
-    </KeyboardAwareScrollView>
+/**
+ * A person's stored message, with Edit on the viewer's own while the
+ * server's `editableUntil` is ahead; Edit swaps the text for the editor.
+ */
+function ThreadMessage({
+  ticket,
+  message,
+  mine,
+}: {
+  ticket: TicketResponseDto;
+  message: MessageResponseDto;
+  mine: boolean;
+}) {
+  const editable = useBefore(message.editableUntil);
+  const redacted = Boolean(message.redactedAt);
+  const [editing, setEditing] = useState(false);
+  const fromRequester = message.senderId === ticket.authorId;
+  return (
+    <PersonEntry
+      mine={mine}
+      name={message.sender?.fullName ?? null}
+      unknown={Boolean(message.senderId) && !message.sender}
+      role={fromRequester ? 'Requester' : 'Support agent'}
+      at={message.createdAt}
+      editedAt={message.editedAt}
+      note={message.isInternalNote}
+      removed={redacted}
+      attachments={message.attachments}
+      markdown={!fromRequester}
+      actions={
+        editable && !redacted && !editing ? (
+          <EditButton onPress={() => setEditing(true)} />
+        ) : undefined
+      }
+      editor={
+        editing ? (
+          <Editor
+            ticketId={ticket.id}
+            message={message}
+            onDone={() => setEditing(false)}
+            onCancel={() => setEditing(false)}
+          />
+        ) : undefined
+      }
+    >
+      {message.content}
+    </PersonEntry>
   );
 }
 
