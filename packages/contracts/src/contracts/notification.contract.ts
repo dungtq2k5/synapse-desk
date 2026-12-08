@@ -312,6 +312,9 @@ export const NOTIFICATION_TYPE_VALUES: NotificationType[] =
 /** The catch-all key in `notification_preferences` — RDM Table 25. */
 export const PREFERENCE_WILDCARD_TYPE = '*';
 
+/** A preference row's type: one notification type, or every one (`*`). */
+export type PreferenceType = NotificationType | typeof PREFERENCE_WILDCARD_TYPE;
+
 export enum NotificationPriority {
   /**
    * Declared by RDM Table 23 and still inert — nothing branches on it, so it
@@ -598,13 +601,15 @@ export type NotificationRealtimePayload = {
   occurredAt: string;
 };
 
+/** A state change a notification goes through: the client renders them differently. */
+export type NotificationStateChange = 'read' | 'archived';
+
 /** A read/archive state change, fanned to every socket the user has open. */
 export type NotificationReadPayload = {
   recipientId: string;
   /** The rows affected. Empty when the change was "mark everything read". */
   notificationIds: string[];
-  /** `read` or `archived` — the client renders them differently. */
-  change: 'read' | 'archived';
+  change: NotificationStateChange;
   /** The authoritative unread total, so a client never has to compute it. */
   unreadCount: number;
   /**

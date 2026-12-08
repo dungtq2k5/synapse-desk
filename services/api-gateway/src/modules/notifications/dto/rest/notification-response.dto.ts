@@ -5,8 +5,8 @@ import {
   NotificationResourceType,
   NotificationType,
   PreferenceSource,
-  PREFERENCE_WILDCARD_TYPE,
   type DevicePlatform,
+  type PreferenceType,
 } from '@synapsedesk/contracts';
 
 /**
@@ -84,7 +84,7 @@ export class MarkReadResponseDto {
 
 export class PreferenceResponseDto {
   /** The event this preference is for, or `'*'` for the catch-all row. */
-  type!: NotificationType | typeof PREFERENCE_WILDCARD_TYPE;
+  type!: PreferenceType;
   /** The transport this preference governs. */
   channel!: NotificationChannel;
   isEnabled!: boolean;

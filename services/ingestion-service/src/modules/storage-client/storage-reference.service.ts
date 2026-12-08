@@ -18,6 +18,8 @@ import {
   StorageServiceClient,
   requireProtoTimestamp,
   resolveReadUrl,
+  type PresignedUpload,
+  uploadMethodOf,
 } from '@synapsedesk/grpc-proto';
 import {
   isStorageObjectPath,
@@ -36,26 +38,6 @@ import { formatErrorMsg, NATS_CLIENT } from '@synapsedesk/nest-common';
  * broken" rather than as a timeout.
  */
 const DOWNLOAD_DEADLINE_MS = 120_000;
-
-/**
- * Stays here rather than moving to a mapper: despite the `export`, the only
- * reference in the repo is `presignDocument`'s return type in this same file.
- * auth-service and ticket-service declare it identically, in the same position,
- * and neither module has a mapper file — so relocating this one would cost the
- * symmetry between three parallel wrappers and buy nothing.
- *
- * The `export` is worth keeping regardless: it is the shape a caller receives,
- * and an un-exported return type is one that cannot be named at a call site.
- */
-export type PresignedUpload = {
-  uploadUrl: string;
-  /** `PUT` or `POST`: storage-service's `upload_method`. */
-  uploadMethod: string;
-  /** What the upload must send, exactly: storage-service's `upload_headers`. */
-  uploadHeaders: Record<string, string>;
-  objectPath: string;
-  expiresAt: Date;
-};
 
 /**
  * ingestion-service's view of storage — presign, confirm, resolve, and the
@@ -119,7 +101,7 @@ export class StorageReferenceService implements OnModuleInit {
 
     return {
       uploadUrl: response.uploadUrl,
-      uploadMethod: response.uploadMethod,
+      uploadMethod: uploadMethodOf(response.uploadMethod),
       uploadHeaders: response.uploadHeaders,
       objectPath: response.objectPath,
       expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),

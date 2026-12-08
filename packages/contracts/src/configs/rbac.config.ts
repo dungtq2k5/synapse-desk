@@ -91,6 +91,26 @@ export function isPermissionCode(code: string): code is PermissionCode {
 }
 
 /**
+ * The codes that make someone an agent: ticket-service's rule for who sees
+ * internal notes and works the queue. An agent scoped to their own queue holds
+ * `ticket.message.moderate` without `ticket.read.all`; holding neither makes
+ * somebody a requester.
+ */
+export const AGENT_PERMISSION_CODES = [
+  'ticket.read.all',
+  'ticket.message.moderate',
+] as const satisfies readonly PermissionCode[];
+
+/**
+ * Whether these permissions make someone an agent.
+ *
+ * @example holdsAgentPermission(['ticket.read.all']) // true
+ */
+export function holdsAgentPermission(codes: readonly string[]): boolean {
+  return AGENT_PERMISSION_CODES.some((code) => codes.includes(code));
+}
+
+/**
  * Human-readable labels written to `permissions.name`. Drives the role-editor
  * UI (`GET /permissions`), which groups rows by the `target` prefix of the code.
  */

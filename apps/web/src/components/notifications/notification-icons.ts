@@ -1,4 +1,4 @@
-import type { NotificationType } from '@synapsedesk/client-logic';
+import type { NotificationType } from '@synapsedesk/contracts';
 import {
   ArrowLeftRightIcon,
   CircleDotIcon,
@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-/** Each notification type's icon, beside the labels `NOTIFICATION_TYPES` holds. */
+/** Each notification type's icon, beside the labels `NOTIFICATION_TYPE_DISPLAY` holds. */
 export const NOTIFICATION_ICONS: Record<NotificationType, LucideIcon> = {
   'ticket.assigned': UserPlusIcon,
   'ticket.reassigned': ArrowLeftRightIcon,

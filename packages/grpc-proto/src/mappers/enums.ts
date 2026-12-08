@@ -33,11 +33,9 @@ import {
   TicketSource,
   TicketStatus,
   RetrievalDegradation,
-} from '@synapsedesk/contracts';
-import {
   WebhookDeliveryStatus,
   WebhookDisabledCode,
-} from '@synapsedesk/nest-common';
+} from '@synapsedesk/contracts';
 import {
   AiModelTier as ProtoAiModelTier,
   Gender as ProtoGender,

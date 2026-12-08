@@ -11,7 +11,7 @@
 
 import type { MimeType } from './mime.config';
 import { TICKET_PRIORITIES, TicketStatus } from './ticket.config';
-import { AuditAction, AuditResourceType } from '../contracts/audit.contract';
+import { AUDIT_ACTIONS, AuditResourceType } from '../contracts/audit.contract';
 
 /**
  * The export queue and its job name, declared once.
@@ -176,7 +176,7 @@ export const EXPORT_FILTER_VALUES: Partial<Record<string, readonly string[]>> =
   {
     status: Object.values(TicketStatus),
     priority: TICKET_PRIORITIES,
-    action: Object.values(AuditAction),
+    action: AUDIT_ACTIONS,
     resourceType: Object.values(AuditResourceType),
   };
 

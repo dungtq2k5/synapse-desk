@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
-import { CallerContext, NotificationReadPayload } from '@synapsedesk/contracts';
+import {
+  CallerContext,
+  NotificationReadPayload,
+  NotificationStateChange,
+} from '@synapsedesk/contracts';
 import { requireActor, requireTenant } from '@synapsedesk/nest-common';
 import {
   ListNotificationsRequest,
@@ -235,7 +239,7 @@ export class FeedService {
   private async applyState(
     id: string,
     context: CallerContext,
-    change: 'read' | 'archived',
+    change: NotificationStateChange,
   ): Promise<MarkReadResponse> {
     const recipientId = requireActor(context);
 
@@ -270,7 +274,7 @@ export class FeedService {
     recipientId: string,
     updated: number,
     notificationIds: string[],
-    change: 'read' | 'archived',
+    change: NotificationStateChange,
   ): Promise<MarkReadResponse> {
     const { count: unreadCount, countedAt } = await this.countUnread(context);
 

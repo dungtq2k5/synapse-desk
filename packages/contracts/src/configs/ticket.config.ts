@@ -109,6 +109,36 @@ export function canTransition(from: TicketStatus, to: TicketStatus): boolean {
 }
 
 /**
+ * How many messages an AI prompt carries from a thread: its tail. A long
+ * thread is prompt tokens charged on every generation, and the tail is what a
+ * reply answers; a normal support conversation fits whole.
+ */
+export const AI_TRANSCRIPT_TURNS = 40;
+
+/** Who said a transcript turn, as the model reads it. */
+export type ConversationRole = 'user' | 'assistant';
+
+/**
+ * A message's role in a transcript: the AI's and the system's (no sender)
+ * are the assistant's, a person's is the user's.
+ *
+ * @example transcriptRole({ isAiGenerated: false, senderId: 'u1' }) // 'user'
+ */
+export function transcriptRole(message: {
+  isAiGenerated: boolean;
+  senderId?: string | null;
+}): ConversationRole {
+  return message.isAiGenerated || !message.senderId ? 'assistant' : 'user';
+}
+
+/**
+ * The reason ticket-service and the gateways record when the AI budget cap
+ * escalates a ticket in place of an answer. Clients match it to say why.
+ */
+export const AT_CAP_REASON =
+  'Escalated automatically: the workspace is at its AI budget cap';
+
+/**
  * Statuses that mean "this ticket is finished".
  *
  * Named rather than inlined as `status === RESOLVED || status === CLOSED`,

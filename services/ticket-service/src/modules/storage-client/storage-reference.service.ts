@@ -19,6 +19,8 @@ import {
   StorageServiceClient,
   requireProtoTimestamp,
   resolveReadUrl,
+  type PresignedUpload,
+  uploadMethodOf,
 } from '@synapsedesk/grpc-proto';
 import {
   INGEST_DEADLINE_MS,
@@ -34,16 +36,6 @@ import {
   NATS_CLIENT,
   requireActor,
 } from '@synapsedesk/nest-common';
-
-export type PresignedUpload = {
-  uploadUrl: string;
-  /** `PUT` or `POST`: storage-service's `upload_method`. */
-  uploadMethod: string;
-  /** What the upload must send, exactly: storage-service's `upload_headers`. */
-  uploadHeaders: Record<string, string>;
-  objectPath: string;
-  expiresAt: Date;
-};
 
 /**
  * Longer than a normal RPC because this one moves bytes — the same figure
@@ -134,7 +126,7 @@ export class StorageReferenceService implements OnModuleInit {
 
     return {
       uploadUrl: response.uploadUrl,
-      uploadMethod: response.uploadMethod,
+      uploadMethod: uploadMethodOf(response.uploadMethod),
       uploadHeaders: response.uploadHeaders,
       objectPath: response.objectPath,
       expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
@@ -229,7 +221,7 @@ export class StorageReferenceService implements OnModuleInit {
 
     return {
       uploadUrl: response.uploadUrl,
-      uploadMethod: response.uploadMethod,
+      uploadMethod: uploadMethodOf(response.uploadMethod),
       uploadHeaders: response.uploadHeaders,
       objectPath: response.objectPath,
       expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),

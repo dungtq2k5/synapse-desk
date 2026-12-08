@@ -26,6 +26,7 @@ import {
   NOTIFICATION_TYPE_VALUES,
   NotificationType,
   PREFERENCE_WILDCARD_TYPE,
+  type PreferenceType,
 } from '@synapsedesk/contracts';
 import {
   ListNotificationsQueryDto,
@@ -115,9 +116,7 @@ export function toPreferenceResponseDto(
  * preference key and no notification may carry it — see `notification.proto`.
  * So the string check survives here and only here.
  */
-function asPreferenceType(
-  value: string,
-): NotificationType | typeof PREFERENCE_WILDCARD_TYPE | null {
+function asPreferenceType(value: string): PreferenceType | null {
   if (value === PREFERENCE_WILDCARD_TYPE) return PREFERENCE_WILDCARD_TYPE;
 
   return NOTIFICATION_TYPE_VALUES.includes(value as NotificationType)

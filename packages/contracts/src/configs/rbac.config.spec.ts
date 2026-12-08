@@ -1,4 +1,5 @@
 import {
+  holdsAgentPermission,
   isPermissionCode,
   SYSTEM_ROLE_PERMISSIONS,
   SystemRoleName,
@@ -39,5 +40,13 @@ describe('isPermissionCode', () => {
   it('knows a current code and not a retired or unknown one', () => {
     expect(isPermissionCode('department.read')).toBe(true);
     expect(isPermissionCode('ticket.teleport')).toBe(false);
+  });
+});
+
+describe('holdsAgentPermission', () => {
+  it('either agent code makes an agent; neither makes a requester', () => {
+    expect(holdsAgentPermission(['ticket.read.all'])).toBe(true);
+    expect(holdsAgentPermission(['ticket.message.moderate'])).toBe(true);
+    expect(holdsAgentPermission(['ticket.create'])).toBe(false);
   });
 });

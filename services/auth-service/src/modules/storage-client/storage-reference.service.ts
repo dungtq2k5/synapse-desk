@@ -11,6 +11,8 @@ import {
   StoragePurpose as ProtoStoragePurpose,
   StorageServiceClient,
   requireProtoTimestamp,
+  type PresignedUpload,
+  uploadMethodOf,
 } from '@synapsedesk/grpc-proto';
 import {
   isStorageObjectPath,
@@ -20,16 +22,6 @@ import {
 } from '@synapsedesk/contracts';
 import { withHttpStatus } from '@synapsedesk/core';
 import { formatErrorMsg, NATS_CLIENT } from '@synapsedesk/nest-common';
-
-export type PresignedUpload = {
-  uploadUrl: string;
-  /** `PUT` or `POST`: storage-service's `upload_method`. */
-  uploadMethod: string;
-  /** What the upload must send, exactly: storage-service's `upload_headers`. */
-  uploadHeaders: Record<string, string>;
-  objectPath: string;
-  expiresAt: Date;
-};
 
 /**
  * auth-service's view of storage — presign, confirm, resolve, and the
@@ -78,7 +70,7 @@ export class StorageReferenceService implements OnModuleInit {
 
     return {
       uploadUrl: response.uploadUrl,
-      uploadMethod: response.uploadMethod,
+      uploadMethod: uploadMethodOf(response.uploadMethod),
       uploadHeaders: response.uploadHeaders,
       objectPath: response.objectPath,
       expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),

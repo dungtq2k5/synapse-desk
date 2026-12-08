@@ -17,14 +17,14 @@ import {
   NotificationPriority,
   type CallerContext,
   type CreateInAppNotificationCommand,
+  WebhookDeliveryStatus,
+  WebhookDisabledCode,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
 import {
   AuditPublisher,
   WEBHOOK_DISABLE_AFTER_FAILURES,
   WEBHOOK_SIGNATURE_HEADER,
-  WebhookDeliveryStatus,
-  WebhookDisabledCode,
   verifyWebhookSignature,
 } from '@synapsedesk/nest-common';
 import { E2eFixture, bootstrapE2eTest } from '../utils/bootstrap';

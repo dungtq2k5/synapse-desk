@@ -10,6 +10,7 @@ import {
   type DocumentFlagType,
   type OcrLanguage,
 } from '@synapsedesk/contracts';
+import type { UploadMethod } from '@synapsedesk/grpc-proto';
 
 /** The part of a document's newest ingestion attempt a list row needs. */
 export class LatestIngestionJobResponseDto {
@@ -109,7 +110,7 @@ export class PresignDocumentResponseDto {
    * How to send the bytes to `uploadUrl`, with `uploadHeaders`: `PUT` to a
    * signed URL, or `POST` to the local Storage emulator.
    */
-  uploadMethod!: 'PUT' | 'POST';
+  uploadMethod!: UploadMethod;
   /**
    * The headers to send with the bytes, exactly as given: `Content-Type`, and
    * on a real bucket `x-goog-content-length-range`, signed into the URL so

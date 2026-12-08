@@ -33,11 +33,9 @@ import {
   TICKET_PRIORITIES,
   TicketSource,
   TicketStatus,
-} from '@synapsedesk/contracts';
-import {
   WebhookDeliveryStatus,
   WebhookDisabledCode,
-} from '@synapsedesk/nest-common';
+} from '@synapsedesk/contracts';
 import { AnswerStatus as ProtoRagAnswerStatus } from './generated/synapsedesk/rag/rag';
 import { MessageAnswerStatus as ProtoMessageAnswerStatus } from './generated/synapsedesk/ticket/message';
 import {

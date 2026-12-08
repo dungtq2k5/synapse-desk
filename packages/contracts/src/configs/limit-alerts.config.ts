@@ -17,6 +17,8 @@
  * wants the level alarm below.
  */
 
+import { QUOTA_ALERT_THRESHOLDS } from './ai-pricing.config';
+
 /**
  * The dimensions that have an "approaching" state at all.
  *
@@ -50,7 +52,7 @@ export type LimitAlertDimension = (typeof LIMIT_ALERT_DIMENSIONS)[number];
  * A tenant who learns their storage warnings arrive at 80/95/100 and their
  * budget warnings at different numbers has to hold two models of one product.
  */
-export const LIMIT_ALERT_THRESHOLDS = [80, 95, 100] as const;
+export const LIMIT_ALERT_THRESHOLDS = QUOTA_ALERT_THRESHOLDS;
 
 /**
  * How far a level must FALL below a threshold before that threshold re-arms.

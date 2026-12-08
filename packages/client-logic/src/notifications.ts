@@ -1,15 +1,17 @@
-import type {
-  NotificationResponseDto,
-  NotificationResponseDtoType,
-} from '@synapsedesk/api-client';
+import type { NotificationResponseDto } from '@synapsedesk/api-client';
+import type { NotificationType } from '@synapsedesk/contracts';
 import { calendarDay } from './format';
 
-export type NotificationType = NonNullable<NotificationResponseDtoType>;
-export type NotificationGroup =
-  'Tickets' | 'Usage and billing' | 'Integrations';
+/** The groups the screens sort notification types into, in their order. */
+export const NOTIFICATION_GROUPS = [
+  'Tickets',
+  'Usage and billing',
+  'Integrations',
+] as const;
+export type NotificationGroup = (typeof NOTIFICATION_GROUPS)[number];
 
 /** Each type as the screens show it: label, group and description. */
-export const NOTIFICATION_TYPES: Record<
+export const NOTIFICATION_TYPE_DISPLAY: Record<
   NotificationType,
   {
     label: string;
@@ -70,16 +72,11 @@ export const NOTIFICATION_TYPES: Record<
   },
 };
 
-export const NOTIFICATION_GROUPS: NotificationGroup[] = [
-  'Tickets',
-  'Usage and billing',
-  'Integrations',
-];
-
 /** The types a person may hear about: the administrator's groups need `organization.update`. */
 export function typesFor(administrator: boolean): NotificationType[] {
-  return (Object.keys(NOTIFICATION_TYPES) as NotificationType[]).filter(
-    (type) => administrator || NOTIFICATION_TYPES[type].group === 'Tickets',
+  return (Object.keys(NOTIFICATION_TYPE_DISPLAY) as NotificationType[]).filter(
+    (type) =>
+      administrator || NOTIFICATION_TYPE_DISPLAY[type].group === 'Tickets',
   );
 }
 

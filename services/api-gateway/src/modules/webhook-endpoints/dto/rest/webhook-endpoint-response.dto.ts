@@ -1,10 +1,10 @@
 /** @file What the webhook management routes return. */
 
-import type { NotificationType } from '@synapsedesk/contracts';
 import type {
+  NotificationType,
   WebhookDeliveryStatus,
   WebhookDisabledCode,
-} from '@synapsedesk/nest-common';
+} from '@synapsedesk/contracts';
 
 export class WebhookEndpointResponseDto {
   readonly id!: string;

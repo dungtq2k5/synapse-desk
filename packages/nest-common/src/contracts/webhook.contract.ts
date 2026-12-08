@@ -94,20 +94,6 @@ export function verifyWebhookSignature(
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-/**
- * A delivery attempt's terminal-or-not state — persisted on
- * `webhook_deliveries.status`, so it is an enum (§7.3: a persisted domain
- * value gets one) with a proto twin and a bridge.
- */
-export enum WebhookDeliveryStatus {
-  /** Queued, or between retries. */
-  PENDING = 'PENDING',
-  /** The receiver answered 2xx. */
-  DELIVERED = 'DELIVERED',
-  /** Every attempt exhausted; the receiver never accepted it. */
-  FAILED = 'FAILED',
-}
-
 // ---------------------------------------------------------------- Operation
 
 /**
@@ -185,13 +171,3 @@ export const MAX_WEBHOOK_DESCRIPTION_LENGTH = 500;
  * one place they cannot.
  */
 export const WEBHOOK_DELIVERY_LIMIT = { DEFAULT: 50, MAX: 100 } as const;
-
-/**
- * Why WE disabled an endpoint, as data beside `disabledReason`'s sentence.
- * Persisted on `webhook_endpoints.disabled_code`; null when the tenant
- * disabled it themselves.
- */
-export enum WebhookDisabledCode {
-  /** `WEBHOOK_DISABLE_AFTER_FAILURES` deliveries in a row failed. */
-  CONSECUTIVE_FAILURES = 'CONSECUTIVE_FAILURES',
-}

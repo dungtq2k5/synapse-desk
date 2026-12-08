@@ -35,10 +35,10 @@ import { useViewer } from '@/hooks/use-viewer';
 import {
   dayHeading,
   NOTIFICATION_GROUPS,
-  NOTIFICATION_TYPES,
+  NOTIFICATION_TYPE_DISPLAY,
   typesFor,
-  type NotificationType,
 } from '@synapsedesk/client-logic';
+import type { NotificationType } from '@synapsedesk/contracts';
 import { announce } from '@/lib/toast';
 import { actorName } from './bell';
 import { NotificationItem } from './notification-item';
@@ -170,7 +170,7 @@ export function NotificationFeed() {
             <SelectItem value={ALL}>All types</SelectItem>
             {NOTIFICATION_GROUPS.map((group) => {
               const types = typesFor(can('organization.update')).filter(
-                (type) => NOTIFICATION_TYPES[type].group === group,
+                (type) => NOTIFICATION_TYPE_DISPLAY[type].group === group,
               );
               if (types.length === 0) return null;
               return (
@@ -178,7 +178,7 @@ export function NotificationFeed() {
                   <SelectLabel>{group}</SelectLabel>
                   {types.map((type) => (
                     <SelectItem key={type} value={type}>
-                      {NOTIFICATION_TYPES[type].label}
+                      {NOTIFICATION_TYPE_DISPLAY[type].label}
                     </SelectItem>
                   ))}
                 </SelectGroup>

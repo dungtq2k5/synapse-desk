@@ -16,7 +16,12 @@
 
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
-import { AnalyticsGranularity, Mean, Rate } from '@synapsedesk/contracts';
+import {
+  ANALYTICS_GRANULARITIES,
+  AnalyticsGranularity,
+  Mean,
+  Rate,
+} from '@synapsedesk/contracts';
 
 /** A `date` column as `YYYY-MM-DD` — never a locale-formatted string. */
 export function toIsoDay(day: Date): string {
@@ -75,8 +80,7 @@ export function bucketKey(
 export function granularityOf(value: string | undefined): AnalyticsGranularity {
   const granularity = value as AnalyticsGranularity | undefined;
 
-  return granularity &&
-    Object.values(AnalyticsGranularity).includes(granularity)
+  return granularity && ANALYTICS_GRANULARITIES.includes(granularity)
     ? granularity
     : AnalyticsGranularity.DAY;
 }

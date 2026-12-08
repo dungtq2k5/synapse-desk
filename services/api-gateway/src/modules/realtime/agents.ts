@@ -1,4 +1,8 @@
-import type { JwtPayload, OrgRoom } from '@synapsedesk/contracts';
+import {
+  holdsAgentPermission,
+  type JwtPayload,
+  type OrgRoom,
+} from '@synapsedesk/contracts';
 
 /**
  * Whether this caller works the queue: a holder of `ticket.read.all` or
@@ -10,11 +14,7 @@ import type { JwtPayload, OrgRoom } from '@synapsedesk/contracts';
  * API, so they join neither the agents' room nor a ticket's internal room.
  */
 export function isAgent(user: JwtPayload): boolean {
-  return (
-    !user.isSuperAdmin &&
-    (user.permissionCodes.includes('ticket.read.all') ||
-      user.permissionCodes.includes('ticket.message.moderate'))
-  );
+  return !user.isSuperAdmin && holdsAgentPermission(user.permissionCodes);
 }
 
 /**

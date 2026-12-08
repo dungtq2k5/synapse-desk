@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { AnswerStatus } from '@synapsedesk/contracts';
 import { UserReferenceResponseDto } from '../../../../common/dto/rest/reference-response.dto';
+import type { UploadMethod } from '@synapsedesk/grpc-proto';
 
 /**
  * One passage an AI answer cited.
@@ -129,7 +130,7 @@ export class PresignAttachmentResponseDto {
    * How to send the bytes to `uploadUrl`, with `uploadHeaders`: `PUT` to a
    * signed URL, or `POST` to the local Storage emulator.
    */
-  uploadMethod!: 'PUT' | 'POST';
+  uploadMethod!: UploadMethod;
   /**
    * The headers to send with the bytes, exactly as given: `Content-Type`, and
    * on a real bucket `x-goog-content-length-range`, signed into the URL so

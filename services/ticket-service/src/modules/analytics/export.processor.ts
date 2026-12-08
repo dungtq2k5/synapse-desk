@@ -457,7 +457,7 @@ export class ExportProcessor extends WorkerHost {
 
     const response = await fetch(presigned.uploadUrl, {
       // PUT to a signed URL; POST to the local Storage emulator.
-      method: presigned.uploadMethod || 'PUT',
+      method: presigned.uploadMethod,
       // As given: on a real bucket they include the signed size range, and a
       // PUT without it fails the signature.
       headers: presigned.uploadHeaders,

@@ -508,8 +508,11 @@ export const MAX_FINANCE_RANGE_DAYS = 366;
  * in `details.overLimit[].dimension`. Seats are auth's to count; storage and
  * documents are the gateway's, from ingestion's usage.
  */
-export const OVER_LIMIT_DIMENSIONS = ['SEATS', 'STORAGE', 'DOCUMENTS'] as const;
-export type OverLimitDimension = (typeof OVER_LIMIT_DIMENSIONS)[number];
+export type OverLimitDimension = Uppercase<PlanLimitDimension>;
+export const OVER_LIMIT_DIMENSIONS: readonly OverLimitDimension[] =
+  PLAN_LIMIT_DIMENSIONS.map(
+    (dimension) => dimension.toUpperCase() as OverLimitDimension,
+  );
 
 /** One limit a plan would break, as `details.overLimit` carries it. */
 export interface OverLimitItem {
