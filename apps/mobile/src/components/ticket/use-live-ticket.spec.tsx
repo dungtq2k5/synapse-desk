@@ -1,5 +1,6 @@
 import {
   messagesControllerCreateV1,
+  notificationsControllerMarkManyReadV1,
   ticketsControllerMarkReadV1,
 } from '@synapsedesk/api-client';
 import { CLIENT_EVENTS, REALTIME_EVENTS } from '@synapsedesk/contracts';
@@ -11,6 +12,7 @@ import { useLiveTicket } from './use-live-ticket';
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
   messagesControllerCreateV1: jest.fn(),
+  notificationsControllerMarkManyReadV1: jest.fn(),
   ticketsControllerMarkReadV1: jest.fn(),
 }));
 
@@ -48,10 +50,13 @@ beforeEach(() => {
   mockHandlers.clear();
   mockId = 0;
   jest.mocked(ticketsControllerMarkReadV1).mockResolvedValue({} as never);
+  jest
+    .mocked(notificationsControllerMarkManyReadV1)
+    .mockResolvedValue({} as never);
 });
 
 describe('useLiveTicket', () => {
-  it('joins the room once ready, marks it read, and leaves on the way out', async () => {
+  it('joins the room once ready, marks it and its notifications read, and leaves on the way out', async () => {
     const { unmount } = await renderHook(
       () => useLiveTicket('t1', { invokeAi: false }),
       { wrapper },
@@ -61,6 +66,12 @@ describe('useLiveTicket', () => {
       ticketId: 't1',
     });
     expect(ticketsControllerMarkReadV1).toHaveBeenCalledWith('t1', {});
+    // Its notifications too: an unread one would take in the next reply,
+    // grouped, and push nothing for it.
+    expect(notificationsControllerMarkManyReadV1).toHaveBeenCalledWith({
+      resourceType: 'TICKET',
+      resourceId: 't1',
+    });
     await unmount();
     expect(mockSocket.emit).toHaveBeenCalledWith(CLIENT_EVENTS.ticketLeave, {
       ticketId: 't1',

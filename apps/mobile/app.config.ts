@@ -107,10 +107,13 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'automatic',
   android: {
     package: PACKAGE,
+    // FCM's registration token, for push, comes from this project.
+    googleServicesFile: './google-services.json',
   },
   plugins: [
     'expo-router',
     'expo-web-browser',
+    'expo-notifications',
     [
       'expo-font',
       {

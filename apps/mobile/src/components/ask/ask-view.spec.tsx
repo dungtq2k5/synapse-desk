@@ -12,7 +12,12 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { registerForPush } from '@/lib/push';
 import { AskView } from './ask-view';
+
+jest.mock('@/lib/push', () => ({
+  registerForPush: jest.fn(() => Promise.resolve(true)),
+}));
 
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
@@ -102,6 +107,20 @@ describe('AskView', () => {
       title: 'When does it reset?',
       message: 'When does it reset? I started in March.',
     });
+    // A reply is what they wait for now: the moment to ask for notifications.
+    expect(registerForPush).toHaveBeenCalledWith({ ask: true });
+  });
+
+  it('asks for notifications only once a question is sent', async () => {
+    start.mockRejectedValue(new Error('down'));
+    await renderAsk();
+    await fireEvent.changeText(screen.getByTestId('question'), 'Where is it?');
+    await fireEvent.press(screen.getByTestId('ask'));
+
+    expect(
+      await screen.findByText('Couldn’t send your question'),
+    ).toBeOnTheScreen();
+    expect(registerForPush).not.toHaveBeenCalled();
   });
 
   it('says when to try again after too many questions, keeping the question', async () => {

@@ -16,3 +16,19 @@ jest.mock('@/lib/gateway', () => ({
 jest.mock('react-native-keyboard-controller', () =>
   jest.requireActual<object>('react-native-keyboard-controller/jest'),
 );
+
+/**
+ * Notifications' native module doesn't exist under Jest either. By default
+ * nothing is allowed and nothing was tapped; a test sets what it needs.
+ */
+jest.mock('expo-notifications', () => ({
+  getPermissionsAsync: jest.fn(() =>
+    Promise.resolve({ granted: false, canAskAgain: false }),
+  ),
+  requestPermissionsAsync: jest.fn(),
+  getDevicePushTokenAsync: jest.fn(),
+  addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
+  useLastNotificationResponse: jest.fn(() => null),
+  clearLastNotificationResponseAsync: jest.fn(() => Promise.resolve()),
+  unregisterForNotificationsAsync: jest.fn(() => Promise.resolve()),
+}));

@@ -14,6 +14,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { dropPushToken, forgetDevice } from './push';
 import { onSessionEnded } from './session';
 
 /** Why the sign-in screen is showing, said above the form. */
@@ -38,7 +39,11 @@ type Auth = {
   check: () => Promise<void>;
   /** A sign-in leg finished: loads who signed in, keeping its warning. */
   signedIn: (warning?: string | null) => Promise<void>;
-  /** Ends the session on the gateway. Throws when the gateway didn't answer. */
+  /**
+   * Removes this phone from the person's pushes (never blocking: see
+   * `forgetDevice`), then ends the session on the gateway. Throws when the
+   * logout fails, leaving the person signed in.
+   */
   signOut: () => Promise<void>;
   dismissWarning: () => void;
 };
@@ -50,7 +55,9 @@ const AuthContext = createContext<Auth | null>(null);
  * `GET /users/me` with whatever the cookie jar holds: a user is signed in, a
  * 401 is signed out, anything else is "unreachable" (with the error), never
  * a silent sign-out. A session that ends on its own (a refresh failed) while
- * signed in returns to sign-in with "Your session ended". Signed out, for
+ * signed in returns to sign-in with "Your session ended"; at any time, it
+ * deletes the phone's FCM token, so the last person's pushes stop arriving
+ * though their row can't be removed. Signed out, for
  * any reason, the server-state cache is emptied: nothing one person's session
  * read outlives it.
  */
@@ -73,13 +80,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(
     () =>
-      onSessionEnded(() =>
+      onSessionEnded(() => {
+        void dropPushToken();
         setState((current) =>
           current.status === 'signed-in'
             ? { status: 'signed-out', notice: 'session-ended' }
             : current,
-        ),
-      ),
+        );
+      }),
     [],
   );
 
@@ -90,6 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signedIn: async (warning = null) =>
         setState(await whoIsSignedIn(warning)),
       signOut: async () => {
+        // While the session can still say whose phone this is.
+        await forgetDevice();
         await authControllerLogoutV1({});
         setState({ status: 'signed-out', notice: 'signed-out' });
       },

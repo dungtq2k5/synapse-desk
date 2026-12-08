@@ -4,7 +4,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { CircleAlertIcon } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, LogBox, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -12,8 +12,14 @@ import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { RealtimeProvider } from '@/lib/realtime';
+import { useOpenTappedNotification, usePushRegistration } from '@/lib/use-push';
 // Registers the session fetcher as every generated call's default, before any call.
 import '@/lib/session';
+
+// NativeWind wraps React Native's ImageBackground when it loads, which React
+// Native now reports as deprecated; the app uses no ImageBackground. Shown,
+// the development warning box sits over the menu's Sign out button.
+LogBox.ignoreLogs(['ImageBackground is deprecated']);
 
 /**
  * The root: the theme's CSS, the keyboard's insets, the server-state cache,
@@ -40,6 +46,8 @@ export default function RootLayout() {
 function Screens() {
   const { state, check } = useAuth();
   const signedIn = state.status === 'signed-in';
+  usePushRegistration(signedIn);
+  useOpenTappedNotification(signedIn);
 
   if (state.status === 'checking') {
     return (
