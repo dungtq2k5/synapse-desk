@@ -89,7 +89,9 @@ async function startHook(
       return;
     }
     void (async () => {
-      const list = await call<{ items: { id: string }[] }>(
+      const list = await call<{
+        items: { id: string; assignee: { id: string } | null }[];
+      }>(
         cookie,
         `/tickets?authorId=${requester.id}&sortBy=createdAt&sortOrder=DESC&page=1&limit=1`,
       );
@@ -97,7 +99,7 @@ async function startHook(
       if (!ticket) throw new Error(`${requester.email} has no ticket`);
       const content = `Hi, this is the support team (${Date.now()}).`;
       // Only the requester and the assignee may post: the admin takes it
-      // first. A department is required, and ticket-service only checks it
+      // first, unless it's already theirs. A department is required, and ticket-service only checks it
       // exists: the seeded admin belongs to none.
       const departments = await call<{ items: { id: string }[] }>(
         cookie,
@@ -105,10 +107,13 @@ async function startHook(
       );
       const department = departments.items[0];
       if (!department) throw new Error('The seeded tenant has no department');
-      await call(cookie, `/tickets/${ticket.id}/assign/self`, {
-        method: 'POST',
-        body: JSON.stringify({ departmentId: department.id }),
-      });
+      // A second reply in the same run finds it theirs already.
+      if (ticket.assignee?.id !== admin.id) {
+        await call(cookie, `/tickets/${ticket.id}/assign/self`, {
+          method: 'POST',
+          body: JSON.stringify({ departmentId: department.id }),
+        });
+      }
       await call(cookie, `/tickets/${ticket.id}/messages`, {
         method: 'POST',
         body: JSON.stringify({ content, isInternalNote: false }),

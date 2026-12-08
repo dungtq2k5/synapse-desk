@@ -1,7 +1,8 @@
 # Ask a question, see its conversation open with the assistant's answer on
 # its way, then see the support team's reply arrive live (the socket's
 # connection:ready and the ticket's room, end to end), then go back and find
-# the request under Requests on the navigation bar. Run by
+# the request under Requests on the navigation bar; then the next reply's
+# notification, in Alerts (subflows/notifications.yaml). Run by
 # `npm run test:e2e:mobile`, which passes HOOK_URL.
 appId: com.synapsedesk.mobile
 ---
@@ -33,3 +34,4 @@ appId: com.synapsedesk.mobile
 - extendedWaitUntil:
     visible: Where is the expenses policy?
     timeout: 15000
+- runFlow: subflows/notifications.yaml

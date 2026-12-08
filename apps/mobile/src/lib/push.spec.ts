@@ -157,7 +157,7 @@ describe('tappedTarget', () => {
   it('opens a ticket’s request', () => {
     expect(
       push().tappedTarget(tapped({ resourceType: 'TICKET', resourceId: 't1' })),
-    ).toBe('/tickets/t1');
+    ).toEqual({ href: '/tickets/t1', ticket: true });
   });
 
   it.each([
@@ -165,7 +165,10 @@ describe('tappedTarget', () => {
     [{ resourceType: 'TICKET', resourceId: '' }],
     [{ resourceType: 'TICKET' }],
     [null],
-  ])('opens nothing for %j', (data) => {
-    expect(push().tappedTarget(tapped(data))).toBeNull();
+  ])('opens the feed for %j', (data) => {
+    expect(push().tappedTarget(tapped(data))).toEqual({
+      href: '/notifications',
+      ticket: false,
+    });
   });
 });

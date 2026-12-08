@@ -1,6 +1,5 @@
 import {
   messagesControllerCreateV1,
-  notificationsControllerMarkManyReadV1,
   ticketsControllerMarkReadV1,
 } from '@synapsedesk/api-client';
 import {
@@ -12,6 +11,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { useMarkTicketNotificationsRead } from '@/lib/notifications';
 import { useRealtime, useRealtimeEvent } from '@/lib/realtime';
 import type {
   LiveAnswer,
@@ -82,17 +82,15 @@ export function useLiveTicket(
   // show the new count. An unread notification would also take in the next
   // reply as a grouped one, which pushes nothing, so the phone would stay
   // silent for it.
+  const markNotificationsRead = useMarkTicketNotificationsRead();
   const markRead = useCallback(() => {
     void ticketsControllerMarkReadV1(ticketId, {})
       .then(() =>
         queryClient.invalidateQueries({ queryKey: ['/api/v1/tickets'] }),
       )
       .catch(() => undefined);
-    void notificationsControllerMarkManyReadV1({
-      resourceType: 'TICKET',
-      resourceId: ticketId,
-    }).catch(() => undefined);
-  }, [queryClient, ticketId]);
+    markNotificationsRead(ticketId);
+  }, [queryClient, ticketId, markNotificationsRead]);
 
   // Read when opened, and again when the app comes back to the front.
   useEffect(() => {

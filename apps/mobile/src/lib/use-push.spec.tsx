@@ -77,6 +77,33 @@ describe('useOpenTappedNotification', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['started the app', true],
+    ['on the running app', false],
+  ])(
+    'opens the feed for a tap that isn’t a ticket’s, %s, with nothing under it',
+    async (_when, cold) => {
+      const latest = jest.mocked(useLastNotificationResponse);
+      const planChanged = {
+        notification: {
+          request: {
+            identifier: 'n4',
+            content: { data: { resourceType: 'ORGANIZATION' } },
+          },
+        },
+      } as unknown as NotificationResponse;
+      latest.mockReturnValue(cold ? planChanged : null);
+      const { rerender } = await renderOpener(true);
+      latest.mockReturnValue(planChanged);
+      await rerender({ signedIn: true });
+
+      expect(jest.mocked(router.navigate).mock.calls).toEqual([
+        ['/notifications'],
+      ]);
+      expect(router.push).not.toHaveBeenCalled();
+    },
+  );
+
   it('waits for the hook to know before deciding a tap started the app', async () => {
     const latest = jest.mocked(useLastNotificationResponse);
     latest.mockReturnValue(undefined);

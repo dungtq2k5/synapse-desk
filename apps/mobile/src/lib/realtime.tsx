@@ -6,6 +6,7 @@ import {
   CONNECTION_REFUSED_CODES,
   REALTIME_EVENTS,
   REALTIME_SOCKET,
+  type NotificationReadPayload,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -19,6 +20,7 @@ import {
 import { io, type Socket } from 'socket.io-client';
 import { useAuth } from './auth';
 import { GATEWAY_URL } from './gateway';
+import { refetchLists, setCount } from './notifications';
 
 type Realtime = {
   socket: Socket | null;
@@ -89,9 +91,11 @@ export function reconnectDelay(
  *   `ORGANIZATION_UNAVAILABLE`: no reconnect; the session is checked again,
  *   which shows what the gateway says.
  *   Anything else, or a second refusal in a row, waits {@link reconnectDelay}.
- * - **Events update the query cache;** they aren't a second store. The lists
- *   and the unread count are invalidated here; a ticket's screen handles its
- *   own room.
+ * - **Events update the query cache;** they aren't a second store. A ticket
+ *   event refetches the ticket lists. A new or updated notification refetches
+ *   them, the notifications and the unread count; one read elsewhere sets the
+ *   count it carries and refetches the notifications; a recount sets the
+ *   count. A ticket's screen handles its own room.
  */
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -140,6 +144,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     const arrived = () => {
       lists();
       unread();
+      refetchLists(queryClient);
     };
 
     socket.on(REALTIME_EVENTS.connectionReady, () => {
@@ -183,9 +188,19 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     // what moves the ticket's unread count and the navigation bar's.
     socket.on(REALTIME_EVENTS.notificationNew, arrived);
     socket.on(REALTIME_EVENTS.notificationUpdated, arrived);
-    // Read on this phone or another, or recounted: the bar's count.
-    socket.on(REALTIME_EVENTS.notificationRead, unread);
-    socket.on(REALTIME_EVENTS.notificationUnreadCount, unread);
+    // Read or archived on this phone or another: the count it carries.
+    socket.on(
+      REALTIME_EVENTS.notificationRead,
+      (payload: NotificationReadPayload) => {
+        setCount(queryClient, payload.unreadCount, payload.countedAt);
+        refetchLists(queryClient);
+      },
+    );
+    socket.on(
+      REALTIME_EVENTS.notificationUnreadCount,
+      (payload: { count: number; countedAt?: string }) =>
+        setCount(queryClient, payload.count, payload.countedAt),
+    );
 
     socket.connect();
     return () => {

@@ -1,0 +1,120 @@
+import { CheckIcon } from 'lucide-react-native';
+import type { ReactNode } from 'react';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '@/components/ui/icon';
+import { Text } from '@/components/ui/text';
+
+/**
+ * A bottom sheet, as design 13 draws Sort: a handle, the title, then its rows,
+ * over a scrim. A modal named by its title; tapping the scrim or Back closes
+ * it. Scrolls when its rows don't fit.
+ *
+ * @example
+ * <Sheet title="Type" open={open} onClose={() => setOpen(false)}>
+ *   <SheetOption label="All types" checked onPress={…} />
+ * </Sheet>
+ */
+export function Sheet({
+  title,
+  open,
+  onClose,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal
+      visible={open}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View className="flex-1 justify-end">
+        <Pressable
+          testID="sheet-scrim"
+          accessibilityLabel="Close"
+          onPress={onClose}
+          className="absolute inset-0 bg-overlay"
+        />
+        <View
+          role="dialog"
+          aria-modal
+          accessibilityLabel={title}
+          className="max-h-[80%] items-center rounded-t-[16px] bg-popover pt-2"
+          style={{ paddingBottom: 24 + insets.bottom }}
+        >
+          <View className="h-1 w-8 rounded-full bg-muted-foreground" />
+          <View className="w-full py-2 pl-4 pr-2">
+            <Text
+              role="heading"
+              className="text-base font-semibold tracking-[-0.08px] text-popover-foreground"
+            >
+              {title}
+            </Text>
+          </View>
+          <ScrollView className="w-full">{children}</ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/** A choice in a sheet: one of several (`radio`), the chosen one checked. */
+export function SheetOption({
+  label,
+  checked,
+  onPress,
+}: {
+  label: string;
+  checked: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      role="radio"
+      accessibilityState={{ checked }}
+      onPress={onPress}
+      className="h-12 w-full flex-row items-center gap-3 px-4 active:bg-accent"
+    >
+      <Text className="flex-1 text-sm text-popover-foreground">{label}</Text>
+      {checked && (
+        <Icon as={CheckIcon} className="size-4 text-popover-foreground" />
+      )}
+    </Pressable>
+  );
+}
+
+/** A group's label among a sheet's options, as the web's select labels one. */
+export function SheetLabel({ children }: { children: string }) {
+  return (
+    <Text className="px-4 pb-1 pt-3 text-xs font-medium text-muted-foreground">
+      {children}
+    </Text>
+  );
+}
+
+/** An action in a sheet, which closes it. */
+export function SheetAction({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      role="button"
+      onPress={onPress}
+      className="h-12 w-full flex-row items-center px-4 active:bg-accent"
+    >
+      <Text className="text-sm text-popover-foreground">{label}</Text>
+    </Pressable>
+  );
+}

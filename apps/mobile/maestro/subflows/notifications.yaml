@@ -1,0 +1,35 @@
+# From any screen but the request, signed in: the support team replies, and
+# its notification is in Alerts, unread; "Mark all as read" brings the count
+# to 0. A second reply then arrives live on the open feed (the socket's
+# notification:new), newest first and unread; opening it shows the request
+# with that reply, which reads it, so back on the feed the count is 0 again.
+# A subflow of ask-and-reply, so a run signs in no more often: sign-in allows
+# 5 attempts in 15 minutes.
+appId: com.synapsedesk.mobile
+---
+- runScript: ../scripts/agent-reply.js
+- tapOn:
+    id: tab-notifications
+- extendedWaitUntil:
+    visible: 'New reply on ticket #\d+, Unread, .*'
+    timeout: 30000
+- tapOn: Mark all as read
+- extendedWaitUntil:
+    visible: 0 unread
+    timeout: 15000
+- runScript: ../scripts/agent-reply.js
+- extendedWaitUntil:
+    visible: 'New reply on ticket #\d+, Unread, .*Just now.*'
+    timeout: 30000
+- assertVisible: 1 unread
+- tapOn:
+    text: 'New reply on ticket #\d+, Unread, .*Just now.*'
+    index: 0
+- extendedWaitUntil:
+    visible: ${output.reply}
+    timeout: 15000
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible: 0 unread
+    timeout: 15000

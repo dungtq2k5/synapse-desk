@@ -1,4 +1,3 @@
-import { useNotificationsControllerUnreadCountV1 } from '@synapsedesk/api-client';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import {
   BellIcon,
@@ -11,6 +10,7 @@ import {
 import { Pressable, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { useUnreadCount } from '@/lib/notifications';
 import { cn } from '@/lib/utils';
 
 /**
@@ -73,9 +73,7 @@ export function NavBar({
   navigateToTab,
   insets,
 }: BottomTabBarProps) {
-  const unread = badgeText(
-    useNotificationsControllerUnreadCountV1().data?.data?.count,
-  );
+  const unread = badgeText(useUnreadCount() ?? undefined);
 
   return (
     <View

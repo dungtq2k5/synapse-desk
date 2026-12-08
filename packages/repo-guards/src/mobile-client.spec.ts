@@ -13,15 +13,17 @@ import { stripComments } from '@synapsedesk/testing/strip-comments';
  *   cookie jar's refresh; a direct `fetch` would have none of it.
  * - **No color literal**, no raw primitive and no palette utility: a
  *   component's color is a semantic token, which switches with the theme.
- *   Two named exceptions, artwork as SVG strings: the lockup, and Google's
- *   "G" on its sign-in button.
- * - **The lockup is the web's**, byte for byte: the app carries the two SVGs
- *   as strings, and these are held equal to `apps/web/public/lockup-*.svg`.
+ *   Three named exceptions, artwork as SVG strings: the lockup, the mark
+ *   (a system notification's avatar), and Google's "G" on its sign-in button.
+ * - **The lockup and the mark are the web's**, byte for byte: the app
+ *   carries each one's two SVGs as strings, and these are held equal to
+ *   `apps/web/public/lockup-*.svg` and `mark-*.svg`.
  * - **Google's "G" is the web's**: the same four paths, each filled with the
  *   `color.google.*` primitive the web's button draws it in.
  */
 describe('the mobile client', () => {
   const LOCKUP = 'apps/mobile/src/components/brand/lockup-svg.ts';
+  const MARK = 'apps/mobile/src/components/brand/mark-svg.ts';
   const GOOGLE_G = 'apps/mobile/src/components/brand/google-g-svg.ts';
 
   const sources = () =>
@@ -57,7 +59,7 @@ describe('the mobile client', () => {
 
   it('**no color literal and no raw primitive** in the app', () => {
     const files = sources().filter(
-      ({ path }) => path !== LOCKUP && path !== GOOGLE_G,
+      ({ path }) => ![LOCKUP, MARK, GOOGLE_G].includes(path),
     );
     expect(files.length).toBeGreaterThan(10);
 
@@ -81,24 +83,30 @@ describe('the mobile client', () => {
     ).toEqual([]);
   });
 
-  it('**the lockup is the web’s**, both themes, byte for byte', () => {
-    const [{ text }] = readRepoFiles(LOCKUP);
-    const exports: Record<string, unknown> = {};
-    runInNewContext(
-      ts.transpileModule(text, {
-        compilerOptions: { module: ts.ModuleKind.CommonJS },
-      }).outputText,
-      { exports },
-    );
-    const web = (theme: string) =>
-      readFileSync(
-        join(REPO_ROOT, `apps/web/public/lockup-${theme}.svg`),
-        'utf8',
+  it.each([
+    ['lockup', LOCKUP, 'LOCKUP'],
+    ['mark', MARK, 'MARK'],
+  ])(
+    '**the %s is the web’s**, both themes, byte for byte',
+    (name, file, prefix) => {
+      const [{ text }] = readRepoFiles(file);
+      const exports: Record<string, unknown> = {};
+      runInNewContext(
+        ts.transpileModule(text, {
+          compilerOptions: { module: ts.ModuleKind.CommonJS },
+        }).outputText,
+        { exports },
       );
+      const web = (theme: string) =>
+        readFileSync(
+          join(REPO_ROOT, `apps/web/public/${name}-${theme}.svg`),
+          'utf8',
+        );
 
-    expect(exports.LOCKUP_LIGHT).toBe(web('light'));
-    expect(exports.LOCKUP_DARK).toBe(web('dark'));
-  });
+      expect(exports[`${prefix}_LIGHT`]).toBe(web('light'));
+      expect(exports[`${prefix}_DARK`]).toBe(web('dark'));
+    },
+  );
 
   it('**Google’s “G” is the web’s**: its paths, in the Google primitives', () => {
     const [{ text }] = readRepoFiles(GOOGLE_G);

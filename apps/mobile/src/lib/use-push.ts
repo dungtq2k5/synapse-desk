@@ -1,9 +1,4 @@
-import {
-  type Href,
-  router,
-  usePathname,
-  useRootNavigationState,
-} from 'expo-router';
+import { router, usePathname, useRootNavigationState } from 'expo-router';
 import {
   addPushTokenListener,
   clearLastNotificationResponseAsync,
@@ -68,9 +63,10 @@ export function usePushRegistration(signedIn: boolean): void {
 
 /**
  * A tapped notification opens its request, from a cold start or a running
- * app. Signed out, it waits for sign-in, then opens; each tap opens once. A
- * tap that started the app puts My requests under the request, so back lands
- * on the list rather than leaving the app.
+ * app; one that isn't a ticket's opens the feed. Signed out, it waits for
+ * sign-in, then opens; each tap opens once. A tap that started the app puts
+ * My requests under the request, so back lands on the list rather than
+ * leaving the app.
  *
  * In a development build, a tap that cold-starts the app opens it where it
  * was: the dev launcher starts first and the tap doesn't reach the app. A
@@ -90,11 +86,15 @@ export function useOpenTappedNotification(signedIn: boolean): void {
     const id = response.notification.request.identifier;
     if (opened.current === id) return;
     opened.current = id;
-    const target: Href | null = tappedTarget(response);
+    const target = tappedTarget(response);
     void clearLastNotificationResponseAsync();
-    if (!target) return;
-    if (cold.current) router.navigate('/requests');
+    const startedApp = cold.current;
     cold.current = false;
-    router.push(target);
+    if (!target.ticket) {
+      router.navigate(target.href);
+      return;
+    }
+    if (startedApp) router.navigate('/requests');
+    router.push(target.href);
   }, [response, signedIn, ready]);
 }

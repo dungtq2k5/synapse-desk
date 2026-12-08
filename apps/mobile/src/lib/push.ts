@@ -111,12 +111,20 @@ export function notificationTarget(notification: Notification): Href | null {
 }
 
 /**
- * Where a tapped notification leads.
+ * Where a tapped notification leads: a ticket's request, or the feed for any
+ * other.
  *
- * @example tappedTarget(response) // '/tickets/0b6c…'
+ * @example tappedTarget(ticketReply) // { href: '/tickets/0b6c…', ticket: true }
+ * @example tappedTarget(planChanged) // { href: '/notifications', ticket: false }
  */
-export function tappedTarget(response: NotificationResponse): Href | null {
-  return notificationTarget(response.notification);
+export function tappedTarget(response: NotificationResponse): {
+  href: Href;
+  ticket: boolean;
+} {
+  const ticket = notificationTarget(response.notification);
+  return ticket
+    ? { href: ticket, ticket: true }
+    : { href: '/notifications', ticket: false };
 }
 
 /**
