@@ -8,7 +8,9 @@ import {
   hashToken,
   maskEmail,
   normalizeBackupCode,
+  parseOrganizationSlug,
   safeCompareHex,
+  suffixedSlug,
   verifyCode,
 } from './index';
 
@@ -169,6 +171,9 @@ describe('generateUniqueOrganizationSlug (unit)', () => {
       'Bob@ACME.COM',
       'someone@sub.example.co.uk',
       'user@a-b.io',
+      // Punycode labels carry a doubled hyphen.
+      'user@xn--mnchen-3ya.de',
+      'user@a-.b-.io',
     ]) {
       const slug = generateUniqueOrganizationSlug(email.toLowerCase());
 
@@ -176,6 +181,34 @@ describe('generateUniqueOrganizationSlug (unit)', () => {
         email,
         true,
       ]);
+    }
+  });
+});
+
+describe('suffixedSlug (unit)', () => {
+  it('**never leaves a doubled hyphen where the cut lands on one**', () => {
+    const slug = `${'a'.repeat(92)}-bcd`;
+
+    const suffixed = suffixedSlug(slug, '3fa9c1');
+
+    expect(suffixed).toBe(`${'a'.repeat(92)}-3fa9c1`);
+    expect(ORGANIZATION_SLUG_PATTERN.test(suffixed)).toBe(true);
+    expect(suffixedSlug('x'.repeat(120), '3fa9c1')).toHaveLength(100);
+  });
+});
+
+describe('parseOrganizationSlug (unit)', () => {
+  it('trims and lowercases a requested slug', () => {
+    expect(parseOrganizationSlug(' Acme-Corp ')).toBe('acme-corp');
+  });
+
+  it('**refuses a leading, trailing or doubled hyphen**', () => {
+    for (const slug of ['-acme', 'acme-', 'acme--corp']) {
+      expect(() => parseOrganizationSlug(slug)).toThrow(
+        expect.objectContaining({
+          error: expect.objectContaining({ code: 3 }),
+        }),
+      );
     }
   });
 });

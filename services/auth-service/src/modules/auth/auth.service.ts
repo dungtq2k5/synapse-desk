@@ -61,6 +61,7 @@ import {
   stripTrailingSlashes,
   generateSecureToken,
   generateUniqueOrganizationSlug,
+  suffixedSlug,
   hashToken,
   maskEmail,
   flattenPermissionCodes,
@@ -459,10 +460,7 @@ export class AuthService {
       where: { slug },
       select: { id: true },
     });
-    // 92 + '-' + 6 stays inside the column's 100.
-    return taken
-      ? `${slug.slice(0, 92)}-${randomBytes(3).toString('hex')}`
-      : slug;
+    return taken ? suffixedSlug(slug, randomBytes(3).toString('hex')) : slug;
   }
 
   /**

@@ -71,6 +71,7 @@ import { isAssignedPlan } from '../billing/plan-assignment';
 import { toUserResponse } from '../users/user.mapper';
 import { ROLE_INCLUDE, toRoleResponse } from '../roles/role.mapper';
 import { Organization, Prisma } from '../../generated/prisma/client';
+import { parseOrganizationSlug } from '../../common/utils';
 
 /** The rollups every tenant row carries. */
 const ORGANIZATION_COUNTS = {
@@ -242,7 +243,7 @@ export class PlatformService {
       });
     }
     const adminEmail = normalizeEmail(request.adminEmail);
-    const slug = request.slug.trim().toLowerCase();
+    const slug = parseOrganizationSlug(request.slug);
 
     try {
       const created = await this.prisma
@@ -381,7 +382,7 @@ export class PlatformService {
     const data: Prisma.OrganizationUpdateInput = {};
     if (request.name !== undefined) data.name = request.name.trim();
     if (request.slug !== undefined)
-      data.slug = request.slug.trim().toLowerCase();
+      data.slug = parseOrganizationSlug(request.slug);
     if (request.domain !== undefined) {
       data.domain = request.domain.trim().toLowerCase() || null;
     }

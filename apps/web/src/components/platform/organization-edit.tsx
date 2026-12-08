@@ -123,7 +123,7 @@ function EditForm({ data }: { data: PlatformOrganizationDetailResponseDto }) {
     const found: Errors = {};
     if (!form.name.trim()) found.name = 'Required.';
     if (!ORGANIZATION_SLUG_PATTERN.test(form.slug.trim()))
-      found.slug = 'Lowercase letters, digits and hyphens only.';
+      found.slug = 'Use lowercase letters, numbers and single hyphens.';
     const seats = wholeOf(form.seats);
     const storage = bytesOf(form.storage);
     const ai = microsOf(form.ai);

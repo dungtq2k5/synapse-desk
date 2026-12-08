@@ -64669,7 +64669,7 @@
             "description": "Appears in URLs, so changing it breaks every existing link. Treated as a\nrename with consequences rather than a cosmetic edit — the service rejects\na collision with 409 rather than silently suffixing it.",
             "minLength": 2,
             "maxLength": 100,
-            "pattern": "^[a-z0-9-]+$"
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
           },
           "domain": {
             "type": "string",
@@ -65530,7 +65530,7 @@
             "type": "string",
             "minLength": 2,
             "maxLength": 100,
-            "pattern": "^[a-z0-9-]+$"
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
           },
           "allowedEmailDomains": {
             "default": [],
@@ -65678,7 +65678,7 @@
             "type": "string",
             "minLength": 2,
             "maxLength": 100,
-            "pattern": "^[a-z0-9-]+$"
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
           },
           "name": {
             "type": "string",

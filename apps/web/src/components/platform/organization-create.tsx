@@ -30,7 +30,7 @@ const CRUMBS = [
 
 const TAKEN_ADDRESS = 'That address is already taken by another organization.';
 const TAKEN_DOMAIN = 'That domain is already used by another organization.';
-const SLUG_RULE = 'Lowercase letters, digits and hyphens only.';
+const SLUG_RULE = 'Use lowercase letters, numbers and single hyphens.';
 const REQUIRED = 'Required.';
 
 type Form = {

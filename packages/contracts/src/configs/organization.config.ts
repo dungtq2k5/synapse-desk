@@ -117,7 +117,9 @@ export const ORG_STATUS_TRANSITIONS: Record<OrgStatus, readonly OrgStatus[]> = {
 };
 
 /**
- * The shape a slug must have: lowercase alphanumerics and hyphens.
+ * The shape a slug must have: lowercase alphanumeric words joined by single
+ * hyphens, with no hyphen at either end (`northwind-health`, not `-a`, `a-` or
+ * `a--b`).
  *
  * **A cross-service CONTRACT, which is why it lives here.** auth-service's
  * `generateUniqueOrganizationSlug` PRODUCES slugs at registration (no DTO in
@@ -132,11 +134,9 @@ export const ORG_STATUS_TRANSITIONS: Record<OrgStatus, readonly OrgStatus[]> = {
  * length bound, so a space, a `/`, an `@` or an emoji all passed — in a field
  * that is `@unique` and reads like a URL segment.
  *
- * **Strict lowercase is safe because BOTH producers already lowercase.** The
- * generator takes whatever `extractEmailDomain` returns and does no
- * lowercasing of its own — but every caller normalizes first (`normalizeEmail`
- * in `auth.service.register`, `.toLowerCase()` in
- * `firebase.service.verifyGoogleIdToken`). That safety lives in the CALL
- * SITES, which is the thing to know before adding a third one.
+ * The generator lowercases the domain and joins its alphanumeric runs with
+ * single hyphens, so a punycode label (`xn--…`) cannot emit a doubled one.
+ * A slug already stored before this rule is not migrated: an edit that leaves
+ * the slug out of the request still succeeds.
  */
-export const ORGANIZATION_SLUG_PATTERN = /^[a-z0-9-]+$/;
+export const ORGANIZATION_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
