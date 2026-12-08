@@ -113,7 +113,7 @@ function ReplaceForm({
           replaceDocumentId: document.id,
         })
       ).data;
-      await sendFile(signed.uploadUrl, signed.uploadMethod, file, setPercent);
+      await sendFile(signed, file, setPercent);
       await documentsControllerReplaceV1(document.id, {
         objectPath: signed.objectPath,
         ocrLanguages: ocr,

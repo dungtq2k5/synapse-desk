@@ -636,6 +636,7 @@ test.describe('upload', () => {
   const signed = ok({
     uploadUrl: 'http://localhost:9199/upload/fake',
     uploadMethod: 'POST',
+    uploadHeaders: { 'Content-Type': 'application/pdf' },
     objectPath: 'organizations/o1/documents/n/x.pdf',
     expiresAt: '2026-10-17T10:00:00Z',
   });
@@ -1108,6 +1109,7 @@ test.describe('one document', () => {
         ok({
           uploadUrl: 'http://localhost:9199/upload/fake',
           uploadMethod: 'POST',
+          uploadHeaders: { 'Content-Type': 'application/pdf' },
           objectPath: 'x',
           expiresAt: '2026-10-17T10:00:00Z',
         }),

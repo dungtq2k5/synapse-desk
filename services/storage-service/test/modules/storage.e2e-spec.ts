@@ -34,6 +34,7 @@ import { RemoteSourceFetcher } from '../../src/modules/storage/remote-source.fet
 import { SIGNATURE_SAMPLE_BYTES } from '../../src/common/content-signature';
 import { StorageService } from '../../src/modules/storage/storage.service';
 import { PendingUploadStore } from '../../src/modules/storage/pending-upload.store';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * Presign, Confirm and batched read URLs.
@@ -116,6 +117,8 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
         '/upload/storage/v1/b/synapsedesk-test.appspot.com/o?uploadType=media&name=',
       );
       expect(result.uploadMethod).toBe('POST');
+      // The emulator signs nothing, so there is no range to send.
+      expect(result.uploadHeaders).toEqual({ 'Content-Type': 'image/png' });
       expect(result.objectPath).toMatch(
         new RegExp(`^organizations/${organizationId}/avatars/${userId}/`),
       );
@@ -126,13 +129,24 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       expect(pending?.actorId).toBe(userId);
     });
 
-    it('1b. against a real bucket: a V4 signed URL, sent with PUT', async () => {
+    it('1b. against a real bucket: a V4 signed URL, sent with PUT and the declared size signed as a ceiling', async () => {
       jest.spyOn(fx.firebase, 'emulatorOrigin').mockReturnValueOnce(null);
 
       const result = await storage.presignUpload(avatarRequest(), caller());
 
       expect(result.uploadUrl).toContain('X-Goog-Signature=');
       expect(result.uploadMethod).toBe('PUT');
+      // Signed: Google refuses a body outside 1..1024 before storing it, and
+      // a PUT that omits or changes the header fails the signature.
+      expect(
+        new URL(result.uploadUrl).searchParams
+          .get('X-Goog-SignedHeaders')
+          ?.split(';'),
+      ).toContain('x-goog-content-length-range');
+      // The suites' builder is held to what storage-service really answers.
+      expect(result.uploadHeaders).toEqual(
+        signedUploadHeaders('image/png', 1024),
+      );
     });
 
     it('1c. the bytes go through the returned URL and method, then confirm finds them', async () => {

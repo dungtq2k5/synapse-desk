@@ -21,6 +21,7 @@ import {
   wireMessage,
   wirePage,
 } from '../fixtures/wire';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * The ticket thread at the HTTP boundary.
@@ -31,6 +32,7 @@ import {
  * them, deliberately), the attachment DTO's two-layer validation, and the 503
  * that a client has to be able to tell apart from a crash.
  */
+
 describe('Ticket messages at the HTTP boundary (e2e)', () => {
   let fx: E2eFixture;
 
@@ -456,6 +458,7 @@ describe('Ticket messages at the HTTP boundary (e2e)', () => {
       of({
         uploadUrl: 'https://storage.example/signed-put',
         uploadMethod: 'PUT',
+        uploadHeaders: signedUploadHeaders('application/pdf', 4096),
         objectPath: 'organizations/o/tickets/t/attachments/m/abc.png',
         expiresAt: timestamp(),
       });
@@ -476,6 +479,10 @@ describe('Ticket messages at the HTTP boundary (e2e)', () => {
         'https://storage.example/signed-put',
       );
       expect(res.body.data.objectPath).toBeTruthy();
+      // Relayed exactly: on a real bucket a PUT without them fails.
+      expect(res.body.data.uploadHeaders).toEqual(
+        signedUploadHeaders('application/pdf', 4096),
+      );
     });
 
     it('2. rejects a DISALLOWED mime type before any network call', async () => {

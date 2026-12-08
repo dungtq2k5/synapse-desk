@@ -1243,9 +1243,7 @@ export class UsersService {
     return user;
   }
 
-  // -------------------------------------------------------------------------
-  // Avatars
-  // -------------------------------------------------------------------------
+  // ------------------------------------------------------------------------- Avatars
 
   /**
    * Step 1 of presign → upload → confirm.
@@ -1273,6 +1271,7 @@ export class UsersService {
       return {
         uploadUrl: presigned.uploadUrl,
         uploadMethod: presigned.uploadMethod,
+        uploadHeaders: presigned.uploadHeaders,
         objectPath: presigned.objectPath,
         expiresAt: toProtoTimestamp(presigned.expiresAt),
       };

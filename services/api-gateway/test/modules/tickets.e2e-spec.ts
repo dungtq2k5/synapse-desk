@@ -25,6 +25,7 @@ import {
   wirePage,
   wireTicket,
 } from '../fixtures/wire';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * The tickets surface at the HTTP boundary.
@@ -213,6 +214,7 @@ describe('Tickets at the HTTP boundary (e2e)', () => {
         of({
           uploadUrl: 'https://storage.example/signed-put',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('application/pdf', 4096),
           objectPath: 'organizations/o/ticket-openings/u/pending/abc.png',
           expiresAt: timestamp(),
         }),

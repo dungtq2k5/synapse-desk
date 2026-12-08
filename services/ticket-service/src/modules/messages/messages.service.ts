@@ -768,6 +768,7 @@ export class MessagesService {
       return {
         uploadUrl: presigned.uploadUrl,
         uploadMethod: presigned.uploadMethod,
+        uploadHeaders: presigned.uploadHeaders,
         objectPath: presigned.objectPath,
         expiresAt: toProtoTimestamp(presigned.expiresAt),
       };

@@ -17,6 +17,10 @@ import {
   tenant,
   type Person,
 } from '../../utils/screens/tenant';
+import {
+  uploadToPresigned,
+  type SignedUpload,
+} from '@synapsedesk/testing/upload';
 
 /**
  * The ticket page, in every state, light and dark, at both widths. The thread
@@ -98,20 +102,17 @@ test.describe('the thread', () => {
       const bytes = readFileSync(
         join(REPO_ROOT, 'test/fixtures/images/avatar.png'),
       );
-      const signed = await api<{
-        uploadUrl: string;
-        uploadMethod: string;
-        objectPath: string;
-      }>(session, 'POST', '/tickets/attachments/upload-url', {
-        fileName: 'error-screen.png',
-        fileSizeBytes: bytes.length,
-        mimeType: 'image/png',
-      });
-      const sent = await fetch(signed.uploadUrl, {
-        method: signed.uploadMethod,
-        headers: { 'Content-Type': 'image/png' },
-        body: new Uint8Array(bytes),
-      });
+      const signed = await api<SignedUpload & { objectPath: string }>(
+        session,
+        'POST',
+        '/tickets/attachments/upload-url',
+        {
+          fileName: 'error-screen.png',
+          fileSizeBytes: bytes.length,
+          mimeType: 'image/png',
+        },
+      );
+      const sent = await uploadToPresigned(signed, new Uint8Array(bytes));
       expect(sent.ok).toBe(true);
       ({ id: ticketId } = await api<{ id: string }>(
         session,

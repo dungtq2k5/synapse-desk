@@ -24,6 +24,8 @@ export type PresignedUpload = {
   uploadUrl: string;
   /** `PUT` or `POST`: storage-service's `upload_method`. */
   uploadMethod: string;
+  /** What the upload must send, exactly: storage-service's `upload_headers`. */
+  uploadHeaders: Record<string, string>;
   objectPath: string;
   expiresAt: Date;
 };
@@ -76,6 +78,7 @@ export class StorageReferenceService implements OnModuleInit {
     return {
       uploadUrl: response.uploadUrl,
       uploadMethod: response.uploadMethod,
+      uploadHeaders: response.uploadHeaders,
       objectPath: response.objectPath,
       expiresAt: new Date((response.expiresAt?.seconds ?? 0) * 1000),
     };

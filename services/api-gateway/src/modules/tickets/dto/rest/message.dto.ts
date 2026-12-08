@@ -171,10 +171,12 @@ export class UploadAttachmentDto {
   readonly mimeType!: AllowedAttachmentMimeType;
 
   /**
-   * Declared by the client and therefore not trustworthy on its own — the real
-   * enforcement is the signed URL's own size constraint. Checking it here still
-   * earns its place: it turns "upload 2 GB, then be refused" into an immediate
-   * refusal, and it documents the cap in the API contract.
+   * Declared by the client, and held to twice downstream: a real bucket's
+   * signed URL carries it as `x-goog-content-length-range`, so Google refuses
+   * a larger body before storing it, and storage-service's confirm deletes
+   * and refuses an object larger than declared (the emulator's path too).
+   * Checking it here turns "upload 2 GB, then be refused" into an immediate
+   * refusal, and documents the cap in the API contract.
    */
   @IsInt()
   @Min(1)

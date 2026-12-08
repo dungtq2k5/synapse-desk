@@ -62,6 +62,18 @@ export interface PresignUploadResponse {
    * which means "PUT".
    */
   uploadMethod: string;
+  /**
+   * The headers the upload must send, exactly as given: Content-Type, and on
+   * a real bucket x-goog-content-length-range ("1,{declared size}"), which is
+   * signed into the URL so Google refuses a larger body before storing it.
+   * The emulator signs nothing, so there it carries Content-Type alone.
+   */
+  uploadHeaders: { [key: string]: string };
+}
+
+export interface PresignUploadResponse_UploadHeadersEntry {
+  key: string;
+  value: string;
 }
 
 export interface SweepPendingUploadsRequest {

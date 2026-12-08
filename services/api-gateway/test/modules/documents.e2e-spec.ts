@@ -31,6 +31,7 @@ import {
   IngestionWaitingReason as ProtoIngestionWaitingReason,
   SortOrder,
 } from '@synapsedesk/grpc-proto';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * Domain C's document surface at the HTTP boundary.
@@ -195,6 +196,7 @@ describe('Documents at the HTTP boundary (e2e)', () => {
         of({
           uploadUrl: 'https://storage.example/put',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('application/pdf', 4096),
           objectPath: 'organizations/o/documents/d/abc.pdf',
           expiresAt: timestamp(),
         }),
@@ -208,6 +210,10 @@ describe('Documents at the HTTP boundary (e2e)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data.uploadUrl).toBeTruthy();
+      // Relayed exactly: on a real bucket a PUT without them fails.
+      expect(res.body.data.uploadHeaders).toEqual(
+        signedUploadHeaders('application/pdf', 4096),
+      );
     });
 
     it('3. REJECTS a disallowed type before any network call', async () => {
@@ -254,6 +260,7 @@ describe('Documents at the HTTP boundary (e2e)', () => {
         of({
           uploadUrl: 'u',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('application/pdf', 4096),
           objectPath: 'p',
           expiresAt: timestamp(),
         }),
@@ -497,6 +504,7 @@ describe('Documents at the HTTP boundary (e2e)', () => {
         of({
           uploadUrl: 'u',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('application/pdf', 4096),
           objectPath: 'p',
           expiresAt: timestamp(),
         }),

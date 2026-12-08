@@ -9,6 +9,7 @@ import {
   bootstrapE2eTest,
 } from '../utils';
 import { grpcError, timestamp } from '../fixtures/wire';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * `/roles/:id/users` at the HTTP boundary.
@@ -168,6 +169,34 @@ describe('Role membership at the HTTP boundary (e2e)', () => {
 
       expect(res.status).toBe(400);
       expect(fx.stubs.role.revokeRoleUser).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('POST /users/me/avatar/upload-url', () => {
+    it('relays the headers the upload must send, exactly', async () => {
+      // On a real bucket they carry the signed size range, and a PUT without
+      // it fails the signature.
+      const headers = signedUploadHeaders('image/png', 2048);
+      fx.stubs.user.presignAvatarUpload.mockReturnValue(
+        of({
+          uploadUrl: 'https://storage.example/signed-put',
+          uploadMethod: 'PUT',
+          uploadHeaders: headers,
+          objectPath: 'organizations/o/avatars/u/abc.png',
+          expiresAt: timestamp(),
+        }),
+      );
+
+      const res = await authenticatedAgent(fx.app)
+        .post(`${API}/users/me/avatar/upload-url`)
+        .send({
+          contentType: 'image/png',
+          sizeBytes: 2048,
+          fileName: 'me.png',
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.uploadHeaders).toEqual(headers);
     });
   });
 });

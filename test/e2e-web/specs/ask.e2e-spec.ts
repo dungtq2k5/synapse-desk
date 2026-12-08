@@ -9,6 +9,10 @@ import {
   tenant,
 } from '../utils/screens/tenant';
 import { api, clearThrottles } from '../utils/support';
+import {
+  uploadToPresigned,
+  type SignedUpload,
+} from '@synapsedesk/testing/upload';
 
 /**
  * Asking and the knowledge base, end to end, through the real services, with
@@ -184,20 +188,17 @@ test('**an upload made for something else can’t be bound to a ticket**: its na
     const file = readFileSync(SCREENSHOT);
     // A pending avatar, uploaded by the same person: same tenant, same
     // uploader, another purpose.
-    const avatar = await api<{
-      uploadUrl: string;
-      uploadMethod: string;
-      objectPath: string;
-    }>(session, 'POST', '/users/me/avatar/upload-url', {
-      contentType: 'image/png',
-      sizeBytes: file.length,
-      fileName: 'me.png',
-    });
-    const sent = await fetch(avatar.uploadUrl, {
-      method: avatar.uploadMethod,
-      headers: { 'Content-Type': 'image/png' },
-      body: new Uint8Array(file),
-    });
+    const avatar = await api<SignedUpload & { objectPath: string }>(
+      session,
+      'POST',
+      '/users/me/avatar/upload-url',
+      {
+        contentType: 'image/png',
+        sizeBytes: file.length,
+        fileName: 'me.png',
+      },
+    );
+    const sent = await uploadToPresigned(avatar, new Uint8Array(file));
     expect(sent.ok).toBe(true);
 
     const created = await api<{

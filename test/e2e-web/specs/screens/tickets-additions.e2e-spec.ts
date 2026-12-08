@@ -7,6 +7,7 @@ import {
   tenant,
   type Person,
 } from '../../utils/screens/tenant';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * The list's additions in every state, light and dark, at both widths:
@@ -254,6 +255,8 @@ test.describe('a new ticket', () => {
           data: {
             uploadUrl: `/screens-storage/upload/${++count}`,
             uploadMethod: 'PUT',
+            // As a real bucket answers: the screens' uploads go to a mock.
+            uploadHeaders: signedUploadHeaders('image/png', 2048),
             objectPath: `ticket-openings/screens/${count}`,
             expiresAt: '2099-01-01T00:00:00.000Z',
           },

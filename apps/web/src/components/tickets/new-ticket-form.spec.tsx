@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { sendFile } from '@/lib/upload';
 import { fail, ok, stubApi } from '@/test/api';
 import { NewTicketForm } from './new-ticket-form';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 const push = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
@@ -31,6 +32,7 @@ function show(
     'POST /api/v1/tickets/attachments/upload-url': ok({
       uploadUrl: 'https://storage.test/put',
       uploadMethod: 'PUT',
+      uploadHeaders: signedUploadHeaders('image/png', 3),
       objectPath: 'organizations/o1/ticket-openings/maya/pending/a.png',
       expiresAt: '2026-10-28T10:00:00Z',
     }),
@@ -124,6 +126,15 @@ describe('a new ticket', () => {
     );
 
     expect(await screen.findByText('dock.png')).toBeInTheDocument();
+    // The presign's headers reach the upload unchanged: on a real bucket they
+    // carry the signed size range.
+    expect(upload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uploadHeaders: signedUploadHeaders('image/png', 3),
+      }),
+      expect.any(File),
+      expect.any(Function),
+    );
     expect(
       screen.getByText('Wait for your files to finish uploading.'),
     ).toBeInTheDocument();

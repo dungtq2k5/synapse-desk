@@ -1,20 +1,30 @@
+/** What a presign answers with that the upload itself needs. */
+export type SignedUpload = {
+  uploadUrl: string;
+  uploadMethod: string;
+  uploadHeaders: Record<string, string>;
+};
+
 /**
  * Sends a file's bytes to a presigned storage URL with the method the presign
- * named (`PUT` to a signed URL, `POST` to the local Storage emulator),
- * reporting progress as a whole percent.
+ * named (`PUT` to a signed URL, `POST` to the local Storage emulator) and its
+ * headers exactly as given: on a real bucket they include the signed size
+ * range, without which Google refuses the PUT. Reports progress as a whole
+ * percent.
  *
- * @example await sendFile(signed.uploadUrl, signed.uploadMethod, file, setPercent);
+ * @example await sendFile(signed, file, setPercent);
  */
 export function sendFile(
-  url: string,
-  method: string,
+  signed: SignedUpload,
   file: File,
   onProgress: (percent: number) => void,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
-    request.open(method, url);
-    request.setRequestHeader('Content-Type', file.type);
+    request.open(signed.uploadMethod, signed.uploadUrl);
+    for (const [name, value] of Object.entries(signed.uploadHeaders)) {
+      request.setRequestHeader(name, value);
+    }
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) {
         onProgress(Math.round((event.loaded / event.total) * 100));

@@ -16,6 +16,7 @@ import { ExportProcessor } from '../../src/modules/analytics/export.processor';
 import { TicketRollupJob } from '../../src/modules/analytics/ticket-rollup.job';
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
 import { StorageReferenceService } from '../../src/modules/storage-client/storage-reference.service';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * The async export.
@@ -29,6 +30,7 @@ import { StorageReferenceService } from '../../src/modules/storage-client/storag
  *   - **A failed export reports FAILURE rather than an empty file.** An empty
  *     CSV reads as "no data", which is a wrong answer rather than an error.
  */
+
 describe('The analytics export (e2e)', () => {
   const faults = faultInjector();
 
@@ -149,6 +151,7 @@ describe('The analytics export (e2e)', () => {
     presignExport.mockResolvedValue({
       uploadUrl: 'https://storage.example/signed-put',
       uploadMethod: 'PUT',
+      uploadHeaders: signedUploadHeaders('text/csv', 512),
       objectPath: OBJECT_PATH,
       expiresAt: new Date(Date.now() + 600_000),
     });
@@ -400,6 +403,23 @@ describe('The analytics export (e2e)', () => {
       expect(confirmExportUpload).toHaveBeenCalledWith(
         OBJECT_PATH,
         tenant.organizationId,
+      );
+    });
+
+    it('2b. The upload sends the headers the presign returned, exactly', async () => {
+      // On a real bucket they carry the signed size range: a PUT without it
+      // fails the signature, so the export would never be stored.
+      await seedRollup();
+      const created = await request();
+
+      await runWorker(created.id);
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        'https://storage.example/signed-put',
+        expect.objectContaining({
+          method: 'PUT',
+          headers: signedUploadHeaders('text/csv', 512),
+        }),
       );
     });
 
