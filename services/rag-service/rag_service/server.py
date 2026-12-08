@@ -150,6 +150,7 @@ def with_http_status(
 #: The marker survives both hops because `rag-client.service.ts` passes a gRPC
 #: code and its details through unchanged, which is the same route the at-cap
 #: 402 already takes.
+DRAFT_REFUSAL_CODE = grpc.StatusCode.FAILED_PRECONDITION
 DRAFT_REFUSAL = with_http_status(
     422, "This message was refused and no draft was produced"
 )
@@ -538,7 +539,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
             attachments=draft_attachments,
         )
         if refusal.refused:
-            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, DRAFT_REFUSAL)
+            await context.abort(DRAFT_REFUSAL_CODE, DRAFT_REFUSAL)
 
         result = await self._retrieval.retrieve(question, ctx, settings, budget=budget)
 

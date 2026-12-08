@@ -327,3 +327,20 @@ class TestCrossLanguageContract:
         }
 
         assert THINKING_MODELS <= generation
+
+
+class TestCrossLanguagePairs:
+    """Python's halves of the pairs ai-settings.contract.json pins; the
+    TypeScript halves are asserted in ingestion-service and ticket-service."""
+
+    def test_the_query_prefix_matches_the_contract(self, contract):
+        from rag_service.ollama import QUERY_PREFIX
+
+        assert QUERY_PREFIX == contract["embeddingPrefixes"]["query"]
+
+    def test_the_draft_refusal_matches_the_contract(self, contract):
+        from rag_service.server import DRAFT_REFUSAL, DRAFT_REFUSAL_CODE
+
+        refusal = contract["draftRefusal"]
+        assert DRAFT_REFUSAL_CODE.name == refusal["grpcCode"]
+        assert DRAFT_REFUSAL.startswith(f"[http:{refusal['httpStatus']}] ")

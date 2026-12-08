@@ -36,6 +36,16 @@
       "chunkId": "chunk_id"
     }
   },
+  "embeddingPrefixes": {
+    "$comment": "nomic-embed-text's task prefixes: rag-service embeds questions with query, ingestion-service embeds chunks with document. A pair, not an equality.",
+    "query": "search_query: ",
+    "document": "search_document: "
+  },
+  "draftRefusal": {
+    "$comment": "How rag-service refuses an injected draft and ticket-service recognizes it: the gRPC code and the [http:NNN] marker, not the sentence.",
+    "grpcCode": "FAILED_PRECONDITION",
+    "httpStatus": 422
+  },
   "modelsByProvider": {
     "gemini": {
       "generationModelByTier": {
