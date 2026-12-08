@@ -68,12 +68,7 @@ export function ProfilePhoto({ user }: { user: UserResponseDto }) {
         fileName: file.name,
       });
       if (!signed.data) throw new Error('No upload URL');
-      await sendFile(
-        signed.data.uploadUrl,
-        signed.data.uploadMethod,
-        file,
-        setProgress,
-      );
+      await sendFile(signed.data, file, setProgress);
       await usersControllerConfirmAvatarV1({
         objectPath: signed.data.objectPath,
       });

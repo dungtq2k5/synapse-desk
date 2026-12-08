@@ -7,6 +7,7 @@ import {
   startedAs,
   tenant,
 } from '../../utils/screens/tenant';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * Ask, My requests, Knowledge and the article reader, in every state, light
@@ -206,6 +207,8 @@ test.describe('Ask, as an end user', () => {
         ok({
           uploadUrl: `/screens-storage/upload/${++count}`,
           uploadMethod: 'PUT',
+          // As a real bucket answers: the screens' uploads go to a mock.
+          uploadHeaders: signedUploadHeaders('image/png', 2048),
           objectPath: `ticket-openings/screens/${count}`,
           expiresAt: '2099-01-01T00:00:00.000Z',
         }),

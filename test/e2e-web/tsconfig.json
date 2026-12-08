@@ -11,7 +11,11 @@
     // Siblings as built packages, as packages/contracts explains: Playwright
     // loads what it imports itself, and a source path reaches Nest's
     // parameter decorators, which its transform doesn't compile.
-    "paths": {}
+    // One exception, from source: the presign upload helper, which imports
+    // nothing.
+    "paths": {
+      "@synapsedesk/testing/upload": ["packages/testing/src/upload.ts"]
+    }
   },
   "include": ["**/*.ts"]
 }

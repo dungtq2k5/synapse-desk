@@ -38,6 +38,7 @@ import { LedgerClientService } from '../../src/modules/ai-client/ledger-client.s
 import { OutageRetries } from '../../src/modules/scheduler/outage-retries';
 import { of, throwError } from 'rxjs';
 import { AiGenerationOutcome } from '@synapsedesk/grpc-proto';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 describe('Ticket messages & attachments (e2e)', () => {
   let fx: E2eFixture;
@@ -1056,6 +1057,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         .mockResolvedValue({
           uploadUrl: 'https://storage.example/put',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('image/png', 2048),
           // Presign hands back a `pending/` path.
           objectPath: 'organizations/o/tickets/t/attachments/pending/m/abc.png',
           expiresAt: new Date(Date.now() + 600_000),
@@ -1103,6 +1105,10 @@ describe('Ticket messages & attachments (e2e)', () => {
 
       expect(presigned.uploadUrl).toBeTruthy();
       expect(presigned.objectPath).toBeTruthy();
+      // Relayed exactly: on a real bucket a PUT without them fails.
+      expect(presigned.uploadHeaders).toEqual(
+        signedUploadHeaders('image/png', 2048),
+      );
       expect(presignAttachment).toHaveBeenCalledWith(
         expect.objectContaining({ ticketId: ticket.id, messageId: message.id }),
         expect.anything(),

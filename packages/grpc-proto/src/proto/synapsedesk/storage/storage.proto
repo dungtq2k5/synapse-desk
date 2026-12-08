@@ -47,6 +47,11 @@ message PresignUploadResponse {
   // implement signed URLs). Empty from a storage-service that predates it,
   // which means "PUT".
   string upload_method = 4;
+  // The headers the upload must send, exactly as given: Content-Type, and on
+  // a real bucket x-goog-content-length-range ("1,{declared size}"), which is
+  // signed into the URL so Google refuses a larger body before storing it.
+  // The emulator signs nothing, so there it carries Content-Type alone.
+  map<string, string> upload_headers = 5;
 }
 
 message SweepPendingUploadsRequest {

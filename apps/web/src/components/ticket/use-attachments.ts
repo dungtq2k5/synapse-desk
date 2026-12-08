@@ -100,11 +100,8 @@ export function useAttachments(presign: Presign) {
           fileSizeBytes: item.file.size,
         });
         if (!signed) throw new Error('No upload URL');
-        await sendFile(
-          signed.uploadUrl,
-          signed.uploadMethod,
-          item.file,
-          (percent) => patch(item.key, { percent }),
+        await sendFile(signed, item.file, (percent) =>
+          patch(item.key, { percent }),
         );
         patch(item.key, { state: 'done', objectPath: signed.objectPath });
         announce(`${item.name} attached`);

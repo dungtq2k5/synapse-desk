@@ -22,6 +22,10 @@ const config: Config = {
   ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    // The suites' presign builder, from source: dependency-free, and the one
+    // module of `packages/testing` the web's specs use.
+    '^@synapsedesk/testing/upload$':
+      '<rootDir>/../../packages/testing/src/upload.ts',
     // See src/test/firebase.ts.
     '^firebase/(app|auth)$': '<rootDir>/src/test/firebase.ts',
     // See src/test/next-themes.tsx.

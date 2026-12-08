@@ -51,6 +51,7 @@ import { StorageReferenceService } from '../../src/modules/storage-client/storag
 import { DocumentEventPublisher } from '../../src/modules/events/document-event.publisher';
 import { faultInjector } from '@synapsedesk/testing/fault';
 import { PlatformUsageService } from '../../src/modules/platform/platform.service';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * A plan-limit refusal: `RESOURCE_EXHAUSTED` carrying the `[http:402]` marker
@@ -212,6 +213,7 @@ describe('Documents (e2e)', () => {
         Promise.resolve({
           uploadUrl: 'https://storage.example/signed-put',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('image/png', 2048),
           objectPath: `organizations/${tenant.organizationId}/documents/${input.documentId}/${faker.string.uuid()}.pdf`,
           expiresAt: new Date(Date.now() + 600_000),
         }),
@@ -245,6 +247,10 @@ describe('Documents (e2e)', () => {
       expect(result.uploadUrl).toBeTruthy();
       expect(result.objectPath).toContain(tenant.organizationId);
       expect(result.expiresAt).toBeDefined();
+      // Relayed exactly: on a real bucket a PUT without them fails.
+      expect(result.uploadHeaders).toEqual(
+        signedUploadHeaders('image/png', 2048),
+      );
     });
 
     it('**1b. a TENANT-NARROWED size limit is enforced, and names the workspace**', async () => {

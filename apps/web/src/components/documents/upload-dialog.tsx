@@ -226,11 +226,8 @@ function UploadForm({ onClose }: { onClose: () => void }) {
       return { phase: refusal.phase, notice: refusal.notice ?? null };
     }
     try {
-      await sendFile(
-        signed.uploadUrl,
-        signed.uploadMethod,
-        row.file,
-        (percent) => update(row.key, { percent }),
+      await sendFile(signed, row.file, (percent) =>
+        update(row.key, { percent }),
       );
       await documentsControllerConfirmV1({
         objectPath: signed.objectPath,

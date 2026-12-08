@@ -50,7 +50,7 @@ When the AI generates an answer, it must provide accurate, clickable citations (
 Two entities serve two distinct security purposes, each with its own lifetime:
 
 1. **Active Session & Refresh Token Revocation:** Stores active refresh token hashes, client IP addresses, and user agents. If a user's laptop is stolen, they can click "Log out of all devices," which invalidates these session rows.
-2. **2FA "Remember This Device" (`trusted_devices`, Table 47):** When a user completes Two-Factor Authentication (2FA), they can check "Remember this device for 30 days." A unique cryptographic token is issued to the browser, and its hash is stored as a `trusted_devices` row. Future logins on that browser bypass the 2FA prompt until `trusted_until` is reached. **The trust is its own row, not a session's,** because the two end at different times: a session lasts 7 days, ends at sign-out and is replaced on every refresh, while the trust lasts 30 days across however many sessions the browser has. A session names its device through `device_sessions.trusted_device_id`.
+2. **2FA "Remember This Device" (`trusted_devices`, Table 47):** When a user completes Two-Factor Authentication (2FA), they can check "Remember this device for 30 days." A unique cryptographic token is issued to the browser, and its hash is stored as a `trusted_devices` row. Future logins on that browser bypass the 2FA prompt until `trusted_until` is reached. **The trust is its own row, not a session's,** because the two end at different times: a session lasts 7 days, ends at sign-out and is replaced on every refresh, while the trust lasts 30 days across however many sessions the browser has. A session names its device through `device_sessions.trusted_device_id`. **One browser can remember up to 5 accounts:** each account gets its own token and row, and the device cookie holds the list of tokens, newest last, the oldest dropped past five. A sign-in checks every token in the cookie against the account signing in, so one account's token never vouches for another.
 
 **Refresh Token Rotation & Reuse Detection (`family_id` + `rotated_at`):**
 
@@ -541,7 +541,6 @@ Earlier revisions of this document specified both columns on both tables. The sc
 | **family_id** | UUID | NOT NULL, gen_random_uuid(), Indexed | Constant across every rotation in one login lineage. Revoking a stolen token revokes the whole family. |
 | **rotated_at** | TIMESTAMPTZ | Nullable | Set when this token is exchanged for a successor. A non-NULL value marks the row *spent* — the row is retained (not deleted) so replay of the spent token is detectable. |
 | **trusted_device_id** | UUID | Nullable, FK ➔ trusted_devices.id, On Delete SET NULL, Indexed | The remembered device this session was signed in from, or remembered on. Carried across rotations. A link, never the trust itself: removing the session from the sessions list, or a replayed token, ends that device's trust through it. |
-| **device_token_hash**, **trusted_until**, **is_trusted** | — | Retired | Held device trust before Table 47. Nothing reads or writes them; a later release drops them ([ADR 0044](./decisions/0044-expand-and-contract-never-in-one-release.md)). |
 | **device_name** | VARCHAR(100) | Nullable | Human-readable client (e.g., "Chrome on macOS"). |
 | **ip_address** | VARCHAR(45) | NOT NULL | Client IP address at login (IPv4 or IPv6). |
 | **user_agent** | TEXT | NOT NULL | Browser header string used for device fingerprinting. |
@@ -568,7 +567,7 @@ Earlier revisions of this document specified both columns on both tables. The sc
 | **created_at** | TIMESTAMPTZ | NOT NULL, NOW() | When the trust was granted. |
 
 * **Granted only** after a passed two-step challenge with the box checked, never as a side effect of signing in.
-* **Kept by:** signing out of one device, and a refresh.
+* **Kept by:** signing out of one device, and a refresh. Signing in to a second account on the same browser keeps the first account's trust: its token stays in the cookie's list.
 * **Ended by deleting the row:** signing out of all devices; a password change (every device except the current one); a password reset; two-step turned off, or an admin's two-step reset; removing one of the device's sessions from the sessions list; "forget this device" or "forget all"; a replayed refresh token of one of its sessions; the account being locked or deleted; and `trusted_until` passing (the nightly prune).
 
 #### **Table 10: two_factor_backup_codes**

@@ -49,6 +49,9 @@ import {
   RemoteSourceFetcher,
 } from './remote-source.fetcher';
 
+/** Google's upload header bounding a body's size, signed into a write URL. */
+const CONTENT_LENGTH_RANGE = 'x-goog-content-length-range';
+
 /** The `text/*` types' extensions, which object names end in. */
 const TEXT_EXTENSIONS: ReadonlySet<string> = new Set(
   Object.entries(EXTENSION_BY_MIME)
@@ -204,11 +207,18 @@ export class StorageService {
       return {
         uploadUrl: `${emulator}/upload/storage/v1/b/${bucket}/o?uploadType=media&name=${encodeURIComponent(objectPath)}`,
         uploadMethod: 'POST',
+        uploadHeaders: { 'Content-Type': request.contentType },
         objectPath,
         expiresAt: toProtoTimestamp(expiresAt),
       };
     }
 
+    // **The declared size, signed as a ceiling.** Google refuses a body
+    // outside the range before storing it, so an oversized upload never
+    // lands; `confirmUpload`'s size check stays for the emulator, which signs
+    // nothing. A signed header must be sent with exactly this value, so it
+    // goes back to the client in `uploadHeaders` rather than being rebuilt.
+    const range = `1,${request.sizeBytes}`;
     const [uploadUrl] = await this.firebase.bucket
       .file(objectPath)
       .getSignedUrl({
@@ -219,11 +229,16 @@ export class StorageService {
         // it declared gets a signature mismatch from Google rather than a
         // successful upload of something the allowlist never saw.
         contentType: request.contentType,
+        extensionHeaders: { [CONTENT_LENGTH_RANGE]: range },
       });
 
     return {
       uploadUrl,
       uploadMethod: 'PUT',
+      uploadHeaders: {
+        'Content-Type': request.contentType,
+        [CONTENT_LENGTH_RANGE]: range,
+      },
       objectPath,
       expiresAt: toProtoTimestamp(expiresAt),
     };

@@ -11,6 +11,10 @@
 
 import { writeFileSync } from 'node:fs';
 import { ACCOUNTS, type Accounts } from './seed';
+import {
+  uploadToPresigned,
+  type SignedUpload,
+} from '@synapsedesk/testing/upload';
 
 const API = 'http://localhost:3000/api/v1';
 const INDEXED_WITHIN_MS = 180_000;
@@ -76,12 +80,8 @@ export async function indexAiDocuments(accounts: Accounts): Promise<void> {
       contentType: 'text/markdown',
       sizeBytes: bytes.length,
       fileName,
-    })) as { uploadUrl: string; uploadMethod: string; objectPath: string };
-    const put = await fetch(presigned.uploadUrl, {
-      method: presigned.uploadMethod,
-      headers: { 'content-type': 'text/markdown' },
-      body: bytes,
-    });
+    })) as SignedUpload & { objectPath: string };
+    const put = await uploadToPresigned(presigned, bytes);
     if (!put.ok)
       throw new Error(
         `upload of ${fileName}: ${put.status} ${await put.text()}`,

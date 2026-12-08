@@ -298,6 +298,8 @@ message PresignAvatarUploadResponse {
   google.protobuf.Timestamp expires_at = 3;
   // storage-service's PresignUploadResponse.upload_method, relayed.
   string upload_method = 4;
+  // storage-service's PresignUploadResponse.upload_headers, relayed.
+  map<string, string> upload_headers = 5;
 }
 
 message ConfirmAvatarUploadRequest { string object_path = 1; }

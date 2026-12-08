@@ -447,7 +447,7 @@ export type CacheScope = (typeof CACHE_SCOPES)[keyof typeof CACHE_SCOPES];
 | :--- | :--- | :--- | :--- |
 | `users.password_hash` | **Argon2 / bcrypt** | VarChar(255) | Low-entropy human secret; slowness is the defence |
 | `device_sessions.refresh_token_hash` | **SHA-256 hex** | VarChar(64) | `@unique`, looked up **by value** |
-| `device_sessions.device_token_hash` | **SHA-256 hex** | VarChar(64) | same |
+| `trusted_devices.token_hash` | **SHA-256 hex** | VarChar(64) | same |
 | `password_reset_tokens.token_hash` | **SHA-256 hex** | VarChar(64) | same |
 | `otps.code_hash` | **scrypt, salted** | VarChar(255) | Found via `(user_id, purpose)` index, **not** by value |
 | `two_factor_backup_codes.code_hash` | **scrypt, salted** | VarChar(255) | Found via `user_id`, not by value |

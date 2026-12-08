@@ -16,6 +16,7 @@ import {
 import { AuditPublisher } from '@synapsedesk/nest-common';
 import { randomUUID } from 'node:crypto';
 import { StorageReferenceService } from '../../src/modules/storage-client/storage-reference.service';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * The global roles the seeder owns — the ONLY `organization_id IS NULL` roles
@@ -151,6 +152,7 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
         Promise.resolve({
           uploadUrl: 'https://upload.test/signed',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('image/png', 2048),
           objectPath: avatarObjectPath(
             context.organizationId ?? 'no-tenant',
             context.sub ?? 'no-actor',

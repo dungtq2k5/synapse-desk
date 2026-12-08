@@ -14,6 +14,10 @@ import { PrismaClient as TicketPrisma } from '../../../../services/ticket-servic
 import { REPO_ROOT } from '../../../system/utils/services';
 import { WEB_URL } from '../ingress';
 import { api, clearThrottles, DEMO_PASSWORD } from '../support';
+import {
+  uploadToPresigned,
+  type SignedUpload,
+} from '@synapsedesk/testing/upload';
 
 /**
  * A tenant the screen rows draw: the same people, names and tickets on every
@@ -501,20 +505,17 @@ export async function givePhoto(person: Person): Promise<void> {
   const file = readFileSync(join(REPO_ROOT, 'test/fixtures/images/avatar.png'));
   const session = await sessionAs(person);
   try {
-    const signed = await api<{
-      uploadUrl: string;
-      uploadMethod: string;
-      objectPath: string;
-    }>(session, 'POST', '/users/me/avatar/upload-url', {
-      contentType: 'image/png',
-      sizeBytes: file.length,
-      fileName: 'me.png',
-    });
-    const sent = await fetch(signed.uploadUrl, {
-      method: signed.uploadMethod,
-      headers: { 'Content-Type': 'image/png' },
-      body: new Uint8Array(file),
-    });
+    const signed = await api<SignedUpload & { objectPath: string }>(
+      session,
+      'POST',
+      '/users/me/avatar/upload-url',
+      {
+        contentType: 'image/png',
+        sizeBytes: file.length,
+        fileName: 'me.png',
+      },
+    );
+    const sent = await uploadToPresigned(signed, new Uint8Array(file));
     if (!sent.ok) throw new Error(`Upload answered ${sent.status}`);
     await api(session, 'POST', '/users/me/avatar/confirm', {
       objectPath: signed.objectPath,

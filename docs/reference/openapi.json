@@ -63777,12 +63777,19 @@
       "PresignAvatarResponseDto": {
         "type": "object",
         "properties": {
+          "uploadHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The headers to send with the bytes, exactly as given: `Content-Type`, and\non a real bucket `x-goog-content-length-range`, signed into the URL so\nGoogle refuses a body larger than the declared size."
+          },
           "uploadUrl": {
             "type": "string"
           },
           "uploadMethod": {
             "type": "string",
-            "description": "How to send the bytes to `uploadUrl`, with the declared `Content-Type`:\n`PUT` to a signed URL, or `POST` to the local Storage emulator.",
+            "description": "How to send the bytes to `uploadUrl`, with `uploadHeaders`: `PUT` to a\nsigned URL, or `POST` to the local Storage emulator.",
             "enum": ["POST", "PUT"]
           },
           "objectPath": {
@@ -63793,7 +63800,13 @@
             "type": "string"
           }
         },
-        "required": ["uploadUrl", "uploadMethod", "objectPath", "expiresAt"]
+        "required": [
+          "uploadHeaders",
+          "uploadUrl",
+          "uploadMethod",
+          "objectPath",
+          "expiresAt"
+        ]
       },
       "PresignAvatarDto": {
         "type": "object",
@@ -65131,12 +65144,19 @@
       "PresignDocumentResponseDto": {
         "type": "object",
         "properties": {
+          "uploadHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The headers to send with the bytes, exactly as given: `Content-Type`, and\non a real bucket `x-goog-content-length-range`, signed into the URL so\nGoogle refuses a body larger than the declared size."
+          },
           "uploadUrl": {
             "type": "string"
           },
           "uploadMethod": {
             "type": "string",
-            "description": "How to send the bytes to `uploadUrl`, with the declared `Content-Type`:\n`PUT` to a signed URL, or `POST` to the local Storage emulator.",
+            "description": "How to send the bytes to `uploadUrl`, with `uploadHeaders`: `PUT` to a\nsigned URL, or `POST` to the local Storage emulator.",
             "enum": ["POST", "PUT"]
           },
           "objectPath": {
@@ -65147,7 +65167,13 @@
             "type": "string"
           }
         },
-        "required": ["uploadUrl", "uploadMethod", "objectPath", "expiresAt"]
+        "required": [
+          "uploadHeaders",
+          "uploadUrl",
+          "uploadMethod",
+          "objectPath",
+          "expiresAt"
+        ]
       },
       "PresignDocumentDto": {
         "type": "object",
@@ -67158,11 +67184,18 @@
       "PresignAttachmentResponseDto": {
         "type": "object",
         "properties": {
+          "uploadHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The headers to send with the bytes, exactly as given: `Content-Type`, and\non a real bucket `x-goog-content-length-range`, signed into the URL so\nGoogle refuses a body larger than the declared size."
+          },
           "uploadUrl": {
             "type": "string"
           },
           "uploadMethod": {
-            "description": "How to send the bytes to `uploadUrl`, with the declared `Content-Type`:\n`PUT` to a signed URL, or `POST` to the local Storage emulator.",
+            "description": "How to send the bytes to `uploadUrl`, with `uploadHeaders`: `PUT` to a\nsigned URL, or `POST` to the local Storage emulator.",
             "enum": ["POST", "PUT"],
             "type": "string"
           },
@@ -67174,7 +67207,13 @@
             "type": "string"
           }
         },
-        "required": ["uploadUrl", "uploadMethod", "objectPath", "expiresAt"]
+        "required": [
+          "uploadHeaders",
+          "uploadUrl",
+          "uploadMethod",
+          "objectPath",
+          "expiresAt"
+        ]
       },
       "UploadAttachmentDto": {
         "type": "object",
@@ -67204,7 +67243,7 @@
           },
           "fileSizeBytes": {
             "type": "number",
-            "description": "Declared by the client and therefore not trustworthy on its own — the real\nenforcement is the signed URL's own size constraint. Checking it here still\nearns its place: it turns \"upload 2 GB, then be refused\" into an immediate\nrefusal, and it documents the cap in the API contract.",
+            "description": "Declared by the client, and held to twice downstream: a real bucket's\nsigned URL carries it as `x-goog-content-length-range`, so Google refuses\na larger body before storing it, and storage-service's confirm deletes\nand refuses an object larger than declared (the emulator's path too).\nChecking it here turns \"upload 2 GB, then be refused\" into an immediate\nrefusal, and documents the cap in the API contract.",
             "minimum": 1,
             "maximum": 10485760
           }
