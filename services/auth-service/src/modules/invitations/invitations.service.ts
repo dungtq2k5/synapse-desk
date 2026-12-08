@@ -44,6 +44,7 @@ import {
   isUniqueConstraintViolation,
   normalizeEmail,
   readHttpStatusHint,
+  stripTrailingSlashes,
 } from '@synapsedesk/core';
 import {
   AuditPublisher,
@@ -66,7 +67,6 @@ import {
   generateSecureToken,
   hashToken,
   maskEmail,
-  stripTrailingSlashes,
 } from '../../common/utils';
 import { Prisma, UserInvitation } from '../../generated/prisma/client';
 

@@ -8,7 +8,11 @@ import {
   type InboundEmailRejectedEvent,
   systemContext,
 } from '@synapsedesk/contracts';
-import { isUniqueConstraintViolation, normalizeEmail } from '@synapsedesk/core';
+import {
+  isUniqueConstraintViolation,
+  normalizeEmail,
+  stripTrailingSlashes,
+} from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
@@ -84,7 +88,9 @@ export class InboundRejectionConsumer {
       to: sender,
       data: {
         reason: event.reason,
-        portalUrl: this.configService.getOrThrow<string>('APP_WEB_URL'),
+        portalUrl: stripTrailingSlashes(
+          this.configService.getOrThrow<string>('APP_WEB_URL'),
+        ),
         organizationName: null,
       },
     });

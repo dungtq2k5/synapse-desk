@@ -7,6 +7,7 @@ import {
   isRetryableResendError,
   extractEmailAddress,
   extractEmailDomain,
+  stripTrailingSlashes,
 } from '@synapsedesk/core';
 import { UnprocessableMessage } from '@synapsedesk/nest-common';
 import { renderEmail, type TemplateBranding } from './email.templates';
@@ -82,7 +83,9 @@ export class EmailService implements OnModuleInit {
     this.sender = this.configService.getOrThrow<string>('EMAIL_SENDER');
     this.branding = {
       appName: this.configService.getOrThrow<string>('APP_NAME'),
-      appWebUrl: this.configService.getOrThrow<string>('APP_WEB_URL'),
+      appWebUrl: stripTrailingSlashes(
+        this.configService.getOrThrow<string>('APP_WEB_URL'),
+      ),
       supportEmail: this.configService.getOrThrow<string>('SUPPORT_EMAIL'),
     };
 

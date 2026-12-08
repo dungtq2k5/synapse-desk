@@ -149,6 +149,28 @@ describe('EmailService (Resend)', () => {
     });
   });
 
+  describe('the web address in a sent email', () => {
+    beforeEach(() =>
+      send.mockResolvedValue({ data: { id: 'resend-1' }, error: null }),
+    );
+
+    it('**drops a trailing slash on `APP_WEB_URL`**, so no link reads `//login`', async () => {
+      const configured = env.APP_WEB_URL;
+      env.APP_WEB_URL = 'https://app.synapsedesk.test/';
+      try {
+        await build().send(command);
+      } finally {
+        env.APP_WEB_URL = configured;
+      }
+
+      const sent = send.mock.calls[0][0] as { html: string; text: string };
+      expect(sent.text).toContain('https://app.synapsedesk.test');
+      expect(`${sent.html}${sent.text}`).not.toContain(
+        'https://app.synapsedesk.test/',
+      );
+    });
+  });
+
   describe('a failed send is CLASSIFIED for the consumer', () => {
     const outcome = async (response: ErrorResponse) => {
       send.mockResolvedValue({ data: null, error: response });

@@ -45,6 +45,7 @@ import {
   isUniqueConstraintViolation,
   normalizeEmail,
   withErrorDetails,
+  stripTrailingSlashes,
 } from '@synapsedesk/core';
 import {
   AuditPublisher,
@@ -58,7 +59,6 @@ import {
   refuseOverAccountCap,
   addDays,
   addMinutes,
-  stripTrailingSlashes,
   generateSecureToken,
   generateUniqueOrganizationSlug,
   suffixedSlug,
