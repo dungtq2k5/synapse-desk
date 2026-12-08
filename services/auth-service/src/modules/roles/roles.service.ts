@@ -4,7 +4,7 @@ import { status } from '@grpc/grpc-js';
 import {
   AuditAction,
   AuditResourceType,
-  PERMISSION_CODES,
+  isPermissionCode,
   PermissionCode,
   ROLE_SORTABLE_FIELDS,
   SystemRoleName,
@@ -335,9 +335,7 @@ export class RolesService {
         // roles may still reference it — so the catalogue has to say which are
         // still grantable, or the editor offers one `assertGrantable` will
         // refuse (ADR 0038).
-        isRetired: !PERMISSION_CODES.includes(
-          permission.code as PermissionCode,
-        ),
+        isRetired: !isPermissionCode(permission.code),
       })),
     };
   }
@@ -795,12 +793,13 @@ export class RolesService {
   // -------------------------------------------------------------------------
 
   /** The no-escalation rule, applied to a set of codes. */
-  private assertGrantable(codes: string[], context: CallerContext): string[] {
+  private assertGrantable(
+    codes: string[],
+    context: CallerContext,
+  ): PermissionCode[] {
     const unique = [...new Set(codes)];
 
-    const unknown = unique.filter(
-      (code) => !PERMISSION_CODES.includes(code as PermissionCode),
-    );
+    const unknown = unique.filter((code) => !isPermissionCode(code));
     if (unknown.length > 0) {
       throw new RpcException({
         code: status.INVALID_ARGUMENT,
@@ -817,7 +816,7 @@ export class RolesService {
       });
     }
 
-    return unique;
+    return unique.filter(isPermissionCode);
   }
 
   /** Readable: the caller's own roles plus the global ones. */

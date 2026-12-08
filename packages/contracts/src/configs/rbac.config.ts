@@ -81,6 +81,16 @@ export const PERMISSION_CODES = [
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
 /**
+ * Whether a stored code is one of today's. The `permissions` table keeps
+ * retired codes on purpose (ADR 0038), so a row's code is only a `string`.
+ *
+ * @example isPermissionCode('department.read') // true
+ */
+export function isPermissionCode(code: string): code is PermissionCode {
+  return (PERMISSION_CODES as readonly string[]).includes(code);
+}
+
+/**
  * Human-readable labels written to `permissions.name`. Drives the role-editor
  * UI (`GET /permissions`), which groups rows by the `target` prefix of the code.
  */

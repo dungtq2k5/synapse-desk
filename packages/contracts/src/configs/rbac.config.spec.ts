@@ -1,4 +1,8 @@
-import { SYSTEM_ROLE_PERMISSIONS, SystemRoleName } from './rbac.config';
+import {
+  isPermissionCode,
+  SYSTEM_ROLE_PERMISSIONS,
+  SystemRoleName,
+} from './rbac.config';
 
 /**
  * A system role that may assign tickets can also fill the Assign dialog, which
@@ -28,5 +32,12 @@ describe('the End User role', () => {
     expect(SYSTEM_ROLE_PERMISSIONS[SystemRoleName.END_USER]).toEqual([
       'ticket.create',
     ]);
+  });
+});
+
+describe('isPermissionCode', () => {
+  it('knows a current code and not a retired or unknown one', () => {
+    expect(isPermissionCode('department.read')).toBe(true);
+    expect(isPermissionCode('ticket.teleport')).toBe(false);
   });
 });
