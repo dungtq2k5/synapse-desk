@@ -11,6 +11,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react-native';
 import { router } from 'expo-router';
@@ -142,6 +143,16 @@ describe('NotificationFeed', () => {
     // Only the unread one has the dot; "That’s everything." with no more.
     expect(screen.getAllByTestId('unread-dot')).toHaveLength(1);
     expect(screen.getByText('That’s everything.')).toBeOnTheScreen();
+  });
+
+  it('opens Notification settings', async () => {
+    list.mockResolvedValue(page([]) as never);
+    await renderFeed();
+    // Settled first: the button is there before the list is.
+    await screen.findByText('No notifications yet');
+
+    await fireEvent.press(screen.getByRole('link', { name: 'Settings' }));
+    expect(router.push).toHaveBeenCalledWith('/notification-settings');
   });
 
   it('marks every unread one shown as read', async () => {
@@ -447,5 +458,13 @@ describe('NotificationFeed', () => {
     expect(screen.getByLabelText('Selected notifications')).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('Show archived'));
     expect(screen.queryByLabelText('Selected notifications')).toBeNull();
+    // The new filter's fetch, answered, lands before the row ends.
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(
+        { limit: 20, includeArchived: true, cursor: undefined },
+        expect.anything(),
+      ),
+    );
+    await act(() => new Promise((done) => setTimeout(done, 0)));
   });
 });

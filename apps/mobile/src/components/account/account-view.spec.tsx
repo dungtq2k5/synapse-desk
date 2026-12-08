@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { AccountView } from './account-view';
 
 const mockSignOut = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({
     state: {
@@ -38,6 +40,15 @@ describe('AccountView', () => {
     expect(screen.getByText('priya@n.health')).toBeOnTheScreen();
     expect(screen.getByText('PS')).toBeOnTheScreen();
     expect(screen.getByText('Northwind Health')).toBeOnTheScreen();
+  });
+
+  it('opens Notification settings', async () => {
+    await render(<AccountView />);
+
+    await fireEvent.press(
+      screen.getByRole('link', { name: 'Notification settings' }),
+    );
+    expect(router.push).toHaveBeenCalledWith('/notification-settings');
   });
 
   it('signs out', async () => {

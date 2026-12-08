@@ -1,5 +1,8 @@
+import { router } from 'expo-router';
 import {
+  BellIcon,
   CheckIcon,
+  ChevronRightIcon,
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
@@ -18,7 +21,7 @@ import { useTheme, type Theme } from '@/lib/theme';
 
 /**
  * The Account screen: who is signed in and to which organization, the
- * theme, then Sign out. A sign-out that fails leaves the person here, signed in, with the
+ * screens about the person (Notification settings), the theme, then Sign out. A sign-out that fails leaves the person here, signed in, with the
  * reason under the button.
  */
 export function AccountView() {
@@ -67,6 +70,22 @@ export function AccountView() {
               <Text numberOfLines={1}>{me.organizationName}</Text>
             </View>
           )}
+        </View>
+
+        <View className="overflow-hidden rounded-xl border border-border bg-card">
+          <Pressable
+            testID="open-notification-settings"
+            role="link"
+            onPress={() => router.push('/notification-settings')}
+            className="h-11 flex-row items-center gap-3 px-4 active:bg-accent"
+          >
+            <Icon as={BellIcon} className="size-4 text-foreground" />
+            <Text className="flex-1">Notification settings</Text>
+            <Icon
+              as={ChevronRightIcon}
+              className="size-4 text-muted-foreground"
+            />
+          </Pressable>
         </View>
 
         <ThemeCard />

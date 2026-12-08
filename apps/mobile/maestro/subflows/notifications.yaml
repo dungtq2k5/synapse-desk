@@ -3,6 +3,7 @@
 # to 0. A second reply then arrives live on the open feed (the socket's
 # notification:new), newest first and unread; opening it shows the request
 # with that reply, which reads it, so back on the feed the count is 0 again.
+# Settings opens Notification settings, Push among the channels.
 # A subflow of ask-and-reply, so a run signs in no more often: sign-in allows
 # 5 attempts in 15 minutes.
 appId: com.synapsedesk.mobile
@@ -27,6 +28,17 @@ appId: com.synapsedesk.mobile
     index: 0
 - extendedWaitUntil:
     visible: ${output.reply}
+    timeout: 15000
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible: 0 unread
+    timeout: 15000
+- tapOn:
+    text: Settings
+    index: 0
+- extendedWaitUntil:
+    visible: 'All types, Push'
     timeout: 15000
 - tapOn:
     id: back

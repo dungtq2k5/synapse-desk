@@ -10,6 +10,7 @@ import {
   type NotificationType,
 } from '@synapsedesk/client-logic';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import {
   ArchiveIcon,
   BellOffIcon,
@@ -19,6 +20,7 @@ import {
   CircleAlertIcon,
   FilterIcon,
   SearchXIcon,
+  SettingsIcon,
   type LucideIcon,
 } from 'lucide-react-native';
 import { Fragment, useState, type ReactNode } from 'react';
@@ -130,17 +132,27 @@ export function NotificationFeed() {
             {unread !== null && `${unread} unread`}
           </Text>
         </View>
-        {unreadIds.length > 0 && (
+        <View className="flex-row flex-wrap items-center gap-2">
+          {unreadIds.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onPress={() => void actions.markManyRead(unreadIds)}
+            >
+              <Icon as={CheckCheckIcon} className="size-4" />
+              <Text>Mark all as read</Text>
+            </Button>
+          )}
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            className="self-start"
-            onPress={() => void actions.markManyRead(unreadIds)}
+            role="link"
+            onPress={() => router.push('/notification-settings')}
           >
-            <Icon as={CheckCheckIcon} className="size-4" />
-            <Text>Mark all as read</Text>
+            <Icon as={SettingsIcon} className="size-4" />
+            <Text>Settings</Text>
           </Button>
-        )}
+        </View>
       </View>
 
       <View className="flex-row flex-wrap items-center gap-2">

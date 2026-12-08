@@ -2,10 +2,12 @@ import { router, usePathname, useRootNavigationState } from 'expo-router';
 import {
   addPushTokenListener,
   clearLastNotificationResponseAsync,
+  getPermissionsAsync,
   setNotificationHandler,
   useLastNotificationResponse,
 } from 'expo-notifications';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import {
   registerForPush,
   registerToken,
@@ -97,4 +99,30 @@ export function useOpenTappedNotification(signedIn: boolean): void {
     if (startedApp) router.navigate('/requests');
     router.push(target.href);
   }, [response, signedIn, ready]);
+}
+
+/**
+ * Whether Android lets this app show notifications: `null` until known, then
+ * read again each time the app comes back to the front, so turning them on
+ * in Android settings shows on return. A failed read is logged and counts as
+ * allowed, so nothing is dimmed on a guess.
+ */
+export function usePushAllowed(): boolean | null {
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    const read = () =>
+      getPermissionsAsync().then(
+        (permission) => setAllowed(permission.granted),
+        (error: unknown) => {
+          console.warn('Reading the notification permission failed', error);
+          setAllowed(true);
+        },
+      );
+    void read();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void read();
+    });
+    return () => subscription.remove();
+  }, []);
+  return allowed;
 }
