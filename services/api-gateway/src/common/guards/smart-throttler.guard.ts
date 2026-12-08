@@ -10,6 +10,7 @@ import type { Request, Response } from 'express';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { verify } from 'jsonwebtoken';
+import { normalizeEmail } from '@synapsedesk/core';
 import {
   AUTH_THROTTLER_TIER,
   REFRESH_IP_TIER,
@@ -334,7 +335,7 @@ function extractAccountIdentifier(req: Request): string | null {
   const email = (body as { email?: unknown }).email;
 
   return typeof email === 'string' && email.length > 0
-    ? email.trim().toLowerCase()
+    ? normalizeEmail(email)
     : null;
 }
 

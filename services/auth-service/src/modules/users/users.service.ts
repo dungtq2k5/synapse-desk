@@ -942,7 +942,7 @@ export class UsersService {
   async resolveInboundSender(
     request: ResolveInboundSenderRequest,
   ): Promise<ResolveInboundSenderResponse> {
-    const email = request.email?.trim().toLowerCase();
+    const email = request.email ? normalizeEmail(request.email) : undefined;
     const organizationId = request.organizationId;
 
     if (!email || !organizationId) return { created: false };
