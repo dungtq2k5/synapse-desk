@@ -76,45 +76,6 @@ export type ObjectSupersededEvent = {
 };
 
 /**
- * The path scheme, as functions.
- *
- * Functions rather than a documented convention, because every consequence of
- * getting a path wrong is silent: a mistyped prefix writes an object nothing
- * will ever look for, and a missing tenant segment puts one customer's file
- * where another customer's ACL governs it.
- *
- * The FILENAME is always a fresh uuid, never the original. The human-readable
- * name is served back through the signed URL's content-disposition instead, so
- * the path carries nothing worth protecting and two people uploading
- * `screenshot.png` on the same day cannot collide.
- */
-export function avatarObjectPath(
-  organizationId: string,
-  userId: string,
-  fileName: string,
-): string {
-  return `organizations/${organizationId}/avatars/${userId}/${fileName}`;
-}
-
-export function ticketAttachmentObjectPath(
-  organizationId: string,
-  ticketId: string,
-  messageId: string,
-  fileName: string,
-): string {
-  return `organizations/${organizationId}/tickets/${ticketId}/attachments/${messageId}/${fileName}`;
-}
-
-/** Reserved — Domain C. Present so the scheme is complete in one place. */
-export function documentObjectPath(
-  organizationId: string,
-  documentId: string,
-  fileName: string,
-): string {
-  return `organizations/${organizationId}/documents/${documentId}/${fileName}`;
-}
-
-/**
  * The tenant segment of a path, or null if it has none.
  *
  * Used to re-check that an object a caller is confirming lives under THEIR

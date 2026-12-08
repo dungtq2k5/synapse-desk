@@ -8,7 +8,6 @@ import { PrismaService } from '../../src/modules/prisma/prisma.service';
 import { DatabaseSeeder } from '../../src/modules/prisma/database.seeder';
 import { NotificationPublisher } from '../../src/modules/notifications/notification-publisher.service';
 import {
-  avatarObjectPath,
   SystemRoleName,
   FREE_PLAN_SEED,
   SCHEDULER_QUEUE,
@@ -153,11 +152,7 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
           uploadUrl: 'https://upload.test/signed',
           uploadMethod: 'PUT',
           uploadHeaders: signedUploadHeaders('image/png', 2048),
-          objectPath: avatarObjectPath(
-            context.organizationId ?? 'no-tenant',
-            context.sub ?? 'no-actor',
-            `${randomUUID()}.png`,
-          ),
+          objectPath: `organizations/${context.organizationId ?? 'no-tenant'}/avatars/${context.sub ?? 'no-actor'}/${randomUUID()}.png`,
           expiresAt: new Date(Date.now() + 15 * 60 * 1000),
         }),
       ),
