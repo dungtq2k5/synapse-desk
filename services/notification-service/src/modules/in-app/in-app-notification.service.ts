@@ -65,6 +65,13 @@ export type DeliveryOutcome = {
 type Recipient = NotificationRecipient;
 
 /**
+ * A recipient and the row this command produced or joined for them: what the
+ * push fan-out sends about. Carried from `persist`, not looked up again by the
+ * event's id, which names a joined row only when the event created it.
+ */
+type Notified = { recipient: Recipient; notificationId: string };
+
+/**
  * How many recent group event ids a notification remembers.
  *
  * The guard it powers has to survive NON-consecutive redelivery: a nak'd
@@ -162,6 +169,7 @@ export class InAppNotificationService {
     let grouped = 0;
     let duplicates = 0;
     const newlyNotified: Recipient[] = [];
+    const toPush: Notified[] = [];
 
     for (const recipient of audience) {
       try {
@@ -179,6 +187,9 @@ export class InAppNotificationService {
         if (outcome.notificationId) {
           await this.recordInAppDelivery(outcome.notificationId, command);
           this.realtime.publish(command, outcome, recipient.userId);
+          // A new event, created OR joined: a redelivery is a `duplicate` and
+          // has no row here.
+          toPush.push({ recipient, notificationId: outcome.notificationId });
         }
       } catch (error) {
         // **One recipient's failure must not cost the others theirs**
@@ -192,10 +203,15 @@ export class InAppNotificationService {
     }
 
     // Email only for recipients whose row was genuinely NEW, so a NATS
-    // redelivery does not re-mail an audience. The notification row is the
-    // idempotency record for BOTH channels, which is why it is written first.
+    // redelivery does not re-mail an audience, and a burst of replies is one
+    // mail. Push for a new event whether it started a row or joined one: an
+    // agent's reply joining the AI answer's unread notification is the case
+    // push exists for, and the group key as Android's collapse key and tag
+    // makes a burst one tray entry. A redelivery is a `duplicate` either way.
+    // The notification row is the idempotency record for every channel, which
+    // is why it is written first.
     const emailed = await this.fanOutEmail(command, newlyNotified);
-    const pushed = await this.fanOutPush(command, newlyNotified);
+    const pushed = await this.fanOutPush(command, toPush);
 
     this.logger.log(
       `'${command.title}' (${command.type}) → ${created} new, ${grouped} grouped, ` +
@@ -577,9 +593,9 @@ export class InAppNotificationService {
    */
   private async fanOutPush(
     command: CreateInAppNotificationCommand,
-    recipients: Recipient[],
+    targets: Notified[],
   ): Promise<number> {
-    if (recipients.length === 0) return 0;
+    if (targets.length === 0) return 0;
 
     if (
       command.priority !== NotificationPriority.CRITICAL &&
@@ -600,7 +616,8 @@ export class InAppNotificationService {
 
     let sent = 0;
 
-    for (const recipient of recipients) {
+    for (const target of targets) {
+      const { recipient } = target;
       const decision = await this.preferences.resolve({
         userId: recipient.userId,
         organizationId: command.organizationId,
@@ -615,7 +632,7 @@ export class InAppNotificationService {
       });
 
       if (!decision.allowed) {
-        await this.skipPush(command, recipient, decision.reason);
+        await this.skipPush(command, target, decision.reason);
         continue;
       }
 
@@ -629,7 +646,7 @@ export class InAppNotificationService {
       // web-only user would bury the rows that answer real questions.
       if (devices.length === 0) continue;
 
-      sent += await this.sendPush(command, recipient, devices, push);
+      sent += await this.sendPush(command, target, devices, push);
     }
 
     return sent;
@@ -644,14 +661,10 @@ export class InAppNotificationService {
    */
   private async sendPush(
     command: CreateInAppNotificationCommand,
-    recipient: Recipient,
+    { recipient, notificationId }: Notified,
     devices: { token: string }[],
     push: SendPushCommand,
   ): Promise<number> {
-    const notificationId = await this.notificationIdFor(
-      command,
-      recipient.userId,
-    );
     const tokens = devices.map((device) => device.token);
     // `"3 devices"`, not a token. See the column's docblock: this is the
     // DESTINATION DESCRIPTION at send time, and for a fan-out channel that is a
@@ -754,11 +767,11 @@ export class InAppNotificationService {
 
   private async skipPush(
     command: CreateInAppNotificationCommand,
-    recipient: Recipient,
+    { notificationId }: Notified,
     reason: string,
   ): Promise<void> {
     await this.deliveries.recordSkipped(
-      await this.notificationIdFor(command, recipient.userId),
+      notificationId,
       NotificationChannel.PUSH,
       { target: null, reason },
       systemContext(command.organizationId),
@@ -781,9 +794,10 @@ export class InAppNotificationService {
   /**
    * The row this command produced for this recipient.
    *
-   * Looked up rather than threaded through, because the email fan-out runs
-   * after the whole audience has been persisted and the alternative is
-   * carrying a parallel array of ids that can only ever get out of step.
+   * Looked up by the event's id, which names the row only when this event
+   * CREATED it: right for the email fan-out, which sends only for new rows. A
+   * joined row keeps its first event's id, so the push fan-out carries the id
+   * `persist` returned instead (`Notified`).
    */
   private async notificationIdFor(
     command: CreateInAppNotificationCommand,
