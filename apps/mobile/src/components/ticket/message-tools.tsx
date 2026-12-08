@@ -1,18 +1,26 @@
 import {
   ApiError,
+  attachmentsControllerRemoveV1,
   getMessageFeedbackControllerOwnV1QueryKey,
   messageFeedbackControllerSubmitV1,
   messageFeedbackControllerWithdrawV1,
   messagesControllerUpdateV1,
   useMessageFeedbackControllerOwnV1,
+  type AttachmentResponseDto,
   type MessageResponseDto,
 } from '@synapsedesk/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { PencilIcon, ThumbsDownIcon, ThumbsUpIcon } from 'lucide-react-native';
+import {
+  PencilIcon,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
+  Trash2Icon,
+} from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, TextInput, View } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
+import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 
@@ -358,4 +366,87 @@ export function AiFeedback({
       )}
     </View>
   );
+}
+
+/**
+ * "Delete {file}?" in a sheet, as the web's dialog asks it: Cancel, or Delete
+ * file, which runs `onConfirm` and closes once it's done. A failure says why
+ * inline and keeps the sheet open.
+ */
+export function DeleteFileSheet({
+  attachment,
+  onClose,
+  onConfirm,
+}: {
+  attachment: AttachmentResponseDto | null;
+  onClose: () => void;
+  onConfirm: (attachment: AttachmentResponseDto) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const close = () => {
+    if (busy) return;
+    setFailure(null);
+    onClose();
+  };
+  const confirm = async (file: AttachmentResponseDto) => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await onConfirm(file);
+      setBusy(false);
+      onClose();
+    } catch (error) {
+      setFailure(`Couldn’t delete ${file.fileName}. ${serverMessage(error)}`);
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet
+      title={attachment ? `Delete ${attachment.fileName}?` : ''}
+      description={
+        attachment?.messageId
+          ? 'It’s removed from this message for everyone. This can’t be undone.'
+          : 'It’s removed from this ticket for everyone. This can’t be undone.'
+      }
+      open={attachment !== null}
+      onClose={close}
+    >
+      {attachment && (
+        <View className="gap-3 px-4 pt-2">
+          {failure && (
+            <Text role="alert" className="text-xs text-destructive">
+              {failure}
+            </Text>
+          )}
+          <View className="flex-row gap-2">
+            <Button variant="outline" disabled={busy} onPress={close}>
+              <Text>Cancel</Text>
+            </Button>
+            <Button
+              testID="delete-file"
+              variant="destructive"
+              disabled={busy}
+              onPress={() => void confirm(attachment)}
+            >
+              <Icon as={Trash2Icon} className="size-4" />
+              <Text>Delete file</Text>
+            </Button>
+          </View>
+        </View>
+      )}
+    </Sheet>
+  );
+}
+
+/** Deletes a file, says so, and reads `queryKey` again. */
+export function useDeleteFile(queryKey: string) {
+  const queryClient = useQueryClient();
+  return async (attachment: AttachmentResponseDto) => {
+    await attachmentsControllerRemoveV1(attachment.id);
+    AccessibilityInfo.announceForAccessibility(
+      `${attachment.fileName} deleted`,
+    );
+    await queryClient.invalidateQueries({ queryKey: [queryKey] });
+  };
 }

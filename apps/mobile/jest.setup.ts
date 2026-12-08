@@ -43,9 +43,13 @@ jest.mock('expo-splash-screen', () => ({
 /**
  * The file system, as files in memory, empty for each test file: what the
  * app keeps on the phone (the theme, the push offer). `mockFiles` holds them.
+ * An upload answers 200 unless a test says otherwise through `mockUpload`.
  */
 jest.mock('expo-file-system', () => {
   const files = new Map<string, string>();
+  const upload = jest.fn<Promise<{ status: number }>, unknown[]>(() =>
+    Promise.resolve({ status: 200, body: '', headers: {} }),
+  );
   class File {
     private readonly name: string;
     constructor(_directory: unknown, name: string) {
@@ -65,6 +69,15 @@ jest.mock('expo-file-system', () => {
     writeSync(text: string) {
       files.set(this.name, text);
     }
+    upload(...args: unknown[]) {
+      return upload(...args);
+    }
   }
-  return { File, Paths: { document: 'documents' }, mockFiles: files };
+  return {
+    File,
+    Paths: { document: 'documents' },
+    UploadType: { BINARY_CONTENT: 0, MULTIPART: 1 },
+    mockFiles: files,
+    mockUpload: upload,
+  };
 });

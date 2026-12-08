@@ -10,7 +10,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AccessibilityInfo, AppState } from 'react-native';
 import { useMarkTicketNotificationsRead } from '@/lib/notifications';
 import { useRealtime, useRealtimeEvent } from '@/lib/realtime';
 import type {
@@ -18,6 +18,7 @@ import type {
   Notice,
   PendingSend,
 } from '@synapsedesk/client-logic';
+import { skippedText, type Skipped } from './entries';
 
 /** The gateway's own frames (typing, the answer stream, acks) come wrapped. */
 type Frame<T> = { success: boolean; message: string; data: T | null };
@@ -35,7 +36,12 @@ type DoneData = {
   status: string;
 };
 type StreamIdData = { streamId: string; ticketId: string };
-type SendAck = { messageId: string; streamId: string | null };
+type SkippedData = { ticketId: string; fileNames: string[] };
+type SendAck = {
+  messageId: string;
+  streamId: string | null;
+  skippedAttachments: string[];
+};
 
 const ACK_TIMEOUT_MS = 10_000;
 
@@ -56,6 +62,11 @@ export function useLiveTicket(
   const [answers, setAnswers] = useState<LiveAnswer[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [typing, setTyping] = useState<Record<string, number>>({});
+  // Files a message went without, by the message's id (or a live answer's
+  // stream id until it's stored). Only this screen knows: nothing stores them.
+  const [skipped, setSkipped] = useState<Record<string, Skipped>>({});
+  const streamingNow = useRef<string | null>(null);
+  const skippedEarly = useRef<string[] | null>(null);
   // Whether the person is typing now, whether or not the signal could be sent.
   const typingNow = useRef(false);
 
@@ -188,8 +199,20 @@ export function useLiveTicket(
     return () => clearTimeout(timer);
   }, [typing]);
 
+  const noteSkipped = useCallback((id: string, value: Skipped) => {
+    if (value.names.length === 0) return;
+    setSkipped((current) => ({ ...current, [id]: value }));
+    AccessibilityInfo.announceForAccessibility(skippedText(value));
+  }, []);
+
   const upsertAnswer = useCallback(
     (streamId: string, change: (answer: LiveAnswer) => LiveAnswer) => {
+      streamingNow.current = streamId;
+      // Skipped files named before this screen knew the stream's id.
+      if (skippedEarly.current) {
+        noteSkipped(streamId, { by: 'assistant', names: skippedEarly.current });
+        skippedEarly.current = null;
+      }
       setAnswers((current) => {
         const found = current.find((answer) => answer.streamId === streamId);
         const base: LiveAnswer = found ?? {
@@ -206,7 +229,27 @@ export function useLiveTicket(
           : [...current, next];
       });
     },
-    [],
+    [noteSkipped],
+  );
+
+  // Attached files the assistant won't read: said before the answer streams.
+  useRealtimeEvent(
+    REALTIME_EVENTS.aiStreamAttachmentsSkipped,
+    useCallback(
+      (frame: Frame<SkippedData>) => {
+        const data = frame.data;
+        if (!data || data.ticketId !== ticketId) return;
+        if (streamingNow.current) {
+          noteSkipped(streamingNow.current, {
+            by: 'assistant',
+            names: data.fileNames,
+          });
+        } else {
+          skippedEarly.current = data.fileNames;
+        }
+      },
+      [ticketId, noteSkipped],
+    ),
   );
 
   useRealtimeEvent(
@@ -235,6 +278,15 @@ export function useLiveTicket(
           state: 'done',
           messageId: data.messageId ?? undefined,
         }));
+        streamingNow.current = null;
+        const messageId = data.messageId;
+        if (messageId) {
+          setSkipped((current) =>
+            current[data.streamId]
+              ? { ...current, [messageId]: current[data.streamId] }
+              : current,
+          );
+        }
         if (data.status === 'AT_CAP') {
           // Nothing is stored; the ticket escalated itself, and the history
           // brings that notice.
@@ -289,12 +341,17 @@ export function useLiveTicket(
               clientMessageId: send.clientMessageId,
               isInternalNote: false,
               invokeAi: true,
+              attachments: send.attachments,
             })) as Frame<SendAck>;
           // A refusal is the error envelope; the catch below shows the reply
           // as not sent, whatever the gateway said.
           if (!ack.success || !ack.data)
             throw new Error('message:send refused');
           settle({ messageId: ack.data.messageId });
+          noteSkipped(ack.data.messageId, {
+            by: 'send',
+            names: ack.data.skippedAttachments,
+          });
           if (ack.data.streamId)
             upsertAnswer(ack.data.streamId, (answer) => answer);
         } else {
@@ -302,25 +359,33 @@ export function useLiveTicket(
             content: send.content,
             isInternalNote: false,
             invokeAi,
+            attachments: send.attachments,
           });
           settle({ messageId: answer.data?.message.id });
+          if (answer.data) {
+            noteSkipped(answer.data.message.id, {
+              by: 'send',
+              names: answer.data.skippedAttachments,
+            });
+          }
         }
         refetch({ messages: true });
       } catch {
         settle({ state: 'failed' });
       }
     },
-    [socket, ready, ticketId, invokeAi, upsertAnswer, refetch],
+    [socket, ready, ticketId, invokeAi, upsertAnswer, refetch, noteSkipped],
   );
 
   const send = useCallback(
-    (content: string) => {
+    (content: string, attachments: PendingSend['attachments'] = []) => {
       const item: PendingSend = {
         clientMessageId: randomUUID(),
         content,
         isInternalNote: false,
         createdAt: new Date().toISOString(),
         state: 'sending',
+        attachments: attachments.length > 0 ? attachments : undefined,
       };
       setPending((current) => [...current, item]);
       void deliver(item);
@@ -383,6 +448,7 @@ export function useLiveTicket(
     answers,
     notices,
     typingUserIds: Object.keys(typing),
+    skipped,
     send,
     retry,
     stop,

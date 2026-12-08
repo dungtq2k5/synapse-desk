@@ -14,6 +14,7 @@ import {
   RotateCwIcon,
   SearchXIcon,
   SquareIcon,
+  Trash2Icon,
   UsersIcon,
   ZapOffIcon,
   type LucideIcon,
@@ -25,7 +26,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text, TextClassContext } from '@/components/ui/text';
-import { clockTime, fileSize, initials } from '@synapsedesk/client-logic';
+import {
+  andList,
+  clockTime,
+  fileSize,
+  initials,
+} from '@synapsedesk/client-logic';
 import type {
   LiveAnswer,
   Notice,
@@ -68,6 +74,8 @@ export function PersonEntry({
   note,
   removed,
   attachments,
+  skipped,
+  onDeleteAttachment,
   markdown,
   actions,
   editor,
@@ -83,6 +91,10 @@ export function PersonEntry({
   note?: boolean;
   removed?: boolean;
   attachments?: AttachmentResponseDto[];
+  /** Files it went without, said under it. */
+  skipped?: Skipped;
+  /** Given, each file has a Delete beside it, which calls this. */
+  onDeleteAttachment?: (attachment: AttachmentResponseDto) => void;
   /** An agent's words render as Markdown; a requester's stay as typed. */
   markdown?: boolean;
   /** What the reader may do to it (Edit), beside the header, not in it. */
@@ -159,14 +171,58 @@ export function PersonEntry({
           {!removed && attachments && attachments.length > 0 && (
             <View className="flex-row flex-wrap gap-2">
               {attachments.map((attachment) => (
-                <AttachmentChip key={attachment.id} attachment={attachment} />
+                <View
+                  key={attachment.id}
+                  className="flex-row items-center gap-1"
+                >
+                  <AttachmentChip attachment={attachment} />
+                  {onDeleteAttachment && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      accessibilityLabel={`Delete ${attachment.fileName}`}
+                      onPress={() => onDeleteAttachment(attachment)}
+                    >
+                      <Icon as={Trash2Icon} className="size-4" />
+                    </Button>
+                  )}
+                </View>
               ))}
             </View>
           )}
+          {!removed && <SkippedNotice skipped={skipped} />}
         </View>
       </TextClassContext.Provider>
     </Side>
   );
+}
+
+/** Files a message went without, and who did. */
+export type Skipped = { by: 'send' | 'assistant'; names: string[] };
+
+/**
+ * A notice inside an entry about files it went without: files that failed to
+ * attach when it was sent, or files attached that the assistant didn't read.
+ */
+function SkippedNotice({ skipped }: { skipped?: Skipped }) {
+  if (!skipped || skipped.names.length === 0) return null;
+  return (
+    <View className="flex-row items-start gap-2">
+      <Icon as={CircleAlertIcon} className="mt-0.5 size-3.5" />
+      <Text className="min-w-0 flex-1 text-xs">{skippedText(skipped)}</Text>
+    </View>
+  );
+}
+
+/**
+ * @example skippedText({ by: 'assistant', names: ['invoice.heic'] }) // 'The assistant couldn’t read invoice.heic; the support team can still see it.'
+ */
+export function skippedText({ by, names }: Skipped): string {
+  const files = andList(names);
+  const one = names.length === 1;
+  return by === 'send'
+    ? `We couldn’t attach ${files}, so the answer doesn’t use ${one ? 'it' : 'them'}. You can attach ${one ? 'it' : 'them'} again below.`
+    : `The assistant couldn’t read ${files}; the support team can still see ${one ? 'it' : 'them'}.`;
 }
 
 function Removed() {
@@ -341,10 +397,12 @@ export function AiMessage({
   perspective,
   askAPerson,
   feedback,
+  skipped,
 }: {
   message: MessageResponseDto;
   perspective: Perspective;
   askAPerson?: ReactNode;
+  skipped?: Skipped;
   /** Helpful?, under the sources. */
   feedback?: ReactNode;
 }) {
@@ -364,6 +422,7 @@ export function AiMessage({
       {status === 'DOC_ANSWER' && citations.length > 0 && (
         <Citations citations={citations} />
       )}
+      {!message.redactedAt && <SkippedNotice skipped={skipped} />}
       {!message.redactedAt && feedback}
       {status === 'DOC_MISSING' && (
         <Footer icon={SearchXIcon}>{FOOTER.DOC_MISSING[perspective]}</Footer>
@@ -391,16 +450,19 @@ export function LiveAnswerEntry({
   perspective,
   onStop,
   askAPerson,
+  skipped,
 }: {
   answer: LiveAnswer;
   perspective: Perspective;
   onStop: () => void;
   askAPerson?: ReactNode;
+  skipped?: Skipped;
 }) {
   const streaming = answer.state === 'streaming';
   return (
     <AiFrame label="AI" at={answer.startedAt} busy={streaming}>
       {answer.text !== '' && <Markdown>{answer.text}</Markdown>}
+      <SkippedNotice skipped={skipped} />
       {streaming && (
         <View className="flex-row items-center justify-between gap-2">
           <Writing />
@@ -437,9 +499,11 @@ export function AnsweringEntry({ at }: { at: string }) {
 export function PendingEntry({
   pending,
   onRetry,
+  skipped,
 }: {
   pending: PendingSend;
   onRetry: () => void;
+  skipped?: Skipped;
 }) {
   const failed = pending.state === 'failed';
   return (
@@ -454,6 +518,7 @@ export function PendingEntry({
         <Text selectable className="text-sm text-card-foreground">
           {pending.content}
         </Text>
+        <SkippedNotice skipped={skipped} />
         <View className="flex-row items-center justify-end gap-2">
           {failed ? (
             <>

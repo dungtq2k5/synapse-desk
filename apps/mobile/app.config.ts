@@ -174,6 +174,8 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     'expo-web-browser',
+    // Photos and the camera take still images only: no microphone.
+    ['expo-image-picker', { microphonePermission: false }],
     [
       'expo-notifications',
       // The notification's small icon (white on transparent) and its accent.

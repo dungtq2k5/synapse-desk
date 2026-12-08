@@ -79,7 +79,9 @@ describe('useLiveTicket', () => {
   });
 
   it('asks the AI over the socket, and streams the answer it starts', async () => {
-    mockAck.mockResolvedValue(frame({ messageId: 'm1', streamId: 's1' }));
+    mockAck.mockResolvedValue(
+      frame({ messageId: 'm1', streamId: 's1', skippedAttachments: [] }),
+    );
     const { result } = await renderHook(
       () => useLiveTicket('t1', { invokeAi: true }),
       { wrapper },
@@ -160,7 +162,9 @@ describe('useLiveTicket', () => {
       expect(result.current.pending[0]?.state).toBe('failed'),
     );
 
-    mockAck.mockResolvedValueOnce(frame({ messageId: 'm1', streamId: null }));
+    mockAck.mockResolvedValueOnce(
+      frame({ messageId: 'm1', streamId: null, skippedAttachments: [] }),
+    );
     await act(() => result.current.retry('uuid-1'));
     expect(mockAck).toHaveBeenLastCalledWith(
       CLIENT_EVENTS.messageSend,
@@ -203,5 +207,73 @@ describe('useLiveTicket', () => {
       token: 'Not yours',
     });
     expect(result.current.answers).toEqual([]);
+  });
+
+  it('sends a reply’s files, and notes the ones it couldn’t attach', async () => {
+    const files = [{ objectPath: 'm/receipt.pdf', fileName: 'receipt.pdf' }];
+    mockAck.mockResolvedValue(
+      frame({ messageId: 'm1', streamId: null, skippedAttachments: [] }),
+    );
+    const asking = await renderHook(
+      () => useLiveTicket('t1', { invokeAi: true }),
+      { wrapper },
+    );
+    await act(() => asking.result.current.send('Here it is', files));
+    expect(mockAck).toHaveBeenCalledWith(
+      CLIENT_EVENTS.messageSend,
+      expect.objectContaining({ attachments: files }),
+    );
+
+    create.mockResolvedValue({
+      data: { message: { id: 'm2' }, skippedAttachments: ['receipt.pdf'] },
+    } as never);
+    const telling = await renderHook(
+      () => useLiveTicket('t1', { invokeAi: false }),
+      { wrapper },
+    );
+    await act(() => telling.result.current.send('Here it is', files));
+    expect(create).toHaveBeenCalledWith('t1', {
+      content: 'Here it is',
+      isInternalNote: false,
+      invokeAi: false,
+      attachments: files,
+    });
+    await waitFor(() =>
+      expect(telling.result.current.skipped).toEqual({
+        m2: { by: 'send', names: ['receipt.pdf'] },
+      }),
+    );
+  });
+
+  it('names the files the assistant couldn’t read on its answer, stored or not', async () => {
+    const { result } = await renderHook(
+      () => useLiveTicket('t1', { invokeAi: true }),
+      { wrapper },
+    );
+    // Said before the stream's first word.
+    await server(REALTIME_EVENTS.aiStreamAttachmentsSkipped, {
+      ticketId: 't1',
+      fileNames: ['invoice.heic'],
+    });
+    await server(REALTIME_EVENTS.aiStreamChunk, {
+      streamId: 's1',
+      ticketId: 't1',
+      token: 'Yes.',
+    });
+    expect(result.current.skipped.s1).toEqual({
+      by: 'assistant',
+      names: ['invoice.heic'],
+    });
+
+    await server(REALTIME_EVENTS.aiStreamDone, {
+      streamId: 's1',
+      ticketId: 't1',
+      messageId: 'm9',
+      status: 'DOC_ANSWER',
+    });
+    expect(result.current.skipped.m9).toEqual({
+      by: 'assistant',
+      names: ['invoice.heic'],
+    });
   });
 });

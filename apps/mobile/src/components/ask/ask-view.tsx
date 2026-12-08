@@ -17,11 +17,22 @@ import {
 } from 'lucide-react-native';
 import { type ComponentRef, useRef, useState, type ReactNode } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
+import {
+  AttachButton,
+  AttachmentList,
+  FULL_HINT,
+  useAttachPicker,
+} from '@/components/attachments';
 import { StatusBadge, SourceLabel } from '@/components/tickets/badges';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import {
+  leaveOpeningSkipped,
+  presignOpening,
+  useAttachments,
+} from '@/lib/attachments';
 import { useAuth } from '@/lib/auth';
 import { relativeTime } from '@synapsedesk/client-logic';
 import { offerAfterQuestion } from '@/lib/push-offer';
@@ -35,8 +46,8 @@ type Failure = { kind: 'failed' } | { kind: 'busy'; minutes: number };
 
 /**
  * Ask: one question, sent as a new conversation (`POST /chat/conversations`)
- * under a title derived from it, then the conversation's thread. Below the
- * box, the person's latest requests.
+ * under a title derived from it, with any files attached, then the
+ * conversation's thread. Below the box, the person's latest requests.
  */
 export function AskView() {
   const auth = useAuth();
@@ -50,13 +61,15 @@ export function AskView() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const box = useRef<ComponentRef<typeof TextInput>>(null);
+  const files = useAttachments(presignOpening);
+  const attach = useAttachPicker(files);
   const title = titleFrom(question);
 
   const articles = useKnowledgeControllerListArticlesV1({ page: 1, limit: 1 });
   const noDocuments = articles.data?.data?.meta.totalItems === 0;
 
   const submit = async () => {
-    if (busy) return;
+    if (busy || files.uploading) return;
     if (!title) {
       setTooShort(true);
       box.current?.focus();
@@ -68,10 +81,14 @@ export function AskView() {
       const answer = await chatControllerStartV1({
         title,
         message: question.trim(),
+        attachments: files.ready,
       });
       if (!answer.data) throw new Error('No conversation');
+      leaveOpeningSkipped(answer.data.id, answer.data.skippedAttachments);
       void queryClient.invalidateQueries({ queryKey: ['/api/v1/tickets'] });
       setQuestion('');
+      files.clear();
+      attach.clearCameraOff();
       setBusy(false);
       router.push(`/tickets/${answer.data.id}`);
       // A reply is what they're waiting for now: the thread offers
@@ -132,6 +149,7 @@ export function AskView() {
       )}
 
       <View className="gap-2">
+        {attach.cameraOff}
         <View
           className={cn(
             'gap-3 rounded-xl border border-border bg-card p-4',
@@ -155,16 +173,33 @@ export function AskView() {
             textAlignVertical="top"
             className="min-h-24 font-sans text-base text-foreground placeholder:text-muted-foreground"
           />
-          <Button
-            testID="ask"
-            className="self-end"
-            disabled={busy || !question.trim()}
-            accessibilityState={{ busy, disabled: busy || !question.trim() }}
-            onPress={() => void submit()}
-          >
-            <Icon as={SendIcon} className="size-4" />
-            <Text>{busy ? 'Sending…' : 'Ask'}</Text>
-          </Button>
+          <AttachmentList files={files} />
+          <View className="flex-row items-center gap-3">
+            <AttachButton
+              full={files.full}
+              disabled={busy}
+              onPress={attach.open}
+            />
+            {files.full && (
+              <Text className="flex-1 text-xs text-muted-foreground">
+                {FULL_HINT}
+              </Text>
+            )}
+            <Button
+              testID="ask"
+              className="ml-auto"
+              disabled={busy || !question.trim() || files.uploading}
+              accessibilityState={{
+                busy,
+                disabled: busy || !question.trim() || files.uploading,
+              }}
+              onPress={() => void submit()}
+            >
+              <Icon as={SendIcon} className="size-4" />
+              <Text>{busy ? 'Sending…' : 'Ask'}</Text>
+            </Button>
+          </View>
+          {attach.sheet}
         </View>
         {tooShort && (
           <Text role="alert" className="text-sm text-destructive">

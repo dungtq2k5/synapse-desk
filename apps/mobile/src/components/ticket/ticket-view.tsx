@@ -1,11 +1,14 @@
 import {
   ApiError,
+  messagesControllerPresignNewAttachmentV1,
   ticketsControllerEscalateV1,
   useMessagesControllerListV1,
   useTicketsControllerGetV1,
   useTicketsControllerListStatusChangesV1,
+  type AttachmentResponseDto,
   type MessageResponseDto,
   type TicketResponseDto,
+  type UploadAttachmentDtoMimeType,
 } from '@synapsedesk/api-client';
 import { router } from 'expo-router';
 import {
@@ -13,7 +16,14 @@ import {
   CircleAlertIcon,
   UsersIcon,
 } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   ActivityIndicator,
   type NativeScrollEvent,
@@ -30,6 +40,7 @@ import { PriorityBadge, StatusBadge } from '@/components/tickets/badges';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { useOpeningSkipped, type Presign } from '@/lib/attachments';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { Sheet } from '@/components/ui/sheet';
@@ -50,8 +61,16 @@ import {
   PendingEntry,
   PersonEntry,
   type Perspective,
+  type Skipped,
 } from './entries';
-import { AiFeedback, EditButton, Editor, useBefore } from './message-tools';
+import {
+  AiFeedback,
+  DeleteFileSheet,
+  EditButton,
+  Editor,
+  useBefore,
+  useDeleteFile,
+} from './message-tools';
 import { PushOfferCard } from './push-offer-card';
 import { useLiveTicket } from './use-live-ticket';
 
@@ -122,6 +141,17 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
   const messages = useMessagesControllerListV1(ticket.id, THREAD_PAGE);
   const history = useTicketsControllerListStatusChangesV1(ticket.id);
   const live = useLiveTicket(ticket.id, { invokeAi: requester && open });
+  const presignReply = useCallback<Presign>(
+    async (file) =>
+      (
+        await messagesControllerPresignNewAttachmentV1(ticket.id, {
+          ...file,
+          // Checked against the allowlist before any upload (`refusal`).
+          mimeType: file.mimeType as UploadAttachmentDtoMimeType,
+        })
+      ).data,
+    [ticket.id],
+  );
 
   const entries = useMemo(
     () =>
@@ -279,17 +309,11 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
               switch (entry.kind) {
                 case 'description':
                   return (
-                    <PersonEntry
+                    <Description
                       key={entry.id}
+                      ticket={ticket}
                       mine={entry.mine}
-                      name={ticket.author?.fullName ?? null}
-                      unknown={!ticket.author}
-                      role="Requester"
-                      at={ticket.createdAt}
-                      attachments={ticket.attachments}
-                    >
-                      {ticket.description}
-                    </PersonEntry>
+                    />
                   );
                 case 'message': {
                   const message = entry.message;
@@ -299,6 +323,7 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
                       message={message}
                       perspective={perspective}
                       askAPerson={offerFor === entry.id ? askButton : undefined}
+                      skipped={live.skipped[message.id]}
                       feedback={
                         <AiFeedback
                           messageId={message.id}
@@ -312,6 +337,7 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
                       ticket={ticket}
                       message={message}
                       mine={entry.mine}
+                      skipped={live.skipped[message.id]}
                     />
                   );
                 }
@@ -321,6 +347,11 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
                       key={entry.id}
                       pending={entry.pending}
                       onRetry={() => live.retry(entry.pending.clientMessageId)}
+                      skipped={
+                        entry.pending.messageId
+                          ? live.skipped[entry.pending.messageId]
+                          : undefined
+                      }
                     />
                   );
                 case 'answer':
@@ -331,6 +362,7 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
                       perspective={perspective}
                       onStop={() => live.stop(entry.answer.streamId)}
                       askAPerson={offerFor === entry.id ? askButton : undefined}
+                      skipped={live.skipped[entry.answer.streamId]}
                     />
                   );
                 case 'notice':
@@ -383,7 +415,11 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
           ) : (
             <>
               {requester && <PushOfferCard />}
-              <Composer onSend={live.send} onTyping={live.signalTyping} />
+              <Composer
+                onSend={live.send}
+                onTyping={live.signalTyping}
+                presign={presignReply}
+              />
             </>
           )}
         </View>
@@ -490,45 +526,97 @@ function ThreadMessage({
   ticket,
   message,
   mine,
+  skipped,
 }: {
   ticket: TicketResponseDto;
   message: MessageResponseDto;
   mine: boolean;
+  skipped?: Skipped;
 }) {
   const editable = useBefore(message.editableUntil);
   const redacted = Boolean(message.redactedAt);
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState<AttachmentResponseDto | null>(null);
+  const deleteFile = useDeleteFile(`/api/v1/tickets/${ticket.id}/messages`);
   const fromRequester = message.senderId === ticket.authorId;
   return (
-    <PersonEntry
-      mine={mine}
-      name={message.sender?.fullName ?? null}
-      unknown={Boolean(message.senderId) && !message.sender}
-      role={fromRequester ? 'Requester' : 'Support agent'}
-      at={message.createdAt}
-      editedAt={message.editedAt}
-      note={message.isInternalNote}
-      removed={redacted}
-      attachments={message.attachments}
-      markdown={!fromRequester}
-      actions={
-        editable && !redacted && !editing ? (
-          <EditButton onPress={() => setEditing(true)} />
-        ) : undefined
-      }
-      editor={
-        editing ? (
-          <Editor
-            ticketId={ticket.id}
-            message={message}
-            onDone={() => setEditing(false)}
-            onCancel={() => setEditing(false)}
-          />
-        ) : undefined
-      }
-    >
-      {message.content}
-    </PersonEntry>
+    <>
+      <PersonEntry
+        mine={mine}
+        name={message.sender?.fullName ?? null}
+        unknown={Boolean(message.senderId) && !message.sender}
+        role={fromRequester ? 'Requester' : 'Support agent'}
+        at={message.createdAt}
+        editedAt={message.editedAt}
+        note={message.isInternalNote}
+        removed={redacted}
+        attachments={message.attachments}
+        skipped={skipped}
+        // Its sender while they may still edit it, as the server allows.
+        onDeleteAttachment={editable ? setDeleting : undefined}
+        markdown={!fromRequester}
+        actions={
+          editable && !redacted && !editing ? (
+            <EditButton onPress={() => setEditing(true)} />
+          ) : undefined
+        }
+        editor={
+          editing ? (
+            <Editor
+              ticketId={ticket.id}
+              message={message}
+              onDone={() => setEditing(false)}
+              onCancel={() => setEditing(false)}
+            />
+          ) : undefined
+        }
+      >
+        {message.content}
+      </PersonEntry>
+      <DeleteFileSheet
+        attachment={deleting}
+        onClose={() => setDeleting(null)}
+        onConfirm={deleteFile}
+      />
+    </>
+  );
+}
+
+/**
+ * The ticket's description, with the files its create couldn't attach, and
+ * Delete on its files while the server's own window for its author is open.
+ */
+function Description({
+  ticket,
+  mine,
+}: {
+  ticket: TicketResponseDto;
+  mine: boolean;
+}) {
+  const skipped = useOpeningSkipped(ticket.id);
+  const deletable = useBefore(ticket.openingFilesDeletableUntil);
+  const [deleting, setDeleting] = useState<AttachmentResponseDto | null>(null);
+  const deleteFile = useDeleteFile(`/api/v1/tickets/${ticket.id}`);
+  return (
+    <>
+      <PersonEntry
+        mine={mine}
+        name={ticket.author?.fullName ?? null}
+        unknown={!ticket.author}
+        role="Requester"
+        at={ticket.createdAt}
+        attachments={ticket.attachments}
+        skipped={{ by: 'send', names: skipped }}
+        onDeleteAttachment={deletable ? setDeleting : undefined}
+      >
+        {ticket.description}
+      </PersonEntry>
+      <DeleteFileSheet
+        attachment={deleting}
+        onClose={() => setDeleting(null)}
+        onConfirm={deleteFile}
+      />
+    </>
   );
 }
 

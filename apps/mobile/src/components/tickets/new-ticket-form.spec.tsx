@@ -1,15 +1,27 @@
-import { ApiError, ticketsControllerCreateV1 } from '@synapsedesk/api-client';
+import {
+  ApiError,
+  ticketsControllerCreateV1,
+  ticketsControllerPresignOpeningAttachmentV1,
+} from '@synapsedesk/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { getDocumentAsync } from 'expo-document-picker';
 import { router } from 'expo-router';
+import { FILE_HINT } from '@/components/attachments';
 import { NewTicketForm } from './new-ticket-form';
 
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
   ticketsControllerCreateV1: jest.fn(),
+  ticketsControllerPresignOpeningAttachmentV1: jest.fn(),
 }));
+jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-router', () => ({
   router: { replace: jest.fn(), back: jest.fn() },
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual<object>('react-native-safe-area-context'),
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 
 const create = jest.mocked(ticketsControllerCreateV1);
@@ -67,7 +79,7 @@ describe('NewTicketForm', () => {
 
   it('creates it trimmed, refreshes the lists, and opens it in the form’s place', async () => {
     create.mockResolvedValue({
-      data: { id: 't185', ticketNumber: 185 },
+      data: { id: 't185', ticketNumber: 185, skippedAttachments: [] },
     } as never);
     const { invalidate } = await renderForm();
     await fill('  Laptop charger ', ' It stopped charging. ');
@@ -76,6 +88,7 @@ describe('NewTicketForm', () => {
     expect(create).toHaveBeenCalledWith({
       title: 'Laptop charger',
       description: 'It stopped charging.',
+      attachments: [],
     });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['/api/v1/tickets'] });
     expect(router.replace).toHaveBeenCalledWith('/tickets/t185');
@@ -118,5 +131,56 @@ describe('NewTicketForm', () => {
     await renderForm();
     await fireEvent.press(screen.getByText('Cancel'));
     expect(router.back).toHaveBeenCalled();
+  });
+
+  it('creates it with the files attached, waiting while one uploads', async () => {
+    let signed: (value: unknown) => void = () => undefined;
+    jest
+      .mocked(ticketsControllerPresignOpeningAttachmentV1)
+      .mockReturnValue(new Promise((done) => (signed = done)) as never);
+    jest.mocked(getDocumentAsync).mockResolvedValue({
+      canceled: false,
+      assets: [
+        {
+          uri: 'file:///cache/receipt.pdf',
+          name: 'receipt.pdf',
+          mimeType: 'application/pdf',
+          size: 2048,
+        },
+      ],
+    } as never);
+    create.mockResolvedValue({
+      data: { id: 't185', ticketNumber: 185, skippedAttachments: [] },
+    } as never);
+    await renderForm();
+    await fill('Laptop charger', 'It stopped charging.');
+    expect(screen.getByText(FILE_HINT)).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByTestId('attach'));
+    await act(() => fireEvent.press(screen.getByText('Files')));
+    expect(
+      screen.getByText('Wait for your files to finish uploading.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByTestId('create-ticket')).toBeDisabled();
+
+    await act(() =>
+      signed({
+        data: {
+          uploadUrl: 'https://storage.test/u',
+          uploadMethod: 'PUT',
+          uploadHeaders: { 'Content-Type': 'application/pdf' },
+          objectPath: 'openings/receipt.pdf',
+          expiresAt: '2026-12-08T10:00:00Z',
+        },
+      }),
+    );
+    await act(() => fireEvent.press(screen.getByTestId('create-ticket')));
+    expect(create).toHaveBeenCalledWith({
+      title: 'Laptop charger',
+      description: 'It stopped charging.',
+      attachments: [
+        { objectPath: 'openings/receipt.pdf', fileName: 'receipt.pdf' },
+      ],
+    });
   });
 });

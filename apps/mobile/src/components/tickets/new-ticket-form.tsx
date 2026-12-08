@@ -10,11 +10,23 @@ import { CircleAlertIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import {
+  AttachButton,
+  AttachmentList,
+  FILE_HINT,
+  FULL_HINT,
+  useAttachPicker,
+} from '@/components/attachments';
 import { Field } from '@/components/auth/field';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
+import {
+  leaveOpeningSkipped,
+  presignOpening,
+  useAttachments,
+} from '@/lib/attachments';
 import { cn } from '@/lib/utils';
 
 type Failure = { kind: 'failed' } | { kind: 'busy'; minutes: number };
@@ -55,7 +67,7 @@ export function CharacterCount({
 
 /**
  * A new ticket, as the web's end user raises one: a title and a description,
- * each with its limit from contracts. A refusal for too many keeps the text
+ * each with its limit from contracts, and up to five files. A refusal for too many keeps the text
  * and says when to try again; any other failure keeps it too. Created, the
  * ticket replaces the form, so back leads to My requests.
  */
@@ -69,6 +81,8 @@ export function NewTicketForm() {
   }>({});
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  const files = useAttachments(presignOpening);
+  const attach = useAttachPicker(files);
 
   const submit = async () => {
     const next = {
@@ -79,15 +93,17 @@ export function NewTicketForm() {
       description: !description.trim() ? 'Describe what you need.' : undefined,
     };
     setErrors(next);
-    if (next.title || next.description) return;
+    if (next.title || next.description || files.uploading) return;
     setBusy(true);
     setFailure(null);
     try {
       const answer = await ticketsControllerCreateV1({
         title: title.trim(),
         description: description.trim(),
+        attachments: files.ready,
       });
       if (!answer.data) throw new Error('The new ticket had no data');
+      leaveOpeningSkipped(answer.data.id, answer.data.skippedAttachments);
       void queryClient.invalidateQueries({ queryKey: ['/api/v1/tickets'] });
       AccessibilityInfo.announceForAccessibility(
         `Ticket #${answer.data.ticketNumber} created`,
@@ -191,14 +207,38 @@ export function NewTicketForm() {
         />
       </Field>
 
+      <View accessibilityLabel="Attachments (optional)" className="gap-2">
+        <Text className="text-sm font-medium leading-none">
+          Attachments (optional)
+        </Text>
+        {attach.cameraOff}
+        <View className="flex-row items-center gap-2">
+          <AttachButton
+            full={files.full}
+            disabled={busy}
+            onPress={attach.open}
+          />
+          <Text className="flex-1 text-xs text-muted-foreground">
+            {files.full ? FULL_HINT : FILE_HINT}
+          </Text>
+        </View>
+        <AttachmentList files={files} />
+        {attach.sheet}
+      </View>
+
+      {files.uploading && (
+        <Text className="text-xs text-muted-foreground">
+          Wait for your files to finish uploading.
+        </Text>
+      )}
       <View className="flex-row gap-2">
         <Button variant="outline" onPress={() => router.back()}>
           <Text>Cancel</Text>
         </Button>
         <Button
           testID="create-ticket"
-          disabled={busy}
-          accessibilityState={{ busy, disabled: busy }}
+          disabled={busy || files.uploading}
+          accessibilityState={{ busy, disabled: busy || files.uploading }}
           onPress={() => void submit()}
         >
           <Text>{busy ? 'Creating…' : 'Create ticket'}</Text>

@@ -9,8 +9,8 @@ import { Text } from '@/components/ui/text';
 /**
  * A bottom sheet, as design 13 draws Sort: a handle, the title, then its rows,
  * over a scrim. A modal named by its title; tapping the scrim or Back closes
- * it, and so does its Close button when it has one (`closable`). Scrolls when
- * its rows don't fit.
+ * it, and so does its Close button when it has one (`closable`). A line under
+ * the title when given (`description`). Scrolls when its rows don't fit.
  *
  * @example
  * <Sheet title="Type" open={open} onClose={() => setOpen(false)}>
@@ -22,9 +22,11 @@ export function Sheet({
   open,
   onClose,
   closable = false,
+  description,
   children,
 }: {
   title: string;
+  description?: string;
   open: boolean;
   onClose: () => void;
   closable?: boolean;
@@ -75,6 +77,11 @@ export function Sheet({
               </Button>
             )}
           </View>
+          {description && (
+            <Text className="-mt-1 w-full px-4 pb-2 text-xs text-muted-foreground">
+              {description}
+            </Text>
+          )}
           <ScrollView className="w-full">{children}</ScrollView>
         </View>
       </View>

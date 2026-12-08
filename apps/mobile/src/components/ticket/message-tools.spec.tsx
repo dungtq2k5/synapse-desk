@@ -1,5 +1,6 @@
 import {
   ApiError,
+  attachmentsControllerRemoveV1,
   messageFeedbackControllerSubmitV1,
   messageFeedbackControllerWithdrawV1,
   messagesControllerUpdateV1,
@@ -15,11 +16,19 @@ import {
   screen,
 } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AiFeedback, editWindow, Editor, useBefore } from './message-tools';
+import {
+  AiFeedback,
+  DeleteFileSheet,
+  editWindow,
+  Editor,
+  useBefore,
+  useDeleteFile,
+} from './message-tools';
 
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
   messagesControllerUpdateV1: jest.fn(),
+  attachmentsControllerRemoveV1: jest.fn(),
   messageFeedbackControllerSubmitV1: jest.fn(),
   messageFeedbackControllerWithdrawV1: jest.fn(),
   useMessageFeedbackControllerOwnV1: jest.fn(),
@@ -49,6 +58,11 @@ const message = (over: Partial<MessageResponseDto> = {}) =>
     editableUntil: new Date(Date.now() + 10 * 60_000).toISOString(),
     ...over,
   }) as MessageResponseDto;
+
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual<object>('react-native-safe-area-context'),
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -276,5 +290,50 @@ describe('AiFeedback', () => {
     await act(() => fireEvent.press(screen.getByText('Remove')));
     expect(withdraw).toHaveBeenLastCalledWith('ai1');
     expect(refetch).toHaveBeenCalled();
+  });
+});
+
+describe('deleting a file', () => {
+  const receipt = {
+    id: 'f1',
+    fileName: 'receipt.pdf',
+    messageId: 'm1',
+  } as never;
+
+  it('deletes it and reads the thread again', async () => {
+    jest.mocked(attachmentsControllerRemoveV1).mockResolvedValue(undefined);
+    const { invalidate, wrapper } = cache();
+    const { result } = await renderHook(
+      () => useDeleteFile('/api/v1/tickets/t1/messages'),
+      { wrapper },
+    );
+    await act(() => result.current(receipt));
+    expect(attachmentsControllerRemoveV1).toHaveBeenCalledWith('f1');
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: ['/api/v1/tickets/t1/messages'],
+    });
+  });
+
+  it('says why it couldn’t, inline, and stays open', async () => {
+    const onClose = jest.fn();
+    const onConfirm = jest.fn().mockRejectedValue(new Error('offline'));
+    await render(
+      <DeleteFileSheet
+        attachment={receipt}
+        onClose={onClose}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    await act(() => fireEvent.press(screen.getByTestId('delete-file')));
+    expect(
+      screen.getByText(
+        'Couldn’t delete receipt.pdf. Check your connection and try again.',
+      ),
+    ).toHaveProp('role', 'alert');
+    expect(onClose).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText('Cancel'));
+    expect(onClose).toHaveBeenCalled();
   });
 });

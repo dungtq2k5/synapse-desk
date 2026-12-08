@@ -1,6 +1,7 @@
 # Ask a question, see its conversation open with the assistant's answer on
 # its way, then see the support team's reply arrive live (the socket's
-# connection:ready and the ticket's room, end to end), then go back and find
+# connection:ready and the ticket's room, end to end), then attach a file to
+# a reply and delete it (subflows/attachments.yaml), then go back and find
 # the request under Requests on the navigation bar; then the next reply's
 # notification, in Alerts (subflows/notifications.yaml). Run by
 # `npm run test:e2e:mobile`, which passes HOOK_URL.
@@ -25,6 +26,7 @@ appId: com.synapsedesk.mobile
 - extendedWaitUntil:
     visible: ${output.reply}
     timeout: 30000
+- runFlow: subflows/attachments.yaml
 # The header's Back: no heads-up covers it, since a push for the request on
 # screen shows no notification.
 - tapOn:

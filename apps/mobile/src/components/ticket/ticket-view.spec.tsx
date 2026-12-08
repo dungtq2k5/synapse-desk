@@ -1,5 +1,6 @@
 import {
   ApiError,
+  attachmentsControllerRemoveV1,
   ticketsControllerEscalateV1,
   useMessagesControllerListV1,
   useTicketsControllerGetV1,
@@ -17,11 +18,13 @@ import {
 } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { leaveOpeningSkipped } from '@/lib/attachments';
 import { TicketView } from './ticket-view';
 
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
   ticketsControllerEscalateV1: jest.fn(),
+  attachmentsControllerRemoveV1: jest.fn(),
   useMessagesControllerListV1: jest.fn(),
   useTicketsControllerGetV1: jest.fn(),
   useTicketsControllerListStatusChangesV1: jest.fn(),
@@ -53,12 +56,16 @@ jest.mock('@/lib/auth', () => ({
 }));
 const mockRefetch = jest.fn();
 const mockTicketRefetch = jest.fn();
+/** What the live hook holds beyond the stored thread; a test sets it. */
+let mockLive: Record<string, unknown> = {};
 jest.mock('./use-live-ticket', () => ({
   useLiveTicket: () => ({
     pending: [],
     answers: [],
     notices: [],
     typingUserIds: [],
+    skipped: {},
+    ...mockLive,
     send: jest.fn(),
     retry: jest.fn(),
     stop: jest.fn(),
@@ -121,7 +128,10 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   </QueryClientProvider>
 );
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockLive = {};
+});
 
 describe('TicketView', () => {
   it('offers the requester a person after an answer the documents didn’t have', async () => {
@@ -312,5 +322,128 @@ describe('TicketView', () => {
       },
     });
     expect(screen.queryByTestId('new-messages')).toBeNull();
+  });
+
+  const file = (id: string, fileName: string, messageId: string | null) => ({
+    id,
+    fileName,
+    messageId,
+    fileSizeBytes: 2048,
+  });
+
+  it('deletes a file of the opening while its author’s window is open, and names what the create skipped', async () => {
+    jest.mocked(attachmentsControllerRemoveV1).mockResolvedValue(undefined);
+    leaveOpeningSkipped('t1', ['invoice.heic']);
+    given(
+      ticket({
+        attachments: [file('f1', 'receipt.pdf', null)] as never,
+        openingFilesDeletableUntil: new Date(
+          Date.now() + 10 * 60_000,
+        ).toISOString(),
+      }),
+    );
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    expect(
+      screen.getByText(
+        'We couldn’t attach invoice.heic, so the answer doesn’t use it. You can attach it again below.',
+      ),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('Delete receipt.pdf'));
+    const sheet = screen.getByLabelText('Delete receipt.pdf?');
+    expect(
+      within(sheet).getByText(
+        'It’s removed from this ticket for everyone. This can’t be undone.',
+      ),
+    ).toBeOnTheScreen();
+    await act(() => fireEvent.press(screen.getByTestId('delete-file')));
+    expect(attachmentsControllerRemoveV1).toHaveBeenCalledWith('f1');
+    expect(screen.queryByLabelText('Delete receipt.pdf?')).toBeNull();
+  });
+
+  it('offers no Delete once the window closed, or on a message no longer editable', async () => {
+    const message = (editableUntil: string | null) =>
+      ({
+        id: 'm1',
+        content: 'Here it is',
+        isAiGenerated: false,
+        isInternalNote: false,
+        senderId: 'priya',
+        sender: { id: 'priya', fullName: 'Priya Shah' },
+        attachments: [file('f2', 'photo.jpg', 'm1')],
+        redactedAt: null,
+        editedAt: null,
+        editableUntil,
+        createdAt: '2026-10-10T09:32:00Z',
+      }) as unknown as MessageResponseDto;
+    given(
+      ticket({
+        attachments: [file('f1', 'receipt.pdf', null)] as never,
+        openingFilesDeletableUntil: null,
+      }),
+      [message(null)],
+    );
+    const { rerender } = await render(<TicketView ticketId="t1" />, {
+      wrapper,
+    });
+    expect(screen.queryByLabelText('Delete receipt.pdf')).toBeNull();
+    expect(screen.queryByLabelText('Delete photo.jpg')).toBeNull();
+
+    given(ticket(), [
+      message(new Date(Date.now() + 10 * 60_000).toISOString()),
+    ]);
+    await rerender(<TicketView ticketId="t1" />);
+    await fireEvent.press(screen.getByLabelText('Delete photo.jpg'));
+    expect(
+      screen.getByText(
+        'It’s removed from this message for everyone. This can’t be undone.',
+      ),
+    ).toBeOnTheScreen();
+  });
+
+  it('names the files each entry went without', async () => {
+    mockLive = {
+      pending: [
+        {
+          clientMessageId: 'c1',
+          content: 'Here it is',
+          isInternalNote: false,
+          createdAt: '2026-10-10T09:40:00Z',
+          state: 'sending',
+          messageId: 'm5',
+        },
+      ],
+      answers: [
+        {
+          streamId: 's1',
+          text: 'Reading it.',
+          startedAt: '2026-10-10T09:41:00Z',
+          state: 'streaming',
+        },
+      ],
+      skipped: {
+        ai1: { by: 'assistant', names: ['invoice.heic'] },
+        m5: { by: 'send', names: ['a.pdf', 'b.pdf'] },
+        s1: { by: 'assistant', names: ['scan.png'] },
+      },
+    };
+    given(ticket());
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    expect(
+      screen.getByText(
+        'The assistant couldn’t read invoice.heic; the support team can still see it.',
+      ),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByText(
+        'We couldn’t attach a.pdf and b.pdf, so the answer doesn’t use them. You can attach them again below.',
+      ),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByText(
+        'The assistant couldn’t read scan.png; the support team can still see it.',
+      ),
+    ).toBeOnTheScreen();
   });
 });

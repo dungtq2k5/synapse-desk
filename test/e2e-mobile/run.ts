@@ -4,11 +4,14 @@
  * e2e reads it).
  *
  * It starts nothing. Before it: the dev stack (the gateway on
- * `localhost:3000`, with auth, ticket, notification and rag services), Metro
+ * `localhost:3000`, with auth, ticket, notification, storage and rag services,
+ * and the Storage emulator on `localhost:9199`), Metro
  * (`npm start -w @synapsedesk/mobile`), the debug app installed on the one
  * device `adb` sees, and the demo seed (`.demo-seed/manifest.json`). It points
- * the device's `localhost:3000` at this machine (`adb reverse`), then runs
- * every flow in `apps/mobile/maestro/` and exits with Maestro's code.
+ * the device's `localhost:3000` and `localhost:9199` (where the emulator's
+ * upload URLs lead) at this machine (`adb reverse`), leaves the attachments
+ * flow's files in the device's Downloads, then runs every flow in
+ * `apps/mobile/maestro/` and exits with Maestro's code.
  *
  * A flow that needs the support team's side calls `HOOK_URL`, a server on
  * this machine for the run: `POST /agent-reply` assigns the requester's
@@ -18,6 +21,8 @@
  *   npm run test:e2e:mobile
  */
 import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -29,6 +34,56 @@ import {
 import { REPO_ROOT } from '../system/utils/services';
 
 const GATEWAY = 'http://localhost:3000';
+
+/** Where the attachments flow finds its files on the device. */
+const DOWNLOADS = '/sdcard/Download';
+
+/**
+ * A PDF of `bytes` bytes: its signature (which the server's confirm checks)
+ * and then padding inside a comment.
+ */
+function pdf(bytes: number): Buffer {
+  const head = Buffer.from('%PDF-1.4\n%');
+  return Buffer.concat([
+    head,
+    Buffer.alloc(bytes - head.length - 1, 'x'),
+    Buffer.from('\n'),
+  ]);
+}
+
+/**
+ * Leaves the attachments flow's files in the device's Downloads, where
+ * Android's file picker lists them: one within the limit and one over it.
+ */
+function pushFlowFiles(): void {
+  const dir = mkdtempSync(join(tmpdir(), 'synapsedesk-flow-'));
+  const files = {
+    'flow-receipt.pdf': pdf(2048),
+    'flow-scan.pdf': pdf(11 * 1024 * 1024 + 1),
+  };
+  for (const [name, body] of Object.entries(files)) {
+    writeFileSync(join(dir, name), body);
+    execFileSync('adb', ['push', join(dir, name), `${DOWNLOADS}/${name}`], {
+      stdio: 'inherit',
+    });
+  }
+  // The picker lists what the media store knows.
+  execFileSync(
+    'adb',
+    [
+      'shell',
+      'content',
+      'call',
+      '--method',
+      'scan_volume',
+      '--uri',
+      'content://media',
+      '--arg',
+      'external_primary',
+    ],
+    { stdio: 'inherit' },
+  );
+}
 
 /** Signs `actor` in over REST and returns the session's cookies, as a `Cookie` header. */
 async function signIn(actor: Actor): Promise<string> {
@@ -144,9 +199,10 @@ async function main(): Promise<number> {
     );
   }
 
-  execFileSync('adb', ['reverse', 'tcp:3000', 'tcp:3000'], {
-    stdio: 'inherit',
-  });
+  for (const port of ['tcp:3000', 'tcp:9199']) {
+    execFileSync('adb', ['reverse', port, port], { stdio: 'inherit' });
+  }
+  pushFlowFiles();
   const { admin, requester } = await seededActors();
   const hook = await startHook(admin, requester);
 

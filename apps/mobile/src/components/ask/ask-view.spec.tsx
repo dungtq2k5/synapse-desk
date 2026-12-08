@@ -1,17 +1,22 @@
 import {
   ApiError,
   chatControllerStartV1,
+  ticketsControllerPresignOpeningAttachmentV1,
   useKnowledgeControllerListArticlesV1,
   useTicketsControllerListV1,
 } from '@synapsedesk/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react-native';
+import { getDocumentAsync } from 'expo-document-picker';
 import { router } from 'expo-router';
+import { useOpeningSkipped } from '@/lib/attachments';
 import { offerAfterQuestion } from '@/lib/push-offer';
 import { AskView } from './ask-view';
 
@@ -22,6 +27,7 @@ jest.mock('@/lib/push-offer', () => ({
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
   chatControllerStartV1: jest.fn(),
+  ticketsControllerPresignOpeningAttachmentV1: jest.fn(),
   useKnowledgeControllerListArticlesV1: jest.fn(),
   useTicketsControllerListV1: jest.fn(),
 }));
@@ -41,8 +47,33 @@ jest.mock('@/lib/auth', () => ({
     },
   }),
 }));
+jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual<object>('react-native-safe-area-context'),
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 
 const start = jest.mocked(chatControllerStartV1);
+const presign = jest.mocked(ticketsControllerPresignOpeningAttachmentV1);
+const flush = () => act(() => new Promise((done) => setTimeout(done, 0)));
+
+/** Attaches `receipt.pdf` through the sheet's Files. */
+async function attachReceipt() {
+  jest.mocked(getDocumentAsync).mockResolvedValue({
+    canceled: false,
+    assets: [
+      {
+        uri: 'file:///cache/receipt.pdf',
+        name: 'receipt.pdf',
+        mimeType: 'application/pdf',
+        size: 2048,
+      },
+    ],
+  } as never);
+  await fireEvent.press(screen.getByTestId('attach'));
+  await fireEvent.press(screen.getByText('Files'));
+  await flush();
+}
 
 async function renderAsk() {
   await render(
@@ -92,7 +123,9 @@ describe('AskView', () => {
   });
 
   it('starts a conversation under the derived title, and opens it', async () => {
-    start.mockResolvedValue({ data: { id: 't1' } } as never);
+    start.mockResolvedValue({
+      data: { id: 't1', skippedAttachments: [] },
+    } as never);
     await renderAsk();
     await fireEvent.changeText(
       screen.getByTestId('question'),
@@ -106,6 +139,7 @@ describe('AskView', () => {
     expect(start).toHaveBeenCalledWith({
       title: 'When does it reset?',
       message: 'When does it reset? I started in March.',
+      attachments: [],
     });
     // A reply is what they wait for now: the thread offers notifications.
     expect(offerAfterQuestion).toHaveBeenCalled();
@@ -139,5 +173,62 @@ describe('AskView', () => {
     expect(
       screen.getByText('Your questions and requests will appear here'),
     ).toBeOnTheScreen();
+  });
+
+  it('sends the files attached, once uploaded, and leaves the skipped ones for the ticket', async () => {
+    presign.mockResolvedValue({
+      data: {
+        uploadUrl: 'https://storage.test/u',
+        uploadMethod: 'PUT',
+        uploadHeaders: { 'Content-Type': 'application/pdf' },
+        objectPath: 'openings/receipt.pdf',
+        expiresAt: '2026-12-08T10:00:00Z',
+      },
+    } as never);
+    start.mockResolvedValue({
+      data: { id: 't7', skippedAttachments: ['receipt.pdf'] },
+    } as never);
+    await renderAsk();
+    await fireEvent.changeText(
+      screen.getByTestId('question'),
+      'Can I claim this monitor?',
+    );
+    await attachReceipt();
+    expect(presign).toHaveBeenCalledWith({
+      fileName: 'receipt.pdf',
+      mimeType: 'application/pdf',
+      fileSizeBytes: 2048,
+    });
+    expect(screen.getByText('2 KB')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Remove receipt.pdf')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByTestId('ask'));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith('/tickets/t7'),
+    );
+    expect(start).toHaveBeenCalledWith({
+      title: 'Can I claim this monitor?',
+      message: 'Can I claim this monitor?',
+      attachments: [
+        { objectPath: 'openings/receipt.pdf', fileName: 'receipt.pdf' },
+      ],
+    });
+    // The box is empty for the next question.
+    expect(screen.queryByLabelText('Remove receipt.pdf')).toBeNull();
+    expect(
+      (await renderHook(() => useOpeningSkipped('t7'))).result.current,
+    ).toEqual(['receipt.pdf']);
+  });
+
+  it('holds Ask while a file uploads', async () => {
+    presign.mockReturnValue(new Promise(() => undefined));
+    await renderAsk();
+    await fireEvent.changeText(
+      screen.getByTestId('question'),
+      'Can I claim this monitor?',
+    );
+    await attachReceipt();
+    expect(screen.getByText('Uploading… 0%')).toBeOnTheScreen();
+    expect(screen.getByTestId('ask')).toBeDisabled();
   });
 });
