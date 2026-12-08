@@ -10,9 +10,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
 import { systemContext } from '@synapsedesk/contracts';
 
-/** How many trailing days a routine run recomputes. */
-const DEFAULT_TRAILING_DAYS = 2;
-
 /** What one rollup run wrote — read by the log line and by the tests. */
 export type RollupOutcome = {
   tenants: number;
@@ -53,10 +50,7 @@ export class TicketRollupJob {
   ) {}
 
   /** The routine run: the last few local days, for every active tenant. */
-  async run(
-    now: Date = new Date(),
-    days: number = DEFAULT_TRAILING_DAYS,
-  ): Promise<RollupOutcome> {
+  async run(now: Date, days: number): Promise<RollupOutcome> {
     return this.rollup(trailingWindow(now, days));
   }
 

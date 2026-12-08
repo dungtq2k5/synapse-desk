@@ -10,8 +10,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
 import { systemContext } from '@synapsedesk/contracts';
 
-const DEFAULT_TRAILING_DAYS = 2;
-
 export type AiRollupOutcome = {
   tenants: number;
   rows: number;
@@ -45,10 +43,7 @@ export class AiGenerationRollupJob {
     private readonly authReference: AuthReferenceService,
   ) {}
 
-  async run(
-    now: Date = new Date(),
-    days: number = DEFAULT_TRAILING_DAYS,
-  ): Promise<AiRollupOutcome> {
+  async run(now: Date, days: number): Promise<AiRollupOutcome> {
     return this.rollup(trailingWindow(now, days));
   }
 

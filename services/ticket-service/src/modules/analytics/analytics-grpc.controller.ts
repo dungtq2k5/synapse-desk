@@ -1,5 +1,5 @@
 import { AuditPublisher, JobHealthService } from '@synapsedesk/nest-common';
-import { SCHEDULED_JOBS } from '@synapsedesk/contracts';
+import { ROLLUP_TRAILING_DAYS, SCHEDULED_JOBS } from '@synapsedesk/contracts';
 import { Controller } from '@nestjs/common';
 import type { Metadata } from '@grpc/grpc-js';
 import {
@@ -115,7 +115,7 @@ export class AnalyticsGrpcController implements AnalyticsServiceController {
             new Date(`${request.to}T00:00:00.000Z`),
             request.organizationId,
           )
-        : await this.rollup.run();
+        : await this.rollup.run(new Date(), ROLLUP_TRAILING_DAYS);
 
     this.audit.recordJobRun(unpackCallerContext(metadata), {
       jobName: SCHEDULED_JOBS.ANALYTICS_DAILY,
