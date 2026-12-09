@@ -75,7 +75,7 @@ describe('The shared cache (e2e)', () => {
 
     it('and org A still reads its own entry afterwards', async () => {
       // The other direction: B's write must not have overwritten A's.
-      const input = { organizationId: 'org-a', scope: 'roles' };
+      const input = { organizationId: 'org-a', scope: 'roles' as const };
 
       await cache.wrap(input, 60, () => Promise.resolve('A'));
       await cache.wrap({ ...input, organizationId: 'org-b' }, 60, () =>
@@ -111,7 +111,7 @@ describe('The shared cache (e2e)', () => {
 
       const offline = new CacheService({ client: dead } as RedisService);
       const produce = jest.fn().mockResolvedValue('served from the origin');
-      const input = { organizationId: 'org-a', scope: 'roles' };
+      const input = { organizationId: 'org-a', scope: 'roles' as const };
 
       await expect(offline.wrap(input, 60, produce)).resolves.toBe(
         'served from the origin',
@@ -520,7 +520,7 @@ describe('The shared cache (e2e)', () => {
         60,
         () => Promise.resolve({ total: 1 }),
       );
-      await cache.wrap({ organizationId, scope: 'roles' }, 60, () =>
+      await cache.wrap({ organizationId, scope: 'roles' as const }, 60, () =>
         Promise.resolve('roles'),
       );
       await cache.wrap(

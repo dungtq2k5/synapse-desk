@@ -2,6 +2,7 @@ import type Redis from 'ioredis';
 import { RedisService } from '../redis/redis.service';
 import { entityScope } from '../config/cache.config';
 import { CacheService } from './cache.service';
+import type { CacheScopeKey } from '../config/cache.config';
 
 /**
  * An in-memory stand-in for the commands `CacheService` issues.
@@ -117,12 +118,12 @@ describe('CacheService', () => {
       // stale data until its TTL.
       const a = cache.buildKey({
         organizationId: ORG,
-        scope: 'analytics:overview',
+        scope: 'analytics:overview' as const,
         params: { from: '2026-01-01', to: '2026-02-01' },
       });
       const b = cache.buildKey({
         organizationId: ORG,
-        scope: 'analytics:overview',
+        scope: 'analytics:overview' as const,
         params: { to: '2026-02-01', from: '2026-01-01' },
       });
 
@@ -142,12 +143,12 @@ describe('CacheService', () => {
     ])('%s is dropped and matches an absent parameter', (_, value) => {
       const absent = cache.buildKey({
         organizationId: ORG,
-        scope: 'tickets',
+        scope: 'tickets' as const,
         params: { status: 'OPEN' },
       });
       const present = cache.buildKey({
         organizationId: ORG,
-        scope: 'tickets',
+        scope: 'tickets' as const,
         params: { status: 'OPEN', search: value },
       });
 
@@ -159,7 +160,7 @@ describe('CacheService', () => {
       // `?page=0` into `?page` unset — and the two are different questions.
       const key = cache.buildKey({
         organizationId: ORG,
-        scope: 'tickets',
+        scope: 'tickets' as const,
         params: { page: 0, archived: false },
       });
 
@@ -170,7 +171,7 @@ describe('CacheService', () => {
 
   describe('The tenant is the first segment', () => {
     it('two tenants asking the identical question produce different keys', () => {
-      const input = { scope: 'roles', params: { page: 1 } };
+      const input = { scope: 'roles' as const, params: { page: 1 } };
 
       expect(cache.buildKey({ ...input, organizationId: 'org-a' })).not.toBe(
         cache.buildKey({ ...input, organizationId: 'org-b' }),
@@ -180,7 +181,7 @@ describe('CacheService', () => {
     it('and a null tenant is a NAMED segment, not an empty one', () => {
       // An empty segment would collide every tenantless read under `cache:|…`.
       expect(
-        cache.buildKey({ organizationId: null, scope: 'permissions' }),
+        cache.buildKey({ organizationId: null, scope: 'permissions' as const }),
       ).toBe('cache:no-tenant|permissions|');
     });
   });
@@ -192,7 +193,7 @@ describe('CacheService', () => {
       const boom = new Error('origin exploded');
 
       await expect(
-        cache.wrap({ organizationId: ORG, scope: 'roles' }, 60, () =>
+        cache.wrap({ organizationId: ORG, scope: 'roles' as const }, 60, () =>
           Promise.reject(boom),
         ),
       ).rejects.toBe(boom);
@@ -207,7 +208,7 @@ describe('CacheService', () => {
         .mockRejectedValueOnce(new Error('transient'))
         .mockResolvedValueOnce('recovered');
 
-      const input = { organizationId: ORG, scope: 'roles' };
+      const input = { organizationId: ORG, scope: 'roles' as const };
 
       await expect(cache.wrap(input, 60, produce)).rejects.toThrow('transient');
       await expect(cache.wrap(input, 60, produce)).resolves.toBe('recovered');
@@ -223,7 +224,7 @@ describe('CacheService', () => {
       redis.broken = true;
 
       await expect(
-        cache.wrap({ organizationId: ORG, scope: 'roles' }, 60, () =>
+        cache.wrap({ organizationId: ORG, scope: 'roles' as const }, 60, () =>
           Promise.resolve('from the origin'),
         ),
       ).resolves.toBe('from the origin');
@@ -232,7 +233,7 @@ describe('CacheService', () => {
 
   describe('read-through', () => {
     it('a hit does not call the origin', async () => {
-      const input = { organizationId: ORG, scope: 'roles' };
+      const input = { organizationId: ORG, scope: 'roles' as const };
       const produce = jest.fn().mockResolvedValue({ items: ['admin'] });
 
       await cache.wrap(input, 60, produce);
@@ -249,7 +250,7 @@ describe('CacheService', () => {
       // re-querying the origin on every request for a row that does not exist.
       const input = {
         organizationId: ORG,
-        scope: 'users',
+        scope: 'users' as const,
         params: { id: 'x' },
       };
       const produce = jest.fn().mockResolvedValue(null);
@@ -263,8 +264,10 @@ describe('CacheService', () => {
     it('and `undefined` is not written at all', async () => {
       // `JSON.stringify(undefined)` is `undefined`, not a string: writing it
       // stores the literal text and throws on the next parse.
-      await cache.wrap({ organizationId: ORG, scope: 'roles' }, 60, () =>
-        Promise.resolve(undefined),
+      await cache.wrap(
+        { organizationId: ORG, scope: 'roles' as const },
+        60,
+        () => Promise.resolve(undefined),
       );
 
       expect(redis.store.size).toBe(0);
@@ -280,7 +283,10 @@ describe('CacheService', () => {
       // "the rollups have never run", which is the exact diagnostic this field
       // exists to carry.
       const computedAt = new Date('2026-08-10T12:00:00.000Z');
-      const input = { organizationId: ORG, scope: 'analytics:overview' };
+      const input = {
+        organizationId: ORG,
+        scope: 'analytics:overview' as const,
+      };
 
       type Overview = { computedAt: Date | null };
 
@@ -296,7 +302,7 @@ describe('CacheService', () => {
     });
 
     it('nested and in arrays too', async () => {
-      const input = { organizationId: ORG, scope: 'tickets' };
+      const input = { organizationId: ORG, scope: 'tickets' as const };
       const at = new Date('2026-01-02T03:04:05.000Z');
 
       type Page = {
@@ -320,7 +326,7 @@ describe('CacheService', () => {
       // deliberately a `YYYY-MM-DD` string — a calendar day, not an instant —
       // and reviving it would shift it by the reader's timezone offset, which
       // is the exact bug its own docblock says it was typed this way to avoid.
-      const input = { organizationId: ORG, scope: 'analytics:agents' };
+      const input = { organizationId: ORG, scope: 'analytics:agents' as const };
 
       await cache.wrap(input, 60, () =>
         Promise.resolve({ dataThrough: '2026-08-09', title: '2026-08-09' }),
@@ -335,7 +341,7 @@ describe('CacheService', () => {
   });
 
   describe('An answer from before an invalidation is never served after it', () => {
-    const roles = { organizationId: 'org-1', scope: 'roles' };
+    const roles = { organizationId: 'org-1', scope: 'roles' as const };
 
     it('**wrap: an invalidation while producing leaves the answer unreachable**', async () => {
       // The race, without timing: the scope is invalidated after the read
@@ -399,7 +405,7 @@ describe('CacheService', () => {
 
   describe('Invalidation uses SCAN, never KEYS', () => {
     beforeEach(async () => {
-      const seed = async (organizationId: string, scope: string) => {
+      const seed = async (organizationId: string, scope: CacheScopeKey) => {
         await cache.wrap({ organizationId, scope }, 60, () =>
           Promise.resolve(`${organizationId}/${scope}`),
         );
@@ -407,7 +413,9 @@ describe('CacheService', () => {
 
       await seed(ORG, 'analytics:overview');
       await seed(ORG, 'analytics:agents');
-      await seed(ORG, 'analytics-export');
+      // Not a real scope: one that shares `analytics`'s prefix, which the
+      // pattern must not reach.
+      await seed(ORG, 'analytics-export' as CacheScopeKey);
       await seed(ORG, 'roles');
       await seed('org-2', 'analytics:overview');
     });
@@ -449,7 +457,7 @@ describe('CacheService', () => {
       // pattern is `scope[|:]*`, and `-` is neither. A future
       // `entity:user-preferences` scope silently disappearing on every profile
       // edit is the failure this names.
-      const seed = (scope: string) =>
+      const seed = (scope: CacheScopeKey) =>
         cache.wrap({ organizationId: ORG, scope }, 60, () =>
           Promise.resolve(scope),
         );
@@ -493,7 +501,7 @@ describe('CacheService', () => {
     it('drops one exact entry', async () => {
       const input = {
         organizationId: ORG,
-        scope: 'roles',
+        scope: 'roles' as const,
         params: { page: 1 },
       };
       const produce = jest.fn().mockResolvedValue(['admin']);
@@ -513,7 +521,11 @@ describe('CacheService', () => {
     // `?f[x]=1`. Two different filters therefore built ONE key, and the second
     // caller was served the first's answer.
     const key = (params: Record<string, unknown>) =>
-      cache.buildKey({ organizationId: ORG, scope: 'tickets', params });
+      cache.buildKey({
+        organizationId: ORG,
+        scope: 'tickets' as const,
+        params,
+      });
 
     it('**two different nested filters produce different keys**', () => {
       expect(key({ f: { x: '1' } })).not.toBe(key({ f: { y: '2' } }));

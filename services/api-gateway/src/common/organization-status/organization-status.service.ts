@@ -17,7 +17,7 @@ import {
   type OrganizationStatusResponse,
   fromProtoOrgStatus,
 } from '@synapsedesk/grpc-proto';
-import { OrgStatus, UNKNOWN_ORIGIN } from '@synapsedesk/contracts';
+import { OrgStatus, UNKNOWN_ORIGIN, isOrgStatus } from '@synapsedesk/contracts';
 import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 import { CacheService } from '../cache/cache.service';
 import { CACHE_SCOPES } from '../config/cache.config';
@@ -219,17 +219,16 @@ export class OrganizationStatusService
       if (!raw) return null;
 
       const value = JSON.parse(raw) as Record<string, unknown> | null;
-      if (
-        typeof value?.status !== 'string' ||
-        typeof value.deleted !== 'boolean'
-      ) {
+      // An entry this build can't read (a status it doesn't know, written by a
+      // newer one) is a miss, and auth-service answers instead.
+      if (!isOrgStatus(value?.status) || typeof value.deleted !== 'boolean') {
         return null;
       }
       const { freshUntil } = value;
 
       return {
         state: {
-          status: value.status as OrgStatus,
+          status: value.status,
           deleted: value.deleted,
         },
         stale: typeof freshUntil === 'number' && freshUntil <= Date.now(),

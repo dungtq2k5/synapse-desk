@@ -14,6 +14,7 @@ import {
   MAX_TICKET_DESCRIPTION_LENGTH,
   MAX_TICKET_TITLE_LENGTH,
   TicketPriority,
+  MIN_TICKET_TITLE_LENGTH,
 } from '@synapsedesk/contracts';
 import { trimIfString } from '@synapsedesk/core';
 import { NewAttachmentDto } from '../../../tickets/dto/rest/message.dto';
@@ -36,7 +37,7 @@ import { OptionalNonNull } from '../../../../common/decorators/optional.decorato
  */
 export class StartConversationDto {
   @IsString()
-  @MinLength(3)
+  @MinLength(MIN_TICKET_TITLE_LENGTH)
   @MaxLength(MAX_TICKET_TITLE_LENGTH)
   @Transform(trimIfString)
   readonly title!: string;

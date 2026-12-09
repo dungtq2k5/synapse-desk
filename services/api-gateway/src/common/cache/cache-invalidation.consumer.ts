@@ -8,7 +8,7 @@ import {
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { CacheService } from './cache.service';
 import { OrganizationStatusService } from '../organization-status/organization-status.service';
-import { CACHE_SCOPES } from '../config/cache.config';
+import { CACHE_SCOPES, type CacheScopeKey } from '../config/cache.config';
 
 /**
  * Cache eviction driven by domain events.
@@ -105,7 +105,7 @@ export class CacheInvalidationConsumer {
    * framework something to reject. The floating promise is closed by the
    * `.catch()` rather than left to the process.
    */
-  private drop(scope: string, event: unknown): void {
+  private drop(scope: CacheScopeKey, event: unknown): void {
     const organizationId = organizationIdOf(event);
 
     if (!organizationId) {

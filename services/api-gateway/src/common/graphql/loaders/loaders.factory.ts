@@ -12,6 +12,7 @@ import type { PermissionResponseGqlDto } from '../../../modules/roles/dto/graphq
 import type { RequestContext } from '@synapsedesk/contracts';
 import { RequestContextService } from '../../../common/contexts/request.context';
 import type { CacheService } from '../../cache/cache.service';
+import type { CacheScopeKey } from '../../config/cache.config';
 
 /**
  * Every DataLoader available to a resolver, for ONE request.
@@ -254,7 +255,7 @@ export function createCachedLoader<V>(options: {
   /** Resolved per batch — the caller is not known when the loader is built. */
   organizationId: () => string | null;
   /** The scope for ONE entity — `entityScope('user', id)`. */
-  scopeOf: (id: string) => string;
+  scopeOf: (id: string) => CacheScopeKey;
   ttlSeconds: number;
   /** How to find an item's id, for the merge. */
   keyOf: (item: V) => string;

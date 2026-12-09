@@ -25,6 +25,16 @@ export enum OrgStatus {
 }
 
 /**
+ * Whether a value read back from storage (a cache entry, a JSON column) is a
+ * status this build knows.
+ *
+ * @example isOrgStatus('ACTIVE') // true
+ */
+export function isOrgStatus(value: unknown): value is OrgStatus {
+  return (Object.values(OrgStatus) as unknown[]).includes(value);
+}
+
+/**
  * Who set an organization's current status: a Super Admin, the tenant itself
  * (finishing onboarding, deleting its workspace) or billing (a Stripe
  * subscription event). Stored beside the status as `status_source`; NULL on a

@@ -8,6 +8,7 @@ import {
   REALTIME_EVENTS,
   RealtimeRoom,
   userRoom,
+  type DocumentPattern,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { RealtimeGateway } from './realtime.gateway';
@@ -106,7 +107,7 @@ export class DocumentEventsConsumer {
    * that throws would redeliver forever under a durable subscription, and take
    * the process down without one.
    */
-  private relay(pattern: string, emit: () => void): void {
+  private relay(pattern: DocumentPattern, emit: () => void): void {
     try {
       emit();
       // See `TicketEventsConsumer.relay` — counted at the one boundary every

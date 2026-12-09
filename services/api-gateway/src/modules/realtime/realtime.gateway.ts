@@ -34,6 +34,9 @@ import {
   userRoom,
   OrgAccess,
   OrgStatus,
+  type TicketPattern,
+  type DocumentPattern,
+  type NotificationRealtimePattern,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 import { SecureGateway } from '../../common/decorators/secure-gateway.decorator';
@@ -91,6 +94,10 @@ type HandshakeRefusal =
 type HandshakeIdentity =
   | { kind: 'verified' | 'expired'; payload: JwtPayload }
   | { kind: 'unverified'; reason: string };
+
+/** What a consumer relays to sockets, and the event metric is labelled with. */
+export type RelayedPattern =
+  TicketPattern | DocumentPattern | NotificationRealtimePattern;
 
 /**
  * The gateway's real-time surface.
@@ -432,7 +439,7 @@ export class RealtimeGateway
   async handlePresenceUpdate(
     @ConnectedSocket() client: Socket,
     @MessageBody() body: unknown,
-  ): Promise<WsAck<{ state: string }>> {
+  ): Promise<WsAck<{ state: PresenceState }>> {
     return this.acknowledge(client, CLIENT_EVENTS.presenceUpdate, async () => {
       const payload = this.requireUser(client);
       await this.requireEventBudget(client, CLIENT_EVENTS.presenceUpdate);
@@ -1224,13 +1231,14 @@ export class RealtimeGateway
   }
 
   /**
-   * Counts one outbound event.
+   * Counts one relayed event.
    *
-   * Labelled by EVENT NAME only. The names come from `REALTIME_EVENTS`, a fixed
-   * object, so the cardinality is its size; adding the ticket or the recipient
-   * would make it unbounded, which is the trap presence is entirely about.
+   * Labelled by the NATS pattern the consumer relayed (`ticket.updated`), and
+   * only that. The patterns are fixed vocabularies, so the cardinality is their
+   * size; adding the ticket or the recipient would make it unbounded, which is
+   * the trap presence is entirely about.
    */
-  countEvent(event: string): void {
+  countEvent(event: RelayedPattern): void {
     this.metrics.websocketEvents.inc({ event });
   }
 

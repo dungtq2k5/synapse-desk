@@ -6,6 +6,8 @@ import {
   MAX_ORGANIZATION_DOMAIN_LENGTH,
   MAX_ORGANIZATION_NAME_LENGTH,
   MAX_ORGANIZATION_SLUG_LENGTH,
+  MIN_ORGANIZATION_NAME_LENGTH,
+  MIN_ORGANIZATION_SLUG_LENGTH,
   ORGANIZATION_DOMAIN_PATTERN,
   ORGANIZATION_SLUG_PATTERN,
 } from '../../../../common/config/dto.config';
@@ -43,7 +45,7 @@ import { PublishedMatches } from '../../../../common/decorators/published-valida
 export class UpdateOrganizationDto {
   @OptionalNonNull()
   @IsString()
-  @MinLength(2)
+  @MinLength(MIN_ORGANIZATION_NAME_LENGTH)
   @MaxLength(MAX_ORGANIZATION_NAME_LENGTH)
   @Transform(trimIfString)
   @NoEmoji()
@@ -56,7 +58,7 @@ export class UpdateOrganizationDto {
    */
   @OptionalNonNull()
   @IsString()
-  @MinLength(2)
+  @MinLength(MIN_ORGANIZATION_SLUG_LENGTH)
   @MaxLength(MAX_ORGANIZATION_SLUG_LENGTH)
   @PublishedMatches(ORGANIZATION_SLUG_PATTERN)
   // **Lowercased BEFORE the pattern, and that is a compatibility fix.**

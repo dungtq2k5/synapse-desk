@@ -33,6 +33,7 @@ import {
   type OcrLanguage,
   DOCUMENT_FILE_TYPES,
   type DocumentFileType,
+  SORT_ORDER_OPTIONS,
 } from '@synapsedesk/contracts';
 import {
   normalizeStringArray,
@@ -348,6 +349,6 @@ export class ListDocumentChunksQueryDto extends PaginationDto {
   override readonly sortBy: string = 'chunkIndex';
 
   /** Ascending by default: the passages in the order they read. */
-  @ApiPropertyOptional({ enum: ['ASC', 'DESC'], default: 'ASC' })
+  @ApiPropertyOptional({ enum: SORT_ORDER_OPTIONS, default: 'ASC' })
   override readonly sortOrder: SortOrder = 'ASC';
 }

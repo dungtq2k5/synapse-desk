@@ -1,4 +1,7 @@
-import { CACHE_SCOPES } from '../../common/config/cache.config';
+import {
+  CACHE_SCOPES,
+  PERMISSION_CATALOGUE_TTL_SECONDS,
+} from '../../common/config/cache.config';
 import { Cacheable } from '../../common/decorators/cacheable.decorator';
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { RequestContext } from '@synapsedesk/contracts';
@@ -61,7 +64,7 @@ export class PermissionsController {
   // silently start missing and refetching. Change the loader in the same commit.
   @Cacheable({
     scope: CACHE_SCOPES.permissions,
-    ttlSeconds: 60 * 60,
+    ttlSeconds: PERMISSION_CATALOGUE_TTL_SECONDS,
     varyBy: 'tenant',
   })
   @Get()

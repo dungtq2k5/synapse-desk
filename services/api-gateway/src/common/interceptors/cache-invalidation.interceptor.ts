@@ -15,6 +15,7 @@ import {
   INVALIDATE_CACHE_KEY,
   type CacheInvalidationTarget,
 } from '../decorators/invalidate-cache.decorator';
+import type { CacheScopeKey } from '../config/cache.config';
 
 /**
  * Runs `@InvalidateCache`, the FAST path.
@@ -98,7 +99,7 @@ export class CacheInvalidationInterceptor implements NestInterceptor {
 function resolveScopes(
   context: ExecutionContext,
   targets: CacheInvalidationTarget[],
-): string[] {
+): CacheScopeKey[] {
   return targets.flatMap((target) =>
     typeof target === 'string' ? [target] : target(context),
   );
