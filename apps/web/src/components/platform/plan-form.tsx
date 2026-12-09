@@ -15,6 +15,8 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_DOCUMENT_BYTES,
   MAX_DOCUMENTS_PER_TENANT,
+  type AiModelTier,
+  DEFAULT_AI_MODEL_TIER,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -78,7 +80,7 @@ type Form = {
   name: string;
   stripeProductId: string;
   isActive: boolean;
-  tier: '' | 'FAST' | 'QUALITY';
+  tier: '' | AiModelTier;
 } & Record<Grant, string>;
 
 type Price = { key: number; stripePriceId: string; interval: 'month' | 'year' };
@@ -179,7 +181,7 @@ export function grantsOf(form: Form): {
     maxAttachmentBytes: mb(form.attachment),
     maxDocumentUploads: wholeOf(form.documents) ?? Number.NaN,
     maxAnalyticsRangeDays: wholeOf(form.analytics) ?? Number.NaN,
-    aiModelTier: form.tier || 'FAST',
+    aiModelTier: form.tier || DEFAULT_AI_MODEL_TIER,
   };
   const keys: [Grant, number, number][] = [
     ['seats', values.maxAgentSeats, Infinity],

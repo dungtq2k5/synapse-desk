@@ -31,6 +31,7 @@ import {
   SOURCE_LABEL,
   STATUS_LABEL,
 } from '@synapsedesk/client-logic';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 /** The filters the toolbar sets; one value each, as the API takes them. */
 export type Filters = Pick<
@@ -264,7 +265,7 @@ function AssigneeFilter({
 }) {
   // ponytail: the first 100 users; a searchable picker when organizations outgrow it.
   const users = useUserAdminControllerListV1({
-    limit: 100,
+    limit: DEFAULT_SEARCH.MAX_LIMIT,
     sortBy: 'fullName',
     sortOrder: 'ASC',
   });
@@ -290,7 +291,7 @@ function DepartmentFilter({
 }) {
   // ponytail: the first 100 departments, as for assignees.
   const departments = useDepartmentsControllerListV1({
-    limit: 100,
+    limit: DEFAULT_SEARCH.MAX_LIMIT,
     sortBy: 'name',
     sortOrder: 'ASC',
   });

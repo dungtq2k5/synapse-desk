@@ -47,6 +47,7 @@ import {
   checkFile,
   fileTypeLabel,
   ocrLanguageAllowed,
+  DOCUMENT_ACCEPT,
 } from '@/lib/documents';
 import { fileSize } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
@@ -372,7 +373,7 @@ function UploadForm({ onClose }: { onClose: () => void }) {
             type="file"
             multiple
             hidden
-            accept=".pdf,.docx,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"
+            accept={DOCUMENT_ACCEPT}
             onChange={(event) => {
               add([...(event.target.files ?? [])]);
               event.target.value = '';

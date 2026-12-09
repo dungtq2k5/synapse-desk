@@ -9,7 +9,10 @@ import {
   type SubscriptionPlanResponseDto,
   type UpdatePlatformOrganizationDto,
 } from '@synapsedesk/api-client';
-import { ORGANIZATION_SLUG_PATTERN } from '@synapsedesk/contracts';
+import {
+  ORGANIZATION_SLUG_PATTERN,
+  DEFAULT_SEARCH,
+} from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { TriangleAlertIcon } from 'lucide-react';
 import Link from 'next/link';
@@ -102,7 +105,7 @@ function EditForm({ data }: { data: PlatformOrganizationDetailResponseDto }) {
   const queryClient = useQueryClient();
   const formRef = useRef<HTMLFormElement>(null);
   const plans = usePlatformControllerListPlansV1(
-    { limit: 100, includeInactive: true },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT, includeInactive: true },
     { query: { enabled: Boolean(data.planName) } },
   );
   const plan = plans.data?.data?.items.find(

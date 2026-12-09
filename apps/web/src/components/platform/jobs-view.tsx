@@ -56,6 +56,7 @@ import { cn } from '@/lib/utils';
 import { HealthBadge } from './badges';
 import { ConsolePage } from './console-page';
 import { ReasonField } from './fields';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 type Row = {
   jobName: string;
@@ -424,7 +425,7 @@ function BackfillDialog({
   const [errors, setErrors] = useState<{ range?: string; reason?: string }>({});
   const queryClient = useQueryClient();
   const organizations = usePlatformControllerListOrganizationsV1(
-    { limit: 100, sortBy: 'name', sortOrder: 'ASC' },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT, sortBy: 'name', sortOrder: 'ASC' },
     { query: { enabled: job !== null } },
   );
   const words = job ? jobWords(job) : '';

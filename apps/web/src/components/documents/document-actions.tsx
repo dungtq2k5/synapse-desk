@@ -201,7 +201,7 @@ function EditForm({
     const problem = !trimmed
       ? 'Enter a title.'
       : trimmed.length > MAX_DOCUMENT_TITLE_LENGTH
-        ? 'Keep it under 255 characters.'
+        ? `Keep it under ${MAX_DOCUMENT_TITLE_LENGTH} characters.`
         : null;
     setError(problem);
     if (problem) return;

@@ -36,9 +36,9 @@ import {
 import { cn } from '@/lib/utils';
 import { ConsoleStatusBadge, HealthBadge } from './badges';
 import { ConsoleCard, ConsolePage } from './console-page';
+import { MAX_FINANCE_RANGE_DAYS } from '@synapsedesk/contracts';
 
 /** The longest billing-events range the server answers. */
-const MAX_RANGE_DAYS = 366;
 
 /** The four Stripe events the deck names, in its order. */
 const EVENTS: [string, string][] = [
@@ -398,10 +398,10 @@ function BillingEvents() {
   const picker = (
     <RangePicker
       value={range}
-      limit={MAX_RANGE_DAYS}
+      limit={MAX_FINANCE_RANGE_DAYS}
       today={today}
       billing={false}
-      limitLine={`The range can be up to ${MAX_RANGE_DAYS} days.`}
+      limitLine={`The range can be up to ${MAX_FINANCE_RANGE_DAYS} days.`}
       onApply={setRange}
     />
   );

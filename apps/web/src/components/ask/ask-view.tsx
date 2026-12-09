@@ -51,10 +51,12 @@ import {
 } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { ALLOWED_ATTACHMENT_MIME_TYPES } from '@synapsedesk/contracts';
+import {
+  ALLOWED_ATTACHMENT_MIME_TYPES,
+  MAX_MESSAGE_CONTENT_LENGTH,
+} from '@synapsedesk/contracts';
 import { PageColumn } from '@/components/shell/page-column';
 
-const MESSAGE_MAX = 20_000;
 /** Where Knowledge leaves a question for "Ask as a conversation". */
 const HANDOFF = 'synapsedesk.ask';
 
@@ -218,7 +220,7 @@ export function AskView() {
             }
             aria-invalid={tooShort || undefined}
             placeholder="Ask a question…"
-            maxLength={MESSAGE_MAX}
+            maxLength={MAX_MESSAGE_CONTENT_LENGTH}
             rows={4}
             value={question}
             readOnly={busy}

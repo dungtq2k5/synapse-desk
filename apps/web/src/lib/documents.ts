@@ -238,6 +238,13 @@ export const FLAG_TYPE: Record<FlagType, { label: string; sentence: string }> =
     },
   };
 
+/**
+ * The file picker's `accept` for a document, written out rather than derived:
+ * it names `.markdown`, which no MIME type maps back to.
+ */
+export const DOCUMENT_ACCEPT =
+  '.pdf,.docx,.md,.markdown,.txt,application/pdf,text/markdown,text/plain';
+
 /** Where a file goes: one of the accepted types, by its name or its type. */
 const MIME_BY_EXTENSION: Record<string, AllowedDocumentMimeType> = {
   pdf: 'application/pdf',
@@ -266,7 +273,7 @@ export function checkFile(
     };
   }
   if (file.size > MAX_DOCUMENT_BYTES) {
-    return { refusal: 'Larger than 100 MB.' };
+    return { refusal: `Larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB.` };
   }
   return { contentType };
 }

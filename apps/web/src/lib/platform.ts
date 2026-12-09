@@ -6,8 +6,10 @@ import {
   RevenueUnavailableReason,
   SCHEDULED_JOBS,
   type ScheduledJobName,
+  isAiModelTier,
 } from '@synapsedesk/contracts';
 import { dayDate } from '@synapsedesk/client-logic';
+import { TIER_WORDS, gb, mb } from './billing';
 
 /**
  * The platform console's words (design 11's deck): statuses and what they do,
@@ -267,8 +269,8 @@ const FIELD_WORDS: Record<string, [string, (value: number) => string]> = {
   slug: ['address', String],
   domain: ['domain', String],
   maxAgentSeats: ['seats', String],
-  // Called, not referenced: the formatters are declared further down.
-  maxStorageBytes: ['storage', (bytes) => gbText(bytes)],
+  maxStorageBytes: ['storage', gb],
+  // Called, not referenced: `usd` is declared further down.
   monthlyAiTokenBudget: ['AI allowance', (micros) => usd(micros)],
 };
 
@@ -343,16 +345,14 @@ export function count(n: number, noun: string, plural = `${noun}s`): string {
   return `${n.toLocaleString('en-US')} ${n === 1 ? noun : plural}`;
 }
 
-const GIB = 1024 ** 3;
-const MIB = 1024 ** 2;
-const gbText = (bytes: number) => `${Number((bytes / GIB).toFixed(1))} GB`;
-const mbText = (bytes: number) => `${Number((bytes / MIB).toFixed(1))} MB`;
 const usd = (micros: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
     micros / 1_000_000,
   );
 const plain = (n: number) => n.toLocaleString('en-US');
-const TIER: Record<string, string> = { FAST: 'Fast', QUALITY: 'Quality' };
+/** A tier in words; an old audit value this build doesn't know reads as itself. */
+const tierText = (value: string) =>
+  isAiModelTier(value) ? TIER_WORDS[value] : value;
 
 /** Each grant an apply can change: its words and how its values read. */
 const GRANT_WORDS: Record<
@@ -360,10 +360,10 @@ const GRANT_WORDS: Record<
   [string, (value: number) => string, string?]
 > = {
   maxAgentSeats: ['Seats', plain],
-  maxStorageBytes: ['Storage', gbText],
+  maxStorageBytes: ['Storage', gb],
   monthlyAiTokenBudget: ['AI allowance', usd, ' a month'],
-  maxDocumentBytes: ['Largest document', mbText],
-  maxAttachmentBytes: ['Largest attachment', mbText],
+  maxDocumentBytes: ['Largest document', mb],
+  maxAttachmentBytes: ['Largest attachment', mb],
   maxDocumentUploads: ['Documents', plain],
   maxAnalyticsRangeDays: ['Analytics ranges', plain, ' days'],
 };
@@ -379,11 +379,11 @@ const PLAN_FIELD_WORDS: Record<string, [string, (value: unknown) => string]> = {
     (value) => (value ? text(value) : 'none'),
   ],
   maxAgentSeats: ['Seats', (value) => plain(Number(value))],
-  maxStorageBytes: ['Document storage', (value) => gbText(Number(value))],
+  maxStorageBytes: ['Document storage', (value) => gb(Number(value))],
   monthlyAiTokenBudget: ['AI allowance', (value) => usd(Number(value))],
-  aiModelTier: ['AI model', (value) => TIER[text(value)] ?? text(value)],
-  maxDocumentBytes: ['Largest document', (value) => mbText(Number(value))],
-  maxAttachmentBytes: ['Largest attachment', (value) => mbText(Number(value))],
+  aiModelTier: ['AI model', (value) => tierText(text(value))],
+  maxDocumentBytes: ['Largest document', (value) => mb(Number(value))],
+  maxAttachmentBytes: ['Largest attachment', (value) => mb(Number(value))],
   maxDocumentUploads: ['Documents', (value) => plain(Number(value))],
   maxAnalyticsRangeDays: [
     'Analytics ranges up to',
@@ -440,7 +440,7 @@ export function changeLines(
   return Object.entries(changes).map(([field, text]) => {
     const [before, after] = String(text).split(' -> ');
     if (field === 'aiModelTier') {
-      return `AI model ${TIER[before] ?? before} → ${TIER[after] ?? after}`;
+      return `AI model ${tierText(before)} → ${tierText(after)}`;
     }
     const words = GRANT_WORDS[field];
     if (!words) return `${field} ${before} → ${after}`;
@@ -468,7 +468,7 @@ export function overLimitLine(item: OverLimitItem): string {
     case 'SEATS':
       return `Seats: ${plain(item.inUse)} in use, the plan grants ${plain(item.allowed)}`;
     case 'STORAGE':
-      return `Storage: ${gbText(item.inUse)} used, the plan grants ${gbText(item.allowed)}`;
+      return `Storage: ${gb(item.inUse)} used, the plan grants ${gb(item.allowed)}`;
     default:
       return `Documents: ${plain(item.inUse)} held, the plan grants ${plain(item.allowed)}`;
   }

@@ -129,7 +129,7 @@ export function ProfilePhoto({ user }: { user: UserResponseDto }) {
             )}
           </div>
           <p className="text-sm text-muted-foreground">
-            JPEG, PNG or WebP, up to 2 MB.
+            {`JPEG, PNG or WebP, up to ${MAX_AVATAR_BYTES / 1024 / 1024} MB.`}
           </p>
           {uploading && (
             <div className="flex flex-col gap-1.5">
@@ -161,7 +161,9 @@ export function ProfilePhoto({ user }: { user: UserResponseDto }) {
         <Alert variant="destructive" role="alert">
           <CircleAlertIcon />
           <AlertTitle>That photo is too large</AlertTitle>
-          <AlertDescription>Choose an image up to 2 MB.</AlertDescription>
+          <AlertDescription>
+            {`Choose an image up to ${MAX_AVATAR_BYTES / 1024 / 1024} MB.`}
+          </AlertDescription>
         </Alert>
       )}
       {problem === 'failed' && (

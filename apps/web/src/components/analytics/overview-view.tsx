@@ -31,12 +31,10 @@ import {
   periodLabel,
   periods as periodsOf,
   periodTitle,
-  PRIORITY_WORDS,
   previousWindow,
   rateText,
   SOURCE_WORDS,
   spanDays,
-  STATUS_WORDS,
   valuesFor,
 } from '@/lib/analytics';
 import {
@@ -49,6 +47,7 @@ import {
 } from './charts';
 import { AnalyticsFrame, DataThrough, useAnalyticsFilters } from './frame';
 import { FreshnessAlert, StatTiles, type Tile, TileSkeletons } from './tiles';
+import { STATUS_LABEL, PRIORITY_LABEL } from '@synapsedesk/client-logic';
 
 const UNIT: Record<Granularity, string> = {
   DAY: 'day',
@@ -658,13 +657,13 @@ function Breakdowns({ data }: { data: Volume }) {
     {
       title: 'By status',
       lead: 'Created in the period, by where they are now.',
-      words: STATUS_WORDS,
+      words: STATUS_LABEL,
       rows: data.byStatus,
     },
     {
       title: 'By priority',
       lead: 'Created in the period.',
-      words: PRIORITY_WORDS,
+      words: PRIORITY_LABEL,
       rows: data.byPriority,
     },
     {

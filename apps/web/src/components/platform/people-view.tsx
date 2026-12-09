@@ -25,6 +25,7 @@ import {
 import { absoluteTime, calendarDate } from '@synapsedesk/client-logic';
 import { ConsolePage } from './console-page';
 import { ChoiceFilter, SearchBox, SwitchFilter, Toolbar } from './toolbar';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 const PAGE_SIZE = 20;
 
@@ -56,7 +57,7 @@ export function PeopleView() {
     includeDeleted: filters.includeDeleted || undefined,
   });
   const organizations = usePlatformControllerListOrganizationsV1(
-    { limit: 100, sortBy: 'name', sortOrder: 'ASC' },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT, sortBy: 'name', sortOrder: 'ASC' },
     { query: { staleTime: 60_000 } },
   );
   const change = useCallback((next: Partial<Filters>) => {

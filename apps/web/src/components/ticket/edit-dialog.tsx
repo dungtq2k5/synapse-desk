@@ -29,10 +29,11 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { PRIORITY_LABEL } from '@synapsedesk/client-logic';
 import { serverMessage } from './use-directory';
-
-const TITLE_MIN = 3;
-const TITLE_MAX = 255;
-const DESCRIPTION_MAX = 20_000;
+import {
+  MIN_TICKET_TITLE_LENGTH,
+  MAX_TICKET_TITLE_LENGTH,
+  MAX_TICKET_DESCRIPTION_LENGTH,
+} from '@synapsedesk/contracts';
 
 type Priority = NonNullable<UpdateTicketDtoPriority>;
 
@@ -90,11 +91,11 @@ function EditForm({
     event.preventDefault();
     const next = {
       title:
-        title.trim().length < TITLE_MIN
+        title.trim().length < MIN_TICKET_TITLE_LENGTH
           ? 'Enter a title of at least 3 characters.'
           : undefined,
       description:
-        description.length > DESCRIPTION_MAX
+        description.length > MAX_TICKET_DESCRIPTION_LENGTH
           ? 'Shorten the description to 20,000 characters or fewer.'
           : !description.trim()
             ? 'Describe what you need.'
@@ -140,13 +141,13 @@ function EditForm({
         id="edit-title"
         label="Title"
         error={errors.title}
-        count={{ length: title.length, max: TITLE_MAX }}
+        count={{ length: title.length, max: MAX_TICKET_TITLE_LENGTH }}
       >
         {(aria) => (
           <Input
             id="edit-title"
             autoFocus
-            maxLength={TITLE_MAX}
+            maxLength={MAX_TICKET_TITLE_LENGTH}
             value={title}
             disabled={busy}
             onChange={(event) => setTitle(event.target.value)}
@@ -158,7 +159,10 @@ function EditForm({
         id="edit-description"
         label="Description"
         error={errors.description}
-        count={{ length: description.length, max: DESCRIPTION_MAX }}
+        count={{
+          length: description.length,
+          max: MAX_TICKET_DESCRIPTION_LENGTH,
+        }}
       >
         {(aria) => (
           <Textarea

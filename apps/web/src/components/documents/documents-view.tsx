@@ -94,6 +94,7 @@ import {
 import { UploadButton } from './upload-dialog';
 import { useDocumentLive } from './use-document-live';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 const PAGE = 8;
 /** How often a list with work in flight looks again. */
@@ -141,7 +142,7 @@ export function DocumentsView() {
     query: { enabled: readable },
   });
   const flags = useDocumentsControllerListFlagsV1(
-    { limit: 100 },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT },
     { query: { enabled: readable } },
   );
   const flagCounts = useMemo(() => {

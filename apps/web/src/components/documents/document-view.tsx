@@ -14,7 +14,7 @@ import {
   type DocumentResponseDto,
   type IngestionJobResponseDto,
 } from '@synapsedesk/api-client';
-import { parseOcrLanguages } from '@synapsedesk/contracts';
+import { parseOcrLanguages, DEFAULT_SEARCH } from '@synapsedesk/contracts';
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -256,7 +256,7 @@ function Loaded({
   });
   const flags = useDocumentsControllerListFlagsV1({
     documentId: document.id,
-    limit: 100,
+    limit: DEFAULT_SEARCH.MAX_LIMIT,
   });
   const openFlags = flags.data?.data?.items ?? [];
   const searchParams = useSearchParams();

@@ -45,13 +45,16 @@ import {
   roleDescription,
 } from '@/lib/administration';
 import { ConsolePage } from './console-page';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 /**
  * The roles every organization has: the system ones and the platform's own.
  * Read-only, plus New global role, which every organization gets at once.
  */
 export function GlobalRolesView() {
-  const roles = usePlatformControllerListGlobalRolesV1({ limit: 100 });
+  const roles = usePlatformControllerListGlobalRolesV1({
+    limit: DEFAULT_SEARCH.MAX_LIMIT,
+  });
   const [creating, setCreating] = useState(false);
   const data = roles.data?.data?.items;
 

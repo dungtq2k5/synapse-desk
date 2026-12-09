@@ -4,6 +4,11 @@ import type {
   TenantPlanPriceResponseDto,
   TenantPlanResponseDto,
 } from '@synapsedesk/api-client';
+import {
+  type AiModelTier,
+  DEFAULT_AI_MODEL_TIER,
+  isAiModelTier,
+} from '@synapsedesk/contracts';
 
 /**
  * Billing's words and numbers (design 09): prices in the reader's locale, a
@@ -57,8 +62,10 @@ export function aiMoney(micros: number, locale?: string): string {
 }
 
 const count = (n: number, locale?: string) => n.toLocaleString(locale);
-const gb = (bytes: number) => `${Number((bytes / GIB).toFixed(1))} GB`;
-const mb = (bytes: number) => `${Number((bytes / MIB).toFixed(1))} MB`;
+/** Bytes in gigabytes, one decimal at most: `gb(5 * 1024 ** 3)` is "5 GB". */
+export const gb = (bytes: number) => `${Number((bytes / GIB).toFixed(1))} GB`;
+/** Bytes in megabytes, one decimal at most: `mb(25 * 1024 ** 2)` is "25 MB". */
+export const mb = (bytes: number) => `${Number((bytes / MIB).toFixed(1))} MB`;
 
 /** "per month" / "per year". */
 export function per(interval: string): string {
@@ -91,7 +98,7 @@ export function grantLines(grants: Grants, locale?: string): string[] {
     `${count(grants.maxAgentSeats, locale)} seats`,
     `${gb(grants.maxStorageBytes)} of document storage`,
     `${aiMoney(grants.monthlyAiTokenBudget, locale)} of AI use a month`,
-    grants.aiModelTier === 'QUALITY' ? 'Quality AI model' : 'Fast AI model',
+    `${tierWords(grants.aiModelTier)} AI model`,
   ];
   if (
     grants.maxDocumentBytes === undefined ||
@@ -112,7 +119,23 @@ export function grantLines(grants: Grants, locale?: string): string[] {
 /** Which way a grant moves against the plan held now. */
 export type Direction = 'more' | 'less' | 'same';
 
-const MODEL_RANK: Record<string, number> = { FAST: 0, QUALITY: 1 };
+/** The AI model tiers in words; each caller adds its own noun. */
+export const TIER_WORDS: Record<AiModelTier, string> = {
+  FAST: 'Fast',
+  QUALITY: 'Quality',
+};
+
+/** A stored tier as this build reads it: none, or one it doesn't know, is the default. */
+function tierOf(value: string | null | undefined): AiModelTier {
+  return isAiModelTier(value) ? value : DEFAULT_AI_MODEL_TIER;
+}
+
+/** A stored tier in words: "Fast" or "Quality". */
+export function tierWords(value: string | null | undefined): string {
+  return TIER_WORDS[tierOf(value)];
+}
+
+const MODEL_RANK: Record<AiModelTier, number> = { FAST: 0, QUALITY: 1 };
 
 /**
  * Each grant's direction against the current plan, line for line with
@@ -131,8 +154,8 @@ export function directions(plan: Grants, current: Grants): Direction[] {
     compare(plan.maxStorageBytes, current.maxStorageBytes),
     compare(plan.monthlyAiTokenBudget, current.monthlyAiTokenBudget),
     compare(
-      MODEL_RANK[plan.aiModelTier ?? 'FAST'],
-      MODEL_RANK[current.aiModelTier ?? 'FAST'],
+      MODEL_RANK[tierOf(plan.aiModelTier)],
+      MODEL_RANK[tierOf(current.aiModelTier)],
     ),
   ];
   if (plan.maxDocumentBytes === undefined) return lines;
@@ -208,9 +231,9 @@ export function comparison(
   );
   add(
     'AI model',
-    MODEL_RANK[from.aiModelTier ?? 'FAST'],
-    MODEL_RANK[to.aiModelTier ?? 'FAST'],
-    (n) => (n === 1 ? 'Quality' : 'Fast'),
+    MODEL_RANK[tierOf(from.aiModelTier)],
+    MODEL_RANK[tierOf(to.aiModelTier)],
+    (n) => (n === MODEL_RANK.QUALITY ? TIER_WORDS.QUALITY : TIER_WORDS.FAST),
   );
   add('Largest document', from.maxDocumentBytes, to.maxDocumentBytes, mb);
   add('Documents', from.maxDocumentUploads, to.maxDocumentUploads, (n) =>

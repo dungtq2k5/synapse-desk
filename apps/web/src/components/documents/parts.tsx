@@ -14,12 +14,13 @@ import {
 } from '@/components/ui/select';
 import { useViewer } from '@/hooks/use-viewer';
 import { cn } from '@/lib/utils';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 /** Department names by id, for the people who may read them. */
 export function useDepartmentNames(): ReadonlyMap<string, string> {
   const { can } = useViewer();
   const departments = useDepartmentsControllerListV1(
-    { limit: 100, sortBy: 'name', sortOrder: 'ASC' },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT, sortBy: 'name', sortOrder: 'ASC' },
     { query: { enabled: can('department.read'), staleTime: 60_000 } },
   );
   return useMemo(

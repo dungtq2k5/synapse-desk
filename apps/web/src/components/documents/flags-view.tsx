@@ -25,6 +25,7 @@ import { KnowledgeHeader } from '../knowledge/knowledge-header';
 import { FlagCard } from './flag-card';
 import { Empty, Pagination } from './parts';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 const PAGE = 10;
 const ALL = 'all';
@@ -69,7 +70,7 @@ export function FlagsView() {
     { query: { enabled: readable && Boolean(filters.includeResolved) } },
   );
   const documents = useDocumentsControllerListV1(
-    { limit: 100, sortBy: 'title', sortOrder: 'ASC' },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT, sortBy: 'title', sortOrder: 'ASC' },
     { query: { enabled: readable, staleTime: 60_000 } },
   );
 
