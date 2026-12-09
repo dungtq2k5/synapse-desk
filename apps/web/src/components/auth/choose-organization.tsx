@@ -7,8 +7,12 @@ import { Spinner } from '@/components/ui/spinner';
 import { useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { deviceName, signInStep, type SignInStep } from '@/lib/sign-in';
 import { AuthCard } from './auth-card';
+import {
+  deviceName,
+  signInStep,
+  type SignInStep,
+} from '@synapsedesk/client-logic';
 
 /** The email belongs to several organizations: pick the one to sign in to. */
 export function ChooseOrganization({

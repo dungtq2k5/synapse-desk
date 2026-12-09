@@ -1,4 +1,3 @@
-import type { ConnectionRefusedCode, OrgStatus } from '@synapsedesk/contracts';
 /**
  * @file The `data` half of every SERVER→CLIENT frame this gateway builds itself.
  *
@@ -15,6 +14,9 @@ import type { ConnectionRefusedCode, OrgStatus } from '@synapsedesk/contracts';
  * because a socket frame reaches no `ValidationPipe` and is whatever the client
  * sent. Nothing here is validated: it is what the server chose to send.
  *
+ * Each class `implements` the payload type `realtime.contract.ts` gives
+ * clients, so a field the clients read can't drift from what is sent.
+ *
  * **Only the frames this gateway CONSTRUCTS are here.** The relayed events —
  * `ticket:*`, `message:*`, `notification:new`/`updated`/`read`,
  * `document:indexed`/`failed` — forward their domain event verbatim and are
@@ -23,7 +25,18 @@ import type { ConnectionRefusedCode, OrgStatus } from '@synapsedesk/contracts';
  * exists, and the two would drift.
  */
 
-import { type FrameAnswerStatus } from '../realtime.config';
+import type {
+  AiStreamAttachmentsSkippedPayload,
+  AiStreamChunkPayload,
+  AiStreamDonePayload,
+  AiStreamErrorPayload,
+  ConnectionRefusedCode,
+  FrameAnswerStatus,
+  MessageSendAckPayload,
+  OrgStatus,
+  TicketJoinedPayload,
+  TypingPayload,
+} from '@synapsedesk/contracts';
 import { CitationResponseDto } from '../../tickets/dto/rest/message-response.dto';
 import { PresenceState } from '../realtime.config';
 
@@ -45,7 +58,7 @@ export class ConnectionRefusedPayloadDto {
 }
 
 /** `ticket:joined` — confirms an authorized `ticket:join`. */
-export class TicketJoinedPayloadDto {
+export class TicketJoinedPayloadDto implements TicketJoinedPayload {
   ticketId!: string;
 }
 
@@ -68,7 +81,7 @@ export class PresencePayloadDto {
  * is a hint that a closed tab, a dead battery and a lost network all skip.
  *
  */
-export class TypingPayloadDto {
+export class TypingPayloadDto implements TypingPayload {
   ticketId!: string;
   userId!: string;
   isTyping!: boolean;
@@ -76,7 +89,7 @@ export class TypingPayloadDto {
 }
 
 /** `ai:stream:chunk` — one token, to the requesting socket alone. */
-export class AiStreamChunkPayloadDto {
+export class AiStreamChunkPayloadDto implements AiStreamChunkPayload {
   streamId!: string;
   ticketId!: string;
   token!: string;
@@ -89,7 +102,7 @@ export class AiStreamChunkPayloadDto {
  * reconciles them on the id. `null` when the answer was never
  * persisted — the cap path, where the conversation escalated instead.
  */
-export class AiStreamDonePayloadDto {
+export class AiStreamDonePayloadDto implements AiStreamDonePayload {
   streamId!: string;
   ticketId!: string;
   messageId!: string | null;
@@ -113,7 +126,7 @@ export class AiStreamDonePayloadDto {
  * client can show "logs.zip was not read" while the answer is still arriving,
  * and so the notice survives a stream that later fails.
  */
-export class AiStreamAttachmentsSkippedPayloadDto {
+export class AiStreamAttachmentsSkippedPayloadDto implements AiStreamAttachmentsSkippedPayload {
   ticketId!: string;
   fileNames!: string[];
 }
@@ -126,7 +139,7 @@ export class AiStreamAttachmentsSkippedPayloadDto {
  * exception filter emit. It exists so a client can clear the ONE pending stream
  * that died rather than all of them.
  */
-export class AiStreamErrorPayloadDto {
+export class AiStreamErrorPayloadDto implements AiStreamErrorPayload {
   streamId!: string;
   ticketId!: string;
 }
@@ -147,4 +160,14 @@ export class UnreadCountPayloadDto {
    * arrives later.
    */
   countedAt!: string;
+}
+
+/**
+ * `message:send`'s ack. `streamId` is absent (not `null`) when the AI wasn't
+ * asked: Socket.IO's JSON drops an `undefined` key.
+ */
+export class MessageSendAckPayloadDto implements MessageSendAckPayload {
+  messageId!: string;
+  streamId?: string;
+  skippedAttachments!: string[];
 }

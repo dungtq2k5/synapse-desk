@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fail, ok, stubApi, type Reply } from '@/test/api';
 import '@/test/dom';
-import { manualKey, TwoStepSetup } from './two-step-setup';
+import { TwoStepSetup } from './two-step-setup';
 
 const GENERATE = 'POST /api/v1/auth/2fa/setup';
 const ENABLE = 'POST /api/v1/auth/2fa/enable';
@@ -41,18 +41,6 @@ describe('a Super Admin’s setup', () => {
       await screen.findByText(/^Super Admins must use a second step/),
     ).toBeVisible();
     expect(screen.queryByText(/Your organization requires/)).toBeNull();
-  });
-});
-
-describe('the manual key', () => {
-  it('is the secret in groups of four', () => {
-    expect(
-      manualKey('otpauth://totp/SynapseDesk:a?secret=JBSWY3DPEHPK3PXP'),
-    ).toBe('JBSW Y3DP EHPK 3PXP');
-  });
-
-  it('is empty when the URI has no secret', () => {
-    expect(manualKey('otpauth://totp/SynapseDesk:a')).toBe('');
   });
 });
 

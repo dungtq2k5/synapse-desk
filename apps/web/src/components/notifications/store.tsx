@@ -22,6 +22,7 @@ import { toast } from 'sonner';
 import { useRealtimeEvent } from '@/components/realtime/realtime-provider';
 import { announce, toastError } from '@/lib/toast';
 import { NotificationToast } from './notification-toast';
+import { newer } from '@synapsedesk/client-logic';
 
 /** Every notifications query (the bell's list, the feed, the count) starts with this. */
 export const NOTIFICATIONS = '/api/v1/notifications';
@@ -30,24 +31,6 @@ export const NOTIFICATIONS = '/api/v1/notifications';
 const TOAST_MS = 6_000;
 /** How long the count must hold still before it's announced. */
 const ANNOUNCE_AFTER_MS = 2_000;
-
-/**
- * Whether an incoming count should replace the one held: the count arrives
- * three ways (a refetch, a write's answer, a push), in any order, so the
- * newest by when the server counted it wins. Equal means the same moment,
- * so the held one stays. A count without `countedAt` (an older server) is
- * applied, as before.
- *
- * @example newer('2026-10-24T10:00:00.000002Z', '2026-10-24T10:00:00.000001Z') // false
- */
-export function newer(
-  held: string | null | undefined,
-  incoming: string | null | undefined,
-): boolean {
-  if (!incoming || !held) return true;
-  // One fixed-width UTC form, so text order is time order.
-  return incoming > held;
-}
 
 /** The server's unread count, or `null` before it's known. Never counted here. */
 export function useUnreadCount(): number | null {

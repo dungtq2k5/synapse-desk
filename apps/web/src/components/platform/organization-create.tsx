@@ -16,12 +16,12 @@ import { Field } from '@/components/auth/field';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { EMAIL } from '@/lib/sign-in';
 import { toastError } from '@/lib/toast';
 import { ConsoleStatusBadge } from './badges';
 import { ConsoleCard, ConsolePage, Facts } from './console-page';
 import { bytesOf, microsOf, UnitInput, wholeOf } from './fields';
 import { awaitNewAct } from './recent-acts';
+import { EMAIL } from '@synapsedesk/client-logic';
 
 const CRUMBS = [
   { label: 'Organizations', href: '/platform/organizations' },

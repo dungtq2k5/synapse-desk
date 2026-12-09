@@ -1,7 +1,3 @@
-import {
-  UNSPECIFIED_FRAME_STATUS,
-  type FrameAnswerStatus,
-} from './realtime.config';
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClientGrpc } from '@nestjs/microservices';
@@ -26,6 +22,8 @@ import {
   AT_CAP_REASON,
   AI_TRANSCRIPT_TURNS,
   transcriptRole,
+  UNSPECIFIED_FRAME_STATUS,
+  type FrameAnswerStatus,
 } from '@synapsedesk/contracts';
 import type { ErrorResponse } from '../../common/interfaces/http-response.interface';
 import { wsRefusal } from '../../common/filters/ws-refusal';

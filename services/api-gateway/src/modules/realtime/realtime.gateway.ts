@@ -61,6 +61,7 @@ import {
   PresencePayloadDto,
   TicketJoinedPayloadDto,
   TypingPayloadDto,
+  MessageSendAckPayloadDto,
 } from './dto/realtime-payload.dto';
 import {
   PresenceState,
@@ -993,13 +994,7 @@ export class RealtimeGateway
   private async sendMessage(
     client: Socket,
     body: unknown,
-  ): Promise<
-    WsResponse<{
-      messageId: string;
-      streamId?: string;
-      skippedAttachments: string[];
-    }>
-  > {
+  ): Promise<WsResponse<MessageSendAckPayloadDto>> {
     const payload = this.requireUser(client);
     await this.requireEventBudget(client, CLIENT_EVENTS.messageSend);
     await this.requireWritableOrganization(payload);

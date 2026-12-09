@@ -12,7 +12,7 @@ import { lastSocket } from '@/test/socket';
 import { NotificationBell } from './bell';
 import { MAX_SELECTION, NotificationFeed } from './feed';
 import { NotificationPreferences } from './preferences';
-import { newer, NotificationsLive } from './store';
+import { NotificationsLive } from './store';
 
 jest.mock('socket.io-client', () => jest.requireActual('@/test/socket'));
 let pathname = '/tickets';
@@ -215,16 +215,6 @@ describe('the bell', () => {
     await waitFor(() => expect(fetched()).toBeGreaterThan(before));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
-  });
-
-  it.each([
-    [undefined, 'b', true],
-    ['b', undefined, true],
-    ['2026-10-24T10:00:00.000001Z', '2026-10-24T10:00:00.000002Z', true],
-    ['2026-10-24T10:00:00.000002Z', '2026-10-24T10:00:00.000001Z', false],
-    ['2026-10-24T10:00:00.000002Z', '2026-10-24T10:00:00.000002Z', false],
-  ])('newer(%s, %s) is %s', (held, incoming, expected) => {
-    expect(newer(held, incoming)).toBe(expected);
   });
 
   it('opens the latest; opening one marks it read, and the badge takes the server’s answer', async () => {

@@ -127,3 +127,21 @@ export function dayHeading(
     timeZone,
   }).format(new Date(at));
 }
+
+/**
+ * Whether an incoming unread count should replace the one held: the count
+ * arrives three ways (a refetch, a write's answer, a push), in any order, so
+ * the newest by when the server counted it wins. Equal means the same moment,
+ * so the held one stays. A count without `countedAt` (an older server) is
+ * applied.
+ *
+ * @example newer('2026-10-24T10:00:00.000002Z', '2026-10-24T10:00:00.000001Z') // false
+ */
+export function newer(
+  held: string | null | undefined,
+  incoming: string | null | undefined,
+): boolean {
+  if (!incoming || !held) return true;
+  // One fixed-width UTC form, so text order is time order.
+  return incoming > held;
+}

@@ -1,8 +1,4 @@
-import {
-  AnswerStatus,
-  CLIENT_EVENTS,
-  type ClientEvent,
-} from '@synapsedesk/contracts';
+import { CLIENT_EVENTS, type ClientEvent } from '@synapsedesk/contracts';
 
 /**
  * What a user's presence can be.
@@ -71,15 +67,3 @@ export const WS_EVENT_LIMITS = {
   [CLIENT_EVENTS.presenceUpdate]: { limit: 120, ttlMs: 60_000 },
   [CLIENT_EVENTS.aiStreamCancel]: { limit: 60, ttlMs: 60_000 },
 } as const satisfies Record<ClientEvent, { limit: number; ttlMs: number }>;
-
-/**
- * Frame status for an answer status this build does not recognise.
- *
- * Gateway-side vocabulary, NOT the proto's `MESSAGE_ANSWER_STATUS_UNSPECIFIED`:
- * a socket frame carries a NAME a client switches on, and that client needs a
- * default arm it can spell.
- */
-export const UNSPECIFIED_FRAME_STATUS = 'UNSPECIFIED';
-
-/** Every value `ai:stream:done` may carry in `status`. */
-export type FrameAnswerStatus = AnswerStatus | typeof UNSPECIFIED_FRAME_STATUS;

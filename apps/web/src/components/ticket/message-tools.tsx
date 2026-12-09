@@ -45,14 +45,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useViewer } from '@/hooks/use-viewer';
 import { announce, toastError } from '@/lib/toast';
-import {
-  AiMessage,
-  PersonEntry,
-  type Perspective,
-  type Skipped,
-} from './entries';
+import { AiMessage, PersonEntry, type Skipped } from './entries';
 import { serverMessage } from './use-directory';
 import { useOpeningSkipped } from './use-attachments';
+import { type Perspective } from '@synapsedesk/client-logic';
 
 /** Past this, a timer can't wait (setTimeout's limit is about 24.8 days). */
 const LONGEST_WAIT = 2 ** 31 - 1;

@@ -10,8 +10,12 @@ import { CodeSlots } from '@/components/auth/two-step-code';
 import { RetryAlert } from '@/components/auth/retry-alert';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { countdown, maskedLabel, wrongCode } from '@synapsedesk/client-logic';
-import { minutesFrom } from '@/lib/sign-in';
+import {
+  countdown,
+  maskedLabel,
+  wrongCode,
+  minutesFrom,
+} from '@synapsedesk/client-logic';
 import type { CodeProblem, useCodeChallenge } from './use-code-challenge';
 
 /**

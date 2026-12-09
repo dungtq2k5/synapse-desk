@@ -4,13 +4,14 @@ import type { TenantOptionResponseDto } from '@synapsedesk/api-client';
 import { useState } from 'react';
 import type { FirebaseWebConfig } from '@/lib/firebase-config';
 import { keepTwoStepWarning } from '@/lib/two-step-warning';
-import { afterSignIn, type SignInStep } from '@/lib/sign-in';
+import { afterSignIn } from '@/lib/sign-in';
 import { ChooseOrganization } from './choose-organization';
 import { CredentialsForm } from './credentials-form';
 import { InvitationAccept } from './invitation-accept';
 import { SignUpForm } from './sign-up-form';
 import { TwoStepCode } from './two-step-code';
 import { TwoStepSetup } from './two-step-setup';
+import { type SignInStep } from '@synapsedesk/client-logic';
 
 /** Why the sign-in page was opened, shown above the form. */
 export type SignInNotice =

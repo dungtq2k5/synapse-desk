@@ -15,8 +15,10 @@ import {
   andList,
   calendarDate,
   passwordNeeds,
+  deviceName,
+  signInStep,
+  type SignInStep,
 } from '@synapsedesk/client-logic';
-import { deviceName, signInStep, type SignInStep } from '@/lib/sign-in';
 import { cn } from '@/lib/utils';
 import { AuthCard } from './auth-card';
 import { Field } from './field';
