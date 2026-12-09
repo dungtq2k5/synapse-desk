@@ -4,9 +4,14 @@ import {
 } from '@synapsedesk/api-client';
 import {
   CONNECTION_REFUSED_CODES,
+  connectionRefusedCodeOf,
   REALTIME_EVENTS,
   REALTIME_SOCKET,
+  type ConnectionRefusedCode,
+  type ConnectionRefusedPayload,
   type NotificationReadPayload,
+  type RealtimeFrame,
+  type UnreadCountPayload,
 } from '@synapsedesk/contracts';
 import { reconnectDelay } from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
@@ -95,7 +100,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let attempt = 0;
     let refreshed = false;
-    let refusedFor: string | undefined;
+    let refusedFor: ConnectionRefusedCode | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
 
@@ -155,8 +160,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     });
     socket.on(
       REALTIME_EVENTS.connectionRefused,
-      (frame?: { data?: { code?: string } }) => {
-        refusedFor = frame?.data?.code;
+      (frame?: RealtimeFrame<ConnectionRefusedPayload>) => {
+        // Only a code this build knows: a newer server's reads as none.
+        refusedFor = connectionRefusedCodeOf(frame?.data?.code);
       },
     );
     // The transport failed: socket.io retries on its own while still active.
@@ -181,7 +187,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     );
     socket.on(
       REALTIME_EVENTS.notificationUnreadCount,
-      (payload: { count: number; countedAt?: string }) =>
+      (payload: UnreadCountPayload) =>
         setCount(queryClient, payload.count, payload.countedAt),
     );
 
