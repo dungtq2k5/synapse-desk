@@ -84,7 +84,7 @@ npm run test:e2e:mobile    # the Maestro flows, on the one device adb sees
 
 **The unit half** pins `TZ=Asia/Ho_Chi_Minh` in its Jest config, so rows about local time hold on a UTC machine. The root `npm test` runs it between the web half and the rest.
 
-**The flows start nothing:** the stack, Metro and the installed app come first. The runner (`test/e2e-mobile/run.ts`) puts the attachment files in the device's Downloads, forwards 3000 and 9199, starts the hook that replies as an agent, then runs two flows:
+**The flows start nothing:** the stack, Metro and the installed app come first. The runner (`test/e2e-mobile/run.ts`) puts the attachment files in the device's Downloads, forwards 3000 and 9199, signs the requester out everywhere (so a run doesn't depend on how many sessions the dev data holds), starts the hook that replies as an agent, then runs two flows:
 
 - **`sign-in`:** sign in, visit each tab, sign out.
 - **`ask-and-reply`:** ask, get a live reply, then the subflows for attachments, notifications, knowledge, profile and security. Security is last because it signs out everywhere.
@@ -106,7 +106,7 @@ kotlin.daemon.jvmargs=-Xmx1g
 
 ## Things that cost time
 
-- **The sign-in limit.** Dev allows 5 sign-ins per 15 minutes per tier, and repeated flow runs reach it. Clear it in the dev Redis: `docker exec synapsedesk-redis sh -c 'redis-cli --scan --pattern "*authTier*" | xargs -r redis-cli del'`.
+- **The sign-in limit.** Dev allows 5 sign-ins per 15 minutes per address and account. A run signs the requester in twice on the phone and once from the runner, which the gateway counts apart (they arrive from different addresses), so the third run inside 15 minutes is refused on the phone. Clear it in the dev Redis: `docker exec synapsedesk-redis sh -c 'redis-cli --scan --pattern "*authTier*" | xargs -r redis-cli del'`.
 - **Machine load.** Flows and builds flake under load; gateway calls time out. Wait for the load average to fall below about 4 before a run.
 - **Shared packages.** The app typechecks against the built `dist` of the shared packages. After changing one, build it before `tsc -p apps/mobile`.
 - **Knowledge search in dev.** The seeded documents have no vectors, so search finds nothing until a document is uploaded and indexed.
