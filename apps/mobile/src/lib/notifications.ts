@@ -8,7 +8,11 @@ import {
   type ApiResponseUnreadCountResponseDto,
   type NotificationResponseDto,
 } from '@synapsedesk/api-client';
-import type { NotificationType } from '@synapsedesk/contracts';
+import {
+  NotificationResourceType,
+  type NotificationType,
+} from '@synapsedesk/contracts';
+import { newer } from '@synapsedesk/client-logic';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { Href } from 'expo-router';
 import {
@@ -54,26 +58,9 @@ export function notificationRoute(
   notification: Pick<NotificationResponseDto, 'resourceType' | 'resourceId'>,
 ): Href | null {
   const { resourceType, resourceId } = notification;
-  return resourceType === 'TICKET' && resourceId
+  return resourceType === NotificationResourceType.TICKET && resourceId
     ? `/tickets/${resourceId}`
     : null;
-}
-
-/**
- * Whether an incoming count should replace the one held: the count arrives
- * three ways (a refetch, a write's answer, a socket event), in any order, so
- * the newest by when the server counted it wins. Equal means the same moment,
- * so the held one stays. A count without `countedAt` is applied.
- *
- * @example newer('2026-10-24T10:00:00.000002Z', '2026-10-24T10:00:00.000001Z') // false
- */
-export function newer(
-  held: string | null | undefined,
-  incoming: string | null | undefined,
-): boolean {
-  if (!incoming || !held) return true;
-  // One fixed-width UTC form, so text order is time order.
-  return incoming > held;
 }
 
 /** The server's unread count, or `null` before it's known. Never counted here. */
@@ -213,7 +200,7 @@ export function useMarkTicketNotificationsRead() {
   return useCallback(
     (ticketId: string) => {
       void notificationsControllerMarkManyReadV1({
-        resourceType: 'TICKET',
+        resourceType: NotificationResourceType.TICKET,
         resourceId: ticketId,
       })
         .then((answer) => {

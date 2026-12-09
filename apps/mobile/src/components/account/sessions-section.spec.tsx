@@ -73,9 +73,18 @@ async function renderSection() {
 }
 
 describe('sessionName', () => {
-  it('is the name given at sign-in, else the user agent as it came', () => {
+  it('is the name given at sign-in, else its browser’s', () => {
     expect(sessionName(MAYA)).toBe('Maya’s iPhone');
-    expect(sessionName(CURL)).toBe('curl/8.5.0');
+    expect(sessionName(CURL)).toBe('Browser');
+    expect(
+      sessionName(
+        session({
+          deviceName: null,
+          userAgent:
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) Chrome/141.0 Safari/537.36',
+        }),
+      ),
+    ).toBe('Chrome on macOS');
   });
 });
 
@@ -132,7 +141,7 @@ describe('SessionsSection', () => {
     revoke.mockResolvedValue({} as never);
     await renderSection();
     await act(() =>
-      fireEvent.press(screen.getByLabelText('Sign out of curl/8.5.0')),
+      fireEvent.press(screen.getByLabelText('Sign out of Browser')),
     );
     expect(revoke).toHaveBeenCalledWith('curl');
     expect(screen.queryByRole('alert')).toBeNull();

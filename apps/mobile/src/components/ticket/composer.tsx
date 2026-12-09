@@ -1,4 +1,8 @@
-import type { PendingSend } from '@synapsedesk/client-logic';
+import {
+  TYPING_IDLE_MS,
+  TYPING_REFRESH_MS,
+  type PendingSend,
+} from '@synapsedesk/client-logic';
 import { MAX_MESSAGE_CONTENT_LENGTH } from '@synapsedesk/contracts';
 import { SendIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
@@ -13,15 +17,6 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useAttachments, type Presign } from '@/lib/attachments';
-
-/** How long without a keystroke before "typing" ends. */
-const IDLE_MS = 3000;
-/**
- * How often "typing" is said again while it goes on: the gateway relays it
- * with a 5 s life (and at most every 2 s), so one signal per burst would
- * vanish from the other side mid-sentence.
- */
-const REFRESH_MS = 2000;
 
 /**
  * The requester's reply box: a message, its files (presigned by `presign`,
@@ -62,13 +57,16 @@ export function Composer({
   const change = (value: string) => {
     setContent(value);
     if (!value) return stopTyping();
-    if (!typing.current || Date.now() - signalled.current >= REFRESH_MS) {
+    if (
+      !typing.current ||
+      Date.now() - signalled.current >= TYPING_REFRESH_MS
+    ) {
       typing.current = true;
       signalled.current = Date.now();
       onTyping(true);
     }
     clearTimeout(idle.current);
-    idle.current = setTimeout(stopTyping, IDLE_MS);
+    idle.current = setTimeout(stopTyping, TYPING_IDLE_MS);
   };
 
   const send = () => {

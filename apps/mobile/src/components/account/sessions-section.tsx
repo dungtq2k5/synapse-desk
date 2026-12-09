@@ -6,7 +6,11 @@ import {
   useSessionsControllerListV1,
   type SessionResponseDto,
 } from '@synapsedesk/api-client';
-import { calendarDate, calendarTime } from '@synapsedesk/client-logic';
+import {
+  calendarDate,
+  calendarTime,
+  deviceName,
+} from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   LaptopIcon,
@@ -27,12 +31,9 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { SectionCard } from './section-card';
 
-/**
- * The name a session goes by: the one given at sign-in, else its user agent
- * as it came.
- */
+/** The name a session goes by: the one given at sign-in, or its browser's. */
 export const sessionName = (session: SessionResponseDto): string =>
-  session.deviceName ?? session.userAgent;
+  session.deviceName ?? deviceName(session.userAgent);
 
 /** A session's device, by its user agent, as the web tells them apart. */
 function deviceIcon(userAgent: string) {

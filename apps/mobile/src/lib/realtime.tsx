@@ -8,6 +8,7 @@ import {
   REALTIME_SOCKET,
   type NotificationReadPayload,
 } from '@synapsedesk/contracts';
+import { reconnectDelay } from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
@@ -58,24 +59,6 @@ export function useRealtimeEvent<T>(
       socket.off(event, handler);
     };
   }, [socket, event, handler]);
-}
-
-const FIRST_RETRY_MS = 1_000;
-const LAST_RETRY_MS = 30_000;
-
-/**
- * How long to wait before reconnecting after the `attempt`th refusal in a row:
- * 1 s, doubling, up to 30 s, shortened by up to half at random so devices
- * refused together don't come back together.
- *
- * @example reconnectDelay(2, () => 0) // 4000
- */
-export function reconnectDelay(
-  attempt: number,
-  random: () => number = Math.random,
-): number {
-  const delay = Math.min(LAST_RETRY_MS, FIRST_RETRY_MS * 2 ** attempt);
-  return delay - delay * 0.5 * random();
 }
 
 /**

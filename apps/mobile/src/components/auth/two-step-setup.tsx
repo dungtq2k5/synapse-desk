@@ -31,7 +31,7 @@ import { Icon } from '@/components/ui/icon';
 import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 import { deviceName } from '@/lib/session';
-import { manualKey } from '@/lib/sign-in';
+import { manualKey } from '@synapsedesk/client-logic';
 import { AuthScreen, useReach } from './auth-screen';
 import { CodeSlots } from './code-slots';
 

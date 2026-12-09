@@ -50,7 +50,9 @@ import {
   buildThread,
   isAgent,
   lastNonAnswerId,
+  OPENING_ANSWER_MS,
   THREAD_PAGE,
+  type Perspective,
 } from '@synapsedesk/client-logic';
 import { Composer } from './composer';
 import {
@@ -60,7 +62,6 @@ import {
   NoticeEntry,
   PendingEntry,
   PersonEntry,
-  type Perspective,
   type Skipped,
 } from './entries';
 import {
@@ -619,9 +620,6 @@ function Description({
     </>
   );
 }
-
-/** How long a new conversation waits for its first answer before giving up. */
-const OPENING_ANSWER_MS = 90_000;
 
 /**
  * Where a new conversation's first answer stands, while the requester's own

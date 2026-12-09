@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { deviceName } from '@/lib/session';
-import { signInStep, type SignInStep } from '@/lib/sign-in';
+import { signInStep, type SignInStep } from '@synapsedesk/client-logic';
 import { AuthScreen } from './auth-screen';
 
 /** The email belongs to several organizations: pick the one to sign in to. */

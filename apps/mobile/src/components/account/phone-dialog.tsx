@@ -2,7 +2,12 @@ import {
   otpControllerRequestPhoneVerificationV1,
   otpControllerVerifyPhoneV1,
 } from '@synapsedesk/api-client';
-import { countdown, maskedLabel, wrongCode } from '@synapsedesk/client-logic';
+import {
+  countdown,
+  maskedLabel,
+  minutesFrom,
+  wrongCode,
+} from '@synapsedesk/client-logic';
 import {
   CircleAlertIcon,
   RefreshCwIcon,
@@ -19,7 +24,6 @@ import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
-import { minutesFrom } from '@/lib/sign-in';
 import { useCodeChallenge, type CodeProblem } from './use-code-challenge';
 
 /** A number with its country code: `+`, then 7 to 15 digits. */

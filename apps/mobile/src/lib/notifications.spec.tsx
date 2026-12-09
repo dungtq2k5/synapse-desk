@@ -8,7 +8,6 @@ import { act, renderHook } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import {
-  newer,
   notificationRoute,
   setCount,
   useMarkTicketNotificationsRead,
@@ -62,33 +61,6 @@ const counted = (write: () => void) =>
   });
 
 beforeEach(() => jest.clearAllMocks());
-
-describe('newer', () => {
-  it.each([
-    [
-      'a later count',
-      '2026-12-08T10:00:00.000001Z',
-      '2026-12-08T10:00:00.000002Z',
-      true,
-    ],
-    [
-      'an earlier count',
-      '2026-12-08T10:00:00.000002Z',
-      '2026-12-08T10:00:00.000001Z',
-      false,
-    ],
-    [
-      'the same moment',
-      '2026-12-08T10:00:00.000001Z',
-      '2026-12-08T10:00:00.000001Z',
-      false,
-    ],
-    ['nothing held', undefined, '2026-12-08T10:00:00.000001Z', true],
-    ['a count with no time', '2026-12-08T10:00:00.000001Z', '', true],
-  ])('takes %s: %p then %p → %p', (_name, held, incoming, wins) => {
-    expect(newer(held, incoming)).toBe(wins);
-  });
-});
 
 describe('notificationRoute', () => {
   it('opens a ticket’s request by id', () => {

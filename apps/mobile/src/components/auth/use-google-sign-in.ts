@@ -2,7 +2,7 @@ import { authControllerGoogleSignInV1 } from '@synapsedesk/api-client';
 import { useState } from 'react';
 import { googleIdToken } from '@/lib/google-sign-in';
 import { deviceName } from '@/lib/session';
-import { signInStep, type SignInStep } from '@/lib/sign-in';
+import { signInStep, type SignInStep } from '@synapsedesk/client-logic';
 
 /**
  * "Continue with Google": Google's account picker, then `POST /auth/google`

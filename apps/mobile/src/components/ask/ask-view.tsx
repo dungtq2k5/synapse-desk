@@ -41,10 +41,13 @@ import {
   useAttachments,
 } from '@/lib/attachments';
 import { useAuth } from '@/lib/auth';
-import { relativeTime } from '@synapsedesk/client-logic';
+import {
+  isAgent,
+  minutesFrom,
+  relativeTime,
+  titleFrom,
+} from '@synapsedesk/client-logic';
 import { offerAfterQuestion } from '@/lib/push-offer';
-import { minutesFrom } from '@/lib/sign-in';
-import { isAgent, titleFrom } from '@synapsedesk/client-logic';
 import { MAX_MESSAGE_CONTENT_LENGTH } from '@synapsedesk/contracts';
 import { cn } from '@/lib/utils';
 

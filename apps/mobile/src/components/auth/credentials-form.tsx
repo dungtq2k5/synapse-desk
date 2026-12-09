@@ -10,7 +10,7 @@ import { Text } from '@/components/ui/text';
 import type { SignInNotice } from '@/lib/auth';
 import { WEB_URL } from '@/lib/gateway';
 import { deviceName } from '@/lib/session';
-import { EMAIL, signInStep, type SignInStep } from '@/lib/sign-in';
+import { EMAIL, signInStep, type SignInStep } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { AuthScreen } from './auth-screen';
 import { Field } from './field';

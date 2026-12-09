@@ -1,7 +1,7 @@
 import type { TenantOptionResponseDto } from '@synapsedesk/api-client';
 import { useState } from 'react';
 import { useAuth } from '@/lib/auth';
-import type { SignInStep } from '@/lib/sign-in';
+import type { SignInStep } from '@synapsedesk/client-logic';
 import { ChooseOrganization } from './choose-organization';
 import { CredentialsForm } from './credentials-form';
 import { TwoStepCode } from './two-step-code';
