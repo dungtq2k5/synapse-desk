@@ -5,13 +5,16 @@ import {
   notificationsControllerMarkReadV1,
   type NotificationResponseDto,
 } from '@synapsedesk/api-client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import {
   act,
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from '@testing-library/react-native';
 import { router } from 'expo-router';
@@ -78,6 +81,14 @@ const list = jest.mocked(notificationsControllerListV1);
 const written = (unreadCount: number) => ({
   data: { unreadCount, countedAt: new Date().toISOString(), updated: 1 },
 });
+
+/**
+ * Delivers React Query's pending notifications inside `act`. A query's answer
+ * reaches the component on React Query's own timer, after the `act` that
+ * resolved it; a callback queued now runs in that same flush, after them.
+ */
+const settled = () =>
+  act(() => new Promise<void>((done) => notifyManager.schedule(done)));
 
 /** The feed in a fresh cache, its count already known. */
 async function renderFeed() {
@@ -358,6 +369,9 @@ describe('NotificationFeed', () => {
     expect(await screen.findByText('No notifications match')).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('Clear filters'));
     expect(await screen.findByText('No notifications yet')).toBeOnTheScreen();
+    // The unfiltered list shows from the cache; its read again has already
+    // been answered, and its result reaches the feed after this act.
+    await settled();
     expect(list).toHaveBeenLastCalledWith(
       { limit: 20, cursor: undefined },
       expect.anything(),
@@ -376,8 +390,6 @@ describe('NotificationFeed', () => {
     expect(
       await screen.findByText('New reply on ticket #1001'),
     ).toBeOnTheScreen();
-    // The retry's settled state lands on the next tick: inside act.
-    await act(() => new Promise((done) => setTimeout(done, 0)));
   });
 
   it('loads the next page by its cursor', async () => {
@@ -460,13 +472,11 @@ describe('NotificationFeed', () => {
     expect(screen.getByLabelText('Selected notifications')).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('Show archived'));
     expect(screen.queryByLabelText('Selected notifications')).toBeNull();
-    // The new filter's fetch, answered, lands before the row ends.
-    await waitFor(() =>
-      expect(list).toHaveBeenLastCalledWith(
-        { limit: 20, includeArchived: true, cursor: undefined },
-        expect.anything(),
-      ),
+    expect(list).toHaveBeenLastCalledWith(
+      { limit: 20, includeArchived: true, cursor: undefined },
+      expect.anything(),
     );
-    await act(() => new Promise((done) => setTimeout(done, 0)));
+    // The new filter's fetch, answered, reaches the feed inside act.
+    await settled();
   });
 });
