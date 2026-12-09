@@ -10,7 +10,9 @@
  * device `adb` sees, and the demo seed (`.demo-seed/manifest.json`). It points
  * the device's `localhost:3000` and `localhost:9199` (where the emulator's
  * upload URLs lead) at this machine (`adb reverse`), leaves the attachments
- * flow's files in the device's Downloads, then runs every flow in
+ * flow's files in the device's Downloads, signs the requester out everywhere
+ * (so Security's list is short whatever the dev data holds), then runs every
+ * flow in
  * `apps/mobile/maestro/` and exits with Maestro's code.
  *
  * A flow that needs the support team's side calls `HOOK_URL`, a server on
@@ -105,6 +107,21 @@ async function signIn(actor: Actor): Promise<string> {
     .getSetCookie()
     .map((cookie) => cookie.split(';')[0])
     .join('; ');
+}
+
+/**
+ * Ends every session `actor` has, as the Security subflow's last step does, so
+ * a run never depends on how many the dev data holds: Security lists them all
+ * above "Sign out everywhere", and a long list outlasts the flow's scrolling.
+ * Returns how many ended.
+ */
+async function signOutEverywhere(actor: Actor): Promise<number> {
+  const answer = await call<{ revokedSessionCount: number }>(
+    await signIn(actor),
+    '/auth/logout/all',
+    { method: 'POST' },
+  );
+  return answer.revokedSessionCount;
 }
 
 /** Calls the gateway with the cookies; throws with the body on any refusal. */
@@ -204,6 +221,8 @@ async function main(): Promise<number> {
   }
   pushFlowFiles();
   const { admin, requester } = await seededActors();
+  const ended = await signOutEverywhere(requester);
+  console.log(`Signed ${requester.email} out everywhere: ${ended} sessions.`);
   const hook = await startHook(admin, requester);
 
   try {
