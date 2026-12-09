@@ -62807,9 +62807,6 @@
             "description": "null for platform Super Admins, who belong to no tenant (RDM). Typed\nnon-nullable, this field made the seeded super admin impossible to return\nfrom the API at all.",
             "format": "uuid"
           },
-          "fullName": {
-            "type": "string"
-          },
           "avatarUrl": {
             "type": "string",
             "nullable": true,
@@ -62818,6 +62815,9 @@
           "email": {
             "type": "string",
             "format": "email"
+          },
+          "fullName": {
+            "type": "string"
           },
           "isEmailVerified": {
             "type": "boolean"
@@ -62867,9 +62867,9 @@
         "required": [
           "id",
           "organizationId",
-          "fullName",
           "avatarUrl",
           "email",
+          "fullName",
           "isEmailVerified",
           "phoneNumber",
           "isPhoneVerified",
@@ -63636,9 +63636,6 @@
       "CurrentUserResponseDto": {
         "type": "object",
         "properties": {
-          "user": {
-            "$ref": "#/components/schemas/UserResponseDto"
-          },
           "permissionCodes": {
             "type": "array",
             "description": "Every permission code the caller holds, granted through their roles.",
@@ -63699,6 +63696,9 @@
               "format": "uuid"
             }
           },
+          "user": {
+            "$ref": "#/components/schemas/UserResponseDto"
+          },
           "hasPassword": {
             "type": "boolean",
             "description": "Whether the account has a password. A Google-only one doesn't, and sets\none through `POST /auth/password/forgot`."
@@ -63726,9 +63726,9 @@
           }
         },
         "required": [
-          "user",
           "permissionCodes",
           "departmentIds",
+          "user",
           "hasPassword",
           "organizationStatus",
           "organizationName",

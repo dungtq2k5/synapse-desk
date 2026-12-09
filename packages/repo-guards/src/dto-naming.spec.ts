@@ -182,4 +182,52 @@ describe('response DTO classes carry the ResponseDto suffix', () => {
       ['OutcomeResponseDto', 'Outcome', 'Shape'],
     );
   });
+
+  /** An `import … from 'class-validator'` (or `class-transformer`), multi-line included. */
+  const VALIDATION_IMPORT =
+    /^import[^;]*?from ['"](class-validator|class-transformer)['"]/gm;
+
+  /** REST and GraphQL response files: nothing validates or transforms a response. */
+  const allResponseFiles = (): string[] =>
+    repoFiles(
+      'services/**/*-response.dto.ts',
+      'services/**/*-response.gql-dto.ts',
+      'packages/**/*-response.dto.ts',
+      'packages/**/*-response.gql-dto.ts',
+    );
+
+  it('**9. no response file imports `class-validator` or `class-transformer`**', () => {
+    // A response is never validated or transformed, so those decorators would
+    // be dead code read as a promise. What the published document needs (a
+    // `format`, an enum) is stated with `@ApiProperty`.
+    const violations: string[] = [];
+
+    for (const { path: file, text: source } of readListed(allResponseFiles())) {
+      for (const [, from] of source.matchAll(VALIDATION_IMPORT)) {
+        violations.push(
+          `${file}: imports ${from} — nothing validates or transforms a response`,
+        );
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('**10. …and that scan can see one, over real files**', () => {
+    const source = [
+      "import { ApiProperty } from '@nestjs/swagger';",
+      'import {',
+      '  IsUUID,',
+      "} from 'class-validator';",
+      "// import { Type } from 'class-transformer';",
+      "import { Type } from 'class-transformer';",
+    ].join('\n');
+
+    expect(
+      [...source.matchAll(VALIDATION_IMPORT)].map(([, from]) => from),
+    ).toEqual(['class-validator', 'class-transformer']);
+    expect(
+      allResponseFiles().filter((file) => file.endsWith('.gql-dto.ts')).length,
+    ).toBeGreaterThan(5);
+  });
 });
