@@ -256,6 +256,26 @@ describe('global roles', () => {
     });
   });
 
+  it('counts only today’s codes a role holds, not a retired one', async () => {
+    stubApi({
+      ...routes(),
+      'GET /api/v1/platform/roles': paged([
+        {
+          id: 'r1',
+          name: 'Auditor',
+          description: 'Reads the audit log.',
+          isSystemRole: false,
+          permissionCodes: ['audit.read', 'ticket.read.old'],
+        },
+      ]),
+    });
+    renderSettings(<GlobalRolesView />);
+    // The table, then the phone list: both say 1.
+    const row = await screen.findByRole('row', { name: /Auditor/ });
+    expect(within(row).getByRole('cell', { name: '1' })).toBeInTheDocument();
+    expect(screen.getByText('1 permissions')).toBeInTheDocument();
+  });
+
   it('offers the server’s codes, in 08’s words, never a retired one', async () => {
     stubApi(routes());
     renderSettings(<GlobalRolesView />);

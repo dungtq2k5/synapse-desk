@@ -42,6 +42,7 @@ import {
   PERMISSION_WORDS,
   permissionWords,
   roleDescription,
+  currentCodeCount,
 } from '@/lib/administration';
 import { ConsolePage } from './console-page';
 import {
@@ -104,7 +105,7 @@ export function GlobalRolesView() {
                       {role.isSystemRole ? <SystemBadge /> : 'Global'}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {role.permissionCodes.length}
+                      {currentCodeCount(role.permissionCodes)}
                     </TableCell>
                     <TableCell className="whitespace-normal text-muted-foreground">
                       {roleDescription(role, 'its organization') ?? '—'}
@@ -128,7 +129,7 @@ export function GlobalRolesView() {
                   {roleDescription(role, 'its organization') ?? '—'}
                 </span>
                 <span className="text-muted-foreground">
-                  {`${role.permissionCodes.length} permissions`}
+                  {`${currentCodeCount(role.permissionCodes)} permissions`}
                 </span>
               </li>
             ))}
