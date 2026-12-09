@@ -45,6 +45,8 @@ import {
   permissionWords,
   roleDescription,
   retiredText,
+  currentCodeCount,
+  RETIRED_GROUP,
 } from '@/lib/administration';
 import { asSentence } from '@/lib/documents';
 import { toastError } from '@/lib/toast';
@@ -311,16 +313,26 @@ function Catalog({ role }: { role: RoleResponseDto }) {
 
   const groups = useMemo(() => {
     const items = catalog.data?.data ?? [];
-    return PERMISSION_GROUPS.map((group) => ({
-      group,
-      items: items.filter(
-        (item) =>
-          ((isPermissionCode(item.code) &&
-            PERMISSION_WORDS[item.code]?.group) ||
-            'Organization') === group,
-      ),
-    })).filter((entry) => entry.items.length > 0);
-  }, [catalog.data]);
+    const current = items.filter((item) => !item.isRetired);
+    // Retired codes the role holds come last, beside the sentence that asks
+    // for them to be unticked; one it doesn't hold can't be ticked, so it isn't
+    // listed. Unticking keeps the row until the save, so nothing jumps.
+    const retired = items.filter(
+      (item) => item.isRetired && role.permissionCodes.includes(item.code),
+    );
+    return [
+      ...PERMISSION_GROUPS.map((group) => ({
+        group,
+        items: current.filter(
+          (item) =>
+            ((isPermissionCode(item.code) &&
+              PERMISSION_WORDS[item.code]?.group) ||
+              'Organization') === group,
+        ),
+      })),
+      { group: RETIRED_GROUP, items: retired },
+    ].filter((entry) => entry.items.length > 0);
+  }, [catalog.data, role.permissionCodes]);
 
   // A retired code can't be granted again (ADR 0038), so a save that keeps
   // one would be refused; the person unticks it first.
@@ -363,7 +375,7 @@ function Catalog({ role }: { role: RoleResponseDto }) {
   return (
     <Section
       title="What it lets people do"
-      lead={`${role.permissionCodes.length} of ${CATALOG_SIZE} permissions.`}
+      lead={`${currentCodeCount(role.permissionCodes)} of ${CATALOG_SIZE} permissions.`}
     >
       {catalog.isError && !catalog.data ? (
         <LoadError
@@ -378,11 +390,16 @@ function Catalog({ role }: { role: RoleResponseDto }) {
             <fieldset key={group} className="rounded-lg border p-4">
               <legend className="sr-only">{group}</legend>
               <p aria-hidden className="mb-3 text-sm font-semibold">
-                {group}{' '}
-                <span className="ml-1 text-xs font-normal text-muted-foreground">
-                  {items.filter((item) => ticked.has(item.code)).length} of{' '}
-                  {items.length}
-                </span>
+                {group}
+                {group !== RETIRED_GROUP && (
+                  <>
+                    {' '}
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">
+                      {items.filter((item) => ticked.has(item.code)).length} of{' '}
+                      {items.length}
+                    </span>
+                  </>
+                )}
               </p>
               <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
                 {items.map((item) => (
@@ -404,7 +421,7 @@ function Catalog({ role }: { role: RoleResponseDto }) {
               {retiredSentence ? (
                 <span
                   id={`retired-${role.id}`}
-                  className="text-sm text-muted-foreground"
+                  className="text-sm text-foreground"
                 >
                   {retiredSentence}
                 </span>

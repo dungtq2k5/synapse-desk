@@ -4,6 +4,7 @@ import { fail, ok, stubApi } from '@/test/api';
 import { paged, renderSettings, stubMatchMedia, viewer } from '@/test/settings';
 import { RoleView } from './role-view';
 import { DeleteRoleDialog, NewRoleDialog, RolesView } from './roles-view';
+import { RETIRED_GROUP } from '@/lib/administration';
 
 const push = jest.fn();
 jest.mock('next/navigation', () => ({
@@ -106,12 +107,14 @@ describe('a role', () => {
     ).toBeInTheDocument();
   });
 
-  it('saves the permissions ticked; a retired one only unticks', async () => {
+  it('saves the permissions ticked; a retired one it doesn’t hold isn’t listed', async () => {
     const calls = page({ 'PUT /api/v1/roles/r1/permissions': ok(role()) });
-    expect(
-      await screen.findByRole('checkbox', { name: /Open tickets/ }),
-    ).toBeDisabled();
-    expect(screen.getByText('Retired')).toBeInTheDocument();
+    await screen.findByRole('checkbox', { name: 'View the audit log' });
+    // It could never be ticked, so it's noise: no row, no Retired group, and
+    // the counts are today's codes only.
+    expect(screen.queryByRole('checkbox', { name: /Open tickets/ })).toBeNull();
+    expect(screen.queryByText(RETIRED_GROUP)).toBeNull();
+    expect(screen.getByText('1 of 44 permissions.')).toBeInTheDocument();
     // No retired permission is held, so nothing stands in Save's way.
     expect(screen.queryByText(/holds a retired permission/)).toBeNull();
     await userEvent.click(
@@ -127,11 +130,11 @@ describe('a role', () => {
   });
 
   it('a ticked retired permission holds Save, and says why; unticking it saves exactly the rest', async () => {
+    // What the server holds: the save takes the retired code away.
+    let held = ['user.read', 'ticket.teleport'];
     const calls = stubApi({
       ...viewer(ADMIN),
-      'GET /api/v1/roles/r1': ok(
-        role({ permissionCodes: ['user.read', 'ticket.teleport'] }),
-      ),
+      'GET /api/v1/roles/r1': () => ok(role({ permissionCodes: held })),
       'GET /api/v1/permissions': ok([
         {
           id: 'p0',
@@ -157,12 +160,26 @@ describe('a role', () => {
       ]),
       'GET /api/v1/users': paged([]),
       'GET /api/v1/organizations/current': ok({ name: 'Acme' }),
-      'PUT /api/v1/roles/r1/permissions': ok(role()),
+      'PUT /api/v1/roles/r1/permissions': () => {
+        held = ['user.read'];
+        return ok(role());
+      },
     });
     renderSettings(<RoleView roleId="r1" />);
     const save = await screen.findByRole('button', {
       name: 'Save permissions',
     });
+    // The held retired code has the last group to itself, and no count; the
+    // counts are today's codes only.
+    const groups = screen.getAllByRole('group');
+    expect(groups.at(-1)).toHaveAccessibleName(RETIRED_GROUP);
+    expect(
+      within(groups.at(-1)!).getByRole('checkbox', {
+        name: /ticket\.teleport/,
+      }),
+    ).toBeChecked();
+    expect(within(groups.at(-1)!).queryByText(/\d of \d/)).toBeNull();
+    expect(screen.getByText('1 of 44 permissions.')).toBeInTheDocument();
     const sentence =
       'This role holds a retired permission (ticket.teleport). Untick it to save; it can’t be granted again.';
     expect(screen.getByText(sentence)).toBeInTheDocument();
@@ -191,12 +208,26 @@ describe('a role', () => {
     );
     expect(screen.queryByText(sentence)).toBeNull();
     expect(save).toBeEnabled();
+    // Unticked, it stays where it was until the save, and can't be ticked again.
+    const teleport = screen.getByRole('checkbox', { name: /ticket\.teleport/ });
+    expect(teleport).not.toBeChecked();
+    expect(teleport).toBeDisabled();
+    expect(
+      screen.getByRole('group', { name: RETIRED_GROUP }),
+    ).toBeInTheDocument();
     await userEvent.click(save);
     await waitFor(() =>
       expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({
         permissionCodes: ['user.read'],
       }),
     );
+    // Saved: the row goes, and the group with it.
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: RETIRED_GROUP })).toBeNull(),
+    );
+    expect(
+      screen.queryByRole('checkbox', { name: /ticket\.teleport/ }),
+    ).toBeNull();
   });
 
   it('another refusal on permissions is in the server’s words', async () => {

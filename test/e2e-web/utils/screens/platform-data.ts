@@ -11,7 +11,7 @@ import type {
   RoleResponseDto,
   SubscriptionPlanResponseDto,
 } from '@synapsedesk/api-client';
-import { type OrgStatus } from '@synapsedesk/contracts';
+import { PERMISSION_CODES, type OrgStatus } from '@synapsedesk/contracts';
 
 /**
  * The platform console's sample (design 11's handoff): 42 organizations, among
@@ -799,7 +799,7 @@ const role = (
   description,
   isSystemRole,
   userAssigned: 12,
-  permissionCodes: Array.from({ length: codes }, (_, index) => `code.${index}`),
+  permissionCodes: PERMISSION_CODES.slice(0, codes),
   createdAt: at('2026-01-01T00:00:00'),
   updatedAt: at('2026-01-01T00:00:00'),
 });

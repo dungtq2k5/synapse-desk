@@ -286,3 +286,16 @@ export function copyRetiredText(
     ? `${roleName} holds a retired permission (${names}). Remove it from that role first, or start from another role.`
     : `${roleName} holds retired permissions (${names}). Remove them from that role first, or start from another role.`;
 }
+
+/** The title of the last group, which holds a role's retired permissions. */
+export const RETIRED_GROUP = 'Retired';
+
+/**
+ * How many of today's permission codes a role holds: a retired one (ADR 0038)
+ * isn't counted.
+ *
+ * @example currentCodeCount(['audit.read', 'ticket.teleport']) // 1
+ */
+export function currentCodeCount(codes: readonly string[]): number {
+  return codes.filter(isPermissionCode).length;
+}
