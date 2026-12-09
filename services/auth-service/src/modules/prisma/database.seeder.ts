@@ -413,7 +413,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
       -- column. A database-wide constraint knows nothing about \`deleted_at\`, so
       -- retiring a plan called "Pro" would block ever creating another "Pro" —
       -- permanently, for a row nothing reads. Two live plans with one name is
-      -- the real hazard: the catalogue is picked from by name in the seeder and
+      -- the real hazard: the catalog is picked from by name in the seeder and
       -- read by name by an operator.
       CREATE UNIQUE INDEX IF NOT EXISTS "subscription_plans_name_key"
         ON subscription_plans (name)
@@ -449,7 +449,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
    * an expiry passing and a mechanism noticing, not a state.
    *
    * Uses `DO $$` because Postgres has no `ADD CONSTRAINT IF NOT EXISTS`, so a
-   * second boot would fail without the catalogue check.
+   * second boot would fail without the catalog check.
    *
    * Runs from the seed for the same reason as the partial indexes:
    * `db push --force-reset` neither creates nor preserves a hand-written

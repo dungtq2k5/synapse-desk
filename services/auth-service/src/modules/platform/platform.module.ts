@@ -25,7 +25,7 @@ import { PlatformGrpcController } from './platform-grpc.controller';
     AuditModule,
     SessionsModule,
     RolesModule,
-    // For `PlanAdminService`. The catalogue tables belong to billing; the
+    // For `PlanAdminService`. The catalog tables belong to billing; the
     // ADMIN surface over them belongs behind `SuperAdminGuard` with the rest of
     // the cross-tenant writes, so the controller lives here and the service
     // stays where its tables are.

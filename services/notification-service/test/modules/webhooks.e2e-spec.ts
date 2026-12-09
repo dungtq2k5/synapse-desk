@@ -458,7 +458,7 @@ describe('Outbound webhooks (e2e)', () => {
       'https://169.254.169.254/hook',
       'https://10.0.0.5/hook',
       'https://[::1]/hook',
-      'https://0177.0.0.1/hook', // octal — canonicalised by the URL parse
+      'https://0177.0.0.1/hook', // octal — canonicalized by the URL parse
     ]) {
       await expectRpc(
         admin.create(

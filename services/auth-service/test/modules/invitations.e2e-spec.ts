@@ -44,7 +44,7 @@ import { ACCOUNT_CAP_MESSAGE } from '../../src/common/utils';
  * and `expireStaleInvitations` all build exactly that shape.
  *
  * So these tests are deliberately shallow and deliberately broad: the point is
- * that each query actually RUNS against the schema. Behavioural depth for this
+ * that each query actually RUNS against the schema. Behavioral depth for this
  * module is worth adding on top, and is not what this file claims to be.
  */
 describe('Invitations (e2e)', () => {

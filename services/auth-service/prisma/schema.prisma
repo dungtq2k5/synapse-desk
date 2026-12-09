@@ -91,7 +91,7 @@ model Organization {
   ///
   /// Denormalized onto the tenant for the reason `maxAgentSeats` is: the
   /// enforcement paths read ONE row, and a join to `subscription_plans` on
-  /// every presign would put the catalogue in the hot path of the highest
+  /// every presign would put the catalog in the hot path of the highest
   /// volume route in the system.
   ///
   /// Distinct from `max_document_bytes_override` below: this is what the plan
@@ -127,10 +127,10 @@ model Organization {
   /// already exists, so narrowing it takes away history the tenant could see
   /// yesterday. That is accepted deliberately rather than grandfathered — a
   /// per-subscriber window would make a plan's stated grant not be what its
-  /// subscribers have, which is the property the catalogue is built on.
+  /// subscribers have, which is the property the catalog is built on.
   ///
   /// Read by BOTH analytics surfaces — `ai-analytics.service.ts` in ingestion
-  /// and `analytics.service.ts` in ticket. A window honoured by one and not the
+  /// and `analytics.service.ts` in ticket. A window honored by one and not the
   /// other is worse than no window, because the answer depends on which page
   /// the tenant opened.
   maxAnalyticsRangeDays Int @map("max_analytics_range_days")
@@ -151,7 +151,7 @@ model Organization {
   /// the settings layer would be an unresolvable model name at request time.
   aiModelTier String @default("FAST") @map("ai_model_tier") @db.VarChar(20)
 
-  /// The catalogue plan this workspace is on.
+  /// The catalog plan this workspace is on.
   ///
   /// **NULL means "no plan; the entitlement columns are authoritative"** —
   /// which is every tenant today and stays true for any tenant that never
@@ -164,14 +164,14 @@ model Organization {
 
   /// Whether a Stripe webhook may rewrite this workspace's entitlements.
   ///
-  /// **Set when a Super Admin grants something off-catalogue.** Without it the
+  /// **Set when a Super Admin grants something off-catalog.** Without it the
   /// writer re-derives all five columns from the price on the next routine
   /// event — a renewal, a card update — and a negotiated seat count silently
   /// reverts. The monotonic guard cannot help: it compares Stripe's `created`
   /// timestamps and a manual edit has none.
   ///
   /// A FLAG rather than a parallel set of override columns, so "this tenant is
-  /// off-catalogue" is a state one query can list rather than something
+  /// off-catalog" is a state one query can list rather than something
   /// inferred by diffing columns against a plan. The event is still recorded
   /// and still ordered; only the write is skipped, as `SKIPPED_PINNED`.
   entitlementsPinned Boolean @default(false) @map("entitlements_pinned")
@@ -334,7 +334,7 @@ model User {
   isLocked Boolean @default(false) @map("is_locked")
 
   /// When a temporary lock lapses. NULL means the lock is INDEFINITE — the
-  /// existing behaviour, unchanged.
+  /// existing behavior, unchanged.
   ///
   /// **`is_locked` remains authoritative**, which is the entire design: this
   /// column answers only "when should it stop", so adding it touched three call
@@ -861,7 +861,7 @@ model BillingEvent {
 /// holding different rows is not duplication of facts; no single fact is stored
 /// twice.
 ///
-/// The *behaviour* lives once, in `JobRunRecorder` (`packages/nest-common`), over a
+/// The *behavior* lives once, in `JobRunRecorder` (`packages/nest-common`), over a
 /// hand-written `JobRunStore` that each service binds to its own delegate.
 /// `job-run-schema.spec.ts` asserts these four blocks stay identical — they
 /// had already begun to drift in comments before it existed.
@@ -944,7 +944,7 @@ model SubscriptionPlan {
   /// keeps the smaller number — but UPWARD is silent: raising
   /// `MAX_DOCUMENT_BYTES` leaves every tenant gated at whatever their plan row
   /// says, top tier included, with no error anywhere. A change to the constant
-  /// is a catalogue edit plus an apply, not a code change on its own.
+  /// is a catalog edit plus an apply, not a code change on its own.
   ///
   /// 100 MB of headroom makes a 5/25/100 MB ladder a visible one.
   maxDocumentBytes BigInt @map("max_document_bytes")
@@ -985,7 +985,7 @@ model SubscriptionPlan {
   /// WHO retired the plan, on a `Restrict` relation like every other
   /// soft-deletable table in this service.
   ///
-  /// Retiring a plan is a catalogue decision with a blast radius, and the Super
+  /// Retiring a plan is a catalog decision with a blast radius, and the Super
   /// Admin who made it stays resolvable for as long as the row does rather than
   /// the decision going anonymous. `Restrict` is what enforces that: the
   /// deleter's own user row cannot be hard-deleted out from under it.

@@ -322,7 +322,7 @@ model DeviceToken {
 /// holding different rows is not duplication of facts; no single fact is stored
 /// twice.
 ///
-/// The *behaviour* lives once, in `JobRunRecorder` (`packages/nest-common`), over a
+/// The *behavior* lives once, in `JobRunRecorder` (`packages/nest-common`), over a
 /// hand-written `JobRunStore` that each service binds to its own delegate.
 /// `job-run-schema.spec.ts` asserts these four blocks stay identical — they
 /// had already begun to drift in comments before it existed.
@@ -384,7 +384,7 @@ model WebhookEndpoint {
   eventTypes String[] @map("event_types")
 
   /// **Plaintext at rest, like `inboundToken`, and unlike every other secret
-  /// here.** The others are hashed because we only ever RECOGNISE them; this
+  /// here.** The others are hashed because we only ever RECOGNIZE them; this
   /// one is REPLAYED — an HMAC over every send — so a digest is unusable.
   /// Unguessable (32 random bytes, hex) and rotatable, never derived.
   secret String @db.VarChar(64)

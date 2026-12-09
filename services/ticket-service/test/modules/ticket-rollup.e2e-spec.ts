@@ -735,7 +735,7 @@ describe('The ticket rollup (e2e)', () => {
     });
 
     it('27. is scoped to the TENANT — another org’s rollup does not vouch for mine', async () => {
-      // The worst version of this bug: a busy neighbour making an empty
+      // The worst version of this bug: a busy neighbor making an empty
       // tenant's dashboard look healthy.
       const other = buildTenant();
       await createTicket(fx.prisma, other, {

@@ -660,7 +660,7 @@ export class StorageService {
         );
       });
 
-      // Unsubscribing must destroy the stream, or a cancelled download leaks a
+      // Unsubscribing must destroy the stream, or a canceled download leaks a
       // socket per call — and the worker cancels routinely, because a job that
       // times out mid-download is the ordinary case rather than the strange one.
       return () => stream.destroy();

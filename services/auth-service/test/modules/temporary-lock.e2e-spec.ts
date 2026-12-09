@@ -434,7 +434,7 @@ describe('Temporary locks (e2e)', () => {
         { data: { detail: string } },
       ];
       expect(command.data.detail).toContain('unlock automatically');
-      // The zone is named, always — an unlabelled time is what generates the
+      // The zone is named, always — an unlabeled time is what generates the
       // ticket this sentence exists to prevent.
       expect(command.data.detail).toMatch(/GMT|UTC/);
     });
@@ -512,7 +512,7 @@ describe('Temporary locks (e2e)', () => {
         user: { email: 'matrix@lock.test' },
       });
 
-      // Indefinite lock — the existing behaviour.
+      // Indefinite lock — the existing behavior.
       await expect(writePair(member.id, true, null)).resolves.toBeDefined();
       // Temporary lock.
       await expect(
@@ -540,7 +540,7 @@ describe('Temporary locks (e2e)', () => {
     });
 
     it('19. **`false` + a PAST expiry is rejected too** — no stale residue', async () => {
-      // Behaviourally unlocked, but leaving the expiry behind makes a row
+      // Behaviorally unlocked, but leaving the expiry behind makes a row
       // nobody reading it should have to interpret — and it is what a later
       // indefinite re-lock would silently inherit.
       const member = await addMember(fx.prisma, tenant.org.id, {

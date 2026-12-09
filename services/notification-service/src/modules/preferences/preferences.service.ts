@@ -29,7 +29,7 @@ import { PrismaService } from '../prisma/prisma.service';
 /**
  * The settings screen, api-endpoints-plan §4b.
  *
- * **Returns the RESOLVED catalogue, not the stored rows.** A settings screen
+ * **Returns the RESOLVED catalog, not the stored rows.** A settings screen
  * built from stored rows shows a user who has never touched it an empty page,
  * which reads as "notifications are off" — and a user who then toggles
  * something on has no idea what the other twenty entries were doing.

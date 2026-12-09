@@ -15,7 +15,7 @@ export type NotificationRecipient = {
 };
 
 /**
- * Wire → domain, with `undefined` normalised to `null`.
+ * Wire → domain, with `undefined` normalized to `null`.
  *
  * proto3 `optional` arrives as `undefined` when unset, and the rest of this
  * service uses `null` for "not configured". One shape, decided here, so a

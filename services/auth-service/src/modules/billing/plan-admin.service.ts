@@ -85,7 +85,7 @@ const SUBSCRIBER_SELECT = {
 const SUBSCRIPTION_REFUSAL =
   'Cancel its Stripe subscription first; it would keep charging for its old plan.';
 
-/** The eight columns a plan grants, as the catalogue and the free tier hold them. */
+/** The eight columns a plan grants, as the catalog and the free tier hold them. */
 type Grants = Pick<PlanRow, PlanGrantField>;
 
 /** A subscriber row, with the two counts a seat check needs. */
@@ -105,7 +105,7 @@ type SubscriberRow = {
 };
 
 /**
- * The plan catalogue as an ADMINISTERED thing — CRUD, and the fan-out.
+ * The plan catalog as an ADMINISTERED thing — CRUD, and the fan-out.
  *
  * Separate from `PlanCatalogService`, which answers "what does this price
  * grant" on the webhook path and does nothing else. The two touch the same
@@ -367,7 +367,7 @@ export class PlanAdminService {
   }
 
   /**
-   * Edits the catalogue row and NOTHING else.
+   * Edits the catalog row and NOTHING else.
    *
    * **No subscriber changes here, by design.** A silent fan-out on save would
    * rewrite two hundred tenants' entitlements from a form submit; `applyPlan`
@@ -539,7 +539,7 @@ export class PlanAdminService {
    *
    * Three rules the loop encodes:
    *
-   *  - **A pinned tenant is skipped entirely.** Off-catalogue by deliberate
+   *  - **A pinned tenant is skipped entirely.** Off-catalog by deliberate
    *    policy; re-deriving from the plan is the silent revert the pin exists to
    *    prevent.
    *  - **A budget REDUCTION is not written.** Lowering a part-spent budget
@@ -571,7 +571,7 @@ export class PlanAdminService {
     const projections: PlanSubscriberProjection[] = [];
 
     for (const subscriber of subscribers) {
-      // The pin is apply's to honour, not the projection's: an assignment
+      // The pin is apply's to honor, not the projection's: an assignment
       // projects onto an organization whatever its pin says.
       const projection = subscriber.entitlementsPinned
         ? pinnedProjection(subscriber)
@@ -895,7 +895,7 @@ export class PlanAdminService {
   /**
    * Which of the new plan's limits this tenant is ALREADY past.
    *
-   * **Seats only, and that is a division of labour rather than a gap now.**
+   * **Seats only, and that is a division of labor rather than a gap now.**
    * Storage and document counts are `ingestion-service`'s to count, and
    * `auth-service` cannot dial it — ingestion dials auth on every presign, so
    * the reverse edge would close a cycle on the identity leaf. The GATEWAY
@@ -987,7 +987,7 @@ export class PlanAdminService {
    *
    * Refuses UNSPECIFIED rather than defaulting it. A plan states every grant it
    * makes, and silently writing `FAST` for a field the caller left blank is how
-   * a catalogue row ends up selling something nobody chose.
+   * a catalog row ends up selling something nobody chose.
    */
   private tierName(tier: number): AiModelTier {
     const name = fromProtoAiModelTier(tier);

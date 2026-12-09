@@ -318,7 +318,7 @@ export class FeedbackService {
       );
     }
 
-    // `?searchTerm=` was advertised on this route and honoured by nobody
+    // `?searchTerm=` was advertised on this route and honored by nobody
     // (known-gaps #6). `feedbackText` is the only free-text column, and it is
     // NULLABLE — a rating left without a comment simply does not match, which
     // is correct: a text search is a question about text.

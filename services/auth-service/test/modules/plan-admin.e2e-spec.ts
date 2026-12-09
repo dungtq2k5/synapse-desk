@@ -30,7 +30,7 @@ import { faultInjector } from '@synapsedesk/testing/fault';
 import Stripe from 'stripe';
 
 /**
- * The catalogue as a Super Admin drives it, and the admission rule as behaviour.
+ * The catalog as a Super Admin drives it, and the admission rule as behavior.
  *
  * **A limit gates ADMISSION, never TENURE**, and that is the reason this file
  * exists. Lowering a plan limit under tenants who are already over it must
@@ -38,7 +38,7 @@ import Stripe from 'stripe';
  * to know that holds is to lower a limit under a tenant who is over it and
  * look.
  */
-describe('The plan catalogue (e2e)', () => {
+describe('The plan catalog (e2e)', () => {
   let fx: E2eFixture;
   let plans: PlanAdminService;
   let invitations: InvitationsService;
@@ -998,9 +998,9 @@ describe('The plan catalogue (e2e)', () => {
     });
   });
 
-  // ---------------------------------------------------------------- The catalogue row
+  // ---------------------------------------------------------------- The catalog row
 
-  describe('The catalogue row', () => {
+  describe('The catalog row', () => {
     it('11. **A plan with live subscribers cannot be DELETED**', async () => {
       // Deactivate instead. A deleted plan with subscribers leaves
       // `organizations.plan_id` pointing at a row every read filters out, and
@@ -1020,7 +1020,7 @@ describe('The plan catalogue (e2e)', () => {
     });
 
     it('11b. …and CAN be deleted once nobody is on it, recording who did it', async () => {
-      // The complement: a refusal that never lifts is a catalogue that only
+      // The complement: a refusal that never lifts is a catalog that only
       // grows.
       const plan = await buildPlan();
 
@@ -1055,7 +1055,7 @@ describe('The plan catalogue (e2e)', () => {
 
     it('An UPDATE touching one grant leaves the others alone', async () => {
       // The `undefined` means "leave it" rule. A PATCH that reset unmentioned
-      // grants to a proto zero would empty a catalogue row from a form that
+      // grants to a proto zero would empty a catalog row from a form that
       // touched one field — and the row would still look plausible.
       const plan = await buildPlan({
         maxAgentSeats: 25,

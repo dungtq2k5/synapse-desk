@@ -7,7 +7,7 @@ import { AnalyticsService } from '../../src/modules/analytics/analytics.service'
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
 
 /**
- * The one limit whose narrowing is RETROACTIVE, pinned as the behaviour it is.
+ * The one limit whose narrowing is RETROACTIVE, pinned as the behavior it is.
  *
  * Every other entitlement gates admission: lowering it refuses the next thing
  * and touches nothing that exists. A lookback window has no creation event —
@@ -16,7 +16,7 @@ import { AuthReferenceService } from '../../src/modules/auth-client/auth-referen
  *
  * **That is accepted deliberately rather than grandfathered.** A per-subscriber
  * window would make a plan's stated grant not be what its subscribers have,
- * which is the property the whole catalogue rests on. This file exists so the
+ * which is the property the whole catalog rests on. This file exists so the
  * choice is a pinned decision rather than an emergent one.
  */
 describe('The analytics window (e2e)', () => {

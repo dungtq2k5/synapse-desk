@@ -176,7 +176,7 @@ describe('Audit logs read API (e2e)', () => {
       // anywhere emits either.** Every `audit.record` publisher passes an
       // `AuditAction` member, and `AuditResourceType` has no TICKET — so these
       // rows were testing the filter against values the table can never hold.
-      // The behaviour under test is unchanged; only the fixtures are real now.
+      // The behavior under test is unchanged; only the fixtures are real now.
       await createAuditLog(fx.prisma, {
         organizationId: tenant.organizationId,
         action: AuditAction.ROLE_CREATED,

@@ -249,7 +249,7 @@ export class FinanceService {
    * rows and grouped them in TypeScript, justified by "the range is bounded".
    * A day bound is not a row bound: the result is days x tenants x
    * events-per-tenant, and Stripe emits several events per subscription per
-   * month, so a year across a thousand tenants materialises tens of thousands
+   * month, so a year across a thousand tenants materializes tens of thousands
    * of rows to produce at most a few hundred points.
    *
    * **The `AnalyticsService` precedent supports the technique and not the

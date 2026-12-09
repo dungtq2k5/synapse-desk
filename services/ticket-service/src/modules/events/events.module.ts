@@ -11,7 +11,7 @@ import { TicketEventPublisher } from './ticket-event.publisher';
 /**
  * `@Global` because nearly every module in this service publishes an event —
  * tickets, assignments and messages all do — and importing this in each of them
- * is ceremony that says nothing. Same judgement as PrismaModule.
+ * is ceremony that says nothing. Same judgment as PrismaModule.
  *
  * The transport comes from the SAME factory `main.ts` uses for the consumer
  * side. Both ends must agree on the serializer, and one factory is how that

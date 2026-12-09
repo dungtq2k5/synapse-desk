@@ -32,7 +32,7 @@ describe('Two-factor auth (e2e)', () => {
    * and its QR rendering, which is what a real authenticator app consumes. So
    * the test extracts it the same way the app does, rather than reaching into
    * the database and decrypting `two_factor_secret`, which would test the
-   * fixture's knowledge of the storage format instead of the enrolment flow.
+   * fixture's knowledge of the storage format instead of the enrollment flow.
    */
   const secretFromUri = (otpauthUri: string): string => {
     const secret = new URL(otpauthUri).searchParams.get('secret');
@@ -44,13 +44,13 @@ describe('Two-factor auth (e2e)', () => {
   const currentStep = () => Math.floor(Date.now() / 1000 / 30);
 
   /**
-   * Enrols a user end to end and returns their TOTP secret + backup codes.
+   * Enrolls a user end to end and returns their TOTP secret + backup codes.
    *
    * Enabling spends the code it was given, so a row that then signs in inside
-   * the same 30 seconds would be replaying it. The enrolment is recorded one
+   * the same 30 seconds would be replaying it. The enrollment is recorded one
    * step earlier, as if it happened before the test began.
    */
-  async function enrol(userId: string) {
+  async function enroll(userId: string) {
     const setup = await twoFactor.generateTwoFactor({ userId });
     const secret = secretFromUri(setup.otpauthUri);
     const activated = await twoFactor.activateTwoFactor(
@@ -86,7 +86,7 @@ describe('Two-factor auth (e2e)', () => {
   describe('generateTwoFactor (setup)', () => {
     it('1. setup on an already-enabled account is FAILED_PRECONDITION', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
 
       await expectRpc(
         twoFactor.generateTwoFactor({ userId: user.id }),
@@ -102,7 +102,7 @@ describe('Two-factor auth (e2e)', () => {
     });
 
     it('setup stores the secret but leaves 2FA OFF until a code is verified', async () => {
-      // Half-enrolment must not lock anyone out: a secret written with the flag
+      // Half-enrollment must not lock anyone out: a secret written with the flag
       // already flipped would demand codes from an authenticator app the user
       // never finished adding.
       const { user } = await seedTenantWithUser(fx.prisma);
@@ -142,7 +142,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('6. enable returns plaintext backup codes exactly once', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { backupCodes } = await enrol(user.id);
+      const { backupCodes } = await enroll(user.id);
 
       expect(backupCodes.length).toBeGreaterThan(0);
 
@@ -243,7 +243,7 @@ describe('Two-factor auth (e2e)', () => {
       // `hashToken` leaves every other test in this file green — measured: all
       // nineteen of them — while the scrypt path goes uncovered.
       const { user } = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
 
       const issued = await fx.prisma.twoFactorBackupCode.findMany({
         where: { userId: user.id },
@@ -261,7 +261,7 @@ describe('Two-factor auth (e2e)', () => {
   describe('authenticateTwoFactor — trusted devices', () => {
     it('7. authenticate with rememberDevice issues a device token and a trust horizon', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { secret } = await enrol(user.id);
+      const { secret } = await enroll(user.id);
 
       const login = await auth.login(
         { email: user.email, password: TEST_PASSWORD },
@@ -299,7 +299,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('8. the next login from that device skips the challenge', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { secret } = await enrol(user.id);
+      const { secret } = await enroll(user.id);
 
       const first = await auth.login(
         { email: user.email, password: TEST_PASSWORD },
@@ -331,7 +331,7 @@ describe('Two-factor auth (e2e)', () => {
       // `trustedUntil` is what bounds the bypass. If the lookup ignored it, a
       // device trusted once would be trusted forever.
       const { user } = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
 
       const { deviceToken } = await createTrustedDeviceSession(
         fx.prisma,
@@ -350,7 +350,7 @@ describe('Two-factor auth (e2e)', () => {
     it("8c. one user's device token does not trust another user", async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
       const other = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
 
       const { deviceToken } = await createTrustedDeviceSession(
         fx.prisma,
@@ -368,7 +368,7 @@ describe('Two-factor auth (e2e)', () => {
   describe('authenticateTwoFactor — backup codes', () => {
     it('9. a backup code is single-use', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { backupCodes } = await enrol(user.id);
+      const { backupCodes } = await enroll(user.id);
       const code = backupCodes[0];
 
       const first = await auth.login(
@@ -404,7 +404,7 @@ describe('Two-factor auth (e2e)', () => {
       // So "already used" stays distinguishable from "never existed" in the
       // audit trail.
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { backupCodes } = await enrol(user.id);
+      const { backupCodes } = await enroll(user.id);
 
       const login = await auth.login(
         { email: user.email, password: TEST_PASSWORD },
@@ -433,7 +433,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('9c. an expired backup code is refused', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
       const { code } = await createBackupCode(fx.prisma, user.id, {
         expiresAt: new Date(Date.now() - 1000),
       });
@@ -461,7 +461,7 @@ describe('Two-factor auth (e2e)', () => {
       // "upgrade on successful verify" would upgrade a row about to be burned.
       // This is the one deliberate use of the legacy seeder in the suite.
       const { user } = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
       const { code } = await createLegacyBackupCode(fx.prisma, user.id);
 
       const login = await auth.login(
@@ -486,7 +486,7 @@ describe('Two-factor auth (e2e)', () => {
       // and a throw here would surface to the caller as INTERNAL on what was
       // only a bad code, which is both a worse error and an oracle.
       const { user } = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
       const { code } = await createBackupCode(fx.prisma, user.id, {
         codeHash: 'stub-hash',
       });
@@ -513,7 +513,7 @@ describe('Two-factor auth (e2e)', () => {
     // The master key changed without re-encrypting: the person's code is
     // right, and a 401 would send them to retype it forever.
     const { user } = await seedTenantWithUser(fx.prisma);
-    const { secret } = await enrol(user.id);
+    const { secret } = await enroll(user.id);
     await fx.prisma.user.update({
       where: { id: user.id },
       data: {
@@ -549,7 +549,7 @@ describe('Two-factor auth (e2e)', () => {
   describe('a TOTP code works once (RFC 6238 §5.2)', () => {
     it('**a code accepted for sign-in is refused the second time**', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { secret } = await enrol(user.id);
+      const { secret } = await enroll(user.id);
       const code = generateSync({ secret });
 
       await twoFactor.authenticateTwoFactor(
@@ -576,7 +576,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it("the next step's code is accepted", async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { secret } = await enrol(user.id);
+      const { secret } = await enroll(user.id);
       await twoFactor.authenticateTwoFactor(
         {
           twoFactorToken: await challenge(user.email),
@@ -644,7 +644,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('two concurrent submissions of one code: exactly one signs in', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { secret } = await enrol(user.id);
+      const { secret } = await enroll(user.id);
       const code = generateSync({ secret });
       const [first, second] = [
         await challenge(user.email),
@@ -693,7 +693,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('with two-step, a trusted device still gets the code prompt', async () => {
       const user = await superAdmin();
-      await enrol(user.id);
+      await enroll(user.id);
       const { deviceToken } = await createTrustedDeviceSession(
         fx.prisma,
         user.id,
@@ -714,7 +714,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('anyone else may have their device remembered', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
 
       const login = await auth.login(
         { email: user.email, password: TEST_PASSWORD },
@@ -738,7 +738,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('"remember this device" marks nothing trusted', async () => {
       const user = await superAdmin();
-      const { secret } = await enrol(user.id);
+      const { secret } = await enroll(user.id);
 
       const result = await twoFactor.authenticateTwoFactor(
         {
@@ -847,7 +847,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('turning it off is refused, and two-step stays on', async () => {
       const user = await superAdmin();
-      const { secret } = await enrol(user.id);
+      const { secret } = await enroll(user.id);
 
       const refused = twoFactor.disableTwoFactor({
         userId: user.id,
@@ -872,7 +872,7 @@ describe('Two-factor auth (e2e)', () => {
       const { user } = await seedTenantWithUser(fx.prisma, {
         organization: { enforceTwoFactor: true },
       });
-      const { secret } = await enrol(user.id);
+      const { secret } = await enroll(user.id);
 
       await expectRpc(
         twoFactor.disableTwoFactor({
@@ -891,7 +891,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('10b. disable clears the secret and every backup code', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { secret } = await enrol(user.id);
+      const { secret } = await enroll(user.id);
 
       await twoFactor.disableTwoFactor({
         userId: user.id,
@@ -915,7 +915,7 @@ describe('Two-factor auth (e2e)', () => {
     // 401 would make the client refresh and send the same password again.
     it('10c. a wrong password is PERMISSION_DENIED, and two-step stays on', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { secret } = await enrol(user.id);
+      const { secret } = await enroll(user.id);
 
       await expectRpc(
         twoFactor.disableTwoFactor({
@@ -934,7 +934,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('10d. a wrong code is PERMISSION_DENIED, and two-step stays on', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
 
       await expectRpc(
         twoFactor.disableTwoFactor({
@@ -955,7 +955,7 @@ describe('Two-factor auth (e2e)', () => {
   describe('regenerateBackupCodes / getBackupCodesStatus', () => {
     it('11a. a wrong password is PERMISSION_DENIED, and the codes stay', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
       const before = await fx.prisma.twoFactorBackupCode.findMany({
         where: { userId: user.id },
         select: { id: true },
@@ -978,7 +978,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('11. regeneration invalidates every previously unused code', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { backupCodes } = await enrol(user.id);
+      const { backupCodes } = await enroll(user.id);
 
       const regenerated = await twoFactor.regenerateBackupCodes({
         userId: user.id,
@@ -1010,7 +1010,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('13. the status response carries neither a hash nor a plaintext code', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
 
       const result = await twoFactor.getBackupCodesStatus({ userId: user.id });
 
@@ -1021,7 +1021,7 @@ describe('Two-factor auth (e2e)', () => {
 
     it('an enrolled account still refuses a wrong TOTP code', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
-      await enrol(user.id);
+      await enroll(user.id);
 
       const login = await auth.login(
         { email: user.email, password: TEST_PASSWORD },
@@ -1045,7 +1045,7 @@ describe('Two-factor auth (e2e)', () => {
       // Separate keypairs, and this is the test that proves the separation is
       // real rather than intended.
       const { user } = await seedTenantWithUser(fx.prisma);
-      const { secret } = await enrol(user.id);
+      const { secret } = await enroll(user.id);
 
       const login = await auth.login(
         { email: user.email, password: TEST_PASSWORD },

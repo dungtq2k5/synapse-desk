@@ -125,7 +125,7 @@ model Ticket {
 /// ticket exists — a redelivery of a new conversation's first mail has no
 /// ticket to be scoped to.
 ///
-/// **A Redis `SET NX` in front of this is an optimisation, never the
+/// **A Redis `SET NX` in front of this is an optimization, never the
 /// guarantee.** It saves two RPCs on a redelivery; the unique constraint below
 /// is what makes the property true, and it is not removable on the grounds that
 /// Redis is there.
@@ -430,7 +430,7 @@ model TicketMessage {
   ///
   /// **Exists because WebSocket clients retry in a way HTTP clients do not.** A
   /// user clicks Send once; a socket reconnects, and a client holding an unacked
-  /// message re-emits it. That is correct client behaviour and it double-posts.
+  /// message re-emits it. That is correct client behavior and it double-posts.
   ///
   /// Deduped on `(ticket_id, client_message_id)` by a PARTIAL unique index — see
   /// `applyPartialIndexes()` in the seeder. Partial because the column is NULL
@@ -856,7 +856,7 @@ model Export {
 /// holding different rows is not duplication of facts; no single fact is stored
 /// twice.
 ///
-/// The *behaviour* lives once, in `JobRunRecorder` (`packages/nest-common`), over a
+/// The *behavior* lives once, in `JobRunRecorder` (`packages/nest-common`), over a
 /// hand-written `JobRunStore` that each service binds to its own delegate.
 /// `job-run-schema.spec.ts` asserts these four blocks stay identical — they
 /// had already begun to drift in comments before it existed.

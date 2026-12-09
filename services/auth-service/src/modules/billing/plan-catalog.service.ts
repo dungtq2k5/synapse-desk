@@ -9,7 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 /**
  * What a Stripe price GRANTS, read from `subscription_plans`.
  *
- * **Replaces the code catalogue entirely.** `DEFAULT_PLAN_CATALOG` and
+ * **Replaces the code catalog entirely.** `DEFAULT_PLAN_CATALOG` and
  * `loadPlanCatalog` are gone rather than kept beside this: two sources
  * answering one question is what `development-conventions.md` §12.3 and this
  * repo's known-gaps history are
@@ -75,7 +75,7 @@ export class PlanCatalogService {
       maxDocumentUploads: price.plan.maxDocumentUploads,
       maxAnalyticsRangeDays: price.plan.maxAnalyticsRangeDays,
       // A label for logs and the billing page. NEVER an authorization input —
-      // the same rule the code catalogue carried, and the reason `name` is not
+      // the same rule the code catalog carried, and the reason `name` is not
       // what anything joins on.
       displayName: price.plan.name,
     };

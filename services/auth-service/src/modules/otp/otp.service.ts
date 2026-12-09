@@ -242,7 +242,7 @@ export class OtpService {
           target,
           // Salted scrypt: the code is fetched by (user, purpose) and then
           // compared, never looked up by hash, so a salt costs nothing here.
-          // maxAttempts plus the short expiry remain the ONLINE defence; the
+          // maxAttempts plus the short expiry remain the ONLINE defense; the
           // slow hash is what a leaked table runs into.
           codeHash,
           maxAttempts: this.OTP_MAX_ATTEMPTS,

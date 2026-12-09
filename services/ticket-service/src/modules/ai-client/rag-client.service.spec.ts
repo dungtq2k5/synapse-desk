@@ -74,7 +74,7 @@ describe('RagClientService — the single metering path', () => {
         RagClientService,
         {
           provide: ConfigService,
-          // Configured, so `isAvailable` is true and the calls are dialled.
+          // Configured, so `isAvailable` is true and the calls are dialed.
           useValue: { get: () => 'localhost:50055' },
         },
         {

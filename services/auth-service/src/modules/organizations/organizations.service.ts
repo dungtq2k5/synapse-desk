@@ -487,12 +487,12 @@ export class OrganizationsService {
   /**
    * The two security-relevant tenant settings.
    *
-   * **`enforce_two_factor` does not retroactively enrol anyone.** It changes
+   * **`enforce_two_factor` does not retroactively enroll anyone.** It changes
    * what the NEXT login demands: a member without a second factor is issued an
-   * enrolment challenge (`requiresTwoFactorSetup`) rather than a code prompt.
+   * enrollment challenge (`requiresTwoFactorSetup`) rather than a code prompt.
    * That path has to exist before this toggle is reachable, or turning it on
    * locks out every un-enrolled member including the admin who did it — see
-   * `TwoFactorEnrolmentGuard` in the gateway.
+   * `TwoFactorEnrollmentGuard` in the gateway.
    *
    * Every admin is emailed, because a silent 2FA-policy change is
    * indistinguishable from an attacker with an admin session.
@@ -543,7 +543,7 @@ export class OrganizationsService {
         organization.id,
         'Two-factor authentication policy changed',
         organization.enforceTwoFactor
-          ? 'Two-factor authentication is now REQUIRED for everyone in this workspace. Members without it will be asked to enrol at their next sign-in.'
+          ? 'Two-factor authentication is now REQUIRED for everyone in this workspace. Members without it will be asked to enroll at their next sign-in.'
           : 'Two-factor authentication is no longer required for this workspace. Members who enrolled keep their second factor.',
         context,
       );
@@ -891,7 +891,7 @@ export class OrganizationsService {
    * Sessions ARE revoked, because access must stop at the moment of the
    * request rather than whenever each access token happens to expire.
    *
-   * A Super Admin still has to finalise it: self-service tenant deletion with
+   * A Super Admin still has to finalize it: self-service tenant deletion with
    * no cooling-off is a support incident waiting to happen, so this records the
    * intent and stops access, and the platform does the irreversible part.
    */
@@ -909,7 +909,7 @@ export class OrganizationsService {
     const frozen = await this.prisma.scoped(context).organization.update({
       where: { id: existing.id },
       // FROZEN rather than a `deleted_at` stamp: the row must stay resolvable
-      // for the platform to finalise or reverse, and FROZEN is the status the
+      // for the platform to finalize or reverse, and FROZEN is the status the
       // rest of the system already reads as "no access".
       data: { status: OrgStatus.FROZEN, statusSource: OrgStatusSource.TENANT },
     });
@@ -1011,7 +1011,7 @@ export class OrganizationsService {
    *
    * **Every layer narrows and no layer widens.** A value above the platform
    * constant is REFUSED rather than clamped: a clamp accepts a request whose
-   * intent it did not honour, and the caller has no way to learn its 50 MB
+   * intent it did not honor, and the caller has no way to learn its 50 MB
    * became 25. The refusal names the field.
    *
    * Absence and an explicit clear are different instructions, which is why each
@@ -1211,7 +1211,7 @@ function planLabelFor(organization: {
 }): string {
   if (!organization.stripeSubscriptionId) return 'Free';
 
-  // The plan's OWN name, not a guess from the tier. The code catalogue had to
+  // The plan's OWN name, not a guess from the tier. The code catalog had to
   // reverse the label out of `aiModelTier`, which collapsed every QUALITY plan
   // into whichever one it found first — so two tenants on different plans could
   // read the same label. The row knows.

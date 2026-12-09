@@ -276,11 +276,11 @@ describe('Finance (e2e)', () => {
     });
 
     it('3a. offboardings are a separate series from cancellations', async () => {
-      // Stripe cancelling a subscription and an operator offboarding a
+      // Stripe canceling a subscription and an operator offboarding a
       // workspace are different endings. Merged, a dashboard cannot tell
       // voluntary churn from an incident.
       await event({
-        stripeEventId: 'evt_cancelled',
+        stripeEventId: 'evt_canceled',
         eventType: 'customer.subscription.deleted',
       });
       await createOrganization(fx.prisma, { deletedAt: at(2) });
@@ -353,7 +353,7 @@ describe('Finance (e2e)', () => {
       // Called `offboardings` that was a defect: an event count that shrinks.
       // Called `currentlyOffboarded` it is a specification, and this test is
       // what keeps the two apart — nobody reading the field later has to
-      // discover the behaviour from a chart that changed.
+      // discover the behavior from a chart that changed.
       const superAdmin = await fx.prisma.user.findFirstOrThrow({
         where: { isSuperAdmin: true },
       });
@@ -361,7 +361,7 @@ describe('Finance (e2e)', () => {
         deletedAt: at(2),
       });
       await event({
-        stripeEventId: 'evt_cancelled_restore',
+        stripeEventId: 'evt_canceled_restore',
         eventType: 'customer.subscription.deleted',
       });
 
@@ -390,7 +390,7 @@ describe('Finance (e2e)', () => {
     it('3e. **the aggregate is complete, not capped** — and both filters agree', async () => {
       // The range bounds DAYS, not rows: the result is days x tenants x
       // events-per-tenant, and an earlier version selected every row to produce
-      // a few hundred points. Aggregating in Postgres removes the materialised
+      // a few hundred points. Aggregating in Postgres removes the materialized
       // result — and a `LIMIT` would have removed the correctness instead,
       // which is a strange property for a chart.
       const TOTAL = 250;
@@ -467,7 +467,7 @@ describe('Finance (e2e)', () => {
       await store.write({
         available: false,
         reason:
-          'an active subscription uses pricing this estimate cannot normalise',
+          'an active subscription uses pricing this estimate cannot normalize',
         computedAt: new Date().toISOString(),
       } as never);
 

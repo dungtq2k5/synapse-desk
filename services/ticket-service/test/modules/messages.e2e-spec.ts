@@ -226,7 +226,7 @@ describe('Ticket messages & attachments (e2e)', () => {
 
   describe('searchTerm', () => {
     it('1. **filters on `content`, case-insensitively, and the COUNT agrees**', async () => {
-      // `?searchTerm=` was on `ListMessagesQueryDto` and honoured by nobody:
+      // `?searchTerm=` was on `ListMessagesQueryDto` and honored by nobody:
       // an agent narrowing a long thread got the whole thread back and read it
       // as "nothing else matched" (known-gaps #6).
       //
@@ -483,7 +483,7 @@ describe('Ticket messages & attachments (e2e)', () => {
    *
    * **The shape of the transport creates the requirement.** A user clicks Send
    * once; a socket reconnects, and a client holding an unacked message re-emits
-   * it. That is correct client behaviour and it double-posts. HTTP clients do
+   * it. That is correct client behavior and it double-posts. HTTP clients do
    * not do this, which is exactly why it is easy to miss.
    */
   describe('ClientMessageId idempotency', () => {

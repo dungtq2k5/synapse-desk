@@ -120,7 +120,7 @@ export class RolesService {
   }
 
   // -------------------------------------------------------------------------
-  // Catalogue
+  // Catalog
   // -------------------------------------------------------------------------
 
   /**
@@ -306,12 +306,12 @@ export class RolesService {
   }
 
   /**
-   * The seeded catalogue, grouped by the `target` prefix of the code.
+   * The seeded catalog, grouped by the `target` prefix of the code.
    *
    * No write path at any level — see
    * [ADR 0038](../../../../../docs/decisions/0038-permissions-are-a-compile-time-artifact.md).
    *
-   * Takes no `CallerContext` on purpose: the catalogue is global, so there is
+   * Takes no `CallerContext` on purpose: the catalog is global, so there is
    * no tenant to filter by and a Super Admin with `organizationId: null` reads
    * it like anyone else.
    */
@@ -332,7 +332,7 @@ export class RolesService {
         group: permission.code.split('.')[0],
         // **The table can legitimately hold rows the union does not.** A code
         // removed from `PERMISSION_CODES` is left here on purpose — custom
-        // roles may still reference it — so the catalogue has to say which are
+        // roles may still reference it — so the catalog has to say which are
         // still grantable, or the editor offers one `assertGrantable` will
         // refuse (ADR 0038).
         isRetired: !isPermissionCode(permission.code),

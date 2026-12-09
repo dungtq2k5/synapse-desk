@@ -304,14 +304,14 @@ export class WebhookAdminService {
   }
 
   /**
-   * The catalogue — what a customer can subscribe to.
+   * The catalog — what a customer can subscribe to.
    *
    * The whole `NotificationType` vocabulary, so "not subscribed" and "never
    * happened" stay distinguishable (known-gap #25, from the provider's side
    * this time).
    */
   listEventTypes(): ListWebhookEventTypesResponse {
-    // Sorted on the DOMAIN value, so the catalogue keeps reading alphabetically
+    // Sorted on the DOMAIN value, so the catalog keeps reading alphabetically
     // by name rather than by whatever order the enum numbers happen to be in.
     return {
       types: [...NOTIFICATION_TYPE_VALUES].sort().map(toProtoNotificationType), // NOSONAR
@@ -370,7 +370,7 @@ export class WebhookAdminService {
     }
 
     // A private IP LITERAL is refusable now, because for a literal there is no
-    // resolution and so no later fact this answer could disagree with. Honours
+    // resolution and so no later fact this answer could disagree with. Honors
     // the same development hatch as the sender, so a dev registering their
     // localhost receiver by address is not refused by the save while allowed
     // by the send.

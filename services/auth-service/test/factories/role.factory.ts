@@ -22,7 +22,7 @@ export function buildRole(
 /**
  * A tenant role holding exactly `permissionCodes`.
  *
- * Connects to permission ROWS rather than creating them: the catalogue is
+ * Connects to permission ROWS rather than creating them: the catalog is
  * seeded from `PERMISSION_CODES` and is the single source of truth. A factory
  * that created its own permission rows could mint a code no `@RequirePermission`
  * can ever reference — a green test proving nothing.

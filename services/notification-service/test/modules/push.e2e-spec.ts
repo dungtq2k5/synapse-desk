@@ -511,7 +511,7 @@ describe('Push notifications (e2e)', () => {
     // decision was made for was the one it did not reach. Both halves were
     // individually correct, which is why nothing was red.
     //
-    // **Behavioural rather than a scan.** Asserting that `pushFor`'s arms and
+    // **Behavioral rather than a scan.** Asserting that `pushFor`'s arms and
     // the consumer's priorities agree is two files' text matching, and is
     // satisfiable without either being right. This drives the real consumer.
     const consumer = fx.moduleRef.get(TicketNotificationConsumer);

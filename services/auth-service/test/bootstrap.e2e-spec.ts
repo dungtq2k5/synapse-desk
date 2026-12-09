@@ -26,7 +26,7 @@ describe('e2e bootstrap (auth-service)', () => {
     expect(process.env.DATABASE_URL).not.toMatch(/synapsedesk_auth\?/);
   });
 
-  it('seeds the full permission catalogue', async () => {
+  it('seeds the full permission catalog', async () => {
     const count = await fx.prisma.permission.count();
     expect(count).toBe(PERMISSION_CODES.length);
   });
@@ -60,7 +60,7 @@ describe('e2e bootstrap (auth-service)', () => {
     );
   });
 
-  it('reset() clears tenant data but leaves the seeded catalogue', async () => {
+  it('reset() clears tenant data but leaves the seeded catalog', async () => {
     // Routed through the factory rather than supplying seven quota columns by
     // hand: this test is about `reset()`, and an inline literal here is one
     // more place a new required column has to be remembered.

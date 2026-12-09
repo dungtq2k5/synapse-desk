@@ -8,7 +8,7 @@ import { formatErrorMsg } from '@synapsedesk/nest-common';
 
 /** `UNSUPPORTED_PRICING`'s value before it was spelled "normalize". */
 const LEGACY_UNSUPPORTED_PRICING =
-  'an active subscription uses pricing this estimate cannot normalise';
+  'an active subscription uses pricing this estimate cannot normalize';
 
 /**
  * The Redis the revenue snapshot lives in.

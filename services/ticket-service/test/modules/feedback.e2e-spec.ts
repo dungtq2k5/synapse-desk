@@ -595,7 +595,7 @@ describe('AI feedback (e2e)', () => {
     });
 
     it('7. **`searchTerm` filters on `feedbackText`, and a NULL row is not a match**', async () => {
-      // `?searchTerm=` was advertised on this route and honoured by nobody
+      // `?searchTerm=` was advertised on this route and honored by nobody
       // (known-gaps #6). `feedbackText` is the only free-text column here.
       //
       // **The null row is the part worth stating.** `feedbackText` is

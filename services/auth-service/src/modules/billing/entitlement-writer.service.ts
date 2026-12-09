@@ -135,7 +135,7 @@ export class EntitlementWriterService {
     if (!organization) {
       // **Left with `organization_id = NULL`, not dropped.** Checkout can
       // complete before onboarding does, so an unresolvable customer is a
-      // timing artefact rather than an error — and losing the event loses
+      // timing artifact rather than an error — and losing the event loses
       // money, because nothing else will ever tell us that subscription
       // exists.
       this.logger.warn(
@@ -164,7 +164,7 @@ export class EntitlementWriterService {
       // **A deliberate policy about one tenant, not an ordering fact about the
       // transport** — which is why it is its own status rather than another
       // `SKIPPED_STALE`. A Super Admin granted this workspace something
-      // off-catalogue; re-deriving from the price on the next renewal would
+      // off-catalog; re-deriving from the price on the next renewal would
       // revert it silently, and the monotonic guard cannot see the difference
       // because a manual edit carries no Stripe `created` timestamp.
       //
@@ -392,9 +392,9 @@ export class EntitlementWriterService {
   ): OrgStatus | undefined {
     if (eventType === 'customer.subscription.deleted') {
       // Deletion is terminal regardless of the status the object carries —
-      // Stripe reports a cancelled subscription's status as `canceled`, but
+      // Stripe reports a canceled subscription's status as `canceled`, but
       // reading the event type directly means a future status value cannot
-      // silently leave a cancelled tenant ACTIVE.
+      // silently leave a canceled tenant ACTIVE.
       return OrgStatus.FROZEN;
     }
 

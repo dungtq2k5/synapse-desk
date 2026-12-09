@@ -49,7 +49,7 @@ export class StripeService implements OnModuleInit {
     // **Pinned, not inherited.** Without an `apiVersion` the SDK follows
     // whatever the ACCOUNT default happens to be, so the same build talks two
     // different APIs across two environments — and a Stripe-side version bump
-    // changes this service's behaviour with no deploy and no diff. The
+    // changes this service's behavior with no deploy and no diff. The
     // provisioning script pins the same version for the same reason.
     this.client = new Stripe(secretKey, {
       apiVersion: STRIPE_API_VERSION,

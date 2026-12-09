@@ -4,10 +4,10 @@ const GIB = 1024n * 1024n * 1024n;
 const MIB = 1024n * 1024n;
 
 /**
- * The catalogue, as rows.
+ * The catalog, as rows.
  *
  * These are the entitlements `DEFAULT_PLAN_CATALOG` used to hardcode. They live
- * here now because the catalogue is a TABLE — a constant in `packages/contracts` could
+ * here now because the catalog is a TABLE — a constant in `packages/contracts` could
  * only ever be right for the environment it was compiled for, and the Stripe
  * price ids differ between test and live modes.
  *
@@ -91,7 +91,7 @@ export const PLAN_FIXTURES = [
   },
 ] as const;
 
-/** Writes the catalogue. Call after a reset; every test needs it. */
+/** Writes the catalog. Call after a reset; every test needs it. */
 export async function seedPlans(prisma: PrismaClient): Promise<void> {
   for (const plan of PLAN_FIXTURES) {
     const { prices, ...fields } = plan;

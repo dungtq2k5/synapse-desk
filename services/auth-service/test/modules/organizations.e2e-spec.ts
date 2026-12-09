@@ -144,7 +144,7 @@ describe('Organizations (e2e)', () => {
   describe('updateOrganizationSettings', () => {
     it('3. enabling enforce_two_factor does not lock out an unenrolled admin', async () => {
       // The setting is written, and the account keeps working — the door out is
-      // the enrolment challenge (see the two-factor suite), not an exemption here.
+      // the enrollment challenge (see the two-factor suite), not an exemption here.
       const t = await seedTenantWithUser(fx.prisma);
 
       const result = await organizations.updateOrganizationSettings(
@@ -615,7 +615,7 @@ describe('Organizations (e2e)', () => {
         where: { id: t.org.id },
       });
       // FROZEN rather than a `deleted_at` stamp: the row must stay resolvable for
-      // the platform to finalise or reverse.
+      // the platform to finalize or reverse.
       expect(org.status).toBe(OrgStatus.FROZEN);
       // The tenant's own: billing can't lift it.
       expect(org.statusSource).toBe(OrgStatusSource.TENANT);

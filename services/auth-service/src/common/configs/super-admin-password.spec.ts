@@ -11,7 +11,7 @@ import {
  * that the constant is referenced near the field — all of which stays true of a
  * rule with `then` where `otherwise` belongs, which refuses the published
  * passwords ONLY in tests and permits them everywhere else. Measured: that
- * one-word inversion passes the structural check unchanged. Behaviour is the
+ * one-word inversion passes the structural check unchanged. Behavior is the
  * only thing that separates them.
  *
  * Two of these rows are subtle rather than obvious:
@@ -22,7 +22,7 @@ import {
  *     non-test environment while the `invalid()` list looked like a
  *     tightening.
  *   - **An UNSET `NODE_ENV` must land on the refusing side.** A rule keyed on
- *     an environment variable is only as good as its behaviour when that
+ *     an environment variable is only as good as its behavior when that
  *     variable is missing.
  */
 describe('SUPER_ADMIN_PASSWORD refuses the passwords this repo publishes', () => {

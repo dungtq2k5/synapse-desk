@@ -32,7 +32,7 @@ const config: Config = {
   testPathIgnorePatterns: ['/node_modules/'],
 
   // Real Postgres round trips, plus a per-file seed that creates the whole
-  // permission catalogue. The 5s jest default trips on the seed alone.
+  // permission catalog. The 5s jest default trips on the seed alone.
   testTimeout: 30_000,
 };
 

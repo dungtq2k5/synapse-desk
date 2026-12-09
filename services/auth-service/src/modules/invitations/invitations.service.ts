@@ -662,7 +662,7 @@ export class InvitationsService {
               fullName: request.fullName,
               passwordHash,
               // Delivery to the address IS the ownership proof — the same one
-              // `otps` provides. A second challenge would be theatre.
+              // `otps` provides. A second challenge would be theater.
               isEmailVerified: true,
             },
             select: { id: true },

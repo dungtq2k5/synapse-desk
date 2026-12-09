@@ -169,7 +169,7 @@ export class FeedService {
    * The resource form is what makes this feature usable rather than annoying:
    * opening ticket #1042 clears all twelve of its notifications in one call
    * instead of leaving the user to dismiss them one at a time, which is the
-   * behaviour that trains people to ignore the badge entirely.
+   * behavior that trains people to ignore the badge entirely.
    */
   async markManyRead(
     request: MarkReadRequest,

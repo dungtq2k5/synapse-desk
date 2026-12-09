@@ -93,7 +93,7 @@ describe('OTP (e2e)', () => {
     it('2b. the JWT claim stays stale until the token rotates — documented, not a bug', async () => {
       // `isEmailVerified` rides in the access token, so verifying cannot reach
       // back and change one already issued. The database is the source of truth;
-      // the client is told to refresh. This test pins the DOCUMENTED behaviour so
+      // the client is told to refresh. This test pins the DOCUMENTED behavior so
       // a future change to it is a deliberate decision rather than a surprise.
       const { user } = await seedTenantWithUser(fx.prisma, {
         user: { isEmailVerified: false },

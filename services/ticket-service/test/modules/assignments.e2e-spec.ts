@@ -386,7 +386,7 @@ describe('Assignment & reassignment (e2e)', () => {
 
     it('5. reassignTicket and assignTicket are the SAME operation', async () => {
       // The proto keeps both names because the business uses both words. If
-      // they ever diverge, one of them stops honouring the invariant — so the
+      // they ever diverge, one of them stops honoring the invariant — so the
       // equivalence is asserted rather than assumed.
       const { ticket } = await createAssignedTicket(fx.prisma, tenant);
       const successor = faker.string.uuid();

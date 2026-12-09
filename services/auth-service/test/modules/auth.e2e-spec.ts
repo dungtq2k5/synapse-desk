@@ -113,7 +113,7 @@ describe('Auth core (e2e)', () => {
        *
        * Spied rather than asserted through `limit_alert_generations`: the
        * question here is whether this path reports the crossing at all, and the
-       * alarm's own behaviour is already covered where it lives.
+       * alarm's own behavior is already covered where it lives.
        */
       const spyAlarm = () =>
         jest.spyOn(fx.moduleRef.get(OrganizationsService), 'alertOnSeats');
@@ -670,7 +670,7 @@ describe('Auth core (e2e)', () => {
       // Stopping at the first match would make response time a side channel for
       // how many tenants own an address.
       //
-      // Asserted behaviourally rather than by counting `bcrypt.compare` calls:
+      // Asserted behaviorally rather than by counting `bcrypt.compare` calls:
       // bcrypt's exports are non-configurable, so `jest.spyOn` on it throws
       // "Cannot redefine property". This is the stronger assertion anyway —
       // three accounts share one address, the FIRST and THIRD share a password,
@@ -1085,7 +1085,7 @@ describe('Auth core (e2e)', () => {
       expect(fx.notifications.sendEmail).not.toHaveBeenCalled();
     });
 
-    it('23. an address in two tenants gets ONE email with one labelled link each', async () => {
+    it('23. an address in two tenants gets ONE email with one labeled link each', async () => {
       const a = await seedTenantWithUser(fx.prisma);
       const b = await seedTenantWithUser(fx.prisma);
       const email = 'shared@reset-multi.test';
