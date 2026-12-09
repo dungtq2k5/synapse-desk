@@ -260,7 +260,7 @@ describe('Inbound email routing (e2e)', () => {
 
     it('7. **a FORGED ticket token opens a new ticket, never appends**', async () => {
       // The whole purpose of the HMAC. The number is legible in the address,
-      // and the neighbouring tickets belong to other customers.
+      // and the neighboring tickets belong to other customers.
       resolvable();
       fx.stubs.ticket.createTicket.mockReturnValue(
         of({ ticket: wireTicket(), skippedAttachments: [] }),

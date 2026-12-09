@@ -34,7 +34,7 @@ export const GRPC_TO_HTTP: Partial<Record<number, HttpStatus>> = {
  * What a client is told for a transport-class gRPC failure nobody vouched for.
  *
  * These three codes are the ones grpc-js generates ITSELF — a peer that is
- * down, a deadline, a cancelled call — with details naming the peer's address.
+ * down, a deadline, a canceled call — with details naming the peer's address.
  * A service that means its own text for the user marks it with
  * `withHttpStatus`, and that text is forwarded instead.
  */

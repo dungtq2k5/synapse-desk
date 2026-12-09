@@ -81,10 +81,10 @@ export class KnowledgeSearchDto {
  * Query for `GET /knowledge/articles`.
  *
  * `sortBy` is overridden because the base default is `createdAt` and the
- * service allowlists `updatedAt` and `title` — left alone, the help centre's
+ * service allowlists `updatedAt` and `title` — left alone, the help center's
  * first page load, which sends no query parameters at all, would 400.
  *
- * `?search=` is HONOURED here, over titles. It is the first thing an end user
+ * `?search=` is HONORED here, over titles. It is the first thing an end user
  * reaches for, and a filter that is advertised and dropped answers a different
  * question than the one asked.
  */

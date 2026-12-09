@@ -25,7 +25,7 @@ describe('CORS (e2e)', () => {
   // `CORS_EXPOSED_HEADERS`, and sabotage showed all three tests still green
   // after deleting `PUT`, `Idempotency-Key` and `X-RateLimit-Remaining` from
   // those arrays: a test that iterates the value it guards moves with it, so it
-  // proves only that the middleware honours whatever it is handed.
+  // proves only that the middleware honors whatever it is handed.
   //
   // These lists are the CLIENT's requirement, which is the thing that does not
   // change when someone edits the config. The response headers are the

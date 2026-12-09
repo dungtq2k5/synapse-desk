@@ -12,7 +12,7 @@ import { Jwt2faGuard } from './jwt-2fa.guard';
 /**
  * Admits EITHER a fully authenticated caller or one mid-2FA-challenge.
  *
- * Enrolment is the one operation that both need. Without the second case a
+ * Enrollment is the one operation that both need. Without the second case a
  * tenant that turns on `enforce_two_factor` locks out every member who has not
  * already enrolled — INCLUDING the admin who flipped it:
  *
@@ -24,17 +24,17 @@ import { Jwt2faGuard } from './jwt-2fa.guard';
  * why the toggle could not ship before this guard existed.
  *
  * **Why admitting the challenge token is safe.** It is only minted after a
- * password check, and both enrolment RPCs refuse an account whose 2FA is
+ * password check, and both enrollment RPCs refuse an account whose 2FA is
  * already enabled (`FAILED_PRECONDITION`). So an attacker holding only the
  * password of a 2FA-protected account cannot use this door to replace the
  * victim's secret — the sole reachable case is an account with no second factor
  * yet, where the password is already the whole credential.
  *
- * Tries the full session FIRST so an ordinary voluntary enrolment keeps its
- * existing behaviour and error messages.
+ * Tries the full session FIRST so an ordinary voluntary enrollment keeps its
+ * existing behavior and error messages.
  */
 @Injectable()
-export class TwoFactorEnrolmentGuard implements CanActivate {
+export class TwoFactorEnrollmentGuard implements CanActivate {
   constructor(
     private readonly jwtAuthGuard: JwtAuthGuard,
     private readonly jwt2faGuard: Jwt2faGuard,

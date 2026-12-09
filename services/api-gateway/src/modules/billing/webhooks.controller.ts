@@ -68,7 +68,7 @@ export class WebhooksController {
     security: [],
   })
   @ApiWrappedResponse(StripeWebhookAcknowledgmentResponseDto, {
-    description: 'Event accepted. The body carries an acknowledgement only.',
+    description: 'Event accepted. The body carries an acknowledgment only.',
   })
   // `throttled: false` mirrors the class's `@SkipEveryTier()` — Stripe's retry
   // storm is never rate-limited, so a documented 429 describes a response this

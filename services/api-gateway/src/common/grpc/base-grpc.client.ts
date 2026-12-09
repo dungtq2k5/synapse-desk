@@ -23,7 +23,7 @@ import { grpcStatusCodeOf } from '@synapsedesk/nest-common';
 const logger = new Logger('BaseGrpcClient');
 
 /**
- * Shared behaviour for every gateway -> service gRPC adapter.
+ * Shared behavior for every gateway -> service gRPC adapter.
  *
  * Extending this rather than copying `call()` into each client means the
  * deadline, the timeout translation and the metadata packing exist once. A

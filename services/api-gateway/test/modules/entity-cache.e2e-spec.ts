@@ -194,7 +194,7 @@ describe('The entity cache (e2e)', () => {
       );
 
       // `UpdateOwnProfile` answers a FLAT user — unlike `GetUser`/`UpdateUser`,
-      // which answer the envelope. Two neighbouring RPCs, two shapes.
+      // which answer the envelope. Two neighboring RPCs, two shapes.
       fx.stubs.user.updateOwnProfile.mockReturnValue(
         of({ ...wireUser(), id: me, fullName: 'New name' }),
       );
@@ -235,7 +235,7 @@ describe('The entity cache (e2e)', () => {
         of({ items: [], summaries: [wireSummary(me, 'Old name')] }),
       );
       // `UpdateOwnProfile` answers a FLAT user — unlike `GetUser`/`UpdateUser`,
-      // which answer the envelope. Two neighbouring RPCs, two shapes.
+      // which answer the envelope. Two neighboring RPCs, two shapes.
       fx.stubs.user.updateOwnProfile.mockReturnValue(
         of({ ...wireUser(), id: me, fullName: 'New name' }),
       );

@@ -21,7 +21,7 @@ export class SubscriptionResponseDto {
   /**
    * `OrgStatus` — **ours, not Stripe's**, despite living on a subscription
    * response. The proto field is `OrgStatus` and its comment says so: *"the
-   * tenant lifecycle status the subscription drove"*. Only the neighbouring
+   * tenant lifecycle status the subscription drove"*. Only the neighboring
    * `InvoiceResponseDto.status` carries Stripe's vocabulary.
    */
   status!: OrgStatus;
@@ -140,7 +140,7 @@ export class PlanChangeResponseDto {
   creditIssued!: boolean | null;
 }
 
-/** What a Stripe webhook delivery is answered with: an acknowledgement only. */
+/** What a Stripe webhook delivery is answered with: an acknowledgment only. */
 export class StripeWebhookAcknowledgmentResponseDto {
   readonly received!: boolean;
   /** What became of the event, for Stripe's delivery log; `''` for an ignored type. */

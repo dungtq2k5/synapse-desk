@@ -3,7 +3,7 @@ import { InboundOutcome } from '../../inbound-email.service';
 import { ApiProperty } from '@nestjs/swagger';
 
 /**
- * What a Resend webhook delivery is answered with: an acknowledgement and the
+ * What a Resend webhook delivery is answered with: an acknowledgment and the
  * outcome, never the message.
  */
 export class ResendWebhookAcknowledgmentResponseDto {

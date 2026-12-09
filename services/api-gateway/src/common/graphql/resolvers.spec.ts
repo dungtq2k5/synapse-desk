@@ -9,7 +9,7 @@ import { join } from 'node:path';
  * and only misbehaves at fifty — which is the page size the product actually
  * uses.
  *
- * Write this test early. The reason is behavioural rather
+ * Write this test early. The reason is behavioral rather
  * than technical: people break rule 1 in the direction that works locally.
  *
  * **Written now, before the first field resolver exists** (those need the
@@ -136,7 +136,7 @@ describe('Field resolvers never inject a gRPC client', () => {
 
   it('3. **loaders come from the CONTEXT, never from injection**', () => {
     // Injection means either a shared cache across tenants — a
-    // cross-tenant leak whose cause is a performance optimisation — or
+    // cross-tenant leak whose cause is a performance optimization — or
     // `Scope.REQUEST` bubbling through the module graph and dragging half the
     // gateway's providers into request scope with it.
     const offenders = resolverFiles()

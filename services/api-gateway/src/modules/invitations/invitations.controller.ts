@@ -132,7 +132,7 @@ export class InvitationsController {
   ): Promise<PaginationResponseDto<InvitationResponseDto>> {
     // The envelope is built by the SERVICE now, via the shared PageMeta —
     // this used to recompute it here from `totalItems`, which meant the page
-    // maths existed twice and only one copy honoured the service-side clamp.
+    // maths existed twice and only one copy honored the service-side clamp.
     return this.invitations.list(context.organizationId!, query, context);
   }
 

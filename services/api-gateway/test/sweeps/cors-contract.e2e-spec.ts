@@ -11,7 +11,7 @@ import { compareAlphabetically } from '@synapsedesk/core';
  * The CORS allow-lists cover what a client actually has to send.
  *
  * **Why a scan and not only the e2e.** `cors.e2e-spec.ts` proves the middleware
- * honours the lists, against literals that spell out today's requirement. It
+ * honors the lists, against literals that spell out today's requirement. It
  * cannot notice tomorrow's: route a `@Head()` handler, or wire `enableCors` in
  * `main.ts` from something other than these constants, and it stays green. Both
  * of those are text properties with no runtime expression inside a harness that

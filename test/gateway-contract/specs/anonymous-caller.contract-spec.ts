@@ -3,7 +3,7 @@
  *
  * The published document says which routes need a session (`security`) and which are
  * public (`security: []`). A gateway generated from, or described by, that document
- * is only as safe as the two agree with what the routes DO, so the behaviour the
+ * is only as safe as the two agree with what the routes DO, so the behavior the
  * document describes is held here route by route.
  *
  * **Every operation, anonymous.** A secured route must refuse a caller with no session,

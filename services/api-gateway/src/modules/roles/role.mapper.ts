@@ -25,7 +25,7 @@ export function toRoleResponseDto(role: RoleResponse): RoleResponseDto {
     isSystemRole: role.isSystemRole,
     userAssigned: role.userAssigned,
     // The proto declares `repeated string`; the codes come from our own seeded
-    // catalogue rather than from user input, so the narrowing is safe here --
+    // catalog rather than from user input, so the narrowing is safe here --
     // the same one `toCurrentUserResponseDto` performs.
     permissionCodes: role.permissionCodes as PermissionCode[],
     createdAt: requireProtoTimestamp(role.createdAt, 'createdAt'),

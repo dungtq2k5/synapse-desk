@@ -97,7 +97,7 @@ export class BillingController {
    * The Customer Portal — card updates, plan changes and cancellation.
    *
    * This replaces UI that would otherwise have to be built and kept correct
-   * against Stripe's behaviour, which is most of the reason to use Stripe
+   * against Stripe's behavior, which is most of the reason to use Stripe
    * rather than a payment processor.
    */
   @ApiOperation({ summary: 'Create portal session' })
@@ -133,7 +133,7 @@ export class BillingController {
   /**
    * The plans this workspace may move to.
    *
-   * **Not the Super Admin catalogue behind a looser guard.** That projection
+   * **Not the Super Admin catalog behind a looser guard.** That projection
    * carries `stripeProductId`, subscriber counts, `deletedAt` and `isActive`;
    * this one carries the name, the grants and the prices. Reusing the operator
    * DTO is how those fields leak.
@@ -167,7 +167,7 @@ export class BillingController {
    * **Entitlements are NOT written here.** They are written when
    * `customer.subscription.updated` arrives, exactly as for checkout.
    *
-   * `Idempotency-Key` is honoured: `always_invoice` means a retried request is
+   * `Idempotency-Key` is honored: `always_invoice` means a retried request is
    * a second proration invoice, so the header is forwarded to Stripe's own
    * idempotency. Without one a derived key still collapses a double-click.
    */

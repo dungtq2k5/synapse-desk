@@ -37,7 +37,7 @@ export const TYPING_RELAY_INTERVAL_MS = 2_000;
  *   - `messageSend` matches its HTTP twin. A dropped message must be reported,
  *     never swallowed, or the user's text vanishes.
  *   - `typing` is generous and dropped SILENTLY. A client emitting per keystroke
- *     is normal behaviour; relaying per keystroke is a broadcast storm. The
+ *     is normal behavior; relaying per keystroke is a broadcast storm. The
  *     separate {@link TYPING_RELAY_INTERVAL_MS} throttle is a different limit
  *     with a different job — this one only stops abuse.
  *   - `ticketJoin` costs a gRPC round trip to ticket-service, so it is metered

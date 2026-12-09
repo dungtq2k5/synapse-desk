@@ -10,7 +10,7 @@
 export const CACHE_SCOPES = {
   permissions: 'permissions',
   /**
-   * The catalogue as GRAPHQL stores it — deliberately not `permissions`.
+   * The catalog as GRAPHQL stores it — deliberately not `permissions`.
    *
    * The two surfaces cache different SHAPES of the same data. `CacheableInterceptor`
    * runs outside `TransformInterceptor`, so `GET /permissions` stores the whole
@@ -24,7 +24,7 @@ export const CACHE_SCOPES = {
    * alternative couples a loader to the response envelope's layout.
    *
    * **TTL-only, like its twin.** Nothing invalidates `permissions` either: the
-   * catalogue is a function of the deploy as much as the tenant, and the route
+   * catalog is a function of the deploy as much as the tenant, and the route
    * accepts up to an hour of editors offering a just-retired code because the
    * API refuses the grant regardless. This scope inherits that, so the two age
    * out together rather than one going stale against the other.
@@ -93,12 +93,12 @@ export const entityScope = (kind: EntityScopeKind, id: string): CacheScopeKey =>
 export const ENTITY_TTL_SECONDS = 5 * 60;
 
 /**
- * How long the permission catalogue is cached: `GET /permissions` and the
+ * How long the permission catalog is cached: `GET /permissions` and the
  * GraphQL loader keep separate entries under separate scopes, and share this
- * one hour so REST and GraphQL agree about how stale the catalogue is.
+ * one hour so REST and GraphQL agree about how stale the catalog is.
  *
  * The hour's cost is inherited with it — a deploy that retires a permission code
  * leaves up to an hour of editors offering it, and the API refuses the grant
  * regardless.
  */
-export const PERMISSION_CATALOGUE_TTL_SECONDS = 60 * 60;
+export const PERMISSION_CATALOG_TTL_SECONDS = 60 * 60;

@@ -6,7 +6,7 @@ import { join, relative } from 'node:path';
  * type documents an envelope whose `data` is empty (`ApiResponseVoid`), so it
  * belongs only on a handler that returns `void`. Seven routes returned data
  * under it (the presigned uploads, a download, two session revokes, the two
- * webhook acknowledgements) and a generated client typed their data as
+ * webhook acknowledgments) and a generated client typed their data as
  * nothing.
  *
  * Read from the source, from each untyped decorator to the return type of the

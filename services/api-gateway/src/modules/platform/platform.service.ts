@@ -273,7 +273,7 @@ export class PlatformService {
     );
   }
 
-  // ----------------------------------------------------------------  The plan catalogue
+  // ----------------------------------------------------------------  The plan catalog
 
   async listPlans(
     query: ListPlansQueryDto,

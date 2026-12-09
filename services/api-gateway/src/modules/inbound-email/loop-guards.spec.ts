@@ -111,7 +111,7 @@ describe('inbound email loop guards', () => {
       expect(rejected).not.toHaveBeenCalled();
     });
 
-    it('**and recognises it inside a display name**', async () => {
+    it('**and recognizes it inside a display name**', async () => {
       // `From: "SynapseDesk Support" <support@…>` is the same sender. Comparing
       // the whole header would miss it and fail OPEN into the loop.
       await expect(

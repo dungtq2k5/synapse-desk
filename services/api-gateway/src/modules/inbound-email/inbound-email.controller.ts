@@ -68,7 +68,7 @@ export class InboundEmailController {
   })
   @ApiWrappedResponse(ResendWebhookAcknowledgmentResponseDto, {
     description:
-      'Accepted, or deliberately dropped. The body carries an acknowledgement ' +
+      'Accepted, or deliberately dropped. The body carries an acknowledgment ' +
       'and the outcome, never the message.',
   })
   @ApiFilterErrors(['401', '503'], { throttled: false })

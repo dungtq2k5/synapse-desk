@@ -115,7 +115,7 @@ export class DocumentsController {
    * `storage`.
    *
    * `document.read` rather than open to every member: a flag names a document
-   * as stale, unread or redundant, which is a judgement about somebody's work
+   * as stale, unread or redundant, which is a judgment about somebody's work
    * and belongs with the people who curate the knowledge base.
    */
   @ApiOperation({ summary: 'List quality flags' })
@@ -233,7 +233,7 @@ export class DocumentsController {
    * Removes a flag row.
    *
    * **Only for a row that should not exist** — a bad detector run, a test
-   * artefact. It is not how a finding is suppressed: for a swept type
+   * artifact. It is not how a finding is suppressed: for a swept type
    * (`UNRETRIEVED`, `UNCITED`) the next detection cycle raises it again.
    * Dismiss is what makes a finding go away.
    */

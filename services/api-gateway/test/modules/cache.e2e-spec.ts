@@ -21,7 +21,7 @@ import { allowFailOpen } from '../utils/fail-open';
  * The shared cache, against a REAL Redis.
  *
  * The unit suite beside `cache.service.ts` covers key construction and the
- * fail-open behaviour with a fake. These two need the real thing: one is about
+ * fail-open behavior with a fake. These two need the real thing: one is about
  * what a second tenant RETRIEVES, which a key-equality assertion cannot see,
  * and the other is about what an actually-unreachable Redis does, which a fake
  * that throws on command can only approximate.
@@ -215,17 +215,17 @@ describe('The shared cache (e2e)', () => {
       // Through a real route: the failure the default
       // `CacheInterceptor` ships with, since its key is the request URL.
       fx.stubs.role.listPermissions.mockReturnValueOnce(
-        of(wirePermissions("tenant A's catalogue")),
+        of(wirePermissions("tenant A's catalog")),
       );
       fx.stubs.role.listPermissions.mockReturnValueOnce(
-        of(wirePermissions("tenant B's catalogue")),
+        of(wirePermissions("tenant B's catalog")),
       );
 
       const a = await permissionsAgent(ORG_A).get(`${API}/permissions`);
       const b = await permissionsAgent(ORG_B).get(`${API}/permissions`);
 
-      expect(a.body.data[0].name).toBe("tenant A's catalogue");
-      expect(b.body.data[0].name).toBe("tenant B's catalogue");
+      expect(a.body.data[0].name).toBe("tenant A's catalog");
+      expect(b.body.data[0].name).toBe("tenant B's catalog");
       expect(fx.stubs.role.listPermissions).toHaveBeenCalledTimes(2);
     });
 
@@ -262,7 +262,7 @@ describe('The shared cache (e2e)', () => {
 
       // **Not two.** `POST /roles` invalidates the `roles` scope, and
       // `permissions` is a DIFFERENT scope that the role write does not touch:
-      // the catalogue is seeded and changes on deploy.
+      // the catalog is seeded and changes on deploy.
       expect(fx.stubs.role.listPermissions).toHaveBeenCalledTimes(1);
     });
   });

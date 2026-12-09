@@ -17,7 +17,7 @@
  * **`no_raw_body` is a configuration failure, not a request a client can make**
  * (a bootstrap without `rawBody: true`): an empty body still reaches the handler
  * as an empty buffer and is rejected as a bad signature, which is what is pinned
- * below. The label exists in the series and is unit-level behaviour, not a row.
+ * below. The label exists in the series and is unit-level behavior, not a row.
  *
  * **The 503/200 split is the safety property.** A retryable failure must be the
  * ONLY non-2xx, because Resend redelivers a non-2xx for about 17 hours and treats

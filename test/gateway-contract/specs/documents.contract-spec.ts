@@ -621,7 +621,7 @@ describe('documents', () => {
   );
 
   rowFor('Documents')(
-    'a wire OCR code this build does not recognise is dropped, not surfaced as a crash',
+    'a wire OCR code this build does not recognize is dropped, not surfaced as a crash',
     async () => {
       peers.ingestion
         .on('DocumentService/GetDocument')

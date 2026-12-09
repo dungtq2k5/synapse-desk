@@ -1,6 +1,6 @@
 import {
   CACHE_SCOPES,
-  PERMISSION_CATALOGUE_TTL_SECONDS,
+  PERMISSION_CATALOG_TTL_SECONDS,
 } from '../../common/config/cache.config';
 import { Cacheable } from '../../common/decorators/cacheable.decorator';
 import { Controller, Get, UseGuards } from '@nestjs/common';
@@ -19,7 +19,7 @@ import {
 } from '../../common/decorators/api-response.decorator';
 
 /**
- * The seeded permission catalogue (api-endpoints-plan).
+ * The seeded permission catalog (api-endpoints-plan).
  *
  * **Read-only by design, at every level** — see
  * [ADR 0038](../../../../../docs/decisions/0038-permissions-are-a-compile-time-artifact.md).
@@ -29,7 +29,7 @@ import {
  * is `/permissions`, not `/roles/...` — Nest would otherwise need a second
  * `@Controller` decorator on one class, which it does not support.
  *
- * Gated on `role.read`: the catalogue only matters to someone editing a role,
+ * Gated on `role.read`: the catalog only matters to someone editing a role,
  * and it lists every capability the product has — not something to hand to
  * every authenticated user.
  */
@@ -42,7 +42,7 @@ export class PermissionsController {
 
   @ApiOperation({
     summary:
-      'Full permission catalogue, grouped by target prefix — drives the role editor UI',
+      'Full permission catalog, grouped by target prefix — drives the role editor UI',
   })
   @ApiWrappedResponse(PermissionResponseDto, { isArray: true })
   @ApiFilterErrors(['401', '403'])
@@ -54,7 +54,7 @@ export class PermissionsController {
   // permission. `varyBy` cannot help — `buildKey` puts the tenant in
   // unconditionally, so there is no cross-tenant flush to reach for.
   // **A GraphQL loader writes this same key.**
-  // `common/graphql/loaders/permission-catalogue.loader.ts` builds
+  // `common/graphql/loaders/permission-catalog.loader.ts` builds
   // `{organizationId, scope, params: {}}`, which `buildKey` renders identically
   // to this route's — so the two surfaces share one entry rather than holding
   // two copies with different ages.
@@ -64,7 +64,7 @@ export class PermissionsController {
   // silently start missing and refetching. Change the loader in the same commit.
   @Cacheable({
     scope: CACHE_SCOPES.permissions,
-    ttlSeconds: PERMISSION_CATALOGUE_TTL_SECONDS,
+    ttlSeconds: PERMISSION_CATALOG_TTL_SECONDS,
     varyBy: 'tenant',
   })
   @Get()

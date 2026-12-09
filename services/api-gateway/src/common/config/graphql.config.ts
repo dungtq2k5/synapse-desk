@@ -69,7 +69,7 @@ export const getGraphqlConfig = (
   return {
     // In production the schema is built in memory: the image runs as a user that
     // cannot write beside its compiled sources, and the file is a development
-    // artefact (the contract is `docs/reference/schema.gql`). Writing it there
+    // artifact (the contract is `docs/reference/schema.gql`). Writing it there
     // failed every pod at boot with EACCES.
     path: GRAPHQL_PATH,
     autoSchemaFile: isProduction ? true : SCHEMA_PATH,

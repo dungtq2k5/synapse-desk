@@ -13,7 +13,7 @@ import { RequestContext } from '@synapsedesk/contracts';
 import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
 
 /**
- * The ingestion-service RPCs behind the help centre.
+ * The ingestion-service RPCs behind the help center.
  *
  * A SECOND client in this module, beside `KnowledgeGrpcClient`: the two routes
  * share a URL prefix and an audience with `search` and `ask`, and nothing else

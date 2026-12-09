@@ -21,7 +21,7 @@ import { KnowledgeController } from './knowledge.controller';
   providers: [
     KnowledgeGrpcClient,
     KnowledgeService,
-    // A SECOND peer from one module: the help centre reads ingestion-service
+    // A SECOND peer from one module: the help center reads ingestion-service
     // while search and ask reach rag-service.
     KnowledgeArticlesGrpcClient,
     KnowledgeArticlesService,

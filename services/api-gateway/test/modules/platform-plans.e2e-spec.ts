@@ -268,7 +268,7 @@ describe('Platform plans (e2e)', () => {
 
   it('**A grant above its PLATFORM ceiling is refused at the edge**', async () => {
     // `MAX_DOCUMENT_BYTES` is not sellable. Refused rather than clamped, so a
-    // catalogue row that tries to sell past the parser's limit is a 400 with a
+    // catalog row that tries to sell past the parser's limit is a 400 with a
     // named field instead of a silently smaller number nobody notices.
     await superAdmin()
       .post(`${API}/platform/plans`)

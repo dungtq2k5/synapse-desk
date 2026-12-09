@@ -4036,7 +4036,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Accepted, or deliberately dropped. The body carries an acknowledgement and the outcome, never the message.",
+            "description": "Accepted, or deliberately dropped. The body carries an acknowledgment and the outcome, never the message.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19197,7 +19197,7 @@
             "access-cookie": []
           }
         ],
-        "summary": "Full permission catalogue, grouped by target prefix — drives the role editor UI",
+        "summary": "Full permission catalog, grouped by target prefix — drives the role editor UI",
         "tags": ["Permissions"],
         "x-cache": {
           "scope": "permissions",
@@ -32976,7 +32976,7 @@
             "access-cookie": []
           }
         ],
-        "summary": "The plan catalogue",
+        "summary": "The plan catalog",
         "tags": ["Platform"]
       },
       "post": {
@@ -55444,7 +55444,7 @@
             "access-cookie": []
           }
         ],
-        "summary": "Full resolved catalogue per (type, channel) — exact match, else ('*', channel), else the hard-coded default",
+        "summary": "Full resolved catalog per (type, channel) — exact match, else ('*', channel), else the hard-coded default",
         "tags": ["Notifications"]
       },
       "patch": {
@@ -57535,7 +57535,7 @@
     },
     "/api/v1/webhook-endpoints/event-types": {
       "get": {
-        "description": "The catalogue is what keeps \"not subscribed\" and \"never happened\" distinguishable — an integration reads it instead of guessing.",
+        "description": "The catalog is what keeps \"not subscribed\" and \"never happened\" distinguishable — an integration reads it instead of guessing.",
         "operationId": "WebhookEndpointsController_listEventTypes_v1",
         "parameters": [],
         "responses": {
@@ -62396,7 +62396,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Event accepted. The body carries an acknowledgement only.",
+            "description": "Event accepted. The body carries an acknowledgment only.",
             "content": {
               "application/json": {
                 "schema": {
@@ -62738,7 +62738,7 @@
   },
   "info": {
     "title": "SynapseDesk API",
-    "description": "The REST surface of the SynapseDesk gateway. Every response is wrapped in the standard envelope — `{ success, statusCode, message, warning, data }` on success and `{ success, statusCode, path, timestamp, error }` on failure — so the schema shown for a route describes the whole body, not just its payload.\n\n## Caching and staleness\n\nSome reads are served from a shared cache. An operation that is cached says so in its `x-cache` extension: `{ scope, ttlSeconds, varyBy }`. Everything else is computed per request.\n\n**A cached read can be stale for at most its TTL, and usually far less.** Cache entries are keyed by `(tenant, scope, parameters)` rather than by URL, so a write CAN find and evict them — a mutation drops its whole scope for that tenant before it answers, and changes that originate elsewhere in the system (a WebSocket message, a background job, another service) evict through domain events. The TTL is the backstop for a writer nobody has enumerated, not the mechanism.\n\n`varyBy` says what the entry depends on. `tenant` means every member of your organization shares one answer. `caller` means the answer is filtered by what you can see — `GET /documents` is scoped to your departments — so it is shared only with people whose visibility matches yours.\n\n**The one entry with no eviction is `GET /permissions`.** The permission catalogue is seeded and changes on deploy, so there is no request that could invalidate it; its one-hour TTL is the whole story.\n\n**Tickets, messages and notifications are never cached**, and neither is `GET /notifications/unread-count` — the WebSocket pushes that authoritatively, so polling it is the thing to remove rather than the thing to speed up.\n\n### GraphQL\n\nThere is **no response cache** on `/graphql`. A GraphQL response key would be a hash of the query document, and nothing in such a key says which entities the answer contains — so no write could ever find it, and a cached response would be stale for its full TTL no matter what changed. What is cached instead are the individual entities behind edges (`assignee`, `author`, `sender`, `actor`, `department`), keyed one per entity and evicted precisely when that entity changes.\n\n### Your half\n\nAfter a mutation, refetch or update your own store rather than trusting the next query to be fresh. A mutation returns fresh data to its own caller; another tab holding a rendered list is the server's problem only up to the eviction it just performed. Apollo Client does this by default with normalized cache updates.",
+    "description": "The REST surface of the SynapseDesk gateway. Every response is wrapped in the standard envelope — `{ success, statusCode, message, warning, data }` on success and `{ success, statusCode, path, timestamp, error }` on failure — so the schema shown for a route describes the whole body, not just its payload.\n\n## Caching and staleness\n\nSome reads are served from a shared cache. An operation that is cached says so in its `x-cache` extension: `{ scope, ttlSeconds, varyBy }`. Everything else is computed per request.\n\n**A cached read can be stale for at most its TTL, and usually far less.** Cache entries are keyed by `(tenant, scope, parameters)` rather than by URL, so a write CAN find and evict them — a mutation drops its whole scope for that tenant before it answers, and changes that originate elsewhere in the system (a WebSocket message, a background job, another service) evict through domain events. The TTL is the backstop for a writer nobody has enumerated, not the mechanism.\n\n`varyBy` says what the entry depends on. `tenant` means every member of your organization shares one answer. `caller` means the answer is filtered by what you can see — `GET /documents` is scoped to your departments — so it is shared only with people whose visibility matches yours.\n\n**The one entry with no eviction is `GET /permissions`.** The permission catalog is seeded and changes on deploy, so there is no request that could invalidate it; its one-hour TTL is the whole story.\n\n**Tickets, messages and notifications are never cached**, and neither is `GET /notifications/unread-count` — the WebSocket pushes that authoritatively, so polling it is the thing to remove rather than the thing to speed up.\n\n### GraphQL\n\nThere is **no response cache** on `/graphql`. A GraphQL response key would be a hash of the query document, and nothing in such a key says which entities the answer contains — so no write could ever find it, and a cached response would be stale for its full TTL no matter what changed. What is cached instead are the individual entities behind edges (`assignee`, `author`, `sender`, `actor`, `department`), keyed one per entity and evicted precisely when that entity changes.\n\n### Your half\n\nAfter a mutation, refetch or update your own store rather than trusting the next query to be fresh. A mutation returns fresh data to its own caller; another tab holding a rendered list is the server's problem only up to the eviction it just performed. Apollo Client does this by default with normalized cache updates.",
     "version": "1.0.0",
     "contact": {}
   },
@@ -62903,7 +62903,7 @@
           },
           "requiresTwoFactorSetup": {
             "type": "boolean",
-            "description": "True when two-step is REQUIRED and this account has not enrolled: its\norganization requires it, or the account is a Super Admin (who always\nmust, and whose device is never remembered).\n\nThe client must branch on it: `false` means prompt for a code, `true` means\nopen the enrolment screen and call `POST /auth/2fa/setup` — which accepts\nthe challenge cookie precisely for this case. Showing a code box here would\nask for a code that does not exist yet, which is how a tenant-wide\n`enforce_two_factor` becomes a tenant-wide lockout."
+            "description": "True when two-step is REQUIRED and this account has not enrolled: its\norganization requires it, or the account is a Super Admin (who always\nmust, and whose device is never remembered).\n\nThe client must branch on it: `false` means prompt for a code, `true` means\nopen the enrollment screen and call `POST /auth/2fa/setup` — which accepts\nthe challenge cookie precisely for this case. Showing a code box here would\nask for a code that does not exist yet, which is how a tenant-wide\n`enforce_two_factor` becomes a tenant-wide lockout."
           },
           "canRememberDevice": {
             "type": "boolean",
@@ -64978,7 +64978,7 @@
             "description": "An internal object path today; a signed URL only via `/download`."
           },
           "fileType": {
-            "description": "The stored EXTENSION — `pdf`, `txt`, `md` — never the MIME type.\n\n`bin` is a real member: any accepted type with no extension mapping is\nfiled under it, as is a value this build does not recognise.",
+            "description": "The stored EXTENSION — `pdf`, `txt`, `md` — never the MIME type.\n\n`bin` is a real member: any accepted type with no extension mapping is\nfiled under it, as is a value this build does not recognize.",
             "enum": ["bin", "docx", "md", "pdf", "txt"],
             "type": "string"
           },
@@ -65086,7 +65086,7 @@
             "description": "The flagged document's title, joined in so the list reads as a worklist."
           },
           "flagType": {
-            "description": "What kind of attention this document needs, or `null` when the value is one\nthis build does not recognise — the same nullability\n{@link DocumentResponseDto.status} carries, and for the same reason.",
+            "description": "What kind of attention this document needs, or `null` when the value is one\nthis build does not recognize — the same nullability\n{@link DocumentResponseDto.status} carries, and for the same reason.",
             "enum": [
               "CONFLICTING",
               "LOW_CONFIDENCE",
@@ -65499,7 +65499,7 @@
           "planName": {
             "type": "string",
             "nullable": true,
-            "description": "The catalogue plan it's on, or null when none is assigned."
+            "description": "The catalog plan it's on, or null when none is assigned."
           },
           "billedThroughStripe": {
             "type": "boolean",
@@ -65650,7 +65650,7 @@
           "planName": {
             "type": "string",
             "nullable": true,
-            "description": "The catalogue plan it's on, or null when none is assigned."
+            "description": "The catalog plan it's on, or null when none is assigned."
           },
           "billedThroughStripe": {
             "type": "boolean",
@@ -65759,7 +65759,7 @@
           "planName": {
             "type": "string",
             "nullable": true,
-            "description": "The catalogue plan it's on, or null when none is assigned."
+            "description": "The catalog plan it's on, or null when none is assigned."
           },
           "billedThroughStripe": {
             "type": "boolean",
@@ -65903,7 +65903,7 @@
           },
           "skippedPinned": {
             "type": "boolean",
-            "description": "Off-catalogue by deliberate policy; this apply does not touch them."
+            "description": "Off-catalog by deliberate policy; this apply does not touch them."
           },
           "budgetDeferred": {
             "type": "boolean",
@@ -66697,7 +66697,7 @@
           },
           "health": {
             "type": "string",
-            "description": "How this row is doing — see {@link JobHealth} for the five values.\n\nComputed here rather than stored, because the judgement needs the list of\njobs this build EXPECTS: a job that has never run has no row, and a reader\nthat only looks at the rows it finds reports nothing wrong.",
+            "description": "How this row is doing — see {@link JobHealth} for the five values.\n\nComputed here rather than stored, because the judgment needs the list of\njobs this build EXPECTS: a job that has never run has no row, and a reader\nthat only looks at the rows it finds reports nothing wrong.",
             "enum": ["failing", "healthy", "never-ran", "stale", "step"]
           }
         },
@@ -67921,7 +67921,7 @@
           },
           "invokeAi": {
             "type": "boolean",
-            "description": "Ask for an AI draft after this message lands.\n\nTwo writes, never one: the draft can fail without losing what the human\ntyped. Today it always fails — `rag-service` does not exist — and the\ncaller's own message still commits, which is exactly the behaviour that\nhas to survive Domain C shipping.",
+            "description": "Ask for an AI draft after this message lands.\n\nTwo writes, never one: the draft can fail without losing what the human\ntyped. Today it always fails — `rag-service` does not exist — and the\ncaller's own message still commits, which is exactly the behavior that\nhas to survive Domain C shipping.",
             "default": false
           },
           "attachments": {
@@ -70236,7 +70236,7 @@
           },
           "status": {
             "type": "string",
-            "description": "`OrgStatus` — **ours, not Stripe's**, despite living on a subscription\nresponse. The proto field is `OrgStatus` and its comment says so: *\"the\ntenant lifecycle status the subscription drove\"*. Only the neighbouring\n`InvoiceResponseDto.status` carries Stripe's vocabulary.",
+            "description": "`OrgStatus` — **ours, not Stripe's**, despite living on a subscription\nresponse. The proto field is `OrgStatus` and its comment says so: *\"the\ntenant lifecycle status the subscription drove\"*. Only the neighboring\n`InvoiceResponseDto.status` carries Stripe's vocabulary.",
             "enum": [
               "ACTIVE",
               "FROZEN",

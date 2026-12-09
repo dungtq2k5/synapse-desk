@@ -178,9 +178,9 @@ export class OrganizationsController {
   }
 
   /**
-   * Turning `enforceTwoFactor` on does NOT retroactively enrol anyone — it
+   * Turning `enforceTwoFactor` on does NOT retroactively enroll anyone — it
    * changes what the next login demands, and members without a second factor
-   * get an enrolment challenge rather than a code prompt.
+   * get an enrollment challenge rather than a code prompt.
    *
    * A domain the list adds needs the acting admin's verified address on it,
    * and a free-mail domain is refused (auth-service's `provenDomains`, a 400).

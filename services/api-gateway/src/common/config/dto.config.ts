@@ -346,7 +346,7 @@ export const STRIPE_REDIRECT_URL = {
  */
 export const MAX_RESET_TOKEN_LENGTH = 256;
 
-// ------------------------------------------------------------- The plan catalogue
+// ------------------------------------------------------------- The plan catalog
 
 export const MIN_PLAN_NAME_LENGTH = 2;
 export const MAX_PLAN_NAME_LENGTH = 100;

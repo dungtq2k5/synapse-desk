@@ -66,7 +66,7 @@ export class CreateMessageDto {
    *
    * Two writes, never one: the draft can fail without losing what the human
    * typed. Today it always fails — `rag-service` does not exist — and the
-   * caller's own message still commits, which is exactly the behaviour that
+   * caller's own message still commits, which is exactly the behavior that
    * has to survive Domain C shipping.
    */
   @OptionalNonNull()

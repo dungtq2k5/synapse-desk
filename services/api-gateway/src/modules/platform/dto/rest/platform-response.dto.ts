@@ -21,7 +21,7 @@ export class PlatformOrganizationResponseDto {
   readonly pendingInvitationCount!: number;
   readonly departmentCount!: number;
   readonly deletedAt!: Date | null;
-  /** The catalogue plan it's on, or null when none is assigned. */
+  /** The catalog plan it's on, or null when none is assigned. */
   readonly planName!: string | null;
   /**
    * Whether a Stripe subscription grants the plan: a limit edited by hand
@@ -189,7 +189,7 @@ export class PlanSubscriberProjectionResponseDto {
    * what the new plan allows. The strings above stay one release.
    */
   readonly overLimitItems!: OverLimitItemResponseDto[];
-  /** Off-catalogue by deliberate policy; this apply does not touch them. */
+  /** Off-catalog by deliberate policy; this apply does not touch them. */
   readonly skippedPinned!: boolean;
   /** Held to the next cycle roll: lowering a part-spent budget is retroactive. */
   readonly budgetDeferred!: boolean;

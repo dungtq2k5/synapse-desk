@@ -132,7 +132,7 @@ export class UpdateOrganizationSettingsDto {
   // REFUSES rather than clamps. A value above the platform constant is a
   // self-service entitlement grant — the outcome the layering rule exists to
   // prevent — and a clamp would accept a request whose intent it did not
-  // honour, with no way for the caller to learn its 500 MB became 100.
+  // honor, with no way for the caller to learn its 500 MB became 100.
   @Max(MAX_DOCUMENT_BYTES)
   readonly maxDocumentBytesOverride?: number | null;
 

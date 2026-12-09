@@ -327,7 +327,7 @@ export class ListDocumentFlagsQueryDto extends OmitType(PaginationDto, [
   readonly sortBy: DocumentFlagSortableField = 'detectedAt';
 
   @OptionalNonNull()
-  // A single `?type=UNCITED` arrives as a string, not an array. Normalising
+  // A single `?type=UNCITED` arrives as a string, not an array. Normalizing
   // here rather than in the client keeps `@IsIn` meaningful for both shapes.
   @Transform(
     ({ value }) =>

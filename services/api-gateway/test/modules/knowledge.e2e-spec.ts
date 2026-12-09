@@ -221,7 +221,7 @@ describe('Knowledge ask at the HTTP boundary (e2e)', () => {
     });
   });
 
-  describe('the help centre', () => {
+  describe('the help center', () => {
     const wireArticle = (overrides: Record<string, unknown> = {}) => ({
       id: faker.string.uuid(),
       title: 'Leave Policy 2026',
@@ -276,7 +276,7 @@ describe('Knowledge ask at the HTTP boundary (e2e)', () => {
       expect(res.body.data.meta).toBeDefined();
     });
 
-    it('9. forwards ?searchTerm= — the filter is honoured, not dropped', async () => {
+    it('9. forwards ?searchTerm= — the filter is honored, not dropped', async () => {
       fx.stubs.document.listKnowledgeArticles.mockReturnValue(of(wirePage([])));
 
       await authenticatedAgent(fx.app, { permissionCodes: [] })

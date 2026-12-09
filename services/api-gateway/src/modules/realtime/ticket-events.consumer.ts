@@ -22,7 +22,7 @@ import { orgAgentsRoom } from './agents';
  * business rules: the contract between them is `TicketDomainEvent`, and neither
  * side imports the other.
  *
- * **Room choice is the only judgement here, and it is a privacy decision.**
+ * **Room choice is the only judgment here, and it is a privacy decision.**
  * `ticket:{id}` membership is authorized (see `TicketAccessService`), so
  * anything sent there is safe. `org:{id}` is joined by every member of a tenant
  * with no further check, so nothing about a ticket goes there: an end user must

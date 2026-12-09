@@ -20,7 +20,7 @@ import {
   OrgAccess,
 } from '@synapsedesk/contracts';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { TwoFactorEnrolmentGuard } from '../../common/guards/two-factor-enrolment.guard';
+import { TwoFactorEnrollmentGuard } from '../../common/guards/two-factor-enrollment.guard';
 import {
   CurrentEnrollee,
   type EnrolleeContext,
@@ -60,7 +60,7 @@ import {
 } from '../../common/decorators/api-response.decorator';
 
 /**
- * `/auth/2fa` — enrolment and recovery (api-endpoints-plan).
+ * `/auth/2fa` — enrollment and recovery (api-endpoints-plan).
  *
  * Every route here except `authenticate` requires a full session: you must
  * already be logged in to change your own second factor. `authenticate` is the
@@ -83,7 +83,7 @@ export class TwoFactorAuthController {
   /**
    * Returns a QR code to scan. Does NOT enable 2FA — `activate` does.
    *
-   * `TwoFactorEnrolmentGuard`, not `JwtAuthGuard`: a user whose TENANT has just
+   * `TwoFactorEnrollmentGuard`, not `JwtAuthGuard`: a user whose TENANT has just
    * turned on `enforce_two_factor` holds only a challenge token, and this is
    * the door they have to come through. auth-service still refuses an account
    * whose 2FA is already enabled, so the challenge token cannot be used to
@@ -101,7 +101,7 @@ export class TwoFactorAuthController {
   @ApiFilterErrors(['401'])
   @Post('setup')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(TwoFactorEnrolmentGuard)
+  @UseGuards(TwoFactorEnrollmentGuard)
   generate(
     @CurrentEnrollee() enrollee: EnrolleeContext,
   ): Promise<GenerateTwoFactorResponseDto> {
@@ -128,7 +128,7 @@ export class TwoFactorAuthController {
   @ApiFilterErrors(['400', '401'])
   @Post('enable')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(TwoFactorEnrolmentGuard)
+  @UseGuards(TwoFactorEnrollmentGuard)
   async activate(
     @CurrentEnrollee() enrollee: EnrolleeContext,
     @Body() activateTwoFactorDto: ActivateTwoFactorDto,

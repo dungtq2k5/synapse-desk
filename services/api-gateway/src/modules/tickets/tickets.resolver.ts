@@ -279,7 +279,7 @@ export class TicketsResolver {
     await this.assignments.assign(id, { assigneeId, departmentId }, context);
 
     // The TICKET, not the assignment row: the screen renders a ticket, and the
-    // assignment is an audit artefact it has no field for.
+    // assignment is an audit artifact it has no field for.
     return {
       ticket: await this.ticketsService.get(id, context),
       message: 'Ticket assigned',

@@ -31,7 +31,7 @@ import {
  * `CORS = http://localhost:5173, http://localhost:3000` yields
  * `' http://localhost:3000'` with a leading space. Both matchers compare
  * exactly — `cors`'s array and the socket's `Set.has` — so that origin would be
- * refused over WebSocket while its neighbour worked over HTTP: the "app loads
+ * refused over WebSocket while its neighbor worked over HTTP: the "app loads
  * but never updates" failure that sharing one variable exists to prevent,
  * reintroduced by the space a human puts after a comma.
  *

@@ -204,7 +204,7 @@ export class AuthController {
     if (result.requiresTwoFactor) {
       this.jwtCookieService.set2faTokenCookie(response, result.twoFactorToken);
       // The setup flag has to reach the client: the same cookie means "enter
-      // your code" in one case and "enrol now" in the other, and only the
+      // your code" in one case and "enroll now" in the other, and only the
       // server knows which.
       return {
         requiresTwoFactor: true,

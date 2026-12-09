@@ -187,9 +187,9 @@ describe('Query complexity', () => {
      * **The schema name, not the method name**, and the difference is the whole
      * reason this is not two lines. The scorer looks up `field.name.value`,
      * while a source scan sees the method — and seven `@Query`s here carry an
-     * explicit `name:` that diverges (`permissionCatalogue` → `permissions`,
+     * explicit `name:` that diverges (`permissionCatalog` → `permissions`,
      * `ingestionJobPage` → `ingestionJobs`, and five more). A scan comparing
-     * method names would report `permissionCatalogue` as unregistered forever,
+     * method names would report `permissionCatalog` as unregistered forever,
      * and an exemption written to silence it would never match what the scorer
      * reads.
      *
@@ -236,10 +236,10 @@ describe('Query complexity', () => {
 
       expect(found.length).toBeGreaterThanOrEqual(10);
       // And it resolves the rename, which is the part most likely to break
-      // silently: `permissionCatalogue` must appear as `permissions`.
+      // silently: `permissionCatalog` must appear as `permissions`.
       expect(found.map(({ field }) => field)).toContain('permissions');
       expect(found.map(({ field }) => field)).not.toContain(
-        'permissionCatalogue',
+        'permissionCatalog',
       );
     });
 

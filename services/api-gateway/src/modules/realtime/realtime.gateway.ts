@@ -99,7 +99,7 @@ type HandshakeIdentity =
   | { kind: 'verified' | 'expired'; payload: JwtPayload }
   | { kind: 'unverified'; reason: string };
 
-/** What a consumer relays to sockets, and the event metric is labelled with. */
+/** What a consumer relays to sockets, and the event metric is labeled with. */
 export type RelayedPattern =
   TicketPattern | DocumentPattern | NotificationRealtimePattern;
 
@@ -1231,7 +1231,7 @@ export class RealtimeGateway
   /**
    * Counts one relayed event.
    *
-   * Labelled by the NATS pattern the consumer relayed (`ticket.updated`), and
+   * Labeled by the NATS pattern the consumer relayed (`ticket.updated`), and
    * only that. The patterns are fixed vocabularies, so the cardinality is their
    * size; adding the ticket or the recipient would make it unbounded, which is
    * the trap presence is entirely about.

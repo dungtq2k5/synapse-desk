@@ -134,7 +134,7 @@ export class BillingService {
   }
 
   /**
-   * Move the workspace to another catalogue plan.
+   * Move the workspace to another catalog plan.
    *
    * **Three steps, and the middle one is why this is not a single RPC.** Auth
    * runs every refusal it can and reports which dimensions narrow; the gateway

@@ -80,7 +80,7 @@ describe('Cache invalidation (e2e)', () => {
    * same Redis; the next authenticated request then misses it, calls
    * `GetOrganizationStatus`, and 500s on a fixture that never stubbed it. That
    * is a real property of a shared Redis, and it is the reason
-   * `invalidateScope` is scoped rather than a `flushdb`: neighbouring
+   * `invalidateScope` is scoped rather than a `flushdb`: neighboring
    * subsystems are in there.
    */
   const clearCacheKeys = async (): Promise<void> => {
@@ -286,7 +286,7 @@ describe('Cache invalidation (e2e)', () => {
       );
     });
 
-    it('and a scope is not evicted by a neighbouring scope', async () => {
+    it('and a scope is not evicted by a neighboring scope', async () => {
       // `invalidateScope` matches `scope[|:]*`, so `tickets` cannot reach
       // `documents` — nor a hypothetical `tickets-export`.
       await seed(organizationId, CACHE_SCOPES.documents);

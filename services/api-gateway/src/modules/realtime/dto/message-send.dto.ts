@@ -37,7 +37,7 @@ export class MessageSendDto {
    * **Required, unlike its HTTP twin**.
    *
    * A socket that reconnects holding an unacked message re-emits it. That is
-   * correct client behaviour, and without an id to dedup on it double-posts.
+   * correct client behavior, and without an id to dedup on it double-posts.
    * Required rather than optional so a client cannot opt out of the guarantee by
    * omitting it — the transport creates the requirement, so the transport's DTO
    * enforces it.

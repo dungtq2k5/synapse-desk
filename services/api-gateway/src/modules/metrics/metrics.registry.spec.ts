@@ -19,7 +19,7 @@ describe('MetricsRegistry — label names', () => {
    *
    * `job` and `instance` from Prometheus itself; the other five are the target
    * labels a Prometheus Operator `ServiceMonitor` scrape adds (its documented
-   * behaviour, not measured here), which is the production shape still to be
+   * behavior, not measured here), which is the production shape still to be
    * chosen.
    */
   const RESERVED: ReadonlySet<string> = new Set([

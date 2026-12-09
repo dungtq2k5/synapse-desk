@@ -45,7 +45,7 @@ export enum ResendWebhookOutcome {
 
 /** What one webhook delivery carries into the handler. */
 export type ResendWebhookDelivery = {
-  /** The exact bytes received — the signature is over these, never a re-serialisation. */
+  /** The exact bytes received — the signature is over these, never a re-serialization. */
   rawBody: Buffer | undefined;
   /** Reads one request header. */
   header: (name: string) => string | undefined;

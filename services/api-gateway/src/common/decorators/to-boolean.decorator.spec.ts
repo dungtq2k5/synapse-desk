@@ -6,7 +6,7 @@ import { ToBoolean } from './to-boolean.decorator';
 /**
  * The contract every `@ToBoolean()` field depends on.
  *
- * Pins three behaviours the DTOs rely on and none of them state: `'false'` is
+ * Pins three behaviors the DTOs rely on and none of them state: `'false'` is
  * `false`, `'1'`/`'0'` are accepted, and an ABSENT key keeps its declared
  * default rather than becoming `false`.
  */

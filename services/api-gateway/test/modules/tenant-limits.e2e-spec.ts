@@ -58,7 +58,7 @@ describe('Tenant limit overrides at the HTTP boundary (e2e)', () => {
       // The security property, and the first test written for this feature.
       //
       // **A clamp would be worse than a refusal**, not merely different: it
-      // accepts a request whose intent it did not honour, and the caller has no
+      // accepts a request whose intent it did not honor, and the caller has no
       // way to learn that its 500 MB became 100. The tenant then believes it
       // raised its limit, which is exactly the belief the layering rule exists
       // to prevent anyone holding.

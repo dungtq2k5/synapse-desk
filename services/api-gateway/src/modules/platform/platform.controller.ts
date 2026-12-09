@@ -347,9 +347,9 @@ export class PlatformController {
     return this.platform.createGlobalRole(createGlobalRoleDto, context);
   }
 
-  // ---------------------------------------------------------------- The plan catalogue
+  // ---------------------------------------------------------------- The plan catalog
 
-  @ApiOperation({ summary: 'The plan catalogue' })
+  @ApiOperation({ summary: 'The plan catalog' })
   @ApiWrappedResponse(Paginated(SubscriptionPlanResponseDto))
   @ApiFilterErrors(['401'])
   @Get('plans')
@@ -392,7 +392,7 @@ export class PlatformController {
   }
 
   /**
-   * Edits the catalogue row and NOTHING else.
+   * Edits the catalog row and NOTHING else.
    *
    * Existing subscribers keep what they have until `POST plans/:id/apply`. A
    * silent fan-out on save would rewrite two hundred tenants' entitlements from

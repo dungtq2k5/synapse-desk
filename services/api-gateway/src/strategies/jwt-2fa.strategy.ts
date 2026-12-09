@@ -36,7 +36,7 @@ export class Jwt2faStrategy extends PassportStrategy(Strategy, 'jwt-2fa') {
   }
 
   validate(payload: TwoFactorJwtPayload): TwoFactorJwtPayload {
-    // Defence in depth now that the keys are separate: an access token cannot
+    // Defense in depth now that the keys are separate: an access token cannot
     // reach this point, because it is signed by a different key. Kept anyway —
     // it costs one comparison and it is what catches a future token minted from
     // the 2FA key for some other purpose.

@@ -4,10 +4,10 @@
  * Every row asserts the WHOLE envelope or the whole header set rather than a
  * status: the shape is the contract, and a gateway that answered 404 with
  * a different body would pass a status-only assertion while breaking every
- * client. Three rows pin behaviour this repository fixed only days ago —
+ * client. Three rows pin behavior this repository fixed only days ago —
  * a transport failure's fixed message (gap 38), the per-tier
  * `Access-Control-Expose-Headers` (gap 39) and `/metrics`' `scheduled_job`
- * label (gap 37) — so the harness records the fixed behaviour, not the bug.
+ * label (gap 37) — so the harness records the fixed behavior, not the bug.
  */
 
 import { status as GrpcStatus } from '@grpc/grpc-js';

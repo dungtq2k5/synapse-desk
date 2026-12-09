@@ -32,7 +32,7 @@ export class AssignmentsService {
 
   /**
    * The same service method as {@link assign} — the two differ by the
-   * permission the route requires, not by behaviour.
+   * permission the route requires, not by behavior.
    */
   async reassign(
     ticketId: string,

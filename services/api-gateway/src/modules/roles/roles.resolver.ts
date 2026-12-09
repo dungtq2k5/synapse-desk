@@ -26,7 +26,7 @@ import type { GqlContext } from '../../common/graphql/loaders/loaders.factory';
 /**
  * `Query.role`, `Query.roles`, `Query.permissions`, and the `permissions` edge.
  *
- * The composition this serves is the role editor: a role and the catalogue it
+ * The composition this serves is the role editor: a role and the catalog it
  * grants from, in one round trip instead of three.
  *
  * **`Role.users` is deliberately absent.** It would need a
@@ -86,34 +86,34 @@ export class RolesResolver {
   @Query(() => [PermissionResponseGqlDto], {
     name: 'permissions',
     description:
-      'The full permission catalogue, including retired codes. Retired ones ' +
+      'The full permission catalog, including retired codes. Retired ones ' +
       'are still held by roles and can never be granted again (ADR 0038).',
   })
   @RequirePermission('role.read')
-  async permissionCatalogue(
+  async permissionCatalog(
     @CurrentUser() context: RequestContext,
     @Context() { loaders }: GqlContext,
   ): Promise<PermissionResponseGqlDto[]> {
     // Through the loader rather than the service, so a query asking for both
-    // this and `role { permissions }` fetches the catalogue once.
+    // this and `role { permissions }` fetches the catalog once.
     return (await loaders.permissions.load(context.organizationId ?? '')) ?? [];
   }
 
   /**
-   * `Role.permissions` — the codes resolved against the catalogue.
+   * `Role.permissions` — the codes resolved against the catalog.
    *
    * The edge exists for ONE field: `isRetired`. A role holding a retired code
    * renders identically to one holding a live code when all the client has is
    * `permissionCodes`, and the role editor is exactly the panel that a
    * retired-code fix elsewhere did not reach.
    *
-   * Filtered here rather than fetched per role, because the catalogue is one
+   * Filtered here rather than fetched per role, because the catalog is one
    * list: the loader makes a page of roles one call, and the filter is a lookup
    * over a few dozen entries.
    */
   @ResolveField(() => [PermissionResponseGqlDto], {
     description:
-      'This role’s permissions, resolved against the catalogue so a retired ' +
+      'This role’s permissions, resolved against the catalog so a retired ' +
       'code can be told from a live one. `permissionCodes` is the same set, flat.',
   })
   async permissions(
@@ -121,13 +121,13 @@ export class RolesResolver {
     @CurrentUser() context: RequestContext,
     @Context() { loaders }: GqlContext,
   ): Promise<PermissionResponseGqlDto[]> {
-    // Keyed on the TENANT, not the role: the catalogue is one list per tenant,
+    // Keyed on the TENANT, not the role: the catalog is one list per tenant,
     // and every role in a page shares it. Passing the role id would make the
     // loader's memo per-role and reinstate the N calls it exists to collapse.
-    const catalogue =
+    const catalog =
       (await loaders.permissions.load(context.organizationId ?? '')) ?? [];
     const held = new Set<string>(role.permissionCodes);
 
-    return catalogue.filter((permission) => held.has(permission.code));
+    return catalog.filter((permission) => held.has(permission.code));
   }
 }
