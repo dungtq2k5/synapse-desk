@@ -4,6 +4,7 @@ import {
   MIN_PAGE_CHARACTERS,
   rowTruncationMarker,
   type OcrLanguage,
+  type FileExtension,
 } from '@synapsedesk/contracts';
 import { MAX_OCR_PAGES, OcrService, type OcrFailure } from './ocr.service';
 import { assertOfficeZipFits } from './office-zip';
@@ -126,7 +127,7 @@ export class DocumentParserService {
    */
   async parse(
     bytes: Buffer,
-    fileType: string,
+    fileType: FileExtension,
     /**
      * ISO 639-1 codes for OCR.
      *
@@ -167,7 +168,7 @@ export class DocumentParserService {
 
   private async extract(
     bytes: Buffer,
-    fileType: string,
+    fileType: FileExtension,
   ): Promise<ParsedPage[]> {
     switch (fileType) {
       // No `pdf` arm: `parse()` returns above before reaching this. There was

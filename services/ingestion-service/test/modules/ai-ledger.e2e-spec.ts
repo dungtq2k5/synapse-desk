@@ -17,6 +17,7 @@ import {
   NotificationPriority,
   quotaCounterKey,
   quotaThresholdEventId,
+  systemContext,
 } from '@synapsedesk/contracts';
 import { readHttpStatusHint } from '@synapsedesk/core';
 import { JetStreamPublisher } from '@synapsedesk/nest-common';
@@ -43,6 +44,11 @@ import {
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
 import { faultInjector } from '@synapsedesk/testing/fault';
 import { expectRpc } from '@synapsedesk/testing/rpc';
+import {
+  packRequestContext,
+  type RecordGenerationRequest,
+} from '@synapsedesk/grpc-proto';
+import { AiLedgerGrpcController } from '../../src/modules/ai-ledger/ai-ledger-grpc.controller';
 
 describe('The AI ledger and quota gate (e2e)', () => {
   // Every injected fault in this file is registered here and restored in an
@@ -588,6 +594,52 @@ describe('The AI ledger and quota gate (e2e)', () => {
 
       const row = await fx.prisma.aiGeneration.findFirstOrThrow();
       expect(row.userId).toBeNull();
+    });
+  });
+
+  // ------------------------------------------------ the RPC rag-service calls
+
+  describe('recordGeneration, as rag-service sends it', () => {
+    const send = (overrides: Partial<RecordGenerationRequest> = {}) =>
+      fx.moduleRef.get(AiLedgerGrpcController).recordGeneration(
+        {
+          organizationId: tenant.organizationId,
+          purpose: AiGenerationPurpose.CHAT_ANSWER,
+          modelName: GENERATION_MODEL_BY_TIER.FAST,
+          promptTokens: 1_000,
+          completionTokens: 500,
+          latencyMs: 10,
+          status: AiGenerationStatus.SUCCESS,
+          retrievedChunkIds: [],
+          citedChunkIds: [],
+          attachmentCount: 0,
+          ...overrides,
+        },
+        packRequestContext(systemContext(tenant.organizationId)),
+      );
+
+    it('1. **refuses a status this build does not know**, naming the field', async () => {
+      // The status decides billing, so it can't be guessed.
+      const refused = Promise.resolve().then(() =>
+        send({ status: 'REFUNDED' }),
+      );
+      await expectRpc(refused, status.INVALID_ARGUMENT);
+      await expect(refused).rejects.toThrow("in field 'status'");
+      expect(await fx.prisma.aiGeneration.count()).toBe(0);
+    });
+
+    it('2. **records a purpose this build does not know as sent**, logged at error', async () => {
+      // The money is already spent: losing the row would lose the spend.
+      const error = faults.spy(Logger.prototype, 'error');
+
+      send({ purpose: 'TRANSLATE' });
+      await waitForRows(1);
+
+      const row = await fx.prisma.aiGeneration.findFirstOrThrow();
+      expect(row.purpose).toBe('TRANSLATE');
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("Unknown generation purpose 'TRANSLATE'"),
+      );
     });
   });
 

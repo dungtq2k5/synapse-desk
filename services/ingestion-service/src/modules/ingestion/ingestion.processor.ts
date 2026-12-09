@@ -134,7 +134,7 @@ class DocumentTooComplex extends Error {
  * is the cheap half of the scanned-PDF detection that OCR would complete.
  */
 class NoExtractableText extends Error {
-  constructor(fileType: string) {
+  constructor(fileType: DocumentFileType) {
     super(
       fileType === 'pdf'
         ? // **The advice changed because the system changed.**

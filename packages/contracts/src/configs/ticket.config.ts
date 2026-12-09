@@ -348,6 +348,13 @@ export const AI_ELIGIBLE_MIME_TYPES = [
 ] as const satisfies readonly AllowedAttachmentMimeType[];
 export type AiEligibleMimeType = (typeof AI_ELIGIBLE_MIME_TYPES)[number];
 
+/** Whether a stored content type is one the model reads as bytes. */
+export function isAiEligibleMimeType(
+  value: string,
+): value is AiEligibleMimeType {
+  return AI_ELIGIBLE_MIME_TYPES.some((type) => type === value);
+}
+
 /**
  * How many attachment bytes one message may send to the model.
  *
@@ -517,6 +524,13 @@ export const PARSE_ELIGIBLE_MIME_TYPES = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ] as const satisfies readonly AllowedAttachmentMimeType[];
 export type ParseEligibleMimeType = (typeof PARSE_ELIGIBLE_MIME_TYPES)[number];
+
+/** Whether a stored content type is one confirm extracts text from. */
+export function isParseEligibleMimeType(
+  value: string,
+): value is ParseEligibleMimeType {
+  return PARSE_ELIGIBLE_MIME_TYPES.some((type) => type === value);
+}
 
 /**
  * Rows kept from ONE sheet of a workbook.

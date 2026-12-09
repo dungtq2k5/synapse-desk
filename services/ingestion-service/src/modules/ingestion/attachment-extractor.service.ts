@@ -5,8 +5,8 @@ import {
   CHARACTER_TRUNCATION_MARKER,
   sectionTruncationMarker,
   MAX_EXTRACTED_TEXT_CHARS,
-  PARSE_ELIGIBLE_MIME_TYPES,
   extensionFor,
+  isParseEligibleMimeType,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { DocumentParserService } from './document-parser.service';
@@ -67,7 +67,7 @@ export class AttachmentExtractorService {
     mimeType: string,
     organizationId: string,
   ): Promise<{ markdown: string; truncated: boolean }> {
-    if (!(PARSE_ELIGIBLE_MIME_TYPES as readonly string[]).includes(mimeType)) {
+    if (!isParseEligibleMimeType(mimeType)) {
       // INVALID_ARGUMENT, not an empty success. `''` is a real answer — "this
       // parsed to nothing" — and handing it back for a type nobody can parse
       // would make the two indistinguishable in the caller's column.

@@ -79,8 +79,9 @@ export class QdrantService implements OnApplicationBootstrap {
       url: this.configService.getOrThrow<string>('QDRANT_URL'),
       checkCompatibility: false,
     });
-    const provider =
-      this.configService.get<AiProvider>('AI_EMBEDDING_PROVIDER') ?? 'gemini';
+    const provider = this.configService.getOrThrow<AiProvider>(
+      'AI_EMBEDDING_PROVIDER',
+    );
     this.model = MODELS_BY_PROVIDER[provider].embeddingModel;
     this.collection = collectionAlias(this.model);
   }

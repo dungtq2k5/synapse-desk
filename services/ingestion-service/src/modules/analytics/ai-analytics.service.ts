@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import {
-  AiGenerationPurpose,
   addAiStats,
   AiStatSums,
   AnalyticsGranularity,
@@ -40,17 +39,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
 import { toIsoDay } from '@synapsedesk/core';
-
-// `ReadonlySet<string>` but BUILT from enum members, and both halves matter:
-// `row.purpose` is a Prisma `VarChar` so `has()` must take a string, while a
-// renamed enum member still fails to compile here. Typing the Set as the enum
-// would force a cast; string literals would silently match no row and report an
-// empty-retrieval rate of zero for a tenant whose rate is not zero.
-/** The purposes that ANSWER a question — the only ones an empty retrieval means anything for. */
-const ANSWERING_PURPOSES: ReadonlySet<string> = new Set([
-  AiGenerationPurpose.CHAT_ANSWER,
-  AiGenerationPurpose.DRAFT,
-]);
+import { ANSWERING_PURPOSES } from '../../common/configs/ingestion.config';
 
 /** A rollup row with its dimensions. */
 type AiDailyRow = AiStatSums & {
@@ -339,7 +328,10 @@ export class AiAnalyticsService {
  * ingestion volume rather than corpus coverage.
  */
 function answeringOnly(rows: AiDailyRow[]): AiDailyRow[] {
-  return rows.filter((row) => ANSWERING_PURPOSES.has(row.purpose));
+  // `row.purpose` is a Prisma `VarChar`, compared member by member: no cast.
+  return rows.filter((row) =>
+    ANSWERING_PURPOSES.some((purpose) => String(purpose) === row.purpose),
+  );
 }
 
 function sumAll(rows: AiStatSums[]): AiStatSums {

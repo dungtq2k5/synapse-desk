@@ -9,6 +9,7 @@ import {
   ticketMessageGroupKey,
   TicketStatus,
   AnswerStatus,
+  AiGenerationOutcome as Outcome,
 } from '@synapsedesk/contracts';
 import {
   E2eFixture,
@@ -1458,7 +1459,7 @@ describe('Ticket messages & attachments (e2e)', () => {
     beforeEach(() => {
       recordOutcome = jest
         .spyOn(fx.moduleRef.get(LedgerClientService), 'recordOutcome')
-        .mockResolvedValue('ACCEPTED');
+        .mockResolvedValue(Outcome.ACCEPTED);
     });
 
     it('1. records the outcome against the GENERATION the agent sent', async () => {

@@ -241,10 +241,3 @@ export function resolveAiSettings(
     ),
   };
 }
-
-/** Narrows an untrusted string to a tier, falling back to the default. */
-export function asAiModelTier(value: string | null | undefined): AiModelTier {
-  return AI_MODEL_TIERS.includes(value as AiModelTier)
-    ? (value as AiModelTier)
-    : DEFAULT_AI_MODEL_TIER;
-}

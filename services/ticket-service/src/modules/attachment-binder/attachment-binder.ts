@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
-import { PARSE_ELIGIBLE_MIME_TYPES } from '@synapsedesk/contracts';
+import { isParseEligibleMimeType } from '@synapsedesk/contracts';
 import type { CallerContext } from '@synapsedesk/contracts';
 import type { NewAttachment } from '@synapsedesk/grpc-proto';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
@@ -132,7 +132,7 @@ export class AttachmentBinder {
     mimeType: string,
     context: CallerContext,
   ): Promise<string | null> {
-    if (!(PARSE_ELIGIBLE_MIME_TYPES as readonly string[]).includes(mimeType)) {
+    if (!isParseEligibleMimeType(mimeType)) {
       return null;
     }
 

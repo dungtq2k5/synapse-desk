@@ -404,8 +404,7 @@ async function main(): Promise<void> {
       checkCompatibility: false,
     });
     const reembed = new Reembed(context.get(PrismaService), qdrant);
-    const configured =
-      config.get<AiProvider>('AI_EMBEDDING_PROVIDER') ?? 'gemini';
+    const configured = config.getOrThrow<AiProvider>('AI_EMBEDDING_PROVIDER');
 
     if (args.drop) {
       await reembed.drop(args.drop, configured);

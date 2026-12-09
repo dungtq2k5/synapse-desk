@@ -15,12 +15,14 @@ import {
   OLLAMA_MODEL_DIGESTS,
   QDRANT_COLLECTION,
   QDRANT_MODEL_METADATA_KEY,
-  asAiModelTier,
   collectionAlias,
   clampAiSetting,
   resolveAiSettings,
   AI_MODELS,
   type AiModel,
+  QUOTA_COUNTER_TTL_SECONDS,
+  AI_GENERATION_PURPOSES,
+  AI_GENERATION_STATUSES,
 } from '@synapsedesk/contracts';
 import {
   assertPricingTableCovers,
@@ -50,6 +52,8 @@ describe('B AI settings (unit)', () => {
       }
     >;
     defaultProviders: Record<string, string>;
+    quotaCounterTtlSeconds: number;
+    aiGeneration: { purposes: string[]; statuses: string[] };
     ollamaModelDigests: Record<string, string>;
     modelPricing: Record<string, unknown>;
     qdrant: {
@@ -171,17 +175,6 @@ describe('B AI settings (unit)', () => {
   });
 
   describe('tier narrowing', () => {
-    it('9. Falls back to the default tier for an UNKNOWN value', () => {
-      // The tier arrives from another service's column. A typo or a value from
-      // a newer deployment must degrade to the cheap tier, never to undefined
-      // — which would index the mapping to `undefined` and hand a model name
-      // of `undefined` to the pricing table.
-      expect(asAiModelTier('NONSENSE')).toBe(DEFAULT_AI_MODEL_TIER);
-      expect(asAiModelTier(null)).toBe(DEFAULT_AI_MODEL_TIER);
-      expect(asAiModelTier(undefined)).toBe(DEFAULT_AI_MODEL_TIER);
-      expect(asAiModelTier('QUALITY')).toBe('QUALITY');
-    });
-
     it('10. Maps EVERY tier to a model, so no tier resolves to undefined', () => {
       for (const tier of AI_MODEL_TIERS) {
         expect(typeof GENERATION_MODEL_BY_TIER[tier]).toBe('string');
@@ -208,6 +201,12 @@ describe('B AI settings (unit)', () => {
       expect(DEFAULT_AI_MODEL_TIER).toBe(contract.defaultTier);
       expect(AI_RETRIEVAL_DEFAULTS).toEqual(contract.retrievalDefaults);
       expect(AI_SETTINGS_CLAMPS).toEqual(contract.clamps);
+    });
+
+    it('11a. Pins the quota counter TTL and the ledger vocabularies rag-service sends', () => {
+      expect(QUOTA_COUNTER_TTL_SECONDS).toBe(contract.quotaCounterTtlSeconds);
+      expect(AI_GENERATION_PURPOSES).toEqual(contract.aiGeneration.purposes);
+      expect(AI_GENERATION_STATUSES).toEqual(contract.aiGeneration.statuses);
     });
 
     it('12. Produces settings identical to the contract for EVERY tier', () => {

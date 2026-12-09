@@ -6,6 +6,7 @@ import {
   EMBEDDING_MODEL,
   GENERATION_MODEL_BY_TIER,
   MODEL_PRICING,
+  DEFAULT_AI_PROVIDERS,
 } from '@synapsedesk/contracts';
 import { AiSettingsService } from './ai-settings.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
@@ -33,7 +34,13 @@ describe('B AiSettingsService (unit)', () => {
       providers: [
         AiSettingsService,
         { provide: AuthReferenceService, useValue: authReference },
-        { provide: ConfigService, useValue: new ConfigService({}) },
+        {
+          provide: ConfigService,
+          // What Joi supplies at boot when the variable is unset.
+          useValue: new ConfigService({
+            AI_EMBEDDING_PROVIDER: DEFAULT_AI_PROVIDERS.embedding,
+          }),
+        },
       ],
     }).compile();
 
@@ -132,19 +139,6 @@ describe('B AiSettingsService (unit)', () => {
       expect(quality.generationModel).not.toBe(fast.generationModel);
       expect(quality.embeddingModel).toBe(fast.embeddingModel);
       expect(quality.cheapModel).toBe(fast.cheapModel);
-    });
-
-    it('14. Degrades an UNKNOWN tier value to the cheap one', async () => {
-      // The column can carry a value written by a newer deployment. Indexing
-      // the mapping to `undefined` would hand a model name of `undefined` to
-      // the pricing table, which throws — on a user's question.
-      authReference.getAiModelTier.mockResolvedValue('PLATINUM');
-
-      const settings = await service.settingsFor(ORG_A);
-
-      expect(settings.generationModel).toBe(
-        GENERATION_MODEL_BY_TIER[DEFAULT_AI_MODEL_TIER],
-      );
     });
   });
 

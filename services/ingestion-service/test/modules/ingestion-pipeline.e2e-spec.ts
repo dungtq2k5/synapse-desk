@@ -2292,9 +2292,10 @@ describe('The ingestion pipeline (e2e)', () => {
       const config = fx.moduleRef.get(ConfigService);
       const local = new QdrantService(
         {
-          getOrThrow: (key: string) => config.getOrThrow<string>(key),
-          get: (key: string) =>
-            key === 'AI_EMBEDDING_PROVIDER' ? 'ollama' : config.get(key),
+          getOrThrow: (key: string) =>
+            key === 'AI_EMBEDDING_PROVIDER'
+              ? 'ollama'
+              : config.getOrThrow<string>(key),
         } as unknown as ConfigService,
         {
           unscoped: () => ({

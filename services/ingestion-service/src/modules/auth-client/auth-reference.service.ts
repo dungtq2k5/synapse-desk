@@ -22,6 +22,7 @@ import {
   MAX_DOCUMENT_BYTES,
   MAX_DOCUMENTS_PER_TENANT,
   systemContext,
+  type AiModelTier,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 
@@ -319,7 +320,7 @@ export class AuthReferenceService implements OnModuleInit {
    * rather than money, and refusing the request outright would take AI down
    * for every tenant whenever auth-service hiccuped.
    */
-  async getAiModelTier(context: CallerContext): Promise<string> {
+  async getAiModelTier(context: CallerContext): Promise<AiModelTier> {
     try {
       const organization = await firstValueFrom(
         this.organizationService

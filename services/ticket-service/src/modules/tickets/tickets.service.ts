@@ -388,7 +388,7 @@ export class TicketsService {
       occurredAt: new Date().toISOString(),
       ticketNumber: Number(ticket.ticketNumber),
       authorId: ticket.authorId,
-      source: ticket.source as TicketSource,
+      source: data.source,
       title: ticket.title,
     });
 

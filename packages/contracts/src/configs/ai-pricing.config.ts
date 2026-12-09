@@ -342,3 +342,12 @@ export type BudgetDecision =
       spentMicros: bigint;
       limitMicros: bigint;
     };
+
+/**
+ * How long a tenant's AI spend counter lives in Redis: 70 days, comfortably
+ * longer than any monthly cycle, so the live counter can't expire, and short
+ * enough that keys for cycles nobody reads again don't accumulate. The cycle
+ * is in the key, so expiry is cleanup, not correctness. rag-service writes the
+ * same key; both sides are pinned to `ai-settings.contract.json`.
+ */
+export const QUOTA_COUNTER_TTL_SECONDS = 70 * 24 * 60 * 60;

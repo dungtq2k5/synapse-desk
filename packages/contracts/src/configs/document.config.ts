@@ -303,6 +303,13 @@ export enum AiGenerationPurpose {
 
 export const AI_GENERATION_PURPOSES = Object.values(AiGenerationPurpose);
 
+/** Whether a purpose sent by another service is one this build knows. */
+export function isAiGenerationPurpose(
+  value: string,
+): value is AiGenerationPurpose {
+  return AI_GENERATION_PURPOSES.some((purpose) => String(purpose) === value);
+}
+
 /**
  * A FAILED call still consumed prompt tokens and still cost money.
  *
@@ -313,6 +320,15 @@ export enum AiGenerationStatus {
   SUCCESS = 'SUCCESS',
   FAILED = 'FAILED',
   CANCELLED = 'CANCELLED',
+}
+
+export const AI_GENERATION_STATUSES = Object.values(AiGenerationStatus);
+
+/** Whether a status sent by another service is one this build knows. */
+export function isAiGenerationStatus(
+  value: string,
+): value is AiGenerationStatus {
+  return AI_GENERATION_STATUSES.some((status) => String(status) === value);
 }
 
 /** Drafts only, written after the fact when the agent acts (or a sweep gives up). */
