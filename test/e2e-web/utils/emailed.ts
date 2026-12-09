@@ -21,7 +21,12 @@ async function withAuthDb<T>(work: (prisma: AuthPrisma) => Promise<T>) {
   }
 }
 
-/** auth-service's `hashCode`: salted scrypt, its parameters in the string. */
+/**
+ * auth-service's `hashCode`: salted scrypt, its parameters in the string.
+ * Copied from `services/auth-service/src/common/utils/crypto.ts`, whose
+ * parameters it must match: importing that file would load nest-common (Nest
+ * included) into every Playwright worker that touches this one.
+ */
 function hashCode(code: string): string {
   const salt = randomBytes(16);
   const key = scryptSync(code, salt, 32, { N: 16_384, r: 8, p: 1 });

@@ -23,6 +23,7 @@ import {
   OPS_PACKAGE_NAMES,
   OPS_PROTO_PATHS,
   READINESS_SERVICE,
+  packRequestContext,
 } from '@synapsedesk/grpc-proto';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { AppModule } from '../src/app.module';
@@ -89,9 +90,10 @@ describe('gRPC wire contract (e2e)', () => {
     ) => void;
 
     return new Promise((resolve) => {
-      const metadata = new Metadata();
-      metadata.set('ip_address', '203.0.113.1');
-      metadata.set('user_agent', 'contract-test');
+      const metadata = packRequestContext({
+        ip: '203.0.113.1',
+        userAgent: 'contract-test',
+      });
 
       // Without this, a single hung stub blocks the whole sweep — 60+ RPCs
       // across six `it()` blocks — with nothing but jest's own 120s timeout to
@@ -343,9 +345,10 @@ describe('gRPC wire contract (e2e)', () => {
         callback: (error: (Error & { code?: number }) | null) => void,
       ) => void;
 
-      const metadata = new Metadata();
-      metadata.set('ip_address', '203.0.113.1');
-      metadata.set('user_agent', 'contract-test');
+      const metadata = packRequestContext({
+        ip: '203.0.113.1',
+        userAgent: 'contract-test',
+      });
 
       fn.call(client, {}, metadata, (error) => resolve({ code: error?.code }));
     });

@@ -18,6 +18,11 @@ import {
   WebhookDisabledCode,
   PERMISSION_CODES,
   SYSTEM_ROLE_PERMISSIONS,
+  NOTIFICATION_TYPE_VALUES,
+  type PermissionCode,
+  SystemRoleName,
+  type AuditAction,
+  type AuditResourceType,
 } from '@synapsedesk/contracts';
 import type { Page, Route } from '@playwright/test';
 
@@ -134,41 +139,45 @@ export const DEPARTMENTS: DepartmentResponseDto[] = [
 const role = (
   id: string,
   name: string,
-  codes: readonly string[],
+  codes: readonly PermissionCode[],
   userAssigned: number,
   description: string | null = null,
-): RoleResponseDto =>
-  ({
-    id,
-    name,
-    description,
-    isSystemRole: description === null,
-    userAssigned,
-    permissionCodes: [...codes],
-    createdAt: '2026-01-10T09:00:00.000Z',
-    updatedAt: '2026-10-01T09:00:00.000Z',
-  }) as RoleResponseDto;
+): RoleResponseDto => ({
+  id,
+  name,
+  description,
+  isSystemRole: description === null,
+  userAssigned,
+  permissionCodes: [...codes],
+  createdAt: '2026-01-10T09:00:00.000Z',
+  updatedAt: '2026-10-01T09:00:00.000Z',
+});
 
 export const ROLES: RoleResponseDto[] = [
   role(
     'r-admin',
     'Org Admin',
-    SYSTEM_ROLE_PERMISSIONS['Org Admin' as never],
+    SYSTEM_ROLE_PERMISSIONS[SystemRoleName.ORG_ADMIN],
     1,
   ),
   role(
     'r-km',
     'Knowledge Manager',
-    SYSTEM_ROLE_PERMISSIONS['Knowledge Manager' as never],
+    SYSTEM_ROLE_PERMISSIONS[SystemRoleName.KNOWLEDGE_MANAGER],
     2,
   ),
   role(
     'r-agent',
     'Support Agent (Tier 2)',
-    SYSTEM_ROLE_PERMISSIONS['Support Agent (Tier 2)' as never],
+    SYSTEM_ROLE_PERMISSIONS[SystemRoleName.SUPPORT_AGENT],
     6,
   ),
-  role('r-end', 'End User', SYSTEM_ROLE_PERMISSIONS['End User' as never], 9),
+  role(
+    'r-end',
+    'End User',
+    SYSTEM_ROLE_PERMISSIONS[SystemRoleName.END_USER],
+    9,
+  ),
   role(
     'r-billing',
     'Billing Lead',
@@ -440,18 +449,10 @@ const endpoint = (
   updatedAt: '2026-10-01T09:00:00.000Z',
 });
 
+/** Every type, in the order production lists them (`GET …/webhook-endpoints/types`). */
 export const EVENT_TYPES: WebhookEndpointResponseDto['eventTypes'] = [
-  'ticket.assigned',
-  'ticket.reassigned',
-  'ticket.escalated',
-  'ticket.status_changed',
-  'ticket.message_created',
-  'quota.threshold',
-  'limit.threshold',
-  'billing.payment_failed',
-  'billing.plan_changed',
-  'webhook.endpoint_disabled',
-];
+  ...NOTIFICATION_TYPE_VALUES,
+].sort(); // NOSONAR: plain code-point order, as the gateway sorts them
 
 export const ENDPOINTS: WebhookEndpointResponseDto[] = [
   endpoint(
@@ -539,30 +540,29 @@ export const DELIVERIES: WebhookDeliveryResponseDto[] = [
 const entry = (
   id: string,
   userId: string | null,
-  action: string,
-  resourceType: string | null,
+  action: `${AuditAction}`,
+  resourceType: `${AuditResourceType}` | null,
   resourceId: string | null,
   createdAt: string,
   metadata: Record<string, unknown> = {},
   names: { actor?: string; resource?: string } = {},
-): AuditLogResponseDto =>
-  ({
-    id,
-    organizationId: 'org',
-    userId,
-    action,
-    resourceType,
-    resourceId,
-    // As the gateway names them: the people, and the auth-owned resources.
-    actorName: names.actor ?? null,
-    resourceName: names.resource ?? null,
-    ipAddress: userId ? '81.2.69.142' : null,
-    userAgent: userId
-      ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/141.0.0.0'
-      : null,
-    metadata,
-    createdAt,
-  }) as AuditLogResponseDto;
+): AuditLogResponseDto => ({
+  id,
+  organizationId: 'org',
+  userId,
+  action,
+  resourceType,
+  resourceId,
+  // As the gateway names them: the people, and the auth-owned resources.
+  actorName: names.actor ?? null,
+  resourceName: names.resource ?? null,
+  ipAddress: userId ? '81.2.69.142' : null,
+  userAgent: userId
+    ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/141.0.0.0'
+    : null,
+  metadata,
+  createdAt,
+});
 
 /** The log the deck draws, newest first; the times are fixed days. */
 export function auditEntries(viewer: string): AuditLogResponseDto[] {

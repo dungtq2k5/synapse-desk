@@ -31,14 +31,14 @@ import {
   UserSummary,
   UserSummaryResponse,
   MessageAnswerStatus,
+  toProtoTimestamp,
 } from '@synapsedesk/grpc-proto';
 
 /** protobuf's Timestamp: seconds + nanos, never a JS Date. */
 export function timestamp(date: Date = new Date()): ProtoTimestamp {
-  return {
-    seconds: Math.floor(date.getTime() / 1000),
-    nanos: (date.getTime() % 1000) * 1_000_000,
-  };
+  const stamp = toProtoTimestamp(date);
+  if (!stamp) throw new Error('toProtoTimestamp answered nothing for a Date');
+  return stamp;
 }
 
 export function wireUser(overrides: Partial<UserResponse> = {}): UserResponse {
