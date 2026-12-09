@@ -21480,16 +21480,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -21505,6 +21495,16 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt", "fileSizeBytes", "title"]
             }
           },
           {
@@ -21922,16 +21922,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "detectedAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -21939,6 +21929,16 @@
               "default": "ASC",
               "type": "string",
               "enum": ["ASC", "DESC"]
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "detectedAt",
+              "type": "string",
+              "enum": ["detectedAt"]
             }
           },
           {
@@ -28097,16 +28097,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -28114,6 +28104,16 @@
               "default": "ASC",
               "type": "string",
               "enum": ["ASC", "DESC"]
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt", "status"]
             }
           },
           {
@@ -43219,16 +43219,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -43244,6 +43234,16 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt"]
             }
           }
         ],
@@ -51235,16 +51235,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -51260,6 +51250,16 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt"]
             }
           }
         ],
@@ -52863,16 +52863,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -52888,6 +52878,16 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt", "rating"]
             }
           },
           {
@@ -53380,16 +53380,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -53397,6 +53387,16 @@
               "default": "ASC",
               "type": "string",
               "enum": ["ASC", "DESC"]
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["action", "createdAt"]
             }
           },
           {
@@ -54523,16 +54523,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -54540,6 +54530,16 @@
               "default": "ASC",
               "type": "string",
               "enum": ["ASC", "DESC"]
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["action", "createdAt"]
             }
           },
           {
@@ -59601,16 +59601,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "updatedAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -59626,6 +59616,16 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "updatedAt",
+              "type": "string",
+              "enum": ["title", "updatedAt"]
             }
           }
         ],

@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -12,6 +12,9 @@ import {
   FEEDBACK_RATINGS,
   FeedbackRating,
   MAX_MESSAGE_CONTENT_LENGTH,
+  FEEDBACK_SORTABLE_FIELDS,
+  type FeedbackSortableField,
+  DEFAULT_SEARCH,
 } from '@synapsedesk/contracts';
 import { trimIfString } from '@synapsedesk/core';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
@@ -60,7 +63,17 @@ export class SubmitFeedbackDto {
   readonly citationAccurate?: boolean;
 }
 
-export class ListFeedbackQueryDto extends SearchPaginationDto {
+export class ListFeedbackQueryDto extends OmitType(SearchPaginationDto, [
+  'sortBy',
+] as const) {
+  @OptionalNonNull()
+  @IsString()
+  @IsIn(FEEDBACK_SORTABLE_FIELDS)
+  // The plugin derives `required` from TypeScript optionality, so a defaulted
+  // field needs this to be documented as optional.
+  @ApiPropertyOptional()
+  readonly sortBy: FeedbackSortableField = DEFAULT_SEARCH.SORT_BY;
+
   // Published explicitly for the reason `SubmitFeedbackDto.rating` is: the
   // plugin can't map `1 | -1`, so the filter was missing from the document and
   // a client generated from it couldn't send one.

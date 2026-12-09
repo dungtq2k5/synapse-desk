@@ -1,5 +1,5 @@
 import { MARKDOWN_FIELD_CONTRACT } from '../../../../common/config/markdown-contract.config';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -23,12 +23,25 @@ import {
   MAX_MESSAGE_CONTENT_LENGTH,
   MAX_OBJECT_PATH_LENGTH,
   type AllowedAttachmentMimeType,
+  TICKET_MESSAGE_SORTABLE_FIELDS,
+  type TicketMessageSortableField,
+  DEFAULT_SEARCH,
 } from '@synapsedesk/contracts';
 import { trimIfString } from '@synapsedesk/core';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
 
-export class ListMessagesQueryDto extends SearchPaginationDto {}
+export class ListMessagesQueryDto extends OmitType(SearchPaginationDto, [
+  'sortBy',
+] as const) {
+  @OptionalNonNull()
+  @IsString()
+  @IsIn(TICKET_MESSAGE_SORTABLE_FIELDS)
+  // The plugin derives `required` from TypeScript optionality, so a defaulted
+  // field needs this to be documented as optional.
+  @ApiPropertyOptional()
+  readonly sortBy: TicketMessageSortableField = DEFAULT_SEARCH.SORT_BY;
+}
 
 export class CreateMessageDto {
   @IsString()

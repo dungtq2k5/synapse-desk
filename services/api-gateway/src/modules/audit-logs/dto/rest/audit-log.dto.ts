@@ -1,11 +1,14 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsObject, IsUUID } from 'class-validator';
+import { IsIn, IsObject, IsUUID, IsString } from 'class-validator';
 import { ISO_DATE_PATTERN } from '../../../../common/config/dto.config';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
   AUDIT_ACTIONS,
   AuditAction,
   AuditResourceType,
+  AUDIT_LOG_SORTABLE_FIELDS,
+  type AuditLogSortableField,
+  DEFAULT_SEARCH,
 } from '@synapsedesk/contracts';
 import { PaginationDto } from '../../../../common/dto/rest/pagination.dto';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
@@ -21,7 +24,17 @@ import { PublishedMatches } from '../../../../common/decorators/published-valida
 // Extending `PaginationDto` makes the parameter a 400 naming the property
 // rather than a silent no-op. Part of the pre-client clearing — see
 // `PaginationDto`.
-export class ListAuditLogsQueryDto extends PaginationDto {
+export class ListAuditLogsQueryDto extends OmitType(PaginationDto, [
+  'sortBy',
+] as const) {
+  @OptionalNonNull()
+  @IsString()
+  @IsIn(AUDIT_LOG_SORTABLE_FIELDS)
+  // The plugin derives `required` from TypeScript optionality, so a defaulted
+  // field needs this to be documented as optional.
+  @ApiPropertyOptional()
+  readonly sortBy: AuditLogSortableField = DEFAULT_SEARCH.SORT_BY;
+
   // `@IsIn` is load-bearing, not decoration: an unrecognized value maps to the
   // proto's UNSPECIFIED, which the service reads as "no filter" -- so
   // `?action=SOME_FUTURE_ACTION` would return EVERYTHING and read as a match.

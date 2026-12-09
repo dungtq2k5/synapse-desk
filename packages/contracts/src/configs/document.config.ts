@@ -609,6 +609,19 @@ export type DocumentFlagSortableField =
 export type DocumentChunkSortableField =
   (typeof DOCUMENT_CHUNK_SORTABLE_FIELDS)[number];
 
+/** What the tenant may sort an ingestion-job worklist by. */
+export const INGESTION_JOB_SORTABLE_FIELDS = ['createdAt', 'status'] as const;
+export type IngestionJobSortableField =
+  (typeof INGESTION_JOB_SORTABLE_FIELDS)[number];
+
+/** What an end user may sort the help centre by. */
+export const KNOWLEDGE_ARTICLE_SORTABLE_FIELDS = [
+  'updatedAt',
+  'title',
+] as const;
+export type KnowledgeArticleSortableField =
+  (typeof KNOWLEDGE_ARTICLE_SORTABLE_FIELDS)[number];
+
 // ---------------------------------------------------------------- The ingestion queue
 
 /**

@@ -20,6 +20,7 @@ import {
   IngestionWaitingReason,
   RESUMABLE_INGESTION_STATUSES,
   asDocumentFileType,
+  INGESTION_JOB_SORTABLE_FIELDS,
 } from '@synapsedesk/contracts';
 import { requireTenant } from '@synapsedesk/nest-common';
 import {
@@ -32,10 +33,6 @@ import { documentVisibility } from '../../common/document-visibility';
 import { asConcurrentIngestion } from '../../common/live-ingestion-job';
 import { setStatusUnlessLive } from '../../common/live-version';
 import { toIngestionJobResponse } from './ingestion-job.mapper';
-
-/** What the tenant may sort a job worklist by. */
-// Local rather than in `packages/contracts`: one consumer, and §3.1 says a second has to exist or be imminent before a constant moves.
-const INGESTION_JOB_SORTABLE_FIELDS = ['createdAt', 'status'] as const;
 
 /** The statuses retry accepts once the source's queue entry is discarded. */
 const RETRYABLE_INGESTION_STATUSES = new Set<IngestionJobStatus>([

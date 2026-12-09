@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -34,6 +34,11 @@ import {
   DOCUMENT_FILE_TYPES,
   type DocumentFileType,
   SORT_ORDER_OPTIONS,
+  DOCUMENT_SORTABLE_FIELDS,
+  type DocumentSortableField,
+  DEFAULT_SEARCH,
+  DOCUMENT_FLAG_SORTABLE_FIELDS,
+  type DocumentFlagSortableField,
 } from '@synapsedesk/contracts';
 import {
   normalizeStringArray,
@@ -237,7 +242,17 @@ export class SetDocumentDepartmentsDto {
   readonly departmentIds!: string[];
 }
 
-export class ListDocumentsQueryDto extends SearchPaginationDto {
+export class ListDocumentsQueryDto extends OmitType(SearchPaginationDto, [
+  'sortBy',
+] as const) {
+  @OptionalNonNull()
+  @IsString()
+  @IsIn(DOCUMENT_SORTABLE_FIELDS)
+  // The plugin derives `required` from TypeScript optionality, so a defaulted
+  // field needs this to be documented as optional.
+  @ApiPropertyOptional()
+  readonly sortBy: DocumentSortableField = DEFAULT_SEARCH.SORT_BY;
+
   @OptionalNonNull()
   @IsIn(DOCUMENT_STATUSES)
   readonly status?: DocumentStatus;
@@ -296,12 +311,20 @@ export class ResolveDocumentFlagDto {
  * the same answer this DTO already gives an unknown flag type. Part of the
  * pre-client clearing — see `PaginationDto`.
  */
-export class ListDocumentFlagsQueryDto extends PaginationDto {
+export class ListDocumentFlagsQueryDto extends OmitType(PaginationDto, [
+  'sortBy',
+] as const) {
   // `detectedAt`, because the base default is `createdAt` and the service
   // allowlists exactly one sortable column here. Left unoverridden, a request
   // with NO query parameters at all — every default call from the UI — would
   // 400.
-  override sortBy: string = 'detectedAt';
+  @OptionalNonNull()
+  @IsString()
+  @IsIn(DOCUMENT_FLAG_SORTABLE_FIELDS)
+  // The plugin derives `required` from TypeScript optionality, so a defaulted
+  // field needs this to be documented as optional.
+  @ApiPropertyOptional()
+  readonly sortBy: DocumentFlagSortableField = 'detectedAt';
 
   @OptionalNonNull()
   // A single `?type=UNCITED` arrives as a string, not an array. Normalising
