@@ -19,6 +19,8 @@ describe('sessions', () => {
 
   const ORGANIZATION = 'ffffffff-1111-4111-8111-ffffffffffff';
   const USER = 'ffffffff-2222-4222-8222-ffffffffffff';
+  /** Two accounts remembered on this browser, as the gateway writes the cookie. */
+  const DEVICE_TOKENS = `${'a'.repeat(43)}.${'b'.repeat(43)}`;
 
   const accessCookie = () =>
     sign(
@@ -144,7 +146,7 @@ describe('sessions', () => {
   );
 
   rowFor('Sessions')(
-    "**`revoke` clears every session cookie plus the device-token cookie when the family was the caller's own**",
+    "**`revoke` clears every session cookie and keeps the device-token cookie when the family was the caller's own**",
     async () => {
       const id = '11111111-9999-4999-8999-111111111111';
       peers.auth
@@ -155,7 +157,9 @@ describe('sessions', () => {
         'DELETE',
         `${API}/auth/sessions/${id}`,
         {
-          headers: headers('refresh-xyz'),
+          headers: {
+            cookie: `${headers('refresh-xyz').cookie}; ${GATEWAY_ENV.DEVICE_TOKEN_NAME}=${DEVICE_TOKENS}`,
+          },
         },
       );
 
@@ -164,16 +168,21 @@ describe('sessions', () => {
         message: 'Session revoked',
         data: { revokedCount: 2 },
       });
+      // The device cookie may list other accounts' tokens, so the browser keeps
+      // it: the response names only the four session cookies, each expired.
       const names = response.setCookie.map((line) => line.split('=')[0]);
+      expect(names).toHaveLength(4);
       expect(names).toEqual(
         expect.arrayContaining([
           GATEWAY_ENV.JWT_ACCESS_NAME,
           GATEWAY_ENV.JWT_REFRESH_NAME,
           GATEWAY_ENV.JWT_2FA_NAME,
           GATEWAY_ENV.TENANT_SELECTION_NAME,
-          GATEWAY_ENV.DEVICE_TOKEN_NAME,
         ]),
       );
+      for (const line of response.setCookie) {
+        expect(line).toMatch(/Max-Age=0|Expires=/);
+      }
       const [call] = peers.auth.calls('SessionService/RevokeSession');
       expect(call.request).toMatchObject({
         sessionId: id,
