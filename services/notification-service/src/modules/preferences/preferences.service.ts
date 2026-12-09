@@ -4,11 +4,11 @@ import { status } from '@grpc/grpc-js';
 import {
   CallerContext,
   DigestMode,
-  NOTIFICATION_TYPE_VALUES,
   NotificationChannel,
   PREFERENCE_CHANNELS,
-  PREFERENCE_WILDCARD_TYPE,
   PreferenceSource,
+  type PreferenceType,
+  PREFERENCE_TYPE_VALUES,
 } from '@synapsedesk/contracts';
 import { requireActor, requireTenant } from '@synapsedesk/nest-common';
 import {
@@ -55,10 +55,9 @@ export class PreferencesService {
   async list(context: CallerContext): Promise<ListPreferencesResponse> {
     const userId = requireActor(context);
 
-    const types = [PREFERENCE_WILDCARD_TYPE, ...NOTIFICATION_TYPE_VALUES];
     const items: PreferenceResponse[] = [];
 
-    for (const type of types) {
+    for (const type of PREFERENCE_TYPE_VALUES) {
       for (const channel of PREFERENCE_CHANNELS) {
         const resolved = await this.resolver.resolveOne(
           userId,
@@ -142,13 +141,9 @@ export class PreferencesService {
    * arrives because nothing ever resolves against that string. Refusing it is
    * the only outcome that tells them.
    */
-  private validateType(type: string): string {
-    if (
-      type === PREFERENCE_WILDCARD_TYPE ||
-      (NOTIFICATION_TYPE_VALUES as string[]).includes(type)
-    ) {
-      return type;
-    }
+  private validateType(type: string): PreferenceType {
+    const match = PREFERENCE_TYPE_VALUES.find((value) => value === type);
+    if (match) return match;
 
     throw new RpcException({
       code: status.INVALID_ARGUMENT,

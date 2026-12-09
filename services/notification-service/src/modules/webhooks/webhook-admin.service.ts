@@ -10,6 +10,7 @@ import {
   type CallerContext,
   type NotificationType,
   type NodeEnv,
+  isNotificationType,
 } from '@synapsedesk/contracts';
 import {
   auditChanges,
@@ -244,12 +245,22 @@ export class WebhookAdminService {
     context: CallerContext,
   ): Promise<TestWebhookEndpointResponse> {
     const current = await this.load(endpointId, context);
+    // The first subscribed type this build knows: a stored one can have been
+    // retired by a later build.
+    const type = current.eventTypes.find(isNotificationType);
+    if (!type) {
+      throw new RpcException({
+        code: status.FAILED_PRECONDITION,
+        message:
+          'This endpoint subscribes to no event type this version knows. Edit its event types, then send the test again.',
+      });
+    }
 
     const payload: WebhookEventPayload = {
       id: `test:${current.id}:${Date.now()}`,
       // A real member of the vocabulary, so a receiver's type switch sees a
       // value it will see again. The `data` flag is what marks it synthetic.
-      type: current.eventTypes[0] as NotificationType,
+      type,
       occurredAt: new Date().toISOString(),
       organizationId: current.organizationId,
       resourceType: null,
@@ -414,9 +425,7 @@ export class WebhookAdminService {
       });
     }
 
-    return [
-      ...new Set(mapped.map((entry) => entry.domain as NotificationType)),
-    ];
+    return [...new Set(mapped.flatMap((entry) => entry.domain ?? []))];
   }
 }
 

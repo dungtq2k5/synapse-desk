@@ -25,4 +25,7 @@ export const WEB_ROUTES = {
   resetPassword: '/reset-password',
   verifyEmail: '/verify-email',
   acceptInvitation: '/invitations/accept',
+  billingSettings: '/settings/billing',
+  /** A ticket by its number, as a notification links it. */
+  ticket: (ticketNumber: number) => `/tickets/${ticketNumber}`,
 } as const;

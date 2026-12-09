@@ -797,4 +797,41 @@ describe('Outbound webhooks (e2e)', () => {
     await expectRpc(admin.get(id, stranger), status.NOT_FOUND);
     await expectRpc(admin.rotateSecret(id, stranger), status.NOT_FOUND);
   });
+
+  it('8f. **a test send uses the first subscribed type this build knows**', async () => {
+    openHatch();
+    const { id } = await endpointAt();
+    // A type a later build retired sits first, as a stored row can hold it.
+    await fx.prisma.webhookEndpoint.update({
+      where: { id },
+      data: {
+        eventTypes: ['ticket.retired', NOTIFICATION_TYPES.ticketAssigned],
+      },
+    });
+
+    await expect(admin.test(id, context)).resolves.toMatchObject({
+      delivered: true,
+    });
+    expect(received).toHaveLength(1);
+    expect(JSON.parse(received[0].body)).toMatchObject({
+      type: NOTIFICATION_TYPES.ticketAssigned,
+      data: { test: true },
+    });
+  });
+
+  it('8g. **a test send with no type this build knows is refused, readably**', async () => {
+    openHatch();
+    const { id } = await endpointAt();
+    await fx.prisma.webhookEndpoint.update({
+      where: { id },
+      data: { eventTypes: ['ticket.retired'] },
+    });
+
+    const refused = admin.test(id, context);
+    await expectRpc(refused, status.FAILED_PRECONDITION);
+    await expect(refused).rejects.toThrow(
+      'This endpoint subscribes to no event type this version knows.',
+    );
+    expect(received).toHaveLength(0);
+  });
 });

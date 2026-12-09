@@ -10,7 +10,7 @@ import {
 import { formatErrorMsg, NATS_CLIENT } from '@synapsedesk/nest-common';
 
 /** What `persist()` decided, so the publisher can pick `created` vs `updated`. */
-type PersistOutcome = {
+export type PersistOutcome = {
   kind: 'created' | 'grouped' | 'duplicate';
   notificationId: string | null;
 };

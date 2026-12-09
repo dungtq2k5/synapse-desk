@@ -6,6 +6,7 @@ import {
   NOTIFICATION_TYPES,
   NotificationPriority,
   NotificationResourceType,
+  WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import { JetStreamPublisher, formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -109,7 +110,7 @@ export class DunningService {
         occurredAt: new Date(event.created * 1000).toISOString(),
         resourceType: NotificationResourceType.ORGANIZATION,
         resourceId: organizationId,
-        actionUrl: '/settings/billing',
+        actionUrl: WEB_ROUTES.billingSettings,
         data: {
           nextAttempt,
           amountDue: invoice.amount_due,

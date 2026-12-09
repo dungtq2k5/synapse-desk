@@ -11,6 +11,7 @@ import {
   TERMINAL_TICKET_STATUSES,
   TicketStatus,
   type TicketPattern,
+  WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { InAppNotificationService } from './in-app-notification.service';
@@ -336,7 +337,7 @@ function ticketTarget(ticketId: string, ticketNumber: number) {
   return {
     resourceType: NotificationResourceType.TICKET,
     resourceId: ticketId,
-    actionUrl: `/tickets/${ticketNumber}`,
+    actionUrl: WEB_ROUTES.ticket(ticketNumber),
     data: { ticketId, ticketNumber },
   };
 }

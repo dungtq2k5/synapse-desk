@@ -8,6 +8,7 @@ import {
   NotificationResourceType,
   QUOTA_ALERT_THRESHOLDS,
   quotaThresholdEventId,
+  WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg, JetStreamPublisher } from '@synapsedesk/nest-common';
 import { QUOTA_REDIS } from './quota-counter.service';
@@ -137,7 +138,7 @@ export class QuotaAlertService {
         // Straight to the page where the plan can actually be changed. A
         // warning that does not link to the fix is a warning people read and
         // then have to go looking.
-        actionUrl: '/settings/billing',
+        actionUrl: WEB_ROUTES.billingSettings,
         data: { threshold },
       };
 

@@ -313,11 +313,27 @@ export type NotificationType =
 export const NOTIFICATION_TYPE_VALUES: NotificationType[] =
   Object.values(NOTIFICATION_TYPES);
 
+/**
+ * Whether a stored value is a notification type this build knows. A later
+ * build can retire one, so an unknown stored type is expected.
+ *
+ * @example isNotificationType('ticket.assigned') // true
+ */
+export function isNotificationType(value: unknown): value is NotificationType {
+  return (NOTIFICATION_TYPE_VALUES as unknown[]).includes(value);
+}
+
 /** The catch-all key in `notification_preferences` — RDM Table 25. */
 export const PREFERENCE_WILDCARD_TYPE = '*';
 
 /** A preference row's type: one notification type, or every one (`*`). */
 export type PreferenceType = NotificationType | typeof PREFERENCE_WILDCARD_TYPE;
+
+/** Every preference type, the wildcard first. */
+export const PREFERENCE_TYPE_VALUES: readonly PreferenceType[] = [
+  PREFERENCE_WILDCARD_TYPE,
+  ...NOTIFICATION_TYPE_VALUES,
+];
 
 export enum NotificationPriority {
   /**

@@ -8,6 +8,7 @@ import {
   NOTIFICATION_TYPES,
   NotificationPriority,
   NotificationResourceType,
+  WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import {
   formatErrorMsg,
@@ -105,7 +106,7 @@ export class BillingEventPublisher {
         occurredAt,
         resourceType: NotificationResourceType.ORGANIZATION,
         resourceId: organizationId,
-        actionUrl: '/settings/billing',
+        actionUrl: WEB_ROUTES.billingSettings,
       };
 
       this.jetstream.publish(

@@ -8,6 +8,8 @@ import {
   PreferenceSource,
   systemContext,
   type CallerContext,
+  type PreferenceType,
+  asMember,
 } from '@synapsedesk/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 import { isWithinQuietHours } from './quiet-hours';
@@ -16,7 +18,7 @@ import { isWithinQuietHours } from './quiet-hours';
 export type ResolveInput = {
   userId: string;
   organizationId: string;
-  type: string;
+  type: PreferenceType;
   channel: NotificationChannel;
   priority: NotificationPriority;
   /** From the recipient read. Absent = no quiet hours configured. */
@@ -43,7 +45,7 @@ export type ResolveDecision =
  * was never on reads as a no-op.
  */
 export type ResolvedPreference = {
-  type: string;
+  type: PreferenceType;
   channel: NotificationChannel;
   isEnabled: boolean;
   digest: DigestMode;
@@ -121,7 +123,7 @@ export class PreferenceResolver {
   /** One (type, channel) pair, walked down the three levels. */
   async resolveOne(
     userId: string,
-    type: string,
+    type: PreferenceType,
     channel: NotificationChannel,
     context: CallerContext,
   ): Promise<ResolvedPreference> {
@@ -144,7 +146,11 @@ export class PreferenceResolver {
         type,
         channel,
         isEnabled: exact.isEnabled,
-        digest: exact.digest as DigestMode,
+        digest: asMember(
+          Object.values(DigestMode),
+          exact.digest,
+          'digest mode',
+        ),
         source: PreferenceSource.EXPLICIT,
       };
     }
@@ -155,7 +161,11 @@ export class PreferenceResolver {
         type,
         channel,
         isEnabled: wildcard.isEnabled,
-        digest: wildcard.digest as DigestMode,
+        digest: asMember(
+          Object.values(DigestMode),
+          wildcard.digest,
+          'digest mode',
+        ),
         source: PreferenceSource.WILDCARD,
       };
     }

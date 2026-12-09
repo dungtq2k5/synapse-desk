@@ -43,6 +43,15 @@ it.each([
   expect(existsSync(page)).toBe(true);
 });
 
+it('serves the billing settings and a ticket, where a notification links', () => {
+  const app = join(__dirname, '../app/(app)');
+  expect(existsSync(join(app, WEB_ROUTES.billingSettings, 'page.tsx'))).toBe(
+    true,
+  );
+  expect(WEB_ROUTES.ticket(1042)).toBe('/tickets/1042');
+  expect(existsSync(join(app, 'tickets/[ticketId]/page.tsx'))).toBe(true);
+});
+
 describe('afterSignIn', () => {
   const status = (pending: boolean) =>
     ok({ pending, target: null, expiresAt: null, attemptsRemaining: 5 });
