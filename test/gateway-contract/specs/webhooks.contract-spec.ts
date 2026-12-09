@@ -69,7 +69,7 @@ describe('webhooks', () => {
       async () => {
         peers.auth
           .on('BillingService/HandleStripeWebhook')
-          .reply({ status: 'applied' });
+          .reply({ status: 'PROCESSED' });
         const body = '{"id":"evt_1","type":"invoice.paid"}';
 
         const response = await postRaw(`${API}/webhooks/stripe`, body, {
@@ -78,7 +78,7 @@ describe('webhooks', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toMatchObject({
-          data: { received: true, status: 'applied' },
+          data: { received: true, status: 'PROCESSED' },
         });
         const [call] = peers.auth.calls('BillingService/HandleStripeWebhook');
         expect(call.request.signature).toBe('t=1,v1=abc');

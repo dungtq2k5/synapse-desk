@@ -34,7 +34,7 @@ export class JobHealthResponseDto {
    */
   degraded!: boolean;
   /** Which legs could not be reached, so a partial answer is legible as one. */
-  unavailable!: string[];
+  unavailable!: GrpcPeer[];
 }
 
 /** What a manual run or backfill produced. */

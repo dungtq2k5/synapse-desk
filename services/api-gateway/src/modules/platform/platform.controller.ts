@@ -31,6 +31,7 @@ import {
   CreateGlobalRoleDto,
   CreatePlatformOrganizationDto,
   ListPlatformOrganizationsQueryDto,
+  ListGlobalRolesQueryDto,
   ListPlatformUsersQueryDto,
   OffboardOrganizationDto,
   ResetBillingCycleDto,
@@ -329,7 +330,7 @@ export class PlatformController {
   @Get('roles')
   listGlobalRoles(
     @CurrentUser() context: RequestContext,
-    @Query() query: ListPlatformUsersQueryDto,
+    @Query() query: ListGlobalRolesQueryDto,
   ): Promise<PaginationResponseDto<RoleResponseDto>> {
     return this.platform.listGlobalRoles(query, context);
   }

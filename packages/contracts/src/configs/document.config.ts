@@ -12,6 +12,7 @@ import {
   UNKNOWN_EXTENSION,
   type MimeType,
 } from './mime.config';
+import { asMember } from '../vocabulary';
 
 /** `documents.status` — the ingestion pipeline's view of a document. */
 export enum DocumentStatus {
@@ -579,11 +580,7 @@ export const DOCUMENT_FILE_TYPES: readonly DocumentFileType[] = [
  * @example asDocumentFileType('pdf') // 'pdf'
  */
 export function asDocumentFileType(value: string): DocumentFileType {
-  if (!(DOCUMENT_FILE_TYPES as readonly string[]).includes(value)) {
-    throw new Error(`Unknown document file type '${value}'`);
-  }
-
-  return value as DocumentFileType;
+  return asMember(DOCUMENT_FILE_TYPES, value, 'document file type');
 }
 
 export const DOCUMENT_SORTABLE_FIELDS = [

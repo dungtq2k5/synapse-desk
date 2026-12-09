@@ -32350,45 +32350,13 @@
             }
           },
           {
-            "name": "searchTerm",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "sortBy",
             "required": false,
             "in": "query",
             "schema": {
               "default": "createdAt",
               "type": "string",
-              "enum": [
-                "createdAt",
-                "email",
-                "fullName",
-                "lastLoginAt",
-                "updatedAt"
-              ]
-            }
-          },
-          {
-            "name": "includeDeleted",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": false,
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "organizationId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
+              "enum": ["createdAt", "name", "updatedAt", "userAssigned"]
             }
           }
         ],
@@ -63270,15 +63238,29 @@
       "ResendWebhookAcknowledgementResponseDto": {
         "type": "object",
         "properties": {
-          "received": {
-            "type": "boolean"
-          },
           "outcome": {
             "type": "string",
-            "description": "What became of the mail, for Resend's delivery log."
+            "description": "What became of the mail, for Resend's delivery log.",
+            "enum": [
+              "DUPLICATE",
+              "MESSAGE_APPENDED",
+              "SELF_ADDRESSED",
+              "SENDER_NOT_PERMITTED",
+              "TENANT_INACTIVE",
+              "TICKET_CREATED",
+              "UNROUTABLE_ADDRESS",
+              "fetch_failed",
+              "ignored_event",
+              "invalid_payload",
+              "no_raw_body",
+              "rejected_signature"
+            ]
+          },
+          "received": {
+            "type": "boolean"
           }
         },
-        "required": ["received", "outcome"]
+        "required": ["outcome", "received"]
       },
       "InvitationResponseDto": {
         "type": "object",
@@ -63891,7 +63873,53 @@
           "permissionCodes": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "analytics.read",
+                "audit.export",
+                "audit.read",
+                "department.create",
+                "department.delete",
+                "department.member.assign",
+                "department.read",
+                "department.update",
+                "document.create",
+                "document.delete",
+                "document.read",
+                "document.reindex",
+                "document.share",
+                "document.update",
+                "organization.delete",
+                "organization.read",
+                "organization.update",
+                "role.create",
+                "role.delete",
+                "role.permission.assign",
+                "role.read",
+                "role.update",
+                "ticket.ai.use",
+                "ticket.assign",
+                "ticket.assign.self",
+                "ticket.create",
+                "ticket.delete",
+                "ticket.escalate",
+                "ticket.export",
+                "ticket.message.moderate",
+                "ticket.read.all",
+                "ticket.reassign",
+                "ticket.resolve",
+                "ticket.update",
+                "user.2fa.reset",
+                "user.create",
+                "user.delete",
+                "user.invite",
+                "user.lock",
+                "user.read",
+                "user.role.assign",
+                "user.session.read",
+                "user.session.revoke",
+                "user.update"
+              ]
             }
           }
         },
@@ -65915,10 +65943,11 @@
             "type": "number"
           },
           "evaluatedDimensions": {
-            "description": "Which limits this run actually checked.\n\nA dimension absent from the list was NOT evaluated, and `overLimitCount`\nsays nothing about it — render it as unknown rather than as zero affected.",
             "type": "array",
+            "description": "Which limits this run actually checked.\n\nA dimension absent from the list was NOT evaluated, and `overLimitCount`\nsays nothing about it — render it as unknown rather than as zero affected.",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": ["documents", "seats", "storage"]
             }
           }
         },
@@ -66118,6 +66147,7 @@
             "description": "The AI allowance a month, in millionths of a US dollar (1000000 is\n$1.00), charged by what each AI request costs. Not tokens, whatever the\nname says."
           },
           "aiModelTier": {
+            "enum": ["FAST", "QUALITY"],
             "type": "string"
           },
           "maxDocumentBytes": {
@@ -66359,14 +66389,26 @@
       "PlatformMetricsResponseDto": {
         "type": "object",
         "properties": {
-          "totalOrganizations": {
-            "type": "number"
-          },
           "organizationsByStatus": {
             "type": "object",
-            "additionalProperties": {
-              "type": "number"
-            }
+            "properties": {
+              "PENDING_ONBOARDING": {
+                "type": "number"
+              },
+              "ACTIVE": {
+                "type": "number"
+              },
+              "SUSPENDED_PAST_DUE": {
+                "type": "number"
+              },
+              "FROZEN": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "totalOrganizations": {
+            "type": "number"
           },
           "totalUsers": {
             "type": "number"
@@ -66392,8 +66434,8 @@
           }
         },
         "required": [
-          "totalOrganizations",
           "organizationsByStatus",
+          "totalOrganizations",
           "totalUsers",
           "activeUsers",
           "pendingInvitations",
@@ -66406,18 +66448,30 @@
       "FinanceTenantCountsResponseDto": {
         "type": "object",
         "properties": {
-          "total": {
-            "type": "number"
-          },
           "byStatus": {
             "type": "object",
-            "additionalProperties": {
-              "type": "number"
+            "description": "Keyed by status, so a new status needs no new field.\n\n**`ACTIVE` here is not `activeSubscriptions` below.** The Stripe status\nmapping folds `trialing` into `ACTIVE`, and the revenue estimate counts\n`status: 'active'` subscriptions only. Two populations, one adjective —\nsubtracting one from the other produces a number that means nothing.",
+            "properties": {
+              "PENDING_ONBOARDING": {
+                "type": "number"
+              },
+              "ACTIVE": {
+                "type": "number"
+              },
+              "SUSPENDED_PAST_DUE": {
+                "type": "number"
+              },
+              "FROZEN": {
+                "type": "number"
+              }
             },
-            "description": "Keyed by status, so a new status needs no new field.\n\n**`ACTIVE` here is not `activeSubscriptions` below.** The Stripe status\nmapping folds `trialing` into `ACTIVE`, and the revenue estimate counts\n`status: 'active'` subscriptions only. Two populations, one adjective —\nsubtracting one from the other produces a number that means nothing."
+            "additionalProperties": false
+          },
+          "total": {
+            "type": "number"
           }
         },
-        "required": ["total", "byStatus"]
+        "required": ["byStatus", "total"]
       },
       "FinancePlanMixResponseDto": {
         "type": "object",
@@ -66486,7 +66540,15 @@
           "unavailableReason": {
             "type": "string",
             "nullable": true,
-            "description": "Present exactly when `available` is false."
+            "description": "Present exactly when `available` is false.",
+            "enum": [
+              null,
+              "active subscriptions span more than one currency",
+              "an active subscription uses pricing this estimate cannot normalize",
+              "billing is not configured on this deployment",
+              "the revenue snapshot could not be read",
+              "the revenue snapshot has not been computed yet"
+            ]
           },
           "estimatedMrr": {
             "type": "number",
@@ -66509,10 +66571,11 @@
             "description": "When the JOB read Stripe — never when this endpoint answered."
           },
           "excludes": {
-            "description": "The caveats, traveling with the number.\n\nOn the wire deliberately: a field called `mrr` gets quoted in a meeting,\nand a caveat that lives in a document nobody opens beside the chart is not\na caveat. Present on every response, including the ones with no number.",
             "type": "array",
+            "description": "The caveats, traveling with the number.\n\nOn the wire deliberately: a field called `mrr` gets quoted in a meeting,\nand a caveat that lives in a document nobody opens beside the chart is not\na caveat. Present on every response, including the ones with no number.",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": ["discounts", "past_due", "trials"]
             }
           }
         },
@@ -66663,10 +66726,18 @@
             "description": "True when ANY expected job is unhealthy — the single field a monitor can\nalert on without knowing the job list."
           },
           "unavailable": {
-            "description": "Which legs could not be reached, so a partial answer is legible as one.",
             "type": "array",
+            "description": "Which legs could not be reached, so a partial answer is legible as one.",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "auth-service",
+                "ingestion-service",
+                "notification-service",
+                "rag-service",
+                "storage-service",
+                "ticket-service"
+              ]
             }
           }
         },
@@ -68583,7 +68654,15 @@
         "properties": {
           "source": {
             "type": "string",
-            "description": "Which leg failed, by service name."
+            "description": "Which leg failed, by service name.",
+            "enum": [
+              "auth-service",
+              "ingestion-service",
+              "notification-service",
+              "rag-service",
+              "storage-service",
+              "ticket-service"
+            ]
           },
           "reason": {
             "type": "string"
@@ -70413,15 +70492,23 @@
       "StripeWebhookAcknowledgementResponseDto": {
         "type": "object",
         "properties": {
-          "received": {
-            "type": "boolean"
-          },
           "status": {
             "type": "string",
-            "description": "What became of the event, for Stripe's delivery log."
+            "description": "What became of the event, for Stripe's delivery log; `''` for an ignored type.",
+            "enum": [
+              "",
+              "FAILED",
+              "PROCESSED",
+              "SKIPPED_DUPLICATE",
+              "SKIPPED_PINNED",
+              "SKIPPED_STALE"
+            ]
+          },
+          "received": {
+            "type": "boolean"
           }
         },
-        "required": ["received", "status"]
+        "required": ["status", "received"]
       },
       "LivenessResponseDto": {
         "type": "object",

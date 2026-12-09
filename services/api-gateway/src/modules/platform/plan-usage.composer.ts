@@ -1,6 +1,7 @@
 import {
   PLAN_LIMIT_DIMENSIONS,
   type OverLimitItem,
+  type PlanLimitDimension,
 } from '@synapsedesk/contracts';
 import { exceedsLimit } from '@synapsedesk/core';
 import type { ApplyPlanResponseDto } from './dto/rest/platform-response.dto';
@@ -11,7 +12,10 @@ import { overLimitText } from '../billing/plan-change.guard';
  * The dimensions ingestion answers. Everything else in
  * `PLAN_LIMIT_DIMENSIONS` is auth's, and auth already reported its own.
  */
-const INGESTION_DIMENSIONS = ['storage', 'documents'] as const;
+const INGESTION_DIMENSIONS = [
+  'storage',
+  'documents',
+] as const satisfies readonly PlanLimitDimension[];
 
 /**
  * Folds ingestion's usage into the projection auth computed.

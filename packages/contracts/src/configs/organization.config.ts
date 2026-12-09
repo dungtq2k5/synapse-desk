@@ -1,3 +1,5 @@
+import { asMember } from '../vocabulary';
+
 /**
  * @file The tenant lifecycle: what each `organizations.status` permits, and which
  * transitions between them are legal.
@@ -32,6 +34,25 @@ export enum OrgStatus {
  */
 export function isOrgStatus(value: unknown): value is OrgStatus {
   return (Object.values(OrgStatus) as unknown[]).includes(value);
+}
+
+/** Organizations counted by status, keyed only by statuses this build knows. */
+export type OrgStatusCounts = Partial<Record<OrgStatus, number>>;
+
+/**
+ * Counts off the wire keyed by status, or an error naming a status this build
+ * doesn't know.
+ *
+ * @example toOrgStatusCounts({ ACTIVE: 3 }) // { ACTIVE: 3 }
+ */
+export function toOrgStatusCounts(
+  counts: Record<string, number>,
+): OrgStatusCounts {
+  for (const status of Object.keys(counts)) {
+    asMember(Object.values(OrgStatus), status, 'organization status');
+  }
+
+  return counts;
 }
 
 /**

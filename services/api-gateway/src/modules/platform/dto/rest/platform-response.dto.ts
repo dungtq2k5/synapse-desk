@@ -10,7 +10,10 @@ import {
   OVER_LIMIT_DIMENSIONS,
   type AiModelTier,
   type OverLimitDimension,
+  type PlanLimitDimension,
+  type OrgStatusCounts,
 } from '@synapsedesk/contracts';
+import { ORG_STATUS_COUNTS_SCHEMA } from '../../../../common/config/dto.config';
 
 export class PlatformOrganizationResponseDto {
   readonly organization!: OrganizationResponseDto;
@@ -92,7 +95,8 @@ export class OffboardResponseDto {
 
 export class PlatformMetricsResponseDto {
   readonly totalOrganizations!: number;
-  readonly organizationsByStatus!: Record<string, number>;
+  @ApiProperty(ORG_STATUS_COUNTS_SCHEMA)
+  readonly organizationsByStatus!: OrgStatusCounts;
   readonly totalUsers!: number;
   readonly activeUsers!: number;
   readonly pendingInvitations!: number;
@@ -142,7 +146,7 @@ export class SubscriptionPlanResponseDto {
    * name says.
    */
   readonly monthlyAiTokenBudget!: number;
-  readonly aiModelTier!: string;
+  readonly aiModelTier!: AiModelTier;
   readonly maxDocumentBytes!: number;
   readonly maxAttachmentBytes!: number;
   readonly maxDocumentUploads!: number;
@@ -203,7 +207,7 @@ export class ApplyPlanResponseDto {
    * A dimension absent from the list was NOT evaluated, and `overLimitCount`
    * says nothing about it — render it as unknown rather than as zero affected.
    */
-  readonly evaluatedDimensions!: string[];
+  readonly evaluatedDimensions!: PlanLimitDimension[];
 }
 
 export class DeletePlanResponseDto {

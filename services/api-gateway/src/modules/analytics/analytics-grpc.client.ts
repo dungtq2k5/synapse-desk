@@ -29,13 +29,14 @@ import {
   ResponseTimesResponse,
   SatisfactionResponse,
   VolumeResponse,
+  type GrpcPeer,
 } from '@synapsedesk/grpc-proto';
 import { RequestContext } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
 
 /** What a failed leg reports back, so the caller can mark it unavailable. */
-export type LegFailure = { source: string; reason: string };
+export type LegFailure = { source: GrpcPeer; reason: string };
 
 /** What {@link AnalyticsGrpcClient.tryLeg} resolves to: the value, or why not. */
 export type LegResult<T> = { value: T } | { failure: LegFailure };
@@ -202,7 +203,7 @@ export class AnalyticsGrpcClient
    * status; here it is caught, and the request still answers 200.
    */
   async tryLeg<T>(
-    source: string,
+    source: GrpcPeer,
     produce: () => Promise<T>,
   ): Promise<LegResult<T>> {
     try {

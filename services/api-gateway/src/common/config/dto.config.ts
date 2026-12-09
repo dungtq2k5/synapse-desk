@@ -1,3 +1,6 @@
+import { OrgStatus } from '@synapsedesk/contracts';
+import { type ApiPropertyOptions } from '@nestjs/swagger';
+
 /**
  * @file Bounds for REQUEST DTOs, and nothing else.
  *
@@ -401,3 +404,15 @@ export const MAX_PLAN_PRICES = 12;
 export const STRIPE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 export { ISO_DATE_PATTERN } from '@synapsedesk/contracts';
+
+/**
+ * The OpenAPI shape of an {@link OrgStatusCounts}: one optional count per
+ * status, so a generated client is keyed by the statuses.
+ */
+export const ORG_STATUS_COUNTS_SCHEMA: ApiPropertyOptions = {
+  type: 'object',
+  properties: Object.fromEntries(
+    Object.values(OrgStatus).map((status) => [status, { type: 'number' }]),
+  ),
+  additionalProperties: false,
+};

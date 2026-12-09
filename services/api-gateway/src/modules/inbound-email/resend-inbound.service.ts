@@ -14,7 +14,7 @@ import { MetricsRegistry } from '../metrics/metrics.registry';
 import { MAX_INBOUND_BODY_LENGTH } from '../../common/config/dto.config';
 import { VALIDATION_PIPE_OPTIONS } from '../../common/config/validation.config';
 import { InboundEmailDto } from './dto/rest/inbound-email.dto';
-import { InboundEmailService } from './inbound-email.service';
+import { InboundEmailService, InboundOutcome } from './inbound-email.service';
 import {
   RESEND_INBOUND_CLIENT,
   type ResendInboundClient,
@@ -58,7 +58,10 @@ export type ResendWebhookDelivery = {
 export const MAX_SOURCE_URL_LENGTH = 2_084;
 
 /** The response body of every 200. */
-export type ResendWebhookAck = { received: true; outcome: string };
+export type ResendWebhookAck = {
+  received: true;
+  outcome: ResendWebhookOutcome | InboundOutcome;
+};
 
 /**
  * Turns one Resend `email.received` delivery into an `accept()` call.
@@ -287,11 +290,11 @@ export class ResendInboundService {
     }
   }
 
-  private count(outcome: string): void {
+  private count(outcome: ResendWebhookOutcome | InboundOutcome): void {
     this.metrics.inboundEmailWebhook.inc({ outcome });
   }
 
-  private ok(outcome: string): ResendWebhookAck {
+  private ok(outcome: ResendWebhookOutcome | InboundOutcome): ResendWebhookAck {
     this.count(outcome);
 
     return { received: true, outcome };

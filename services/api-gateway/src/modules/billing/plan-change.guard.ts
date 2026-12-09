@@ -1,8 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
-  type OverLimitDimension,
   type OverLimitItem,
   RequestContext,
+  type PlanLimitDimension,
+  OVER_LIMIT_DIMENSIONS,
+  asMember,
+  PLAN_LIMIT_DIMENSIONS,
 } from '@synapsedesk/contracts';
 import { exceedsLimit } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
@@ -23,7 +26,11 @@ export type PlanChangeVerdict =
       /** The same limits as the refusal's sentence names them. */
       sentences: string[];
     }
-  | { allowed: false; reason: 'unverifiable'; dimensions: string[] };
+  | {
+      allowed: false;
+      reason: 'unverifiable';
+      dimensions: PlanLimitDimension[];
+    };
 
 /**
  * The half of the plan-change block that only the gateway can compute.
@@ -80,7 +87,11 @@ export class PlanChangeGuard {
     // through (ADR 0044: both fields stand until the release after).
     if (preview.overLimitItems.length > 0 || preview.overLimit.length > 0) {
       const overLimit = preview.overLimitItems.map((item) => ({
-        dimension: item.dimension as OverLimitDimension,
+        dimension: asMember(
+          OVER_LIMIT_DIMENSIONS,
+          item.dimension,
+          'over-limit dimension',
+        ),
         inUse: Number(item.inUse),
         allowed: Number(item.allowed),
       }));
@@ -120,7 +131,9 @@ export class PlanChangeGuard {
       return {
         allowed: false,
         reason: 'unverifiable',
-        dimensions: preview.narrowedDimensions,
+        dimensions: preview.narrowedDimensions.map((dimension) =>
+          asMember(PLAN_LIMIT_DIMENSIONS, dimension, 'plan limit dimension'),
+        ),
       };
     }
 

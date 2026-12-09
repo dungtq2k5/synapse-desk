@@ -145,7 +145,7 @@ function formOf(plan: SubscriptionPlanResponseDto): Form {
     name: plan.name,
     stripeProductId: plan.stripeProductId ?? '',
     isActive: plan.isActive,
-    tier: (plan.aiModelTier as Form['tier']) ?? '',
+    tier: plan.aiModelTier ?? '',
     seats: String(plan.maxAgentSeats),
     storage: gbOf(plan.maxStorageBytes),
     ai: usdOf(plan.monthlyAiTokenBudget),

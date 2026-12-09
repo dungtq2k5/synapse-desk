@@ -533,9 +533,7 @@ function WhatTheyCanDo({ summary }: { summary: UserSummaryResponseDto }) {
       PERMISSION_GROUPS.map((group) => ({
         group,
         codes: (codes ?? []).filter(
-          (code) =>
-            PERMISSION_WORDS[code as keyof typeof PERMISSION_WORDS]?.group ===
-            group,
+          (code) => PERMISSION_WORDS[code]?.group === group,
         ),
       })).filter((entry) => entry.codes.length > 0),
     [codes],

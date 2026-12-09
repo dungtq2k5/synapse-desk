@@ -358,7 +358,7 @@ export const FINANCE: FinanceSnapshotResponseDto = {
     currency: 'usd',
     activeSubscriptions: 29,
     computedAt: at('2026-10-22T09:00:00'),
-    excludes: ['discounts', 'trials', 'past-due subscriptions'],
+    excludes: ['discounts', 'trials', 'past_due'],
   },
   generatedAt: at('2026-10-22T09:12:00'),
 };

@@ -332,6 +332,17 @@ export enum BillingEventSource {
 }
 
 /**
+ * Whether a status read back is one this build knows.
+ *
+ * @example isBillingEventStatus('PROCESSED') // true
+ */
+export function isBillingEventStatus(
+  value: string,
+): value is BillingEventStatus {
+  return (Object.values(BillingEventStatus) as string[]).includes(value);
+}
+
+/**
  * What happened to a Stripe webhook the system accepted.
  *
  * `SKIPPED_STALE` is the monotonic guard firing, and seeing it regularly is
@@ -399,6 +410,7 @@ export const STRIPE_STATUS_TO_ORG_STATUS: Partial<Record<string, OrgStatus>> = {
  * revenue: { estimatedMrr: 249_00, excludes: REVENUE_EXCLUSIONS }
  */
 export const REVENUE_EXCLUSIONS = ['discounts', 'trials', 'past_due'] as const;
+export type RevenueExclusion = (typeof REVENUE_EXCLUSIONS)[number];
 
 /**
  * Why the revenue section has no number.
