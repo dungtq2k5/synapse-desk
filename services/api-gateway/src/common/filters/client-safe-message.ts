@@ -44,7 +44,7 @@ export const TRANSPORT_MESSAGES: Readonly<Partial<Record<number, string>>> = {
   [GrpcStatus.DEADLINE_EXCEEDED]:
     'A service this request depends on took too long to answer. Try again shortly',
   [GrpcStatus.CANCELLED]:
-    'The request was cancelled before a service answered. Try again',
+    'The request was canceled before a service answered. Try again',
 };
 
 type GrpcError = { code: number; details?: string; message?: string };

@@ -221,7 +221,7 @@ test.describe('an answer from the AI, live', () => {
               {
                 success: true,
                 message: 'Cancelled',
-                data: { cancelled: true },
+                data: { canceled: true },
               },
             ])}`,
           );

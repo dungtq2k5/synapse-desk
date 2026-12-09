@@ -1474,9 +1474,9 @@ describe('the real-time relay (e2e)', () => {
       const cancelAck = (await author.emitWithAck(
         CLIENT_EVENTS.aiStreamCancel,
         { streamId: ack.data?.streamId },
-      )) as { data?: { cancelled?: boolean } };
+      )) as { data?: { canceled?: boolean } };
 
-      expect(cancelAck.data?.cancelled).toBe(true);
+      expect(cancelAck.data?.canceled).toBe(true);
       expect(wasUnsubscribed()).toBe(true);
       // And nothing was written: a cancelled answer is a partial answer.
       expect(fx.stubs.message.appendAiMessage).not.toHaveBeenCalled();
@@ -1650,9 +1650,9 @@ describe('the real-time relay (e2e)', () => {
       const cancelAck = (await stranger.emitWithAck(
         CLIENT_EVENTS.aiStreamCancel,
         { streamId: ack.data?.streamId },
-      )) as { data?: { cancelled?: boolean } };
+      )) as { data?: { canceled?: boolean } };
 
-      expect(cancelAck.data?.cancelled).toBe(false);
+      expect(cancelAck.data?.canceled).toBe(false);
       expect(wasUnsubscribed()).toBe(false);
     });
 

@@ -37,6 +37,7 @@ import {
   type TicketPattern,
   type DocumentPattern,
   type NotificationRealtimePattern,
+  type AiStreamCancelAckPayload,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 import { SecureGateway } from '../../common/decorators/secure-gateway.decorator';
@@ -649,7 +650,7 @@ export class RealtimeGateway
   async handleAiStreamCancel(
     @ConnectedSocket() client: Socket,
     @MessageBody() body: unknown,
-  ): Promise<WsAck<{ cancelled: boolean }>> {
+  ): Promise<WsAck<AiStreamCancelAckPayload>> {
     return this.acknowledge(client, CLIENT_EVENTS.aiStreamCancel, async () => {
       this.requireUser(client);
       await this.requireEventBudget(client, CLIENT_EVENTS.aiStreamCancel);
@@ -658,8 +659,8 @@ export class RealtimeGateway
 
       return {
         success: true,
-        message: 'Stream cancelled',
-        data: { cancelled: this.aiStreams.cancel(client, streamId) },
+        message: 'Stream canceled',
+        data: { canceled: this.aiStreams.cancel(client, streamId) },
       };
     });
   }

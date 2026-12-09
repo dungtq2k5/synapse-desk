@@ -760,7 +760,7 @@ describe('the ticket page', () => {
       socket.acks[CLIENT_EVENTS.messageSend] = () =>
         frame({ messageId: 'm-new', streamId: 's1', skippedAttachments: [] });
       socket.acks[CLIENT_EVENTS.aiStreamCancel] = () =>
-        frame({ cancelled: true });
+        frame({ canceled: true });
       await loaded();
 
       await user.type(screen.getByRole('textbox'), 'Where is my refund?');
