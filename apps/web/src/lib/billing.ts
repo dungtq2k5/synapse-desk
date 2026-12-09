@@ -6,6 +6,7 @@ import type {
 } from '@synapsedesk/api-client';
 import { type AiModelTier } from '@synapsedesk/contracts';
 import { TIER_WORDS, tierOf, tierWords } from './tier';
+import { GIB, gb, mb } from './bytes';
 
 /**
  * Billing's words and numbers (design 09): prices in the reader's locale, a
@@ -14,9 +15,6 @@ import { TIER_WORDS, tierOf, tierWords } from './tier';
  */
 
 export type Interval = 'month' | 'year';
-
-const GIB = 1024 ** 3;
-const MIB = 1024 ** 2;
 
 /** A plan's grants, as Free has them too (four) or a sold plan does (seven). */
 export type Grants = {
@@ -59,10 +57,6 @@ export function aiMoney(micros: number, locale?: string): string {
 }
 
 const count = (n: number, locale?: string) => n.toLocaleString(locale);
-/** Bytes in gigabytes, one decimal at most: `gb(5 * 1024 ** 3)` is "5 GB". */
-export const gb = (bytes: number) => `${Number((bytes / GIB).toFixed(1))} GB`;
-/** Bytes in megabytes, one decimal at most: `mb(25 * 1024 ** 2)` is "25 MB". */
-export const mb = (bytes: number) => `${Number((bytes / MIB).toFixed(1))} MB`;
 
 /** "per month" / "per year". */
 export function per(interval: string): string {

@@ -14,7 +14,7 @@ import {
   type OverLimitDimension,
 } from '@synapsedesk/contracts';
 import { dayDate, andList } from '@synapsedesk/client-logic';
-import { gb, mb } from './billing';
+import { gb, mb } from './bytes';
 import { TIER_WORDS } from './tier';
 import { isKeyOf } from './utils';
 import { type JobHealthResponseDtoUnavailableItem } from '@synapsedesk/api-client';
