@@ -47,7 +47,11 @@ import {
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useViewer } from '@/hooks/use-viewer';
-import { permissionWords, roleDescription } from '@/lib/administration';
+import {
+  permissionWords,
+  roleDescription,
+  copyRetiredText,
+} from '@/lib/administration';
 import { asSentence } from '@/lib/documents';
 import { SystemBadge } from '../badges';
 import {
@@ -60,6 +64,11 @@ import { refusalText, serverRefusal } from '../people/person-dialogs';
 import { useOrganizationName, useRoles } from '../people/shared';
 import { PageHeading, SettingsFrame } from '../settings-frame';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
+import {
+  isPermissionCode,
+  asMember,
+  PERMISSION_CODES,
+} from '@synapsedesk/contracts';
 
 const NAME_MAX = 100;
 const DESCRIPTION_MAX = 2000;
@@ -375,6 +384,16 @@ export function NewRoleDialog({
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // A retired code can't be granted again (ADR 0038): copying a role that
+  // holds one would be refused, so the person picks another or fixes that one.
+  const source = roles.find((role) => role.id === start);
+  const sourceRetired =
+    source?.permissionCodes.filter((code) => !isPermissionCode(code)) ?? [];
+  const startError =
+    source && sourceRetired.length > 0
+      ? copyRetiredText(source.name, sourceRetired)
+      : null;
+
   const create = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true);
@@ -385,8 +404,11 @@ export function NewRoleDialog({
       const created = await rolesControllerCreateV1({
         name: trimmed,
         description: description.trim() || undefined,
-        permissionCodes:
-          roles.find((role) => role.id === start)?.permissionCodes ?? [],
+        // Create is disabled while the source holds a retired code, so every
+        // code here is one of today's; one that isn't fails loud.
+        permissionCodes: (source?.permissionCodes ?? []).map((code) =>
+          asMember(PERMISSION_CODES, code, 'permission code'),
+        ),
       });
       void refresh();
       onOpenChange(false);
@@ -473,6 +495,7 @@ export function NewRoleDialog({
             id="role-start"
             label="Start from"
             description="Its permissions are ticked to begin with. You choose the rest next."
+            error={startError}
           >
             {(aria) => (
               <Select value={start} onValueChange={setStart}>
@@ -495,7 +518,11 @@ export function NewRoleDialog({
             <DialogClose asChild>
               <Button variant="outline">Cancel</Button>
             </DialogClose>
-            <Button type="submit" disabled={busy || name.trim().length < 2}>
+            <Button
+              type="submit"
+              disabled={busy || name.trim().length < 2 || Boolean(startError)}
+              aria-describedby={startError ? 'role-start-error' : undefined}
+            >
               Create role
             </Button>
           </DialogFooter>

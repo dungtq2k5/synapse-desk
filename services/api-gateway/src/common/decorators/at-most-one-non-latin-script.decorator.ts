@@ -1,5 +1,5 @@
 import { registerDecorator, ValidationOptions } from 'class-validator';
-import { NON_LATIN_OCR_LANGUAGES, OcrLanguage } from '@synapsedesk/contracts';
+import { NON_LATIN_OCR_LANGUAGES } from '@synapsedesk/contracts';
 
 /**
  * At most one non-Latin OCR language.
@@ -32,7 +32,7 @@ export function AtMostOneNonLatinScript(validationOptions?: ValidationOptions) {
           if (!Array.isArray(value)) return true;
 
           const nonLatin = value.filter((code) =>
-            NON_LATIN_OCR_LANGUAGES.includes(code as OcrLanguage),
+            NON_LATIN_OCR_LANGUAGES.some((language) => language === code),
           );
 
           return nonLatin.length <= 1;

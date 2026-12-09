@@ -411,7 +411,10 @@ async function main(): Promise<void> {
       return;
     }
 
-    const provider = args.model as AiProvider;
+    const provider = args.model;
+    if (!provider) {
+      throw new Error('Pass --model <provider> (or --drop <provider>).');
+    }
     refuseActive(provider, configured, Boolean(args.servicesStopped));
     const model = MODELS_BY_PROVIDER[provider].embeddingModel;
     let embedder: EmbeddingClient;

@@ -258,9 +258,7 @@ export type ConnectionRefusedCode =
 export function connectionRefusedCodeOf(
   value: unknown,
 ): ConnectionRefusedCode | undefined {
-  return (Object.values(CONNECTION_REFUSED_CODES) as unknown[]).includes(value)
-    ? (value as ConnectionRefusedCode)
-    : undefined;
+  return Object.values(CONNECTION_REFUSED_CODES).find((code) => code === value);
 }
 
 /** One agent in a ticket; `fullName` is null when it couldn't be resolved. */

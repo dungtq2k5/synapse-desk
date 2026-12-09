@@ -21,6 +21,7 @@ import {
   RESUMABLE_INGESTION_STATUSES,
   asDocumentFileType,
   INGESTION_JOB_SORTABLE_FIELDS,
+  asMember,
 } from '@synapsedesk/contracts';
 import { requireTenant } from '@synapsedesk/nest-common';
 import {
@@ -59,10 +60,15 @@ function supersededError(successorId: string | null): RpcException {
  * A stored status, as the enum it stands for.
  *
  * `ingestion_jobs.status` is a `VarChar` rather than a Postgres enum
- * (conventions §7.3), so Prisma types it `string` and nothing narrows it back.
+ * (conventions §7.3), so Prisma types it `string`; one this build doesn't know
+ * is an error.
  */
 function statusOf(job: IngestionJob): IngestionJobStatus {
-  return job.status as IngestionJobStatus;
+  return asMember(
+    Object.values(IngestionJobStatus),
+    job.status,
+    'ingestion job status',
+  );
 }
 
 /** What a refused manual retry tells the person who asked for it. */

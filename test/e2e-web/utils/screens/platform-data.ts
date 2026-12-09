@@ -793,20 +793,16 @@ const role = (
   isSystemRole: boolean,
   codes: number,
   description: string | null = null,
-): RoleResponseDto =>
-  ({
-    id,
-    name,
-    description,
-    isSystemRole,
-    userAssigned: 12,
-    permissionCodes: Array.from(
-      { length: codes },
-      (_, index) => `code.${index}`,
-    ),
-    createdAt: at('2026-01-01T00:00:00'),
-    updatedAt: at('2026-01-01T00:00:00'),
-  }) as RoleResponseDto;
+): RoleResponseDto => ({
+  id,
+  name,
+  description,
+  isSystemRole,
+  userAssigned: 12,
+  permissionCodes: Array.from({ length: codes }, (_, index) => `code.${index}`),
+  createdAt: at('2026-01-01T00:00:00'),
+  updatedAt: at('2026-01-01T00:00:00'),
+});
 
 export const GLOBAL_ROLES: RoleResponseDto[] = [
   role('r-admin', 'Org Admin', true, 38),

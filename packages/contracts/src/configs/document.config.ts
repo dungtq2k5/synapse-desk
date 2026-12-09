@@ -423,6 +423,11 @@ export const OCR_LANGUAGES = [
 ] as const;
 export type OcrLanguage = (typeof OCR_LANGUAGES)[number];
 
+/** Whether a code is an OCR language this build supports. */
+export function isOcrLanguage(code: string): code is OcrLanguage {
+  return OCR_LANGUAGES.some((language) => language === code);
+}
+
 /**
  * Narrows stored / on-the-wire language codes to {@link OcrLanguage}.
  *
@@ -440,15 +445,13 @@ export function parseOcrLanguages(codes: string[]): OcrLanguage[] {
   // Dropping an unrecognized code is silent: `-l` ends up empty, tesseract
   // falls back to English, and a Vietnamese scan comes back as noise with
   // nothing anywhere reporting why.
-  const unknown = codes.filter(
-    (code) => !OCR_LANGUAGES.includes(code as OcrLanguage),
-  );
-
-  if (unknown.length > 0) {
+  const known = codes.filter(isOcrLanguage);
+  if (known.length < codes.length) {
+    const unknown = codes.filter((code) => !isOcrLanguage(code));
     throw new Error(`Unsupported OCR language(s): ${unknown.join(', ')}`);
   }
 
-  return codes as OcrLanguage[];
+  return known;
 }
 
 /**

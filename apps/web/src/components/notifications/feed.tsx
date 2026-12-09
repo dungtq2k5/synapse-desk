@@ -43,6 +43,7 @@ import { announce } from '@/lib/toast';
 import { actorName } from './bell';
 import { NotificationItem } from './notification-item';
 import { NOTIFICATIONS, useNotificationActions, useUnreadCount } from './store';
+import { isNotificationType } from '@synapsedesk/contracts';
 
 const PAGE = 20;
 const ALL = 'all';
@@ -158,7 +159,7 @@ export function NotificationFeed() {
           onValueChange={(value) =>
             change({
               ...filters,
-              type: value === ALL ? undefined : (value as NotificationType),
+              type: isNotificationType(value) ? value : undefined,
             })
           }
         >

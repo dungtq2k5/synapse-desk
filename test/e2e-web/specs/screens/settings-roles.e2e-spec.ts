@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '../../utils/coverage';
 import { look } from '../../utils/screens/look';
 import {
+  PERMISSIONS,
   ROLES,
   failed,
+  ok,
   settings,
   type Overrides,
 } from '../../utils/screens/settings-data';
@@ -56,6 +58,39 @@ test('a custom role: one change unsaved', async ({ page }) => {
   await page.getByRole('checkbox', { name: 'View the audit log' }).click();
   await expect(page.getByText('Unsaved changes')).toBeVisible();
   await look(page, 'role-custom');
+});
+
+test('a role holding a retired permission: Save waits until it is unticked', async ({
+  page,
+}) => {
+  // ADR 0038: a role may still hold a retired code, which can't be granted again.
+  const billing = ROLES.find((role) => role.id === 'r-billing');
+  if (!billing) throw new Error('The fixture has no r-billing role');
+  await open(page, '/settings/roles/r-billing', {
+    'GET /roles/r-billing': ok({
+      ...billing,
+      permissionCodes: [...billing.permissionCodes, 'ticket.teleport'],
+    }),
+    'GET /permissions': ok([
+      ...PERMISSIONS,
+      {
+        id: 'p-teleport',
+        code: 'ticket.teleport',
+        name: 'ticket.teleport',
+        group: 'ticket',
+        isRetired: true,
+      },
+    ]),
+  });
+  await expect(
+    page.getByText(
+      'This role holds a retired permission (ticket.teleport). Untick it to save; it can’t be granted again.',
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Save permissions' }),
+  ).toBeDisabled();
+  await look(page, 'role-retired-held');
 });
 
 test('no escalation: the refusal in words', async ({ page }) => {

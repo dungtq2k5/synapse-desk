@@ -311,6 +311,44 @@ describe('Roles & Permissions (e2e)', () => {
       expect(updated.permissionCodes).toEqual(['document.read']);
     });
 
+    it('**a save carrying a retired code is refused, and the role keeps what it had**', async () => {
+      // ADR 0038: a role may still hold a retired code, but it can't be granted
+      // again; the editor asks the person to untick it before saving.
+      const retired = await fx.prisma.permission.create({
+        data: { code: 'ticket.teleport', name: 'Teleport' },
+      });
+      try {
+        const t = await seedTenantWithUser(fx.prisma);
+        const role = await createRole(fx.prisma, {
+          organizationId: t.org.id,
+          createdById: t.user.id,
+          permissionCodes: ['document.read', 'ticket.teleport'],
+        });
+
+        await expectRpc(
+          roles.setRolePermissions(
+            {
+              id: role.id,
+              permissionCodes: [
+                'document.read',
+                'ticket.read.all',
+                'ticket.teleport',
+              ],
+            },
+            superuser(t),
+          ),
+          status.INVALID_ARGUMENT,
+        );
+
+        const after = await roles.getRole({ id: role.id }, superuser(t));
+        expect([...after.permissionCodes].sort()).toEqual(
+          ['document.read', 'ticket.teleport'].sort(),
+        );
+      } finally {
+        await fx.prisma.permission.delete({ where: { id: retired.id } });
+      }
+    });
+
     it('6. setRolePermissions applies the SAME no-escalation rule', async () => {
       // Second enforcement point for the same rule, and an independent code path
       // — without this an actor could create a harmless role and then widen it.

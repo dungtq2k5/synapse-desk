@@ -25,6 +25,13 @@ import { MAX_PAGE_SIZE } from '../config/graphql-limits.config';
  * @param sortBy - the column to sort on; defaults to `DEFAULT_SEARCH.SORT_BY`
  * @returns a query object accepted by the list methods on a gateway service
  */
+/**
+ * Annotated, not `satisfies`: `'DESC' satisfies SortOrder` widens to `string`
+ * inside a mutable object literal, and the result then satisfies no query
+ * DTO's `'ASC' | 'DESC'`.
+ */
+const NEWEST_FIRST: SortOrder = 'DESC';
+
 export function toPageQuery<
   SortBy extends string = typeof DEFAULT_SEARCH.SORT_BY,
 >(
@@ -42,10 +49,6 @@ export function toPageQuery<
       'searchTerm' in args ? (args.searchTerm ?? undefined) : undefined,
     sortBy,
 
-    // Annotated, NOT `satisfies`: `'DESC' satisfies SortOrder` widens to
-    // `string` inside a mutable object literal, and the result then satisfies
-    // no query DTO's `'ASC' | 'DESC'`. ts-jest transpiles without typechecking,
-    // so this does not surface at runtime.
-    sortOrder: 'DESC' as SortOrder,
+    sortOrder: NEWEST_FIRST,
   };
 }

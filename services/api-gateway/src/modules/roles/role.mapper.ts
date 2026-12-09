@@ -1,4 +1,3 @@
-import { PermissionCode } from '@synapsedesk/contracts';
 import {
   ListPermissionsResponse,
   ListRolesRequest,
@@ -24,10 +23,7 @@ export function toRoleResponseDto(role: RoleResponse): RoleResponseDto {
     description: role.description ?? null,
     isSystemRole: role.isSystemRole,
     userAssigned: role.userAssigned,
-    // The proto declares `repeated string`; the codes come from our own seeded
-    // catalog rather than from user input, so the narrowing is safe here --
-    // the same one `toCurrentUserResponseDto` performs.
-    permissionCodes: role.permissionCodes as PermissionCode[],
+    permissionCodes: role.permissionCodes,
     createdAt: requireProtoTimestamp(role.createdAt, 'createdAt'),
     updatedAt: requireProtoTimestamp(role.updatedAt, 'updatedAt'),
   };
@@ -38,7 +34,7 @@ export function toPermissionResponseDto(
 ): PermissionResponseDto {
   return {
     id: permission.id,
-    code: permission.code as PermissionCode,
+    code: permission.code,
     name: permission.name,
     group: permission.group,
     isRetired: permission.isRetired,

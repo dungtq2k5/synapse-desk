@@ -13,6 +13,7 @@ import {
   OCR_LANGUAGES,
   type AllowedDocumentMimeType,
   type OcrLanguage,
+  isOcrLanguage,
 } from '@synapsedesk/contracts';
 import {
   CircleAlertIcon,
@@ -495,12 +496,13 @@ export function OcrLanguagesField({
           label: OCR_LANGUAGE_LABEL[language],
         }))}
         value={value}
-        onChange={(next) => onChange(next as OcrLanguage[])}
+        onChange={(next) => onChange(next.filter(isOcrLanguage))}
         max={MAX_OCR_LANGUAGES}
         disabled={disabled}
         describedBy={`${id}-help`}
         allowed={(option, chosen) =>
-          ocrLanguageAllowed(option as OcrLanguage, chosen as OcrLanguage[])
+          isOcrLanguage(option) &&
+          ocrLanguageAllowed(option, chosen.filter(isOcrLanguage))
         }
       />
       <p id={`${id}-help`} className="text-sm text-muted-foreground">

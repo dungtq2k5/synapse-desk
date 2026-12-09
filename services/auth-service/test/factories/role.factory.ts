@@ -1,5 +1,5 @@
 import { faker } from '@faker-js/faker';
-import { PermissionCode, SystemRoleName } from '@synapsedesk/contracts';
+import { SystemRoleName } from '@synapsedesk/contracts';
 import { Prisma } from '../../src/generated/prisma/client';
 import { PrismaService } from '../../src/modules/prisma/prisma.service';
 
@@ -32,7 +32,8 @@ export async function createRole(
   opts: {
     organizationId: string | null;
     createdById: string;
-    permissionCodes?: readonly PermissionCode[];
+    /** Codes as the table holds them: a retired one is a string too (ADR 0038). */
+    permissionCodes?: readonly string[];
     overrides?: Partial<Prisma.RoleUncheckedCreateInput>;
   },
 ) {

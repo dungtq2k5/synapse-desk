@@ -1,5 +1,4 @@
 import { Field, ID, Int, ObjectType } from '@nestjs/graphql';
-import { PermissionCode } from '@synapsedesk/contracts';
 import { PageMetaResponseGqlDto } from '../../../../common/dto/graphql/page-meta-response.gql-dto';
 
 /**
@@ -45,7 +44,7 @@ export class RoleResponseGqlDto {
    * returns.
    */
   @Field(() => [String])
-  permissionCodes!: PermissionCode[];
+  permissionCodes!: string[];
 
   @Field(() => Date)
   createdAt!: Date;
@@ -60,8 +59,9 @@ export class PermissionResponseGqlDto {
   @Field(() => ID)
   id!: string;
 
+  /** A string: the catalog lists retired codes too, with `isRetired` (ADR 0038). */
   @Field(() => String)
-  code!: PermissionCode;
+  code!: string;
 
   @Field(() => String)
   name!: string;

@@ -77,11 +77,11 @@ export function bucketKey(
 
 /** An unrecognized granularity reads as DAY rather than failing the request. */
 export function granularityOf(value: string | undefined): AnalyticsGranularity {
-  const granularity = value as AnalyticsGranularity | undefined;
-
-  return granularity && ANALYTICS_GRANULARITIES.includes(granularity)
-    ? granularity
-    : AnalyticsGranularity.DAY;
+  return (
+    ANALYTICS_GRANULARITIES.find(
+      (granularity) => String(granularity) === value,
+    ) ?? AnalyticsGranularity.DAY
+  );
 }
 
 /**

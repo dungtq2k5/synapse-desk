@@ -333,11 +333,10 @@ export class RagClientService implements OnModuleInit {
     return {
       suggestedDepartmentId: response.suggestedDepartmentId,
       // The one hop where the value is a bare string from another language.
-      suggestedPriority: TICKET_PRIORITIES.includes(
-        response.suggestedPriority as TicketPriority,
-      )
-        ? (response.suggestedPriority as TicketPriority)
-        : null,
+      suggestedPriority:
+        TICKET_PRIORITIES.find(
+          (priority) => String(priority) === response.suggestedPriority,
+        ) ?? null,
       confidenceScore: response.confidenceScore,
     };
   }
