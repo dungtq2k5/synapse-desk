@@ -7,10 +7,11 @@ import {
   MonitorIcon,
   MoonIcon,
   SunIcon,
+  UserIcon,
   type LucideIcon,
 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { PageTitle } from '@/components/shell/page-title';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -21,7 +22,8 @@ import { useTheme, type Theme } from '@/lib/theme';
 
 /**
  * The Account screen: who is signed in and to which organization, the
- * screens about the person (Notification settings), the theme, then Sign out. A sign-out that fails leaves the person here, signed in, with the
+ * screens about the person (Profile, Notification settings), the theme, then
+ * Sign out. A sign-out that fails leaves the person here, signed in, with the
  * reason under the button.
  */
 export function AccountView() {
@@ -48,10 +50,18 @@ export function AccountView() {
       <View className="gap-4">
         <View className="overflow-hidden rounded-xl border border-border bg-card">
           <View className="flex-row items-center gap-3 p-4">
-            <View className="size-10 items-center justify-center rounded-full bg-secondary">
-              <Text className="text-sm font-medium text-secondary-foreground">
-                {initials(me.user.fullName)}
-              </Text>
+            <View className="size-10 items-center justify-center overflow-hidden rounded-full bg-secondary">
+              {me.user.avatarUrl ? (
+                <Image
+                  testID="account-photo"
+                  source={{ uri: me.user.avatarUrl }}
+                  className="size-full"
+                />
+              ) : (
+                <Text className="text-sm font-medium text-secondary-foreground">
+                  {initials(me.user.fullName)}
+                </Text>
+              )}
             </View>
             <View className="min-w-0 flex-1 gap-0.5">
               <Text numberOfLines={1} className="font-medium">
@@ -73,19 +83,19 @@ export function AccountView() {
         </View>
 
         <View className="overflow-hidden rounded-xl border border-border bg-card">
-          <Pressable
+          <ScreenRow
+            testID="open-profile"
+            icon={UserIcon}
+            label="Profile"
+            onPress={() => router.push('/profile')}
+          />
+          <ScreenRow
             testID="open-notification-settings"
-            role="link"
+            icon={BellIcon}
+            label="Notification settings"
             onPress={() => router.push('/notification-settings')}
-            className="h-11 flex-row items-center gap-3 px-4 active:bg-accent"
-          >
-            <Icon as={BellIcon} className="size-4 text-foreground" />
-            <Text className="flex-1">Notification settings</Text>
-            <Icon
-              as={ChevronRightIcon}
-              className="size-4 text-muted-foreground"
-            />
-          </Pressable>
+            divided
+          />
         </View>
 
         <ThemeCard />
@@ -109,6 +119,37 @@ export function AccountView() {
         </View>
       </View>
     </View>
+  );
+}
+
+/** A row that opens one of the person's screens. */
+function ScreenRow({
+  testID,
+  icon,
+  label,
+  onPress,
+  divided = false,
+}: {
+  testID: string;
+  icon: LucideIcon;
+  label: string;
+  onPress: () => void;
+  divided?: boolean;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      role="link"
+      onPress={onPress}
+      className={cn(
+        'h-11 flex-row items-center gap-3 px-4 active:bg-accent',
+        divided && 'border-t border-border',
+      )}
+    >
+      <Icon as={icon} className="size-4 text-foreground" />
+      <Text className="flex-1">{label}</Text>
+      <Icon as={ChevronRightIcon} className="size-4 text-muted-foreground" />
+    </Pressable>
   );
 }
 

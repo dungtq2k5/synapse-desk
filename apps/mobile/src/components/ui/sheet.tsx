@@ -123,26 +123,32 @@ export function SheetLabel({ children }: { children: string }) {
   );
 }
 
-/** An action in a sheet, which closes it; an icon before it when given. */
+/**
+ * An action in a sheet, which closes it; an icon before it when given, and
+ * in the destructive color when it deletes (`destructive`).
+ */
 export function SheetAction({
   label,
   icon,
   role = 'button',
+  destructive = false,
   onPress,
 }: {
   label: string;
   icon?: LucideIcon;
   role?: 'button' | 'link';
+  destructive?: boolean;
   onPress: () => void;
 }) {
+  const color = destructive ? 'text-destructive' : 'text-popover-foreground';
   return (
     <Pressable
       role={role}
       onPress={onPress}
       className="h-12 w-full flex-row items-center gap-3 px-4 active:bg-accent"
     >
-      {icon && <Icon as={icon} className="size-4 text-popover-foreground" />}
-      <Text className="text-sm text-popover-foreground">{label}</Text>
+      {icon && <Icon as={icon} className={`size-4 ${color}`} />}
+      <Text className={`text-sm ${color}`}>{label}</Text>
     </Pressable>
   );
 }

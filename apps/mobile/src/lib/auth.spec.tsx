@@ -33,17 +33,26 @@ jest.mock('./session', () => ({
 const me = jest.mocked(usersControllerGetCurrentUserV1);
 
 /** Shows the state as text: `status` and, signed out, the notice. */
-const handle: { signOut?: () => Promise<void> } = {};
+const handle: {
+  signOut?: () => Promise<void>;
+  setUser?: (user: never) => void;
+  refresh?: () => Promise<void>;
+} = {};
 function Probe() {
-  const { state, signOut } = useAuth();
+  const { state, signOut, setUser, refresh } = useAuth();
   useEffect(() => {
     handle.signOut = signOut;
+    handle.setUser = setUser;
+    handle.refresh = refresh;
   });
   return (
     <Text>
       {state.status}
       {state.status === 'signed-out' ? ` ${String(state.notice)}` : ''}
       {state.status === 'unreachable' ? ` ${state.message}` : ''}
+      {state.status === 'signed-in' && state.me.user.fullName
+        ? ` ${state.me.user.fullName}`
+        : ''}
     </Text>
   );
 }
@@ -147,5 +156,22 @@ describe('AuthProvider', () => {
     await act(() => mockEnded.forEach((listener) => listener()));
 
     expect(mockDrop).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the person an answer gave, and reads them again on refresh', async () => {
+    me.mockResolvedValue({
+      data: { user: { fullName: 'Priya Shah' } },
+    } as never);
+    await renderAuth();
+    expect(await screen.findByText('signed-in Priya Shah')).toBeOnTheScreen();
+
+    await act(() => handle.setUser?.({ fullName: 'Priya Rao' } as never));
+    expect(screen.getByText('signed-in Priya Rao')).toBeOnTheScreen();
+
+    me.mockResolvedValue({
+      data: { user: { fullName: 'Priya Verified' } },
+    } as never);
+    await act(() => handle.refresh!());
+    expect(screen.getByText('signed-in Priya Verified')).toBeOnTheScreen();
   });
 });

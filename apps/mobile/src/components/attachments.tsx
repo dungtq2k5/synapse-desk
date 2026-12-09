@@ -98,7 +98,8 @@ export function useAttachPicker(files: Attachments) {
   };
 }
 
-function CameraOff() {
+/** The camera isn't allowed: says so, with Android settings. */
+export function CameraOff() {
   return (
     <Alert variant="warning" icon={CameraOffIcon}>
       <AlertTitle>Camera access is off</AlertTitle>

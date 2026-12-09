@@ -4,7 +4,8 @@
 # a reply and delete it (subflows/attachments.yaml), then go back and find
 # the request under Requests on the navigation bar; then the next reply's
 # notification, in Alerts (subflows/notifications.yaml); then an article
-# in Knowledge (subflows/knowledge.yaml). Run by
+# in Knowledge (subflows/knowledge.yaml) and the profile
+# (subflows/profile.yaml). Run by
 # `npm run test:e2e:mobile`, which passes HOOK_URL.
 appId: com.synapsedesk.mobile
 ---
@@ -39,3 +40,4 @@ appId: com.synapsedesk.mobile
     timeout: 15000
 - runFlow: subflows/notifications.yaml
 - runFlow: subflows/knowledge.yaml
+- runFlow: subflows/profile.yaml

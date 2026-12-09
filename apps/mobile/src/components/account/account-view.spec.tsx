@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { AccountView } from './account-view';
 
 const mockSignOut = jest.fn();
+let mockAvatar: string | null = null;
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({
@@ -10,7 +11,12 @@ jest.mock('@/lib/auth', () => ({
       status: 'signed-in',
       warning: null,
       me: {
-        user: { id: 'priya', fullName: 'Priya Shah', email: 'priya@n.health' },
+        user: {
+          id: 'priya',
+          fullName: 'Priya Shah',
+          email: 'priya@n.health',
+          avatarUrl: mockAvatar,
+        },
         organizationName: 'Northwind Health',
         permissionCodes: [],
       },
@@ -30,6 +36,7 @@ const { mockFiles } = jest.requireMock<{ mockFiles: Map<string, string> }>(
 beforeEach(() => {
   jest.clearAllMocks();
   mockFiles.clear();
+  mockAvatar = null;
 });
 
 describe('AccountView', () => {
@@ -40,6 +47,21 @@ describe('AccountView', () => {
     expect(screen.getByText('priya@n.health')).toBeOnTheScreen();
     expect(screen.getByText('PS')).toBeOnTheScreen();
     expect(screen.getByText('Northwind Health')).toBeOnTheScreen();
+  });
+
+  it('opens Profile', async () => {
+    await render(<AccountView />);
+    await fireEvent.press(screen.getByRole('link', { name: 'Profile' }));
+    expect(router.push).toHaveBeenCalledWith('/profile');
+  });
+
+  it('shows the person’s photo in place of their initials', async () => {
+    mockAvatar = 'https://storage.test/priya.jpg';
+    await render(<AccountView />);
+    expect(screen.getByTestId('account-photo')).toHaveProp('source', {
+      uri: 'https://storage.test/priya.jpg',
+    });
+    expect(screen.queryByText('PS')).toBeNull();
   });
 
   it('opens Notification settings', async () => {

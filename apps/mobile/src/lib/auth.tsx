@@ -3,6 +3,7 @@ import {
   authControllerLogoutV1,
   usersControllerGetCurrentUserV1,
   type CurrentUserResponseDto,
+  type UserResponseDto,
 } from '@synapsedesk/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -46,6 +47,10 @@ type Auth = {
    */
   signOut: () => Promise<void>;
   dismissWarning: () => void;
+  /** The signed-in person as an answer just gave them (a profile save, a photo). */
+  setUser: (user: UserResponseDto) => void;
+  /** Reads the signed-in person again (after a change no answer carries). */
+  refresh: () => Promise<void>;
 };
 
 const AuthContext = createContext<Auth | null>(null);
@@ -109,6 +114,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ? { ...current, warning: null }
             : current,
         ),
+      setUser: (user) =>
+        setState((current) =>
+          current.status === 'signed-in'
+            ? { ...current, me: { ...current.me, user } }
+            : current,
+        ),
+      refresh: async () => {
+        const answer = await usersControllerGetCurrentUserV1();
+        if (!answer.data)
+          throw new Error('The current-user answer had no data');
+        const me = answer.data;
+        setState((current) =>
+          current.status === 'signed-in' ? { ...current, me } : current,
+        );
+      },
     }),
     [state, check],
   );
