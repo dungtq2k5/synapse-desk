@@ -4,6 +4,7 @@ import { formatErrorMsg } from '@synapsedesk/nest-common';
 import {
   toProtoOrgStatus,
   type ApplyPlanResponse,
+  toPageRequest,
 } from '@synapsedesk/grpc-proto';
 import { PaginationResponseDto } from '../../common/dto/rest/pagination-response.dto';
 import { PlatformGrpcClient } from './platform-grpc.client';
@@ -32,6 +33,7 @@ import {
   CreateGlobalRoleDto,
   CreatePlatformOrganizationDto,
   ListPlatformOrganizationsQueryDto,
+  ListGlobalRolesQueryDto,
   ListPlatformUsersQueryDto,
   OffboardOrganizationDto,
   RoleResponseDto,
@@ -214,12 +216,12 @@ export class PlatformService {
   }
 
   async listGlobalRoles(
-    query: ListPlatformUsersQueryDto,
+    query: ListGlobalRolesQueryDto,
     context: RequestContext,
   ): Promise<PaginationResponseDto<RoleResponseDto>> {
     return toGlobalRolePageDto(
       await this.platformGrpcClient.listGlobalRoles(
-        { page: toListPlatformUsersRequest(query).page },
+        { page: toPageRequest(query) },
         context,
       ),
     );

@@ -539,12 +539,7 @@ describe('the environment contract', () => {
      * Read by the code, deliberately absent from the example, each with its
      * reason. An entry whose key nothing reads fails as stale.
      */
-    const UNDOCUMENTED: Readonly<Record<string, Record<string, string>>> = {
-      'auth-service': {
-        REDIS_DB:
-          'optional; defaults to 0, the database every other service uses',
-      },
-    };
+    const UNDOCUMENTED: Readonly<Record<string, Record<string, string>>> = {};
 
     /**
      * Distinct keys each service reads today, rounded down a little: a service

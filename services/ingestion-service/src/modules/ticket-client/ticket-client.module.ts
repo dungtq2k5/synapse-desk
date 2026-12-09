@@ -1,12 +1,11 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule } from '@nestjs/microservices';
 import {
-  GRPC_CHANNEL_OPTIONS,
-  GRPC_LOADER_OPTIONS,
   TICKET_GRPC_CLIENT,
   TICKET_PACKAGE_NAME,
   TICKET_PROTO_PATHS,
+  grpcClientOptions,
 } from '@synapsedesk/grpc-proto';
 import { TicketReferenceService } from './ticket-reference.service';
 
@@ -22,16 +21,12 @@ import { TicketReferenceService } from './ticket-reference.service';
     ClientsModule.registerAsync([
       {
         name: TICKET_GRPC_CLIENT,
-        useFactory: (configService: ConfigService) => ({
-          transport: Transport.GRPC,
-          options: {
-            package: TICKET_PACKAGE_NAME,
-            protoPath: TICKET_PROTO_PATHS,
-            url: configService.getOrThrow<string>('TICKET_SERVICE_URL'),
-            ...GRPC_CHANNEL_OPTIONS,
-            loader: GRPC_LOADER_OPTIONS,
-          },
-        }),
+        useFactory: (configService: ConfigService) =>
+          grpcClientOptions(
+            TICKET_PACKAGE_NAME,
+            TICKET_PROTO_PATHS,
+            configService.getOrThrow<string>('TICKET_SERVICE_URL'),
+          ),
         inject: [ConfigService],
       },
     ]),

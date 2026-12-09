@@ -1,4 +1,4 @@
-import { dayHeading, notificationHref } from './notifications';
+import { dayHeading, newer, notificationHref } from './notifications';
 
 describe('notificationHref', () => {
   it.each([
@@ -24,5 +24,17 @@ describe('dayHeading', () => {
     ['2026-10-14T09:00:00Z', '14 Oct'],
   ])('%s → %s', (at, heading) => {
     expect(dayHeading(at, now, 'UTC')).toBe(heading);
+  });
+});
+
+describe('newer', () => {
+  it.each([
+    [undefined, 'b', true],
+    ['b', undefined, true],
+    ['2026-10-24T10:00:00.000001Z', '2026-10-24T10:00:00.000002Z', true],
+    ['2026-10-24T10:00:00.000002Z', '2026-10-24T10:00:00.000001Z', false],
+    ['2026-10-24T10:00:00.000002Z', '2026-10-24T10:00:00.000002Z', false],
+  ])('newer(%s, %s) is %s', (held, incoming, expected) => {
+    expect(newer(held, incoming)).toBe(expected);
   });
 });

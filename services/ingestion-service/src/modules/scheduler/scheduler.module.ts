@@ -1,4 +1,4 @@
-import { BullModule } from '@nestjs/bullmq';
+import { BullModule, getQueueToken } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { SCHEDULER_QUEUE } from '@synapsedesk/contracts';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -8,7 +8,8 @@ import { IngestionModule } from '../ingestion/ingestion.module';
 import { JobRunsModule } from '../job-runs/job-runs.module';
 import { LedgerDailySequence } from './ledger-daily.sequence';
 import { SchedulerProcessor } from './scheduler.processor';
-import { SchedulerRegistrar } from './scheduler.registrar';
+import { SchedulerRegistrar } from '@synapsedesk/nest-common';
+import type { Queue } from 'bullmq';
 
 /**
  * **The layer whose absence stopped every job running.**
@@ -40,6 +41,15 @@ import { SchedulerRegistrar } from './scheduler.registrar';
     IngestionModule,
     AiAnalyticsModule,
   ],
-  providers: [SchedulerProcessor, SchedulerRegistrar, LedgerDailySequence],
+  providers: [
+    SchedulerProcessor,
+    {
+      // The shared registrar, bound to this service's queue and jobs.
+      provide: SchedulerRegistrar,
+      useFactory: (queue: Queue) => new SchedulerRegistrar(queue, 'ingestion'),
+      inject: [getQueueToken(SCHEDULER_QUEUE.ingestion)],
+    },
+    LedgerDailySequence,
+  ],
 })
 export class SchedulerModule {}

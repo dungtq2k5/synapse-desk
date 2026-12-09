@@ -15,10 +15,10 @@ import {
   InputOTPSlot,
 } from '@/components/ui/input-otp';
 import { Label } from '@/components/ui/label';
-import { deviceName } from '@/lib/sign-in';
 import { AuthCard } from './auth-card';
 import { Field } from './field';
 import { RetryAlert } from './retry-alert';
+import { deviceName } from '@synapsedesk/client-logic';
 
 /**
  * The slots for a numeric code, split in two halves (6 is 3 + 3): an

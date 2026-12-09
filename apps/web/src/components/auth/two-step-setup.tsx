@@ -19,20 +19,10 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { deviceName } from '@/lib/sign-in';
 import { announce } from '@/lib/toast';
 import { AuthCard } from './auth-card';
 import { CodeSlots } from './two-step-code';
-
-/**
- * The secret in an `otpauth://` URI, in groups of four for typing.
- *
- * @example manualKey('otpauth://totp/SynapseDesk:a?secret=JBSWY3DPEHPK3PXP') // 'JBSW Y3DP EHPK 3PXP'
- */
-export function manualKey(otpauthUri: string): string {
-  const secret = new URL(otpauthUri).searchParams.get('secret') ?? '';
-  return secret.match(/.{1,4}/g)?.join(' ') ?? '';
-}
+import { deviceName, manualKey } from '@synapsedesk/client-logic';
 
 /**
  * The secret to enrol, asked for once: a second one would replace the secret

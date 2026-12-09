@@ -38,12 +38,12 @@ import {
 } from './dto/rest/reset-password-response.dto';
 import { GuestGuard } from '../../common/guards/guest.guard';
 import { LoginDto, LoginWithTenantDto } from './dto/rest/login.dto';
-// The three members of `LoginOutcomeDto`. The union itself is a type alias with
+// The three members of `LoginOutcomeResponseDto`. The union itself is a type alias with
 // no runtime identity, so `oneOf` over its members is the only way to describe
 // it; documenting only the happy one would tell a client that the 2FA challenge
 // is a malformed response. The third member lives with the 2FA DTOs.
 import {
-  LoginOutcomeDto,
+  LoginOutcomeResponseDto,
   LoginResponseDto,
   TenantSelectionResponseDto,
 } from './dto/rest/login-response.dto';
@@ -124,7 +124,7 @@ export class AuthController {
     @CurrentOrigin() origin: RequestOrigin,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<LoginOutcomeDto> {
+  ): Promise<LoginOutcomeResponseDto> {
     const result = await this.authService.login(
       loginDto,
       origin,
@@ -159,7 +159,7 @@ export class AuthController {
     @CurrentOrigin() origin: RequestOrigin,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<LoginOutcomeDto> {
+  ): Promise<LoginOutcomeResponseDto> {
     const tenantSelectionToken =
       this.jwtCookieService.readTenantSelectionToken(request);
     if (!tenantSelectionToken) {
@@ -192,7 +192,7 @@ export class AuthController {
   private settleLogin(
     result: LoginResult,
     response: Response,
-  ): LoginOutcomeDto {
+  ): LoginOutcomeResponseDto {
     if (result.requiresTenantSelection) {
       this.jwtCookieService.setTenantSelectionCookie(
         response,
@@ -248,7 +248,7 @@ export class AuthController {
     @CurrentOrigin() origin: RequestOrigin,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<LoginOutcomeDto> {
+  ): Promise<LoginOutcomeResponseDto> {
     const result = await this.authService.googleSignIn(
       googleSignInDto,
       origin,

@@ -17,7 +17,7 @@ import {
   UserSummary,
   UserSummaryResponse,
 } from '@synapsedesk/grpc-proto';
-import { PermissionCode } from '@synapsedesk/contracts';
+import { isPermissionCode } from '@synapsedesk/contracts';
 import { PaginationResponseDto } from '../../common/dto/rest/pagination-response.dto';
 import { toPaginationMetaDataResponseDto } from '../../common/mappers/pagination.mapper';
 import { PresignAvatarResponseDto } from './dto/rest/avatar-response.dto';
@@ -194,7 +194,7 @@ export function toCurrentUserResponseDto(
 ): CurrentUserResponseDto {
   return {
     user: toUserResponseDto(requireField(response.user, 'user')),
-    permissionCodes: response.permissionCodes as PermissionCode[],
+    permissionCodes: response.permissionCodes.filter(isPermissionCode),
     departmentIds: response.departmentIds,
     hasPassword: response.hasPassword,
     organizationStatus: fromProtoOrgStatus(response.organizationStatus),

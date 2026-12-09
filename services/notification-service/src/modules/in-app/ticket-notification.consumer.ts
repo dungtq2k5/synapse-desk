@@ -8,7 +8,9 @@ import {
   NotificationResourceType,
   TICKET_PATTERNS,
   TicketEventOf,
+  TERMINAL_TICKET_STATUSES,
   TicketStatus,
+  type TicketPattern,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { InAppNotificationService } from './in-app-notification.service';
@@ -284,7 +286,7 @@ export class TicketNotificationConsumer {
    * the process down, losing every other queued notification.
    */
   private async deliver(
-    pattern: string,
+    pattern: TicketPattern,
     command: CreateInAppNotificationCommand,
   ): Promise<void> {
     try {
@@ -312,17 +314,10 @@ function isAgentReply(
   );
 }
 
-/**
- * `RESOLVED` and `CLOSED` — the transitions worth telling a requester about.
- *
- * From the shared enum rather than string literals, so a status renamed in
- * Domain B is a compile error here instead of a notification that silently
- * stops firing.
- */
-const TERMINAL_STATUSES = new Set<TicketStatus>([
-  TicketStatus.RESOLVED,
-  TicketStatus.CLOSED,
-]);
+/** `RESOLVED` and `CLOSED` — the transitions worth telling a requester about. */
+const TERMINAL_STATUSES: ReadonlySet<TicketStatus> = new Set(
+  TERMINAL_TICKET_STATUSES,
+);
 
 /** Deduplicated at the edge, so the audience is a set by construction. */
 function users(...userIds: string[]): NotificationAudience {

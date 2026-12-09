@@ -809,6 +809,32 @@ describe('Organizations (e2e)', () => {
         status.INVALID_ARGUMENT,
       );
     });
+
+    it('a slug with a doubled hyphen is rejected', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+
+      await expectRpc(
+        organizations.updateOrganization({ slug: 'acme--corp' }, ctx(t)),
+        status.INVALID_ARGUMENT,
+      );
+    });
+
+    it('**an organization whose stored slug breaks the rule can still be edited when the slug is not in the request**', async () => {
+      // Stored slugs are not migrated; only a requested slug is checked.
+      const t = await seedTenantWithUser(fx.prisma);
+      const legacy = `legacy--${t.org.id.slice(0, 8)}`;
+      await fx.prisma.organization.update({
+        where: { id: t.org.id },
+        data: { slug: legacy },
+      });
+
+      await organizations.updateOrganization({ name: 'Renamed Co' }, ctx(t));
+
+      const org = await fx.prisma.organization.findUniqueOrThrow({
+        where: { id: t.org.id },
+      });
+      expect([org.name, org.slug]).toEqual(['Renamed Co', legacy]);
+    });
   });
 
   // ------------------------------------------- organization.status_changed

@@ -7,7 +7,7 @@ import {
   NOTIFICATION_TYPE_VALUES,
   NOTIFICATION_PRIORITIES,
 } from '@synapsedesk/contracts';
-import { UnprocessableMessage } from '@synapsedesk/nest-common';
+import { UnprocessableMessage, formatErrorMsg } from '@synapsedesk/nest-common';
 import { InAppNotificationService } from './in-app/in-app-notification.service';
 import { EmailService } from './email/email.service';
 import { SmsService } from './sms/sms.service';
@@ -133,9 +133,9 @@ export class NotificationsController {
       await send();
     } catch (error) {
       this.logger.error(
-        `Failed to deliver ${description} (subject: ${subject}): ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `Failed to deliver ${description} (subject: ${subject}): ${formatErrorMsg(
+          error,
+        )}`,
       );
       throw error;
     }

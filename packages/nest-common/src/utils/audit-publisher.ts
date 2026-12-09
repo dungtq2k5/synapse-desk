@@ -6,6 +6,7 @@ import {
   AuditAction,
   AuditResourceType,
   RecordAuditCommand,
+  type ScheduledJobName,
 } from '@synapsedesk/contracts';
 import { CallerContext } from '@synapsedesk/contracts';
 import { JetStreamPublisher } from '../jetstream/jetstream.module';
@@ -113,7 +114,7 @@ export class AuditPublisher {
   recordJobRun(
     context: CallerContext,
     run: {
-      jobName: string;
+      jobName: ScheduledJobName;
       reason: string;
       from?: string;
       to?: string;

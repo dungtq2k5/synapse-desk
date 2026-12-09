@@ -1,5 +1,6 @@
 import { applyDecorators, SetMetadata } from '@nestjs/common';
 import { ApiExtension } from '@nestjs/swagger';
+import type { CacheScopeKey } from '../config/cache.config';
 
 export const CACHEABLE_KEY = 'cache:cacheable';
 
@@ -24,7 +25,7 @@ export type CacheVaryBy = 'tenant' | 'caller';
 
 export type CacheableOptions = {
   /** From `CACHE_SCOPES` — the same constant the invalidating write names. */
-  scope: string;
+  scope: CacheScopeKey;
   ttlSeconds: number;
   varyBy: CacheVaryBy;
 };

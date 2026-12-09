@@ -73,8 +73,8 @@ import { Organization, Prisma } from '../../generated/prisma/client';
 import {
   DOMAIN_PATTERN,
   PUBLIC_EMAIL_DOMAINS,
-  SLUG_PATTERN,
 } from '../../common/configs/app.config';
+import { parseOrganizationSlug } from '../../common/utils';
 import { toOrganizationResponse } from './organization.mapper';
 import { OrganizationStatusPublisher } from './organization-status.publisher';
 
@@ -427,15 +427,7 @@ export class OrganizationsService {
     if (request.name !== undefined) data.name = request.name.trim();
 
     if (request.slug !== undefined) {
-      const slug = request.slug.trim().toLowerCase();
-      if (!SLUG_PATTERN.test(slug)) {
-        throw new RpcException({
-          code: status.INVALID_ARGUMENT,
-          message:
-            'Slug may contain only lowercase letters, numbers and single hyphens',
-        });
-      }
-      data.slug = slug;
+      data.slug = parseOrganizationSlug(request.slug);
     }
 
     // Empty clears it. `domain` is globally unique, so two tenants cannot claim

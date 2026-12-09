@@ -10,7 +10,7 @@ import { PaginationResponseDto } from '../../common/dto/rest/pagination-response
 import { toPaginationMetaDataResponseDto } from '../../common/mappers/pagination.mapper';
 import { ListFeedbackQueryDto } from './dto/rest/feedback.dto';
 import { FeedbackResponseDto } from './dto/rest/feedback-response.dto';
-import { FeedbackRating } from '@synapsedesk/contracts';
+import { asMember, FEEDBACK_RATINGS } from '@synapsedesk/contracts';
 
 export function toFeedbackResponseDto(
   feedback: FeedbackResponse,
@@ -20,7 +20,7 @@ export function toFeedbackResponseDto(
     ticketMessageId: feedback.ticketMessageId,
     userId: feedback.userId,
     organizationId: feedback.organizationId,
-    rating: feedback.rating as FeedbackRating,
+    rating: asMember(FEEDBACK_RATINGS, feedback.rating, 'feedback rating'),
     feedbackText: feedback.feedbackText ?? null,
     // `?? null`, never `|| null`: `false` is a real assessment — "the citations
     // were wrong" — and `||` would erase it into "not assessed".

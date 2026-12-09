@@ -9,6 +9,7 @@ import {
 } from '@synapsedesk/contracts';
 import { JetStreamPublisher, formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
+import { toIsoDay } from '@synapsedesk/core';
 
 /**
  * Failed payments — the only event here where the tenant LOSES ACCESS, and the
@@ -149,5 +150,5 @@ export class DunningService {
 function nextAttemptOf(invoice: Stripe.Invoice): string | null {
   const next = invoice.next_payment_attempt;
 
-  return next ? new Date(next * 1000).toISOString().slice(0, 10) : null;
+  return next ? toIsoDay(new Date(next * 1000)) : null;
 }

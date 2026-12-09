@@ -7,6 +7,7 @@ import { loadSync } from '@grpc/proto-loader';
 import { createServer } from 'node:net';
 import {
   GRPC_LOADER_OPTIONS,
+  HealthCheckResponse_ServingStatus,
   OPS_PROTO_PATHS,
   READINESS_SERVICE,
 } from '@synapsedesk/grpc-proto';
@@ -23,14 +24,6 @@ export function freePort(): Promise<number> {
     });
   });
 }
-
-/** `grpc.health.v1.HealthCheckResponse.ServingStatus`, by number. */
-const HEALTH_STATUS: Record<string, string> = {
-  '0': 'UNKNOWN',
-  '1': 'SERVING',
-  '2': 'NOT_SERVING',
-  '3': 'SERVICE_UNKNOWN',
-};
 
 type HealthClient = {
   Check: (
@@ -78,7 +71,8 @@ export function readinessOf(
         if (error) reject(error);
         else
           resolve(
-            HEALTH_STATUS[String(response?.status)] ?? String(response?.status),
+            HealthCheckResponse_ServingStatus[Number(response?.status)] ??
+              String(response?.status),
           );
       },
     );

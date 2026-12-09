@@ -103,12 +103,8 @@ describe('mapper round-trip sweep (unit)', () => {
       expect(fromProtoGender(999 as ProtoGender)).toBe(Gender.UNSPECIFIED);
     });
 
-    it('maps a value outside the enum to UNSPECIFIED, never to MALE', () => {
-      // The failure worth naming: a `?? PROTO_GENDER_BY_NAME[0]`-style fallback
-      // would silently assign everyone the first member.
-      expect(toProtoGender('not-a-gender')).toBe(
-        ProtoGender.GENDER_UNSPECIFIED,
-      );
+    it('**refuses a value outside the enum**, naming it, rather than storing UNSPECIFIED', () => {
+      expect(() => toProtoGender('not-a-gender')).toThrow('"not-a-gender"');
     });
   });
 

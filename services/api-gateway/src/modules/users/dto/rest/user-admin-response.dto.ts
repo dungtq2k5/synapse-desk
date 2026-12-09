@@ -1,6 +1,8 @@
 /** What the user-administration routes return. */
 
 import { UserResponseDto } from './user-response.dto';
+import { PERMISSION_CODES, type PermissionCode } from '@synapsedesk/contracts';
+import { ApiProperty } from '@nestjs/swagger';
 
 export class UserSummaryResponseDto {
   readonly user!: UserResponseDto;
@@ -21,5 +23,6 @@ export class UntrustedDeviceCountResponseDto {
 }
 
 export class UserPermissionsResponseDto {
-  readonly permissionCodes!: string[];
+  @ApiProperty({ enum: PERMISSION_CODES, isArray: true })
+  readonly permissionCodes!: PermissionCode[];
 }

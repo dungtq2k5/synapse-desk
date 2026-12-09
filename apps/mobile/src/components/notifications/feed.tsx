@@ -5,10 +5,10 @@ import {
 import {
   dayHeading,
   NOTIFICATION_GROUPS,
-  NOTIFICATION_TYPES,
+  NOTIFICATION_TYPE_DISPLAY,
   typesFor,
-  type NotificationType,
 } from '@synapsedesk/client-logic';
+import type { NotificationType } from '@synapsedesk/contracts';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
@@ -361,7 +361,7 @@ export function NotificationFeed() {
         />
         {NOTIFICATION_GROUPS.map((group) => {
           const types = typesFor(false).filter(
-            (type) => NOTIFICATION_TYPES[type].group === group,
+            (type) => NOTIFICATION_TYPE_DISPLAY[type].group === group,
           );
           if (types.length === 0) return null;
           return (
@@ -370,7 +370,7 @@ export function NotificationFeed() {
               {types.map((type) => (
                 <SheetOption
                   key={type}
-                  label={NOTIFICATION_TYPES[type].label}
+                  label={NOTIFICATION_TYPE_DISPLAY[type].label}
                   checked={filters.type === type}
                   onPress={() => chooseType(type)}
                 />
@@ -385,7 +385,7 @@ export function NotificationFeed() {
 
 /** The type filter's value, as its trigger shows it. */
 function typeLabel(type: NotificationType | undefined): string {
-  return type ? NOTIFICATION_TYPES[type].label : 'All types';
+  return type ? NOTIFICATION_TYPE_DISPLAY[type].label : 'All types';
 }
 
 /**

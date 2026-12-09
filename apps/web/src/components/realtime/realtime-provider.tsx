@@ -6,8 +6,11 @@ import {
 } from '@synapsedesk/api-client';
 import {
   CONNECTION_REFUSED_CODES,
+  connectionRefusedCodeOf,
   REALTIME_EVENTS,
   REALTIME_SOCKET,
+  type ConnectionRefusedCode,
+  type RealtimeEvent,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -21,6 +24,7 @@ import {
 } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { toast } from 'sonner';
+import { reconnectDelay } from '@synapsedesk/client-logic';
 
 type Realtime = {
   socket: Socket | null;
@@ -56,7 +60,7 @@ export function useRealtime(): Realtime {
  * @example useRealtimeEvent(REALTIME_EVENTS.typing, (frame) => …);
  */
 export function useRealtimeEvent<T>(
-  event: string,
+  event: RealtimeEvent,
   handler: (frame: T) => void,
 ): void {
   const { socket } = useRealtime();
@@ -70,24 +74,6 @@ export function useRealtimeEvent<T>(
 }
 
 const LOST_TOAST = 'realtime-lost';
-
-const FIRST_RETRY_MS = 1_000;
-const LAST_RETRY_MS = 30_000;
-
-/**
- * How long to wait before reconnecting after the `attempt`th refusal in a row:
- * 1 s, doubling, up to 30 s, shortened by up to half at random so tabs
- * refused together don't come back together.
- *
- * @example reconnectDelay(2, () => 0) // 4000
- */
-export function reconnectDelay(
-  attempt: number,
-  random: () => number = Math.random,
-): number {
-  const delay = Math.min(LAST_RETRY_MS, FIRST_RETRY_MS * 2 ** attempt);
-  return delay - delay * 0.5 * random();
-}
 
 /**
  * One Socket.IO connection per tab: the gateway's namespace
@@ -133,7 +119,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     // is, and whether this run of them has already refreshed the session.
     let attempt = 0;
     let refreshed = false;
-    let refusedFor: string | undefined;
+    let refusedFor: ConnectionRefusedCode | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
 
     const reconnectLater = () => {
@@ -199,8 +185,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     });
     socket.on(
       REALTIME_EVENTS.connectionRefused,
-      (frame?: { data?: { code?: string } }) => {
-        refusedFor = frame?.data?.code;
+      (frame?: { data?: { code?: unknown } }) => {
+        refusedFor = connectionRefusedCodeOf(frame?.data?.code);
       },
     );
     // The transport failed: socket.io retries on its own backoff while it's

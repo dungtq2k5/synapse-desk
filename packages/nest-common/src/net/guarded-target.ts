@@ -24,6 +24,7 @@
 
 import { lookup as dnsLookup } from 'node:dns';
 import { isIP } from 'node:net';
+import type { NodeEnv } from '@synapsedesk/contracts';
 
 /**
  * What `https.request` hands its `lookup` option.
@@ -229,7 +230,7 @@ export function deniedLiteral(urlHostname: string): string | null {
  * @example privateTargetsAllowed({ NODE_ENV: 'development', flag: 'true' }) // true
  */
 export function privateTargetsAllowed(env: {
-  NODE_ENV?: string;
+  NODE_ENV?: NodeEnv;
   flag?: string;
 }): boolean {
   return env.NODE_ENV === 'development' && env.flag === 'true';

@@ -21,6 +21,7 @@
 
 import { DocumentFlagType } from '@synapsedesk/contracts';
 import { Field, Float, ID, Int, ObjectType } from '@nestjs/graphql';
+import { type GrpcPeer } from '@synapsedesk/grpc-proto';
 
 @ObjectType('Rate')
 export class RateResponseGqlDto {
@@ -108,9 +109,9 @@ export class AnalyticsOverviewResponseGqlDto {
  */
 @ObjectType('UnavailableBlock')
 export class UnavailableBlockResponseGqlDto {
-  /** Which leg failed, by service name. */
+  /** Which leg failed, by service name. The SDL keeps `String`. */
   @Field(() => String)
-  source!: string;
+  source!: GrpcPeer;
 
   @Field(() => String)
   reason!: string;

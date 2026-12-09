@@ -22,6 +22,8 @@ describe('two-factor-auth', () => {
 
   const ORGANIZATION = 'aaaaaaaa-3333-4333-8333-aaaaaaaaaaaa';
   const USER = 'aaaaaaaa-4444-4444-8444-aaaaaaaaaaaa';
+  /** Two accounts remembered on this browser, as the gateway writes the cookie. */
+  const DEVICE_TOKENS = `${'a'.repeat(43)}.${'b'.repeat(43)}`;
 
   const accessCookie = (algorithm: 'RS256' | 'RS384' = 'RS256') => ({
     cookie: `${GATEWAY_ENV.JWT_ACCESS_NAME}=${sign(
@@ -343,7 +345,7 @@ describe('two-factor-auth', () => {
   );
 
   rowFor('Two Factor Auth')(
-    '**`disable` clears the device-token cookie after auth-service un-trusts every device**',
+    '**`disable` keeps the device-token cookie after auth-service un-trusts every device of the account**',
     async () => {
       peers.auth.on('TwoFactorAuthService/DisableTwoFactor').reply({});
 
@@ -352,15 +354,16 @@ describe('two-factor-auth', () => {
         `${API}/auth/2fa`,
         {
           body: { code: '123456', password: 'super-secret-1' },
-          headers: accessCookie(),
+          headers: {
+            cookie: `${accessCookie().cookie}; ${GATEWAY_ENV.DEVICE_TOKEN_NAME}=${DEVICE_TOKENS}`,
+          },
         },
       );
 
       expect(response.status).toBe(200);
-      const cleared = response.setCookie.find((line) =>
-        line.startsWith(`${GATEWAY_ENV.DEVICE_TOKEN_NAME}=`),
-      );
-      expect(cleared).toMatch(/Max-Age=0|Expires=/);
+      // The device cookie may list other accounts' tokens, so the browser keeps
+      // it; the session goes on, so no cookie is touched at all.
+      expect(response.setCookie).toEqual([]);
       const [call] = peers.auth.calls('TwoFactorAuthService/DisableTwoFactor');
       expect(call.request).toMatchObject({
         userId: USER,

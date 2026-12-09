@@ -6,10 +6,10 @@ import {
 } from '@synapsedesk/api-client';
 import {
   NOTIFICATION_GROUPS,
-  NOTIFICATION_TYPES,
+  NOTIFICATION_TYPE_DISPLAY,
   typesFor,
-  type NotificationType,
 } from '@synapsedesk/client-logic';
+import type { NotificationType } from '@synapsedesk/contracts';
 import {
   BellIcon,
   BellOffIcon,
@@ -69,12 +69,12 @@ const SOURCE: Record<string, string> = {
 };
 
 const label = (row: Row) =>
-  row === '*' ? 'All types' : NOTIFICATION_TYPES[row].label;
+  row === '*' ? 'All types' : NOTIFICATION_TYPE_DISPLAY[row].label;
 
 const description = (row: Row) =>
   row === '*'
     ? 'Sets every type on a channel at once. A type you set yourself keeps its own setting.'
-    : NOTIFICATION_TYPES[row].description;
+    : NOTIFICATION_TYPE_DISPLAY[row].description;
 
 /**
  * How someone hears about each type, per channel, as the web's phone layout:
@@ -143,7 +143,7 @@ export function NotificationPreferences() {
     ...NOTIFICATION_GROUPS.map((group) => ({
       group,
       types: typesFor(false).filter(
-        (type) => NOTIFICATION_TYPES[type].group === group,
+        (type) => NOTIFICATION_TYPE_DISPLAY[type].group === group,
       ),
     })).filter(({ types }) => types.length > 0),
   ];

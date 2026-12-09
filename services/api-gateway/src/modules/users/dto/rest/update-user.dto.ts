@@ -19,11 +19,8 @@ import {
 } from '../../../../common/decorators/optional.decorator';
 import { PublishedISO8601 } from '../../../../common/decorators/published-validators.decorator';
 
-// Declared field by field rather than `PickType(UserResponseDto, …)`. A request
-// class deriving from a RESPONSE class inherits that class's validators, which
-// exist there to shape the published OpenAPI schema -- so the two ends of the
-// route silently share one set of rules that only one of them is about. It also
-// left `UserResponseDto` looking like a validated request. Conventions 12.1.
+// Declared field by field: a request class never derives from a response class,
+// which carries no validators (Conventions 12.1).
 //
 // `avatarUrl` is ABSENT on purpose, here and on `UpdateOwnProfileDto`: with
 // `forbidNonWhitelisted`, sending it is a 400. The column is written only by

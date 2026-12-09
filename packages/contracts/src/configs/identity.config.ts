@@ -216,6 +216,9 @@ export const GRPC_CONTEXT_METADATA = {
   userAgent: 'user_agent',
 } as const;
 
+export type GrpcContextMetadataKey =
+  (typeof GRPC_CONTEXT_METADATA)[keyof typeof GRPC_CONTEXT_METADATA];
+
 /**
  * Stand-in for provenance we genuinely do not have — a notification triggered
  * by a background job or an already-authenticated action where the device is not

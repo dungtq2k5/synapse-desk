@@ -3,7 +3,6 @@
  */
 
 import {
-  createHash,
   randomBytes,
   randomInt,
   scrypt,
@@ -11,7 +10,7 @@ import {
   type ScryptOptions,
 } from 'node:crypto';
 
-import { safeCompareHex } from '@synapsedesk/nest-common';
+import { safeCompareHex, sha256Hex } from '@synapsedesk/nest-common';
 
 /**
  * A cryptographically random, URL-safe secret.
@@ -41,7 +40,7 @@ export function generateSecureToken(bytes = 32): string {
  * looked up by hash, so they use `hashCode`/`verifyCode` below instead.
  */
 export function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
+  return sha256Hex(token);
 }
 
 /**

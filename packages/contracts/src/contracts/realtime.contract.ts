@@ -22,6 +22,9 @@
 // here, where the alternative is a broadcast that reaches nobody and reports
 // nothing. There is no runtime error for emitting into a room that does not
 // exist — Socket.IO simply delivers to the zero sockets in it.
+
+import type { AnswerStatus } from '../configs/ticket.config';
+
 export type UserRoom = `user:${string}`;
 export type OrgRoom = `org:${string}`;
 export type TicketRoom = `ticket:${string}`;
@@ -217,6 +220,9 @@ export const REALTIME_EVENTS = {
   notificationUnreadCount: 'notification:unread-count',
 } as const;
 
+export type RealtimeEvent =
+  (typeof REALTIME_EVENTS)[keyof typeof REALTIME_EVENTS];
+
 /**
  * Why a socket was refused (`connectionRefused`'s `data.code`).
  *
@@ -242,6 +248,20 @@ export const CONNECTION_REFUSED_CODES = {
 export type ConnectionRefusedCode =
   (typeof CONNECTION_REFUSED_CODES)[keyof typeof CONNECTION_REFUSED_CODES];
 
+/**
+ * A refusal frame's code, narrowed: socket data is untyped, and a code this
+ * client doesn't know reads as no code.
+ *
+ * @example connectionRefusedCodeOf('RATE_LIMITED') // 'RATE_LIMITED'
+ */
+export function connectionRefusedCodeOf(
+  value: unknown,
+): ConnectionRefusedCode | undefined {
+  return (Object.values(CONNECTION_REFUSED_CODES) as unknown[]).includes(value)
+    ? (value as ConnectionRefusedCode)
+    : undefined;
+}
+
 /** One agent in a ticket; `fullName` is null when it couldn't be resolved. */
 export type TicketViewer = { id: string; fullName: string | null };
 
@@ -249,6 +269,76 @@ export type TicketViewer = { id: string; fullName: string | null };
 export type TicketViewersPayload = {
   ticketId: string;
   viewers: TicketViewer[];
+};
+
+/**
+ * How the gateway wraps the frames it builds itself (typing, the answer
+ * stream, acks): `data` is the payload. The relayed domain events come bare.
+ */
+export type RealtimeFrame<T> = {
+  success: boolean;
+  message: string;
+  data: T | null;
+};
+
+/** `typing`: someone is replying. The client expires it after `ttlMs`. */
+export type TypingPayload = {
+  ticketId: string;
+  userId: string;
+  isTyping: boolean;
+  ttlMs: number;
+};
+
+/** `ticket:joined`: an authorized `ticket:join`. */
+export type TicketJoinedPayload = { ticketId: string };
+
+/** `ai:stream:chunk`: one token, to the requesting socket alone. */
+export type AiStreamChunkPayload = {
+  streamId: string;
+  ticketId: string;
+  token: string;
+};
+
+/**
+ * Frame status for an answer status this build does not recognize: a client
+ * switches on the name, so it needs a default arm it can spell.
+ */
+export const UNSPECIFIED_FRAME_STATUS = 'UNSPECIFIED';
+
+/** Every value `ai:stream:done` may carry in `status`. */
+export type FrameAnswerStatus = AnswerStatus | typeof UNSPECIFIED_FRAME_STATUS;
+
+/**
+ * `ai:stream:done`: the stream finished. `messageId` is `null` when the answer
+ * was never stored (the cap path, which escalated instead). The frame also
+ * carries `citations`, in the REST citation shape.
+ */
+export type AiStreamDonePayload = {
+  streamId: string;
+  ticketId: string;
+  messageId: string | null;
+  content: string;
+  escalated: boolean;
+  status: FrameAnswerStatus;
+};
+
+/** `ai:stream:error`'s rider: which stream died. */
+export type AiStreamErrorPayload = { streamId: string; ticketId: string };
+
+/** `ai:stream:attachments-skipped`: files the model was not given, by name. */
+export type AiStreamAttachmentsSkippedPayload = {
+  ticketId: string;
+  fileNames: string[];
+};
+
+/**
+ * `message:send`'s ack: the stored message, the answer stream when the AI was
+ * asked (absent otherwise), and the files that didn't attach.
+ */
+export type MessageSendAckPayload = {
+  messageId: string;
+  streamId?: string;
+  skippedAttachments: string[];
 };
 
 /** Events the CLIENT emits to the server. */

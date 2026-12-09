@@ -1,3 +1,4 @@
+import type { NodeEnv } from '@synapsedesk/contracts';
 import { request as httpsRequest } from 'node:https';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -72,7 +73,7 @@ export class WebhookSenderService {
     }
 
     const allowPrivate = privateTargetsAllowed({
-      NODE_ENV: this.configService.get<string>('NODE_ENV'),
+      NODE_ENV: this.configService.get<NodeEnv>('NODE_ENV'),
       flag: this.configService.get<string>('WEBHOOK_ALLOW_PRIVATE_TARGETS'),
     });
 

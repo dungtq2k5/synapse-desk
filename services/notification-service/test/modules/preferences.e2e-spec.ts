@@ -90,7 +90,7 @@ describe('Preferences and quiet hours (e2e)', () => {
     type: NOTIFICATION_TYPES.quotaThreshold,
     audience: {
       kind: 'permission' as const,
-      permission: 'organization.update',
+      permission: 'organization.update' as const,
     },
     eventId: `quota:${ORG}:100`,
     title: 'AI budget 100% used',

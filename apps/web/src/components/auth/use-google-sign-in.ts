@@ -4,7 +4,11 @@ import { authControllerGoogleSignInV1 } from '@synapsedesk/api-client';
 import { useState } from 'react';
 import type { FirebaseWebConfig } from '@/lib/firebase-config';
 import { cancelledPopup, googleIdToken } from '@/lib/google-sign-in';
-import { deviceName, signInStep, type SignInStep } from '@/lib/sign-in';
+import {
+  deviceName,
+  signInStep,
+  type SignInStep,
+} from '@synapsedesk/client-logic';
 
 /**
  * "Continue with Google": Google's popup, then `POST /auth/google` with its ID

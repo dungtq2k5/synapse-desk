@@ -16,12 +16,12 @@ import { Field } from '@/components/auth/field';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { EMAIL } from '@/lib/sign-in';
 import { toastError } from '@/lib/toast';
 import { ConsoleStatusBadge } from './badges';
 import { ConsoleCard, ConsolePage, Facts } from './console-page';
 import { bytesOf, microsOf, UnitInput, wholeOf } from './fields';
 import { awaitNewAct } from './recent-acts';
+import { EMAIL } from '@synapsedesk/client-logic';
 
 const CRUMBS = [
   { label: 'Organizations', href: '/platform/organizations' },
@@ -30,7 +30,7 @@ const CRUMBS = [
 
 const TAKEN_ADDRESS = 'That address is already taken by another organization.';
 const TAKEN_DOMAIN = 'That domain is already used by another organization.';
-const SLUG_RULE = 'Lowercase letters, digits and hyphens only.';
+const SLUG_RULE = 'Use lowercase letters, numbers and single hyphens.';
 const REQUIRED = 'Required.';
 
 type Form = {

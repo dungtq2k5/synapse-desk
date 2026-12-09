@@ -1,3 +1,4 @@
+import { AI_TRANSCRIPT_TURNS, transcriptRole } from '@synapsedesk/contracts';
 import { Injectable, Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
@@ -26,15 +27,6 @@ import { TicketAccessService } from '../ticket-access/ticket-access.service';
 import { RagClientService } from '../ai-client/rag-client.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
 import { AiSummary } from '../../generated/prisma/client';
-
-/**
- * How many messages a generation prompt carries.
- *
- * Bounded because a 300-message thread is prompt tokens charged on every draft
- * — and the tail is what a reply is actually answering. Generous enough that a
- * normal support conversation fits whole.
- */
-const TRANSCRIPT_TURNS = 40;
 
 /**
  * The AI co-pilot — contract-first.
@@ -398,13 +390,13 @@ export class AiService {
       select: { content: true, senderId: true, isAiGenerated: true },
       // Bounded. A 300-message thread is prompt tokens charged on every draft,
       // and the tail is what the reply is actually answering.
-      take: TRANSCRIPT_TURNS,
+      take: AI_TRANSCRIPT_TURNS,
     });
 
     // Back to reading order: the tail, but oldest-first within it.
     messages.reverse();
     return messages.map((message) => ({
-      role: message.isAiGenerated || !message.senderId ? 'assistant' : 'user',
+      role: transcriptRole(message),
       content: message.content,
     }));
   }

@@ -179,6 +179,11 @@ export interface GetSignedReadUrlsRequest {
  */
 export interface GetSignedReadUrlsResponse {
   urlsByPath: { [key: string]: string };
+  /**
+   * When a client should treat these URLs as expired: a little before they
+   * stop working, so one refreshing on expiry does it while they still do.
+   */
+  expiresAt: Timestamp | undefined;
 }
 
 export interface GetSignedReadUrlsResponse_UrlsByPathEntry {

@@ -19,6 +19,7 @@ import {
   ExportStatus,
   DocumentFlagType,
 } from '@synapsedesk/contracts';
+import { type GrpcPeer } from '@synapsedesk/grpc-proto';
 
 export class RateResponseDto {
   /** null when the denominator is zero — NOT zero. The two are different facts. */
@@ -202,7 +203,7 @@ export class AgentStatResponseDto {
  */
 export class UnavailableBlockResponseDto {
   /** Which leg failed, by service name. */
-  source!: string;
+  source!: GrpcPeer;
   reason!: string;
 }
 

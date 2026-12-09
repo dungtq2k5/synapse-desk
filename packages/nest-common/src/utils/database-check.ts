@@ -97,3 +97,40 @@ export function runDatabaseCheck(): void {
     },
   );
 }
+
+/** The one Prisma call {@link assertTablesExist} makes, typed structurally. */
+export type RawQueryClient = {
+  $queryRaw<T>(
+    query: TemplateStringsArray,
+    ...values: unknown[]
+  ): PromiseLike<T>;
+};
+
+/**
+ * Throws naming every expected table the database lacks: nothing migrated
+ * it, or a migration was interrupted.
+ *
+ * @example await assertTablesExist(prisma, ['tickets', 'ticket_messages']);
+ */
+export async function assertTablesExist(
+  db: RawQueryClient,
+  expected: string[],
+): Promise<void> {
+  const rows = await db.$queryRaw<{ table_name: string }[]>`
+    SELECT table_name FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = ANY(${expected})
+  `;
+
+  const missing = expected.filter(
+    (table) => !rows.some((row) => row.table_name === table),
+  );
+
+  if (missing.length) {
+    throw new Error(
+      `The database is missing ${missing.length} expected table(s): ` +
+        `${missing.join(', ')}. Nothing has migrated it, or a migration ` +
+        'was interrupted. Run `npm run db:apply` (dev) or ' +
+        '`npm run db:apply:test` (test) and start again.',
+    );
+  }
+}

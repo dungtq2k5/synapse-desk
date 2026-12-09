@@ -1,14 +1,14 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHash } from 'node:crypto';
 import { Resend } from 'resend';
 import { SendEmailCommand } from '@synapsedesk/contracts';
 import {
   isRetryableResendError,
   extractEmailAddress,
   extractEmailDomain,
+  stripTrailingSlashes,
 } from '@synapsedesk/core';
-import { UnprocessableMessage } from '@synapsedesk/nest-common';
+import { UnprocessableMessage, sha256Hex } from '@synapsedesk/nest-common';
 import { renderEmail, type TemplateBranding } from './email.templates';
 
 /** What the caller needs back — see `send()`. */
@@ -64,7 +64,7 @@ export function idempotencyKeyFor(
  * @example messageIdFor('WELCOME/1f53…', 'synapsedesk.com') // '<9c1e…64 hex…@synapsedesk.com>'
  */
 export function messageIdFor(idempotencyKey: string, domain: string): string {
-  const digest = createHash('sha256').update(idempotencyKey).digest('hex');
+  const digest = sha256Hex(idempotencyKey);
 
   return `<${digest}@${domain}>`;
 }
@@ -82,7 +82,9 @@ export class EmailService implements OnModuleInit {
     this.sender = this.configService.getOrThrow<string>('EMAIL_SENDER');
     this.branding = {
       appName: this.configService.getOrThrow<string>('APP_NAME'),
-      appWebUrl: this.configService.getOrThrow<string>('APP_WEB_URL'),
+      appWebUrl: stripTrailingSlashes(
+        this.configService.getOrThrow<string>('APP_WEB_URL'),
+      ),
       supportEmail: this.configService.getOrThrow<string>('SUPPORT_EMAIL'),
     };
 

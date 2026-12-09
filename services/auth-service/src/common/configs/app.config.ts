@@ -47,6 +47,3 @@ export const PUBLIC_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
 /** Lowercase, dot-separated, no scheme or path. */
 export const DOMAIN_PATTERN =
   /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
-
-/** Lowercase alphanumerics and hyphens — it appears in URLs. */
-export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;

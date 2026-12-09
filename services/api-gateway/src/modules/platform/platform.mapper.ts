@@ -25,8 +25,11 @@ import {
 } from '@synapsedesk/grpc-proto';
 import {
   DEFAULT_AI_MODEL_TIER,
-  type OverLimitDimension,
   UsageUnavailableReason,
+  OVER_LIMIT_DIMENSIONS,
+  asMember,
+  PLAN_LIMIT_DIMENSIONS,
+  toOrgStatusCounts,
 } from '@synapsedesk/contracts';
 import { PaginationResponseDto } from '../../common/dto/rest/pagination-response.dto';
 import { toPaginationMetaDataResponseDto } from '../../common/mappers/pagination.mapper';
@@ -206,7 +209,7 @@ export function toPlatformMetricsResponseDto(
 ): PlatformMetricsResponseDto {
   return {
     totalOrganizations: response.totalOrganizations,
-    organizationsByStatus: response.organizationsByStatus,
+    organizationsByStatus: toOrgStatusCounts(response.organizationsByStatus),
     totalUsers: response.totalUsers,
     activeUsers: response.activeUsers,
     pendingInvitations: response.pendingInvitations,
@@ -277,7 +280,11 @@ export function toApplyPlanResponseDto(
       after: row.after,
       overLimit: row.overLimit,
       overLimitItems: row.overLimitItems.map((item) => ({
-        dimension: item.dimension as OverLimitDimension,
+        dimension: asMember(
+          OVER_LIMIT_DIMENSIONS,
+          item.dimension,
+          'over-limit dimension',
+        ),
         inUse: item.inUse,
         allowed: item.allowed,
       })),
@@ -288,7 +295,9 @@ export function toApplyPlanResponseDto(
     changedCount: response.changedCount,
     skippedPinnedCount: response.skippedPinnedCount,
     overLimitCount: response.overLimitCount,
-    evaluatedDimensions: response.evaluatedDimensions,
+    evaluatedDimensions: response.evaluatedDimensions.map((dimension) =>
+      asMember(PLAN_LIMIT_DIMENSIONS, dimension, 'plan limit dimension'),
+    ),
   };
 }
 

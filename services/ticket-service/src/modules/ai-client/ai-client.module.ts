@@ -1,15 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule } from '@nestjs/microservices';
 import {
-  GRPC_CHANNEL_OPTIONS,
-  GRPC_LOADER_OPTIONS,
   INGESTION_GRPC_CLIENT,
   INGESTION_PACKAGE_NAME,
   INGESTION_PROTO_PATHS,
   RAG_GRPC_CLIENT,
   RAG_PACKAGE_NAME,
   RAG_PROTO_PATHS,
+  grpcClientOptions,
 } from '@synapsedesk/grpc-proto';
 import { RagClientService } from './rag-client.service';
 import { LedgerClientService } from './ledger-client.service';
@@ -29,35 +28,25 @@ import { AttachmentExtractorClient } from './attachment-extractor.client';
     ClientsModule.registerAsync([
       {
         name: RAG_GRPC_CLIENT,
-        useFactory: (configService: ConfigService) => ({
-          transport: Transport.GRPC,
-          options: {
-            package: RAG_PACKAGE_NAME,
-            protoPath: RAG_PROTO_PATHS,
-            url: configService.get<string>('RAG_SERVICE_URL') ?? 'localhost:0',
-            ...GRPC_CHANNEL_OPTIONS,
-            loader: GRPC_LOADER_OPTIONS,
-          },
-        }),
+        useFactory: (configService: ConfigService) =>
+          grpcClientOptions(
+            RAG_PACKAGE_NAME,
+            RAG_PROTO_PATHS,
+            configService.get<string>('RAG_SERVICE_URL') ?? 'localhost:0',
+          ),
         inject: [ConfigService],
       },
       {
         name: INGESTION_GRPC_CLIENT,
-        useFactory: (configService: ConfigService) => ({
-          transport: Transport.GRPC,
-          options: {
-            package: INGESTION_PACKAGE_NAME,
-            protoPath: INGESTION_PROTO_PATHS,
-            // Required outside test, like `RAG_SERVICE_URL` (env.validation).
-            // In test it may be absent, and both calls then fail and are
-            // logged, which costs a metric or a file's text — not a reply.
-            url:
-              configService.get<string>('INGESTION_SERVICE_URL') ??
-              'localhost:0',
-            ...GRPC_CHANNEL_OPTIONS,
-            loader: GRPC_LOADER_OPTIONS,
-          },
-        }),
+        useFactory: (configService: ConfigService) =>
+          // Required outside test, like `RAG_SERVICE_URL` (env.validation).
+          // In test it may be absent, and both calls then fail and are
+          // logged, which costs a metric or a file's text — not a reply.
+          grpcClientOptions(
+            INGESTION_PACKAGE_NAME,
+            INGESTION_PROTO_PATHS,
+            configService.get<string>('INGESTION_SERVICE_URL') ?? 'localhost:0',
+          ),
         inject: [ConfigService],
       },
     ]),

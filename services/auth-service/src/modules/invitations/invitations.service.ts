@@ -44,6 +44,7 @@ import {
   isUniqueConstraintViolation,
   normalizeEmail,
   readHttpStatusHint,
+  stripTrailingSlashes,
 } from '@synapsedesk/core';
 import {
   AuditPublisher,
@@ -66,7 +67,6 @@ import {
   generateSecureToken,
   hashToken,
   maskEmail,
-  stripTrailingSlashes,
 } from '../../common/utils';
 import { Prisma, UserInvitation } from '../../generated/prisma/client';
 
@@ -947,7 +947,7 @@ export class InvitationsService {
     }
 
     this.logger.error(
-      `Unexpected invitation failure: ${error instanceof Error ? error.message : String(error)}`,
+      `Unexpected invitation failure: ${formatErrorMsg(error)}`,
     );
     return 'Could not create this invitation';
   }

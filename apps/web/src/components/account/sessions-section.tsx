@@ -33,8 +33,11 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { calendarDate, calendarTime } from '@synapsedesk/client-logic';
-import { deviceName } from '@/lib/sign-in';
+import {
+  calendarDate,
+  calendarTime,
+  deviceName,
+} from '@synapsedesk/client-logic';
 import { leaveFor } from '@/lib/leave';
 import { serverMessage } from '@/components/ticket/use-directory';
 import { toastError } from '@/lib/toast';

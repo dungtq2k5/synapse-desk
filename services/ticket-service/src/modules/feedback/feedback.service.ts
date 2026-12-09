@@ -36,6 +36,7 @@ import { AuthReferenceService } from '../auth-client/auth-reference.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TicketAccessService } from '../ticket-access/ticket-access.service';
 import { AiResponseFeedback, Prisma } from '../../generated/prisma/client';
+import { toIsoDay } from '@synapsedesk/core';
 
 /** The rated message's ticket, as a feedback row names it. */
 type RatedTicket = { id: string; ticketNumber: bigint };
@@ -311,8 +312,8 @@ export class FeedbackService {
     // two instants fall on.
     if (from && to) {
       parseAnalyticsRange(
-        from.toISOString().slice(0, 10),
-        to.toISOString().slice(0, 10),
+        toIsoDay(from),
+        toIsoDay(to),
         await this.authReference.getAnalyticsRangeDays(context),
       );
     }

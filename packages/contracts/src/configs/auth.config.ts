@@ -27,10 +27,7 @@ export enum OtpPurpose {
   EMAIL_VERIFICATION = 'EMAIL_VERIFICATION',
   PHONE_VERIFICATION = 'PHONE_VERIFICATION',
 }
-export const OTP_PURPOSES = [
-  OtpPurpose.EMAIL_VERIFICATION,
-  OtpPurpose.PHONE_VERIFICATION,
-] as const;
+export const OTP_PURPOSES = Object.values(OtpPurpose);
 
 /**
  * The rule every password a person sets must meet: at least 8 characters, with

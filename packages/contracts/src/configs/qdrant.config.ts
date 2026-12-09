@@ -12,6 +12,8 @@
  * `ai-settings.contract.json` like every other cross-language constant.
  */
 
+import type { AiModel } from './ai-models.config';
+
 /**
  * The prefix of every collection and alias, and the name of the one collection
  * that existed before aliases: Gemini's, adopted under its alias at boot.
@@ -32,7 +34,7 @@ export const QDRANT_MODEL_METADATA_KEY = 'embedding_model';
  * @example
  * collectionAlias('nomic-embed-text:v1.5') // 'document_chunks__nomic-embed-text_v1_5'
  */
-export function collectionAlias(model: string): string {
+export function collectionAlias(model: AiModel): string {
   return `${QDRANT_COLLECTION}__${model.toLowerCase().replace(/[^a-z0-9_-]/g, '_')}`;
 }
 

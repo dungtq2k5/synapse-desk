@@ -7,7 +7,7 @@
  * consumers `switch` on `pattern` rather than on a raw subject string.
  */
 
-import type { OcrLanguage } from '../configs/document.config';
+import type { DocumentFileType, OcrLanguage } from '../configs/document.config';
 
 export const DOCUMENT_PATTERNS = {
   /** A confirmed upload is ready to be parsed. The worker's trigger. */
@@ -41,7 +41,7 @@ export type DocumentUploadedEvent = DocumentEventBase & {
   ingestionJobId: string;
   /** The storage object path, so the worker needs no lookup to start. */
   objectPath: string;
-  fileType: string;
+  fileType: DocumentFileType;
   /**
    * ISO 639-1 codes for OCR, empty when unspecified.
    *

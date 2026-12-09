@@ -16,6 +16,7 @@ import {
 import { timestamp } from '../fixtures/wire';
 import { CacheService } from '../../src/common/cache/cache.service';
 import { CACHE_SCOPES } from '../../src/common/config/cache.config';
+import type { CacheScopeKey } from '../../src/common/config/cache.config';
 
 /**
  * Cache eviction, both halves.
@@ -46,13 +47,16 @@ describe('Cache invalidation (e2e)', () => {
   };
 
   /** Seeds an entry and returns a probe that says whether it survived. */
-  const seed = async (tenant: string, scope: string): Promise<void> => {
+  const seed = async (tenant: string, scope: CacheScopeKey): Promise<void> => {
     await cache.wrap({ organizationId: tenant, scope }, 300, () =>
       Promise.resolve({ seeded: true }),
     );
   };
 
-  const survives = async (tenant: string, scope: string): Promise<boolean> => {
+  const survives = async (
+    tenant: string,
+    scope: CacheScopeKey,
+  ): Promise<boolean> => {
     let originCalled = false;
 
     await cache.wrap({ organizationId: tenant, scope }, 300, () => {

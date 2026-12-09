@@ -12,6 +12,7 @@ import {
   UNKNOWN_EXTENSION,
   type MimeType,
 } from './mime.config';
+import { asMember } from '../vocabulary';
 
 /** `documents.status` — the ingestion pipeline's view of a document. */
 export enum DocumentStatus {
@@ -572,6 +573,16 @@ export const DOCUMENT_FILE_TYPES: readonly DocumentFileType[] = [
   UNKNOWN_EXTENSION,
 ];
 
+/**
+ * A stored `documents.file_type`, narrowed. Confirm writes only these, so
+ * another value is a corrupt row, and it throws naming it.
+ *
+ * @example asDocumentFileType('pdf') // 'pdf'
+ */
+export function asDocumentFileType(value: string): DocumentFileType {
+  return asMember(DOCUMENT_FILE_TYPES, value, 'document file type');
+}
+
 export const DOCUMENT_SORTABLE_FIELDS = [
   'createdAt',
   'title',
@@ -594,6 +605,19 @@ export type DocumentFlagSortableField =
   (typeof DOCUMENT_FLAG_SORTABLE_FIELDS)[number];
 export type DocumentChunkSortableField =
   (typeof DOCUMENT_CHUNK_SORTABLE_FIELDS)[number];
+
+/** What the tenant may sort an ingestion-job worklist by. */
+export const INGESTION_JOB_SORTABLE_FIELDS = ['createdAt', 'status'] as const;
+export type IngestionJobSortableField =
+  (typeof INGESTION_JOB_SORTABLE_FIELDS)[number];
+
+/** What an end user may sort the help centre by. */
+export const KNOWLEDGE_ARTICLE_SORTABLE_FIELDS = [
+  'updatedAt',
+  'title',
+] as const;
+export type KnowledgeArticleSortableField =
+  (typeof KNOWLEDGE_ARTICLE_SORTABLE_FIELDS)[number];
 
 // ---------------------------------------------------------------- The ingestion queue
 

@@ -29,6 +29,7 @@ import {
   PREFERENCE_CHANNELS,
   PREFERENCE_WILDCARD_TYPE,
   type NotificationType,
+  type PreferenceType,
 } from '@synapsedesk/contracts';
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
@@ -99,7 +100,7 @@ export class MarkManyReadDto {
 export class UpdatePreferenceDto {
   /** A known type, or `'*'` for the catch-all that turns a channel off wholesale. */
   @IsIn([PREFERENCE_WILDCARD_TYPE, ...NOTIFICATION_TYPE_VALUES])
-  readonly type!: NotificationType | typeof PREFERENCE_WILDCARD_TYPE;
+  readonly type!: PreferenceType;
 
   // `WEBHOOK` is absent because it is not a USER channel, and permanently so:
   // the endpoint belongs to the organization, so a per-user preference over it

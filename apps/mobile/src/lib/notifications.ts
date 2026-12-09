@@ -8,7 +8,7 @@ import {
   type ApiResponseUnreadCountResponseDto,
   type NotificationResponseDto,
 } from '@synapsedesk/api-client';
-import type { NotificationType } from '@synapsedesk/client-logic';
+import type { NotificationType } from '@synapsedesk/contracts';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { Href } from 'expo-router';
 import {
@@ -30,7 +30,7 @@ import { AccessibilityInfo } from 'react-native';
 /** Every notifications query (the feed, the count) starts with this, as on the web. */
 export const NOTIFICATIONS = '/api/v1/notifications';
 
-/** Each notification type's icon, beside the labels `NOTIFICATION_TYPES` holds. */
+/** Each notification type's icon, beside the labels `NOTIFICATION_TYPE_DISPLAY` holds. */
 export const NOTIFICATION_ICONS: Record<NotificationType, LucideIcon> = {
   'ticket.assigned': UserPlusIcon,
   'ticket.reassigned': ArrowLeftRightIcon,

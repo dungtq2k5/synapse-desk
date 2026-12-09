@@ -21,6 +21,7 @@ import {
 } from './document.config';
 import { MAX_ATTACHMENT_BYTES } from './ticket.config';
 import { MAX_ANALYTICS_RANGE_DAYS } from './analytics.config';
+import { OrgStatus } from './organization.config';
 
 /**
  * The limits a plan apply can put a tenant over.
@@ -331,6 +332,17 @@ export enum BillingEventSource {
 }
 
 /**
+ * Whether a status read back is one this build knows.
+ *
+ * @example isBillingEventStatus('PROCESSED') // true
+ */
+export function isBillingEventStatus(
+  value: string,
+): value is BillingEventStatus {
+  return (Object.values(BillingEventStatus) as string[]).includes(value);
+}
+
+/**
  * What happened to a Stripe webhook the system accepted.
  *
  * `SKIPPED_STALE` is the monotonic guard firing, and seeing it regularly is
@@ -367,13 +379,13 @@ export enum BillingEventStatus {
  * built. `incomplete` is deliberately absent: it means checkout has not
  * completed, and a tenant mid-checkout has whatever status they already had.
  */
-export const STRIPE_STATUS_TO_ORG_STATUS: Record<string, string> = {
-  active: 'ACTIVE',
-  trialing: 'ACTIVE',
-  past_due: 'SUSPENDED_PAST_DUE',
-  unpaid: 'SUSPENDED_PAST_DUE',
-  canceled: 'FROZEN',
-  incomplete_expired: 'FROZEN',
+export const STRIPE_STATUS_TO_ORG_STATUS: Partial<Record<string, OrgStatus>> = {
+  active: OrgStatus.ACTIVE,
+  trialing: OrgStatus.ACTIVE,
+  past_due: OrgStatus.SUSPENDED_PAST_DUE,
+  unpaid: OrgStatus.SUSPENDED_PAST_DUE,
+  canceled: OrgStatus.FROZEN,
+  incomplete_expired: OrgStatus.FROZEN,
 };
 
 // ---------------------------------------------------------------- Finance
@@ -398,6 +410,7 @@ export const STRIPE_STATUS_TO_ORG_STATUS: Record<string, string> = {
  * revenue: { estimatedMrr: 249_00, excludes: REVENUE_EXCLUSIONS }
  */
 export const REVENUE_EXCLUSIONS = ['discounts', 'trials', 'past_due'] as const;
+export type RevenueExclusion = (typeof REVENUE_EXCLUSIONS)[number];
 
 /**
  * Why the revenue section has no number.
@@ -508,8 +521,11 @@ export const MAX_FINANCE_RANGE_DAYS = 366;
  * in `details.overLimit[].dimension`. Seats are auth's to count; storage and
  * documents are the gateway's, from ingestion's usage.
  */
-export const OVER_LIMIT_DIMENSIONS = ['SEATS', 'STORAGE', 'DOCUMENTS'] as const;
-export type OverLimitDimension = (typeof OVER_LIMIT_DIMENSIONS)[number];
+export type OverLimitDimension = Uppercase<PlanLimitDimension>;
+export const OVER_LIMIT_DIMENSIONS: readonly OverLimitDimension[] =
+  PLAN_LIMIT_DIMENSIONS.map(
+    (dimension) => dimension.toUpperCase() as OverLimitDimension,
+  );
 
 /** One limit a plan would break, as `details.overLimit` carries it. */
 export interface OverLimitItem {

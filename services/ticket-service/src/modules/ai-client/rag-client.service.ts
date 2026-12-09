@@ -21,7 +21,7 @@ import {
   TicketPriority,
 } from '@synapsedesk/contracts';
 import { withHttpStatus } from '@synapsedesk/core';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 
 /**
  * Generation is slow — a draft with a review pass is three model calls — so the
@@ -395,7 +395,7 @@ export class RagClientService implements OnModuleInit {
       // A gRPC error crosses the wire as a PLAIN OBJECT carrying `code` — an
       // RpcException instance never survives the hop, so the shape has to be
       // read rather than instance-checked.
-      const code = (error as { code?: number })?.code;
+      const code = grpcStatusCodeOf(error);
       if (typeof code === 'number') {
         throw new RpcException({
           code,

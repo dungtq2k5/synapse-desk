@@ -44,8 +44,11 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useViewer } from '@/hooks/use-viewer';
-import { relativeTime, titleFrom } from '@synapsedesk/client-logic';
-import { minutesFrom } from '@/lib/sign-in';
+import {
+  relativeTime,
+  titleFrom,
+  minutesFrom,
+} from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { ALLOWED_ATTACHMENT_MIME_TYPES } from '@synapsedesk/contracts';

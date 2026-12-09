@@ -101,7 +101,7 @@ export class PlatformJobsService {
         ),
       ]);
 
-    const unavailable: string[] = [];
+    const unavailable: GrpcPeer[] = [];
     const rows: Omit<JobRunStatusResponseDto, 'health'>[] = [];
 
     for (const leg of [ticketLeg, ingestionLeg, authLeg, notificationLeg]) {

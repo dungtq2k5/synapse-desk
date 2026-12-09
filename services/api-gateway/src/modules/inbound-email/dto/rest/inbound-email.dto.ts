@@ -93,9 +93,6 @@ export class InboundRemoteAttachmentDto {
   readonly sizeBytes!: number;
 }
 
-/** A signed source for one remote attachment, fetched once routing has a ticket. */
-export type RemoteAttachmentSource = { sourceUrl: string; expiresAt: Date };
-
 /**
  * One inbound mail, as `InboundEmailService.accept` takes it.
  *

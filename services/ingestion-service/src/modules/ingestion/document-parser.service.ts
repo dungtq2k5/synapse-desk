@@ -8,6 +8,7 @@ import {
 import { MAX_OCR_PAGES, OcrService, type OcrFailure } from './ocr.service';
 import { assertOfficeZipFits } from './office-zip';
 import type { CellValue } from 'read-excel-file/node';
+import { sha256Hex } from '@synapsedesk/nest-common';
 
 /** One page of extracted text. PDFs have many; everything else has one. */
 export type ParsedPage = {
@@ -140,8 +141,7 @@ export class DocumentParserService {
     // the upload path — that is the point of presign — so `documents.file_hash`
     // is a hash of the object path and dedups repeated CONFIRMS of one upload.
     // Content dedup belongs here, where the bytes are already in hand.
-    const { createHash } = await import('node:crypto');
-    const contentHash = createHash('sha256').update(bytes).digest('hex');
+    const contentHash = sha256Hex(bytes);
 
     // **PDF returns here and never reaches `extract()`**, which is why that
     // switch has no `pdf` arm. It is the one format with a page count, failed

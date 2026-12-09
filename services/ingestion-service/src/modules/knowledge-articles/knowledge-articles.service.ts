@@ -16,6 +16,7 @@ import {
   DOCUMENT_CHUNK_SORTABLE_FIELDS,
   DocumentFlagType,
   DocumentStatus,
+  KNOWLEDGE_ARTICLE_SORTABLE_FIELDS,
 } from '@synapsedesk/contracts';
 import { requireTenant } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -31,10 +32,6 @@ import {
  * staged beside it, and an article reads as it stands until the swap.
  */
 const LIVE_CHUNKS = { where: { isStaged: false } } as const;
-/** What an end user may sort a help centre by. */
-// Local rather than in `packages/contracts`: one consumer, and §3.1 says a second has
-// to exist or be imminent before a constant moves.
-const KNOWLEDGE_ARTICLE_SORTABLE_FIELDS = ['updatedAt', 'title'] as const;
 
 /**
  * The help centre: the corpus as an END USER sees it.

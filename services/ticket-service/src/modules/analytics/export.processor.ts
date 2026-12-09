@@ -8,7 +8,7 @@ import {
   MAX_EXPORT_ROWS,
   systemContext,
 } from '@synapsedesk/contracts';
-import { safeTimezone } from '@synapsedesk/core';
+import { safeTimezone, toIsoDay } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
@@ -168,7 +168,7 @@ export class ExportProcessor extends WorkerHost {
       // Absent when the range has no rollup rows at all — which is itself worth
       // saying, because it distinguishes "quiet tenant" from "job never ran".
       `# rollup_computed_at=${rollupComputedAt?.toISOString() ?? 'none'}`,
-      `# range=${iso(row.fromDay)}..${iso(row.toDay)}`,
+      `# range=${toIsoDay(row.fromDay)}..${toIsoDay(row.toDay)}`,
     ].join('\n');
 
     const csv = [provenance, header, ...rows].join('\n');
@@ -369,7 +369,7 @@ export class ExportProcessor extends WorkerHost {
       ].join(','),
       rows: stats.map((stat) =>
         [
-          iso(stat.day),
+          toIsoDay(stat.day),
           stat.departmentId ?? '',
           stat.ticketsCreated,
           stat.ticketsResolved,
@@ -422,7 +422,7 @@ export class ExportProcessor extends WorkerHost {
       ].join(','),
       rows: stats.map((stat) =>
         [
-          iso(stat.day),
+          toIsoDay(stat.day),
           stat.agentId,
           stat.assigned,
           stat.resolved,
@@ -457,7 +457,7 @@ export class ExportProcessor extends WorkerHost {
 
     const response = await fetch(presigned.uploadUrl, {
       // PUT to a signed URL; POST to the local Storage emulator.
-      method: presigned.uploadMethod || 'PUT',
+      method: presigned.uploadMethod,
       // As given: on a real bucket they include the signed size range, and a
       // PUT without it fails the signature.
       headers: presigned.uploadHeaders,
@@ -477,11 +477,6 @@ export class ExportProcessor extends WorkerHost {
 
     return presigned.objectPath;
   }
-}
-
-/** A `date` column as `YYYY-MM-DD` — never a locale-formatted string. */
-function iso(day: Date): string {
-  return day.toISOString().slice(0, 10);
 }
 
 function newest(dates: Date[]): Date | null {

@@ -6,6 +6,14 @@ import type {
   TicketResponseDtoStatus,
   TicketsControllerListV1Params,
 } from '@synapsedesk/api-client';
+import {
+  holdsAgentPermission,
+  MAX_TICKET_TITLE_LENGTH,
+  MIN_TICKET_TITLE_LENGTH,
+  TERMINAL_TICKET_STATUSES,
+  type PermissionCode,
+  type TicketStatus,
+} from '@synapsedesk/contracts';
 
 /**
  * The list's first page: newest activity first. The server renders this page
@@ -38,10 +46,7 @@ export const THREAD_PAGE: MessagesControllerListV1Params = {
  * anyone else is a requester.
  */
 export function isAgent(permissionCodes: readonly string[]): boolean {
-  return (
-    permissionCodes.includes('ticket.read.all') ||
-    permissionCodes.includes('ticket.message.moderate')
-  );
+  return holdsAgentPermission(permissionCodes);
 }
 
 /** The label for each status, priority and source. */
@@ -89,7 +94,10 @@ export type StatusMove = {
   to: Status;
   route: MoveRoute;
   /** The permission it needs; `null` when anyone who sees the ticket may. */
-  permission: 'ticket.update' | 'ticket.resolve' | null;
+  permission: Extract<
+    PermissionCode,
+    'ticket.update' | 'ticket.resolve'
+  > | null;
   item: string;
   title: (ticketNumber: number) => string;
   description: string;
@@ -97,7 +105,7 @@ export type StatusMove = {
   busy: string;
 };
 
-const FINISHED: ReadonlySet<Status> = new Set(['RESOLVED', 'CLOSED']);
+const FINISHED: ReadonlySet<Status> = new Set(TERMINAL_TICKET_STATUSES);
 
 /**
  * The moves from a status, as the server allows them
@@ -106,9 +114,9 @@ const FINISHED: ReadonlySet<Status> = new Set(['RESOLVED', 'CLOSED']);
  */
 export function statusMoves(
   from: Status,
-  transitions: Record<Status, readonly string[]>,
+  transitions: Record<Status, readonly TicketStatus[]>,
 ): StatusMove[] {
-  return transitions[from].map((to) => moveTo(to as Status, from));
+  return transitions[from].map((to) => moveTo(to, from));
 }
 
 function moveTo(to: Status, from: Status): StatusMove {
@@ -197,9 +205,6 @@ export const ASSIGNMENT_REASON_LABEL: Record<
   MANUAL: 'Manual',
 };
 
-const TITLE_MIN = 3;
-const TITLE_MAX = 255;
-
 /**
  * The title a question is saved under: its first sentence, cut at the last
  * word boundary within 255 characters. A first sentence under 3 characters
@@ -213,8 +218,8 @@ export function titleFrom(question: string): string | null {
   const whole = question.replace(/\s+/g, ' ').trim();
   const sentence = /^.*?[.!?](?=\s|$)/.exec(whole)?.[0] ?? whole;
   for (const text of [sentence, whole]) {
-    const title = cutAtWord(text, TITLE_MAX);
-    if (title.length >= TITLE_MIN) return title;
+    const title = cutAtWord(text, MAX_TICKET_TITLE_LENGTH);
+    if (title.length >= MIN_TICKET_TITLE_LENGTH) return title;
   }
   return null;
 }

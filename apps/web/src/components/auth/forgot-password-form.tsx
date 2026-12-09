@@ -10,10 +10,10 @@ import { useRef, useState, type SubmitEvent } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { EMAIL } from '@/lib/sign-in';
 import { AuthCard } from './auth-card';
 import { Field } from './field';
 import { RetryAlert } from './retry-alert';
+import { EMAIL } from '@synapsedesk/client-logic';
 
 /**
  * Request a reset link. The answer is the same for every address, so the

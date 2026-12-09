@@ -6,13 +6,7 @@ import { join } from 'node:path';
 import { WEB_ROUTES } from '@synapsedesk/contracts';
 import { historyTimeline } from './history';
 import { ok, stubApi } from '@/test/api';
-import {
-  afterSignIn,
-  deviceName,
-  minutesFrom,
-  safeNext,
-  signInStep,
-} from './sign-in';
+import { afterSignIn, safeNext } from './sign-in';
 
 describe('safeNext', () => {
   it.each([
@@ -73,80 +67,6 @@ describe('afterSignIn', () => {
   it('goes straight on when the check fails', async () => {
     stubApi({});
     await expect(afterSignIn('/tickets/42')).resolves.toBe('/tickets/42');
-  });
-});
-
-describe('signInStep', () => {
-  const user = {} as never;
-
-  it('reads each answer of a sign-in leg', () => {
-    expect(signInStep({ requiresTwoFactor: false, user })).toEqual({
-      kind: 'signed-in',
-    });
-    expect(
-      signInStep({
-        requiresTwoFactor: true,
-        requiresTwoFactorSetup: false,
-        canRememberDevice: true,
-      }),
-    ).toEqual({ kind: 'code', canRememberDevice: true });
-    // A Super Admin's challenge can't remember the device.
-    expect(
-      signInStep({
-        requiresTwoFactor: true,
-        requiresTwoFactorSetup: false,
-        canRememberDevice: false,
-      }),
-    ).toEqual({ kind: 'code', canRememberDevice: false });
-    // Setup wins: there is no code to ask for yet.
-    expect(
-      signInStep({
-        requiresTwoFactor: true,
-        requiresTwoFactorSetup: true,
-        canRememberDevice: true,
-      }),
-    ).toEqual({ kind: 'setup', superAdmin: false });
-    // Only a Super Admin's setup can't remember the device: their wording.
-    expect(
-      signInStep({
-        requiresTwoFactor: true,
-        requiresTwoFactorSetup: true,
-        canRememberDevice: false,
-      }),
-    ).toEqual({ kind: 'setup', superAdmin: true });
-    const tenants = [{ organizationId: 'o', name: 'Northwind', slug: 'nw' }];
-    expect(signInStep({ requiresTenantSelection: true, tenants })).toEqual({
-      kind: 'tenant',
-      tenants,
-    });
-  });
-});
-
-describe('deviceName and minutesFrom', () => {
-  it('names the browser and system', () => {
-    expect(
-      deviceName(
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36',
-      ),
-    ).toBe('Chrome on macOS');
-    expect(
-      deviceName(
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/141.0 Safari/537.36 Edg/141.0',
-      ),
-    ).toBe('Edge on Windows');
-    expect(
-      deviceName(
-        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',
-      ),
-    ).toBe('Safari on iOS');
-    expect(deviceName('curl/8')).toBe('Browser');
-  });
-
-  it('rounds Retry-After up to whole minutes, at least one', () => {
-    expect(minutesFrom(1)).toBe(1);
-    expect(minutesFrom(60)).toBe(1);
-    expect(minutesFrom(61)).toBe(2);
-    expect(minutesFrom(900)).toBe(15);
   });
 });
 

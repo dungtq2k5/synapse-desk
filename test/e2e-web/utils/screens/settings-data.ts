@@ -14,7 +14,8 @@ import type {
   WebhookEndpointResponseDto,
 } from '@synapsedesk/api-client';
 import {
-  AuditAction,
+  AUDIT_ACTIONS,
+  WebhookDisabledCode,
   PERMISSION_CODES,
   SYSTEM_ROLE_PERMISSIONS,
 } from '@synapsedesk/contracts';
@@ -420,25 +421,26 @@ const endpoint = (
   id: string,
   url: string,
   description: string,
-  eventTypes: string[],
+  eventTypes: WebhookEndpointResponseDto['eventTypes'],
   isActive = true,
   disabledReason: string | null = null,
-): WebhookEndpointResponseDto =>
-  ({
-    id,
-    url,
-    description,
-    eventTypes,
-    isActive,
-    disabledReason,
-    // A reason is ours exactly when a code is: the auto-disable after failures.
-    disabledCode: disabledReason ? 'CONSECUTIVE_FAILURES' : null,
-    consecutiveFailures: disabledReason ? 50 : 0,
-    createdAt: '2026-09-01T09:00:00.000Z',
-    updatedAt: '2026-10-01T09:00:00.000Z',
-  }) as WebhookEndpointResponseDto;
+): WebhookEndpointResponseDto => ({
+  id,
+  url,
+  description,
+  eventTypes,
+  isActive,
+  disabledReason,
+  // A reason is ours exactly when a code is: the auto-disable after failures.
+  disabledCode: disabledReason
+    ? WebhookDisabledCode.CONSECUTIVE_FAILURES
+    : null,
+  consecutiveFailures: disabledReason ? 50 : 0,
+  createdAt: '2026-09-01T09:00:00.000Z',
+  updatedAt: '2026-10-01T09:00:00.000Z',
+});
 
-export const EVENT_TYPES = [
+export const EVENT_TYPES: WebhookEndpointResponseDto['eventTypes'] = [
   'ticket.assigned',
   'ticket.reassigned',
   'ticket.escalated',
@@ -823,7 +825,7 @@ function table(
     return paged(found, action || userId ? found.length : 1284, 20);
   }
   if (path === '/audit-logs/actions') {
-    return ok({ actions: Object.values(AuditAction) });
+    return ok({ actions: AUDIT_ACTIONS });
   }
   return undefined;
 }

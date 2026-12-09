@@ -30,11 +30,14 @@
  */
 type Spyable = object;
 
+/** Which accessor of a property a spy replaces. */
+type AccessorType = 'get' | 'set';
+
 /** The accessor overload of `jest.spyOn`, which its generics hide from us. */
 type SpyOnAccessor = (
   target: object,
   property: string,
-  accessType: 'get' | 'set',
+  accessType: AccessorType,
 ) => jest.SpyInstance;
 
 export type FaultInjector = {
@@ -61,7 +64,7 @@ export type FaultInjector = {
   spy: <T extends Spyable, K extends keyof T & string>(
     target: T,
     method: K,
-    accessType?: 'get' | 'set',
+    accessType?: AccessorType,
   ) => jest.SpyInstance;
 
   /**

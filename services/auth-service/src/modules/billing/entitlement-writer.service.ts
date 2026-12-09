@@ -248,7 +248,7 @@ export class EntitlementWriterService {
     organizationId: string,
     subscription: Stripe.Subscription,
     entitlements: PlanEntitlements & { planId: string },
-    eventType: string,
+    eventType: Stripe.Event['type'],
   ): Promise<boolean> {
     const cycleStart = periodStartOf(subscription);
     const periodEnd = periodEndOf(subscription);
@@ -336,7 +336,7 @@ export class EntitlementWriterService {
    */
   private async applyStatus(
     organizationId: string,
-    status: string,
+    status: OrgStatus,
   ): Promise<void> {
     const { count } = await this.prisma
       .unscoped('cross-tenant job')
@@ -382,8 +382,8 @@ export class EntitlementWriterService {
    */
   private lifecycleStatusFor(
     subscription: Stripe.Subscription,
-    eventType: string,
-  ): string | undefined {
+    eventType: Stripe.Event['type'],
+  ): OrgStatus | undefined {
     if (eventType === 'customer.subscription.deleted') {
       // Deletion is terminal regardless of the status the object carries —
       // Stripe reports a cancelled subscription's status as `canceled`, but

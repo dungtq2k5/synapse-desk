@@ -12,6 +12,7 @@ import {
   flushTestRedis,
 } from '../utils';
 import { grpcError, wireUser } from '../fixtures/wire';
+import { Logger } from '@nestjs/common';
 
 describe('Billing at the gateway (e2e)', () => {
   let fx: E2eFixture;
@@ -65,6 +66,29 @@ describe('Billing at the gateway (e2e)', () => {
 
       // And the round trip really is lossy, so the test above is not vacuous.
       expect(JSON.stringify(JSON.parse(raw))).not.toBe(raw);
+    });
+
+    it('**5a. a status this build does not know is logged and acknowledged as ignored**, not a 5xx', async () => {
+      // A 5xx makes Stripe redeliver an event auth-service already handled.
+      const error = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
+      fx.stubs.billing.handleStripeWebhook.mockReturnValue(
+        of({ status: 'SKIPPED_SOMETHING_NEW' }),
+      );
+
+      const res = await request(fx.app.getHttpServer())
+        .post(`${API}/webhooks/stripe`)
+        .set('Content-Type', 'application/json')
+        .set('stripe-signature', 't=1,v1=deadbeef')
+        .send('{"id":"evt_new"}')
+        .expect(200);
+
+      expect(res.body.data.status).toBe('');
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("'SKIPPED_SOMETHING_NEW'"),
+      );
+      error.mockRestore();
     });
 
     it('5b. Forwards the Stripe-Signature header verbatim', async () => {

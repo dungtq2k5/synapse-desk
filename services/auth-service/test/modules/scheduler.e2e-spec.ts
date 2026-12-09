@@ -9,11 +9,14 @@ import {
   SCHEDULER_QUEUE,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
-import { JobHealthService, JobRunRecorder } from '@synapsedesk/nest-common';
+import {
+  JobHealthService,
+  JobRunRecorder,
+  SchedulerRegistrar,
+} from '@synapsedesk/nest-common';
 import { E2eFixture, bootstrapE2eTest } from '../utils';
 import { createInvitation, createOtp, seedTenantWithUser } from '../factories';
 import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
-import { SchedulerRegistrar } from '../../src/modules/scheduler/scheduler.registrar';
 
 /**
  * Auth-service off `@nestjs/schedule`.
@@ -215,10 +218,10 @@ describe('The scheduler (e2e)', () => {
     it('9. a tracked run writes a row readable through this service’s Prisma', async () => {
       const recorder = fx.moduleRef.get(JobRunRecorder);
 
-      await recorder.track('binding-probe', () => Promise.resolve(null));
+      await recorder.track('scope-reconcile', () => Promise.resolve(null));
 
       const row = await fx.prisma.jobRun.findUniqueOrThrow({
-        where: { jobName: 'binding-probe' },
+        where: { jobName: 'scope-reconcile' },
       });
       expect(row.lastSucceededAt).not.toBeNull();
     });
@@ -230,10 +233,10 @@ describe('The scheduler (e2e)', () => {
       const recorder = fx.moduleRef.get(JobRunRecorder);
       const health = fx.moduleRef.get(JobHealthService);
 
-      await recorder.track('binding-probe', () => Promise.resolve(null));
+      await recorder.track('scope-reconcile', () => Promise.resolve(null));
 
       expect((await health.list()).map((row) => row.jobName)).toContain(
-        'binding-probe',
+        'scope-reconcile',
       );
     });
   });

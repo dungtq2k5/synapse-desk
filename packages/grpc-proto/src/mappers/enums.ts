@@ -33,11 +33,9 @@ import {
   TicketSource,
   TicketStatus,
   RetrievalDegradation,
-} from '@synapsedesk/contracts';
-import {
   WebhookDeliveryStatus,
   WebhookDisabledCode,
-} from '@synapsedesk/nest-common';
+} from '@synapsedesk/contracts';
 import {
   AiModelTier as ProtoAiModelTier,
   Gender as ProtoGender,
@@ -92,45 +90,29 @@ import { StoragePurpose as ProtoStoragePurpose } from '../generated/synapsedesk/
 import { enumBridge } from './enum-bridge';
 
 /**
- * Two different types share the name `Gender` and they are NOT interchangeable:
- * the shared domain enum is a string ('MALE'), the proto one is numeric (1).
- * These two functions are the only sanctioned bridge.
+ * The domain `Gender` (a string, 'MALE') and the proto one (a number, 1).
  *
- * **Hand-written rather than `enumBridge`, and it has to stay that way.**
- * `Gender.UNSPECIFIED` is a real domain member, so `fromProtoGender` is TOTAL —
- * it answers `Gender`, never null. `enumBridge`'s `fromProto` answers
- * `D | null` and would turn an `UNRECOGNIZED` (-1) into null, where the whole
- * point here is that an unknown value reads as "unspecified" rather than as an
- * absence the caller has to handle.
+ * `fromProtoGender` stays TOTAL: `Gender.UNSPECIFIED` is a real member, so a
+ * proto value this build doesn't know (`UNRECOGNIZED`, -1) reads as
+ * unspecified. `toProtoGender` maps null to UNSPECIFIED, proto3's zero value
+ * for the nullable column, and throws on a string that isn't a gender.
  */
-const PROTO_GENDER_BY_NAME: Record<Gender, ProtoGender> = {
-  [Gender.UNSPECIFIED]: ProtoGender.GENDER_UNSPECIFIED,
-  [Gender.MALE]: ProtoGender.GENDER_MALE,
-  [Gender.FEMALE]: ProtoGender.GENDER_FEMALE,
-  [Gender.OTHER]: ProtoGender.GENDER_OTHER,
-};
+const GENDER = enumBridge<Gender, ProtoGender>(
+  {
+    [Gender.UNSPECIFIED]: ProtoGender.GENDER_UNSPECIFIED,
+    [Gender.MALE]: ProtoGender.GENDER_MALE,
+    [Gender.FEMALE]: ProtoGender.GENDER_FEMALE,
+    [Gender.OTHER]: ProtoGender.GENDER_OTHER,
+  },
+  ProtoGender.GENDER_UNSPECIFIED,
+);
 
-const GENDER_NAME_BY_PROTO: Record<number, Gender> = {
-  [ProtoGender.GENDER_UNSPECIFIED]: Gender.UNSPECIFIED,
-  [ProtoGender.GENDER_MALE]: Gender.MALE,
-  [ProtoGender.GENDER_FEMALE]: Gender.FEMALE,
-  [ProtoGender.GENDER_OTHER]: Gender.OTHER,
-};
-
-/** The column is a nullable VarChar; the proto field is non-optional, so null
- * maps onto UNSPECIFIED — which is what proto3's mandatory zero value is for. */
 export function toProtoGender(gender: string | null): ProtoGender {
-  if (!gender) return ProtoGender.GENDER_UNSPECIFIED;
-
-  return (
-    PROTO_GENDER_BY_NAME[gender as Gender] ?? ProtoGender.GENDER_UNSPECIFIED
-  );
+  return GENDER.toProto(gender);
 }
 
 export function fromProtoGender(gender: ProtoGender): Gender {
-  // UNRECOGNIZED (-1) lands here too: a value this build does not know about is
-  // closer to "unspecified" than to a crash.
-  return GENDER_NAME_BY_PROTO[gender] ?? Gender.UNSPECIFIED;
+  return GENDER.fromProto(gender) ?? Gender.UNSPECIFIED;
 }
 
 /**

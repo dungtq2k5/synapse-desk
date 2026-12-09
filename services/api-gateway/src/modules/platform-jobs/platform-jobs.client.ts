@@ -14,6 +14,7 @@ import {
   NOTIFICATION_GRPC_CLIENT,
   NOTIFICATION_SERVICE_NAME,
   NotificationServiceClient,
+  type GrpcPeer,
 } from '@synapsedesk/grpc-proto';
 import { RequestContext, RequestOrigin } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
@@ -47,7 +48,7 @@ export type BackfillRange = {
 };
 
 export type ServiceHeartbeats = {
-  service: string;
+  service: GrpcPeer;
   rows: Omit<JobRunStatusResponseDto, 'health'>[];
 };
 
@@ -248,9 +249,9 @@ export class PlatformJobsClient extends BaseGrpcClient implements OnModuleInit {
    * and is not working.
    */
   async tryLeg<T>(
-    source: string,
+    source: GrpcPeer,
     leg: () => Promise<T>,
-  ): Promise<{ value: T } | { failure: string }> {
+  ): Promise<{ value: T } | { failure: GrpcPeer }> {
     try {
       return { value: await leg() };
     } catch (error) {

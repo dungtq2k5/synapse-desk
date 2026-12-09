@@ -3,9 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
 import { existsSync } from 'node:fs';
+import { normalizeEmail } from '@synapsedesk/core';
 import { resolve } from 'node:path';
 import { App, cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
+import { formatErrorMsg } from '@synapsedesk/nest-common';
 
 /** The subset of a verified Google identity this system cares about. */
 export type GoogleIdentity = {
@@ -75,9 +77,7 @@ export class FirebaseService implements OnModuleInit {
     try {
       decoded = await getAuth(this.app).verifyIdToken(idToken, true);
     } catch (error) {
-      this.logger.warn(
-        `Rejected Firebase ID token: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.warn(`Rejected Firebase ID token: ${formatErrorMsg(error)}`);
       throw new RpcException({
         code: status.UNAUTHENTICATED,
         message: 'Invalid or expired Google sign-in token',
@@ -94,7 +94,7 @@ export class FirebaseService implements OnModuleInit {
     }
 
     return {
-      email: decoded.email.toLowerCase(),
+      email: normalizeEmail(decoded.email),
       // Google has already verified the address, so the user never has to run
       // our own email OTP.
       emailVerified: decoded.email_verified === true,

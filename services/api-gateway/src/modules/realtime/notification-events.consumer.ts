@@ -6,6 +6,7 @@ import {
   NotificationRealtimePayload,
   REALTIME_EVENTS,
   userRoom,
+  type NotificationRealtimePattern,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { RealtimeGateway } from './realtime.gateway';
@@ -78,7 +79,7 @@ export class NotificationEventsConsumer {
    * toast is not a trade worth making, especially when the notification itself
    * is already durably written.
    */
-  private relay(pattern: string, emit: () => void): void {
+  private relay(pattern: NotificationRealtimePattern, emit: () => void): void {
     try {
       emit();
       // See `TicketEventsConsumer.relay` — counted at the one boundary every

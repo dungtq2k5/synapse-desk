@@ -1,3 +1,6 @@
+import { OrgStatus } from '@synapsedesk/contracts';
+import { type ApiPropertyOptions } from '@nestjs/swagger';
+
 /**
  * @file Bounds for REQUEST DTOs, and nothing else.
  *
@@ -400,12 +403,16 @@ export const MAX_PLAN_PRICES = 12;
  */
 export const STRIPE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 
+export { ISO_DATE_PATTERN } from '@synapsedesk/contracts';
+
 /**
- * A calendar date, `YYYY-MM-DD`.
- *
- * Stricter than `@IsISO8601()` on purpose. That accepts a full timestamp, and a
- * range parameter that quietly accepts one invites a caller to believe it
- * selects a sub-day window — the series is bucketed by UTC day and no such
- * window exists. The refusal is at the edge, where the message can say so.
+ * The OpenAPI shape of an {@link OrgStatusCounts}: one optional count per
+ * status, so a generated client is keyed by the statuses.
  */
-export const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+export const ORG_STATUS_COUNTS_SCHEMA: ApiPropertyOptions = {
+  type: 'object',
+  properties: Object.fromEntries(
+    Object.values(OrgStatus).map((status) => [status, { type: 'number' }]),
+  ),
+  additionalProperties: false,
+};

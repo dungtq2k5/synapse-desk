@@ -18,6 +18,7 @@ import {
   QDRANT_PAYLOAD_FIELDS,
   SupersededReason,
   quotaCounterKey,
+  asDocumentFileType,
 } from '@synapsedesk/contracts';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -139,7 +140,7 @@ describe('The ingestion pipeline (e2e)', () => {
       documentId: document.id,
       ingestionJobId: job.id,
       objectPath: document.fileUrl,
-      fileType: document.fileType,
+      fileType: asDocumentFileType(document.fileType),
     };
   };
 

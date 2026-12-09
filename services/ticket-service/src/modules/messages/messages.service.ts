@@ -43,9 +43,16 @@ import {
   SupersededReason,
   ticketMessageGroupKey,
   TicketStatus,
+  AT_CAP_REASON,
+  AI_TRANSCRIPT_TURNS,
+  transcriptRole,
 } from '@synapsedesk/contracts';
 import { isUniqueConstraintViolation, exceedsLimit } from '@synapsedesk/core';
-import { formatErrorMsg, requireActor } from '@synapsedesk/nest-common';
+import {
+  formatErrorMsg,
+  requireActor,
+  storageClientError,
+} from '@synapsedesk/nest-common';
 import { editWindowEnd } from '../../common/utils/edit-window';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -82,24 +89,6 @@ import {
   toMessageResponse,
   toStoredCitations,
 } from './message.mapper';
-
-/**
- * How long a download URL is advertised as valid.
- *
- * storage-service owns the real TTL; this is the value reported to the client,
- * deliberately a little SHORTER so a client that refreshes on expiry does so
- * before the URL actually dies rather than after.
- */
-const READ_URL_GRACE_MS = 14 * 60 * 1000;
-
-/**
- * How many messages the `invokeAi` reply path sends as context.
- *
- * The same bound the co-pilot uses and for the same reason: a long thread is
- * prompt tokens charged on every generation, and the tail is what the reply is
- * actually answering.
- */
-const AI_REPLY_TRANSCRIPT_TURNS = 40;
 
 /** What the thread says when the opening question couldn't be answered. */
 export const OPENING_HAND_OVER =
@@ -773,7 +762,7 @@ export class MessagesService {
         expiresAt: toProtoTimestamp(presigned.expiresAt),
       };
     } catch (error) {
-      throw StorageReferenceService.asClientError(error);
+      throw storageClientError(error);
     }
   }
 
@@ -854,7 +843,7 @@ export class MessagesService {
     try {
       confirmed = await this.storage.confirmUpload(request.objectPath, context);
     } catch (error) {
-      throw StorageReferenceService.asClientError(error);
+      throw storageClientError(error);
     }
 
     const attachment = await this.prisma
@@ -926,13 +915,12 @@ export class MessagesService {
       context,
     );
 
-    const urls = await this.storage.resolveReadUrls(
-      [attachment.fileUrl],
+    const signed = await this.storage.resolveReadUrl(
+      attachment.fileUrl,
       context,
     );
-    const downloadUrl = urls[attachment.fileUrl];
 
-    if (!downloadUrl) {
+    if (!signed) {
       // The row exists but the object does not — a delete that outran its row,
       // or a bucket restored from a backup the database has moved past.
       throw new RpcException({
@@ -942,8 +930,8 @@ export class MessagesService {
     }
 
     return {
-      downloadUrl,
-      expiresAt: toProtoTimestamp(new Date(Date.now() + READ_URL_GRACE_MS)),
+      downloadUrl: signed.url,
+      expiresAt: toProtoTimestamp(signed.expiresAt),
     };
   }
 
@@ -1043,12 +1031,12 @@ export class MessagesService {
         // order. `asc` here would take the first forty turns instead.
         orderBy: { createdAt: 'desc' },
         select: { content: true, senderId: true, isAiGenerated: true },
-        take: AI_REPLY_TRANSCRIPT_TURNS,
+        take: AI_TRANSCRIPT_TURNS,
       });
       history.reverse();
       // The opening question is the description, which isn't a message: it
       // leads the transcript, unless the thread has outgrown the window.
-      if (history.length < AI_REPLY_TRANSCRIPT_TURNS) {
+      if (history.length < AI_TRANSCRIPT_TURNS) {
         const opening = await this.prisma.scoped(context).ticket.findUnique({
           where: { id: ticketId },
           select: {
@@ -1080,8 +1068,7 @@ export class MessagesService {
       const draft = await this.rag.generateReplyDraft(
         ticketId,
         history.map((message) => ({
-          role:
-            message.isAiGenerated || !message.senderId ? 'assistant' : 'user',
+          role: transcriptRole(message),
           content: message.content,
         })),
         context,
@@ -1184,8 +1171,7 @@ export class MessagesService {
       await this.tickets.escalateTicket(
         {
           ticketId,
-          reason:
-            'Escalated automatically: the workspace is at its AI budget cap',
+          reason: AT_CAP_REASON,
         },
         context,
       );

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createServer, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 import {
@@ -146,5 +148,21 @@ describe('OllamaEmbeddingClient (unit)', () => {
     } finally {
       await silent.close();
     }
+  });
+});
+
+describe('the document prefix (cross-language contract)', () => {
+  const contract = JSON.parse(
+    readFileSync(
+      join(
+        dirname(require.resolve('@synapsedesk/contracts/package.json')),
+        'src/configs/ai-settings.contract.json',
+      ),
+      'utf8',
+    ),
+  ) as { embeddingPrefixes: { document: string } };
+
+  it('is the half ai-settings.contract.json pins; rag-service asserts the query half', () => {
+    expect(DOCUMENT_PREFIX).toBe(contract.embeddingPrefixes.document);
   });
 });

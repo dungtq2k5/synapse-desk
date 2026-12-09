@@ -3,13 +3,7 @@ import type {
   TicketResponseDto,
   TicketStatusChangeResponseDto,
 } from '@synapsedesk/api-client';
-
-/**
- * The reason ticket-service and the gateways record when the AI budget cap
- * escalates a ticket in place of an answer. Their text, matched as written.
- */
-const AT_CAP_REASON =
-  'Escalated automatically: the workspace is at its AI budget cap';
+import { AT_CAP_REASON } from '@synapsedesk/contracts';
 
 /** A reply of mine, sent from this tab and not yet in the stored thread. */
 export type PendingSend = {

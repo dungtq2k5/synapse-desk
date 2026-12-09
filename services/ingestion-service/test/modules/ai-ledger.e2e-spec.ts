@@ -688,6 +688,20 @@ describe('The AI ledger and quota gate (e2e)', () => {
       ).toBe(300n);
     });
 
+    it('1b. **a cycle start carrying milliseconds still charges a unit once**', async () => {
+      // auth sends the cycle start with its milliseconds, and the counter key
+      // floors them; the billed mark must floor them the same way, or each
+      // distinct millisecond reading would charge the unit again.
+      const sameSecond = (ms: number) => new Date(CYCLE_START.getTime() + ms);
+
+      await counter.charge(tenant.organizationId, sameSecond(1), 300n, KEY);
+      await counter.charge(tenant.organizationId, sameSecond(999), 300n, KEY);
+
+      expect(
+        await counter.spentMicros(tenant.organizationId, CYCLE_START),
+      ).toBe(300n);
+    });
+
     it('2. **a unit recorded twice keeps both rows, the second unbilled, with one line naming the key**', async () => {
       const warn = faults.spy(Logger.prototype, 'warn');
 

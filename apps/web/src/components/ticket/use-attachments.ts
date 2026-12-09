@@ -5,7 +5,12 @@ import {
   type PresignAttachmentResponseDto,
   type UploadAttachmentDtoMimeType,
 } from '@synapsedesk/api-client';
-import { attachmentRoom, refusal, storedName } from '@synapsedesk/client-logic';
+import {
+  attachmentRoom,
+  refusal,
+  storedName,
+  type AttachmentRefusal,
+} from '@synapsedesk/client-logic';
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { announce } from '@/lib/toast';
 import { sendFile } from '@/lib/upload';
@@ -15,7 +20,7 @@ export type Attachment = {
   file: File;
   /** The name it's stored under: the file's, shortened to the limit. */
   name: string;
-  state: 'uploading' | 'done' | 'failed' | 'too-large' | 'unsupported';
+  state: 'uploading' | 'done' | 'failed' | AttachmentRefusal;
   percent: number;
   objectPath?: string;
 };

@@ -9,6 +9,7 @@
  */
 
 import type { InboundRejectionReason } from './inbound-email.contract';
+import type { PermissionCode } from '../configs/rbac.config';
 
 /**
  * Subjects for {@link SendEmailCommand}, {@link SendSmsCommand} and
@@ -21,6 +22,9 @@ export const NOTIFICATION_PATTERNS = {
   /** In-app notifications, the subject notification-service subscribes to. */
   createInApp: 'notification.in_app.create',
 } as const;
+
+export type NotificationPattern =
+  (typeof NOTIFICATION_PATTERNS)[keyof typeof NOTIFICATION_PATTERNS];
 
 /** Which template to render. The value doubles as the discriminant. */
 export enum EmailTemplateName {
@@ -312,6 +316,9 @@ export const NOTIFICATION_TYPE_VALUES: NotificationType[] =
 /** The catch-all key in `notification_preferences` — RDM Table 25. */
 export const PREFERENCE_WILDCARD_TYPE = '*';
 
+/** A preference row's type: one notification type, or every one (`*`). */
+export type PreferenceType = NotificationType | typeof PREFERENCE_WILDCARD_TYPE;
+
 export enum NotificationPriority {
   /**
    * Declared by RDM Table 23 and still inert — nothing branches on it, so it
@@ -510,7 +517,7 @@ export type NotificationAudience =
    * Set `departmentId` to narrow it to one queue — without it, every holder in
    * the tenant is notified.
    */
-  | { kind: 'permission'; permission: string; departmentId?: string }
+  | { kind: 'permission'; permission: PermissionCode; departmentId?: string }
   /** The producer knows exactly who. Every ticket event. */
   | { kind: 'users'; userIds: string[] };
 
@@ -581,6 +588,9 @@ export const NOTIFICATION_REALTIME_PATTERNS = {
   read: 'notification.read',
 } as const;
 
+export type NotificationRealtimePattern =
+  (typeof NOTIFICATION_REALTIME_PATTERNS)[keyof typeof NOTIFICATION_REALTIME_PATTERNS];
+
 /** The row, as the SPA needs it — enough to render and deep-link without a fetch. */
 export type NotificationRealtimePayload = {
   organizationId: string;
@@ -598,13 +608,15 @@ export type NotificationRealtimePayload = {
   occurredAt: string;
 };
 
+/** A state change a notification goes through: the client renders them differently. */
+export type NotificationStateChange = 'read' | 'archived';
+
 /** A read/archive state change, fanned to every socket the user has open. */
 export type NotificationReadPayload = {
   recipientId: string;
   /** The rows affected. Empty when the change was "mark everything read". */
   notificationIds: string[];
-  /** `read` or `archived` — the client renders them differently. */
-  change: 'read' | 'archived';
+  change: NotificationStateChange;
   /** The authoritative unread total, so a client never has to compute it. */
   unreadCount: number;
   /**

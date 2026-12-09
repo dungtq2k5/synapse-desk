@@ -2,8 +2,14 @@ import {
   BadRequestException,
   Injectable,
   ServiceUnavailableException,
+  Logger,
 } from '@nestjs/common';
-import { RequestContext, RequestOrigin } from '@synapsedesk/contracts';
+import {
+  RequestContext,
+  RequestOrigin,
+  BillingEventStatus,
+  isBillingEventStatus,
+} from '@synapsedesk/contracts';
 import { BillingGrpcClient } from './billing-grpc.client';
 import type { PlanChangePreviewResponse } from '@synapsedesk/grpc-proto';
 import { PlanChangeGuard } from './plan-change.guard';
@@ -31,6 +37,8 @@ import {
 /** The gateway's billing surface. Returns REST DTOs; the wire stays in the client. */
 @Injectable()
 export class BillingService {
+  private readonly logger = new Logger(BillingService.name);
+
   constructor(
     private readonly billingGrpcClient: BillingGrpcClient,
     private readonly planChangeGuard: PlanChangeGuard,
@@ -46,14 +54,21 @@ export class BillingService {
     payload: Buffer,
     signature: string,
     origin: RequestOrigin,
-  ): Promise<{ status: string }> {
+  ): Promise<{ status: BillingEventStatus | '' }> {
     const { status } = await this.billingGrpcClient.handleStripeWebhook(
       payload,
       signature,
       origin,
     );
 
-    return { status };
+    // Not a throwing parse: a 5xx here makes Stripe redeliver an event auth
+    // has already handled. A status this build doesn't know is logged and
+    // acknowledged as ignored.
+    if (status === '' || isBillingEventStatus(status)) return { status };
+    this.logger.error(
+      `auth-service answered an unknown billing event status '${status}'; acknowledged as ignored`,
+    );
+    return { status: '' };
   }
 
   async getSubscription(

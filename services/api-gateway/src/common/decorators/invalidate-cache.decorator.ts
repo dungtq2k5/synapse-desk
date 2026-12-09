@@ -1,7 +1,11 @@
 import { SetMetadata, type ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 import { RequestContextService } from '../contexts/request.context';
-import { entityScope, type EntityScopeKind } from '../config/cache.config';
+import {
+  entityScope,
+  type EntityScopeKind,
+  type CacheScopeKey,
+} from '../config/cache.config';
 
 export const INVALIDATE_CACHE_KEY = 'cache:invalidate';
 
@@ -15,7 +19,8 @@ export const INVALIDATE_CACHE_KEY = 'cache:invalidate';
  * request context, in one place, where it cannot be forgotten.
  */
 export type CacheInvalidationTarget =
-  string | ((context: ExecutionContext) => string | string[]);
+  | CacheScopeKey
+  | ((context: ExecutionContext) => CacheScopeKey | CacheScopeKey[]);
 
 /**
  * Drops cache scopes after this handler succeeds.

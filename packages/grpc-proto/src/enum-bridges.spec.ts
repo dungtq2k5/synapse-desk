@@ -33,11 +33,9 @@ import {
   TICKET_PRIORITIES,
   TicketSource,
   TicketStatus,
-} from '@synapsedesk/contracts';
-import {
   WebhookDeliveryStatus,
   WebhookDisabledCode,
-} from '@synapsedesk/nest-common';
+} from '@synapsedesk/contracts';
 import { AnswerStatus as ProtoRagAnswerStatus } from './generated/synapsedesk/rag/rag';
 import { MessageAnswerStatus as ProtoMessageAnswerStatus } from './generated/synapsedesk/ticket/message';
 import {
@@ -368,10 +366,16 @@ describe('every enum bridge round-trips', () => {
       ([, name]) => name,
     );
 
+    // GENDER's domain has `UNSPECIFIED` as a real member on the zero value, so
+    // rule 2 can't hold for it and `fromProtoGender` is total by design.
+    // `mappers.spec.ts` covers its round trip and its refusal instead.
+    const EXEMPT = ['GENDER'];
+
     expect(built.length).toBeGreaterThan(0);
     expect(
       built.filter(
         (name) =>
+          !EXEMPT.includes(name) &&
           !bridges.some(
             ([label]) => label.toLowerCase() === name.toLowerCase(),
           ),

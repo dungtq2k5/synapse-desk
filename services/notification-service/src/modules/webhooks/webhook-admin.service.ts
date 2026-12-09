@@ -9,6 +9,7 @@ import {
   NOTIFICATION_TYPE_VALUES,
   type CallerContext,
   type NotificationType,
+  type NodeEnv,
 } from '@synapsedesk/contracts';
 import {
   auditChanges,
@@ -363,7 +364,7 @@ export class WebhookAdminService {
     // localhost receiver by address is not refused by the save while allowed
     // by the send.
     const allowPrivate = privateTargetsAllowed({
-      NODE_ENV: this.configService.get<string>('NODE_ENV'),
+      NODE_ENV: this.configService.get<NodeEnv>('NODE_ENV'),
       flag: this.configService.get<string>('WEBHOOK_ALLOW_PRIVATE_TARGETS'),
     });
     const denied = allowPrivate ? null : deniedLiteral(parsed.hostname);

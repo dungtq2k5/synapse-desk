@@ -7,14 +7,14 @@ import {
   NotificationPriority,
   type CreateInAppNotificationCommand,
   systemContext,
+  WebhookDeliveryStatus,
+  WebhookDisabledCode,
 } from '@synapsedesk/contracts';
 import {
   JetStreamPublisher,
   WEBHOOK_DISABLE_AFTER_FAILURES,
   WEBHOOK_MAX_ATTEMPTS,
   WEBHOOK_QUEUE,
-  WebhookDeliveryStatus,
-  WebhookDisabledCode,
   type WebhookEventPayload,
 } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';

@@ -1,7 +1,7 @@
 import { CircleAlertIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { minutesFrom } from '@/lib/sign-in';
+import { minutesFrom } from '@synapsedesk/client-logic';
 
 /**
  * A 429, counting down from `Retry-After`. It goes once the wait is over.

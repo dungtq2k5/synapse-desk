@@ -7,23 +7,13 @@ import {
 import { firstValueFrom } from 'rxjs';
 import type { RequestContext } from '@synapsedesk/contracts';
 import type { CacheService } from '../../cache/cache.service';
-import { CACHE_SCOPES } from '../../config/cache.config';
+import {
+  CACHE_SCOPES,
+  PERMISSION_CATALOGUE_TTL_SECONDS,
+} from '../../config/cache.config';
 import { createLoader } from './loaders.factory';
 import { toPermissionResponseDtos } from '../../../modules/roles/role.mapper';
 import type { PermissionResponseGqlDto } from '../../../modules/roles/dto/graphql/role-response.gql-dto';
-
-/**
- * One hour, matching `GET /permissions` in `permissions.controller.ts`.
- *
- * Two SEPARATE entries under separate scopes, so neither TTL bounds the other —
- * but change both or neither anyway: they answer the same question, and a
- * mismatch means REST and GraphQL disagree about how stale the catalogue is.
- *
- * The hour's cost is inherited with it — a deploy that retires a permission code
- * leaves up to an hour of editors offering it, and the API refuses the grant
- * regardless.
- */
-const PERMISSION_CATALOGUE_TTL_SECONDS = 60 * 60;
 
 /**
  * The permission catalogue loader

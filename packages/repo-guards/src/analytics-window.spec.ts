@@ -34,9 +34,12 @@ describe('The analytics window resolves identically in both services', () => {
     'services/ticket-service/src/modules/auth-client/auth-reference.service.ts',
   ];
 
+  /** The one reader both resolvers delegate to. */
+  const SHARED_READER = 'packages/grpc-proto/src/auth-reference.ts';
+
   const read = (path: string): string => readFileSync(join(REPO, path), 'utf8');
 
-  it('1. **the scan reads all four files** — no path has drifted', () => {
+  it('1. **the scan reads all five files** — no path has drifted', () => {
     // The vacuity guard, asserted PER GROUP: a marker absent from both groups
     // would make every check below pass over nothing. `readFileSync` throws on
     // a bad path, so the substring is what proves the file is the one meant
@@ -45,22 +48,27 @@ describe('The analytics window resolves identically in both services', () => {
       expect(read(path)).toContain('parseAnalyticsRange');
     }
     for (const path of RESOLVERS) {
-      expect(read(path)).toContain('async getAnalyticsRangeDays');
+      expect(read(path)).toContain('getAnalyticsRangeDays(');
     }
+    expect(read(SHARED_READER)).toContain(
+      'export async function readAnalyticsRangeDays',
+    );
   });
 
   it('2. **both resolvers call the SHARED composition** — neither inlines its own', () => {
     // The mutation this file exists for: one service quietly computing its own
     // window. Its suite would stay green, and a tenant would see different
     // history depending on which page they opened.
+    // Both delegate to one shared reader, and that reader composes.
     for (const path of RESOLVERS) {
       const source = read(path);
 
-      expect(source).toContain('resolveAnalyticsRangeDays');
+      expect(source).toContain('readAnalyticsRangeDays(');
       // And does NOT re-derive it: a local `Math.min` against the constant is
       // exactly the shape that drifts.
       expect(source).not.toMatch(/Math\.min\(\s*MAX_ANALYTICS_RANGE_DAYS/);
     }
+    expect(read(SHARED_READER)).toContain('resolveAnalyticsRangeDays(');
   });
 
   it('3. **neither service parses a range of its own any more**', () => {

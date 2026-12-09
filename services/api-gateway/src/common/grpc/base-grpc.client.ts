@@ -18,6 +18,7 @@ import {
   timeout,
   TimeoutError,
 } from 'rxjs';
+import { grpcStatusCodeOf } from '@synapsedesk/nest-common';
 
 const logger = new Logger('BaseGrpcClient');
 
@@ -135,8 +136,8 @@ type GrpcDurationMetric = {
 export function grpcCodeOf(error: unknown): string {
   if (error instanceof GatewayTimeoutException) return 'DEADLINE_EXCEEDED';
 
-  const code = (error as { code?: unknown } | null)?.code;
-  const name = typeof code === 'number' ? GrpcStatus[code] : undefined;
+  const code = grpcStatusCodeOf(error);
+  const name = code === undefined ? undefined : GrpcStatus[code];
   if (name !== undefined) return name;
 
   logger.error(

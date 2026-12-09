@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
 import { asSentence } from '@/lib/documents';
 import { dayDate } from '@synapsedesk/client-logic';
+import { ORGANIZATION_SLUG_PATTERN } from '@synapsedesk/contracts';
 import { toast } from 'sonner';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -39,7 +40,6 @@ export const SLUG_TAKEN =
 export const DOMAIN_TAKEN =
   'That domain is already used by another organization.';
 
-const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const DOMAIN =
   /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
@@ -129,7 +129,7 @@ function ProfileCard({
   const save = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const found: typeof errors = {};
-    if (!SLUG.test(slug)) {
+    if (!ORGANIZATION_SLUG_PATTERN.test(slug)) {
       found.slug = 'Use lowercase letters, numbers and single hyphens.';
     }
     if (domain && !DOMAIN.test(domain)) {

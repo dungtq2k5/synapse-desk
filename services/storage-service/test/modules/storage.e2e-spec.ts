@@ -6,6 +6,7 @@ import { faultInjector } from '@synapsedesk/testing/fault';
 import { Metadata, status } from '@grpc/grpc-js';
 import { faker } from '@faker-js/faker';
 import {
+  fromProtoTimestamp,
   StoragePurpose as ProtoStoragePurpose,
   packRequestContext,
   unpackCallerContext,
@@ -923,6 +924,26 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
         'X-Goog-Expires',
       );
       expect(Number(expires)).toBe(900);
+    });
+
+    it('**7. advertises an expiry a minute before the signed one**', async () => {
+      // Ticket and ingestion pass this on as the download's `expiresAt`, so a
+      // client refreshing on it does so while the URL (900 s, row 6) still works.
+      const path = await seedObject();
+
+      const before = Date.now();
+      const { urlsByPath, expiresAt } = await storage.getSignedReadUrls(
+        { objectPaths: [path] },
+        caller(),
+      );
+      const after = Date.now();
+
+      const advertised = fromProtoTimestamp(expiresAt)!.getTime();
+
+      expect(advertised).toBeGreaterThanOrEqual(before + 840_000);
+      expect(advertised).toBeLessThanOrEqual(after + 840_000);
+      // Row 6 pins the signature itself at 900 s.
+      expect(Object.keys(urlsByPath)).toEqual([path]);
     });
   });
 });

@@ -7,6 +7,7 @@ import {
   ticketInternalRoom,
   ticketRoom,
   userRoom,
+  type TicketPattern,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { RealtimeGateway } from './realtime.gateway';
@@ -219,7 +220,7 @@ export class TicketEventsConsumer {
    * process down. A dropped frame costs a client one stale view until its next
    * fetch; a dead gateway costs everyone everything.
    */
-  private relay(pattern: string, emit: () => void): void {
+  private relay(pattern: TicketPattern, emit: () => void): void {
     try {
       emit();
       // Counted here rather than at each call site: every relayed event passes

@@ -5,6 +5,9 @@ import {
   MAX_ATTACHMENTS_PER_MESSAGE,
 } from '@synapsedesk/contracts';
 
+/** Why a file can't be attached. */
+export type AttachmentRefusal = 'too-large' | 'unsupported';
+
 /** What these rules read of a file: a browser's `File` or a picked asset. */
 export type AttachmentFile = { type: string; size: number; name: string };
 
@@ -31,9 +34,7 @@ export function storedName(name: string): string {
  *
  * @example refusal({ type: 'image/png', size: 1024, name: 'a.png' }) // null
  */
-export function refusal(
-  file: AttachmentFile,
-): 'too-large' | 'unsupported' | null {
+export function refusal(file: AttachmentFile): AttachmentRefusal | null {
   if (!ALLOWED.has(file.type)) return 'unsupported';
   if (file.size > MAX_ATTACHMENT_BYTES) return 'too-large';
   return null;

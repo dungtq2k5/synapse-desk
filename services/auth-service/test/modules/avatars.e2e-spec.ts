@@ -1,6 +1,5 @@
 import {
   AuditAction,
-  avatarObjectPath,
   isStorageObjectPath,
   SupersededReason,
 } from '@synapsedesk/contracts';
@@ -39,7 +38,7 @@ describe('Avatar_url end to end (e2e)', () => {
 
   /** A stored avatar for `userId`, in the shape storage-service would produce. */
   const storedAvatar = (organizationId: string, userId: string) =>
-    avatarObjectPath(organizationId, userId, `${randomUUID()}.png`);
+    `organizations/${organizationId}/avatars/${userId}/${randomUUID()}.png`;
 
   beforeAll(async () => {
     fx = await bootstrapE2eTest();

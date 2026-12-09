@@ -5,6 +5,7 @@ import {
   NOTIFICATION_PATTERNS,
   SendEmailCommand,
   SendSmsCommand,
+  type NotificationPattern,
 } from '@synapsedesk/contracts';
 import { JetStreamPublisher } from '@synapsedesk/nest-common';
 
@@ -64,7 +65,7 @@ export class NotificationPublisher {
    * the same value inside the payload, as `sendEmail` does.
    */
   private publish(
-    pattern: string,
+    pattern: NotificationPattern,
     payload: unknown,
     description: string,
     messageId: string = randomUUID(),

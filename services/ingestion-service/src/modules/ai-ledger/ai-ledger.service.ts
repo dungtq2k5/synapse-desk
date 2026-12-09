@@ -14,6 +14,8 @@ import {
   estimateCostMicros,
   QUOTA_ALERT_THRESHOLDS,
   systemContext,
+  type AlertThreshold,
+  type AiModel,
 } from '@synapsedesk/contracts';
 import {
   isSameText,
@@ -65,7 +67,7 @@ export const BILLED_KEY_INDEX = 'ai_generations_billed_key';
  */
 export function embeddingBillingKey(
   ingestionJobId: string,
-  model: string,
+  model: AiModel,
   firstChunkIndex: number,
 ): string {
   return `embedding:${ingestionJobId}:${model}:${firstChunkIndex}`;
@@ -456,7 +458,7 @@ export class AiLedgerService {
     previousMicros: bigint,
     currentMicros: bigint,
     limitMicros: bigint,
-  ): number[] {
+  ): AlertThreshold[] {
     if (limitMicros <= 0n) return [];
 
     const percent = (value: bigint) => Number((value * 100n) / limitMicros);

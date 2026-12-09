@@ -41,6 +41,7 @@ import {
   normalizeBackupCode,
   verifyCode,
 } from '../../common/utils';
+import { formatErrorMsg } from '@synapsedesk/nest-common';
 
 /**
  * TOTP enrolment, verification and backup codes.
@@ -599,7 +600,7 @@ export class TwoFactorAuthService {
       secret = decryptSecret(encryptedSecret, this.MASTER_KEY);
     } catch (error) {
       this.logger.error(
-        `Couldn't decrypt a stored two-step secret: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn't decrypt a stored two-step secret: ${formatErrorMsg(error)}`,
       );
       throw new RpcException({
         code: status.INTERNAL,
@@ -619,9 +620,7 @@ export class TwoFactorAuthService {
       return result.valid && 'timeStep' in result ? result.timeStep : null;
     } catch (error) {
       // `verify` refusing its input: logged, and the code is not accepted.
-      this.logger.error(
-        `Failed to verify TOTP code: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.error(`Failed to verify TOTP code: ${formatErrorMsg(error)}`);
       return null;
     }
   }

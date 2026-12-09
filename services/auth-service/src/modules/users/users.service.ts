@@ -66,6 +66,7 @@ import {
   restoreData,
   softDeleteData,
   formatErrorMsg,
+  storageClientError,
 } from '@synapsedesk/nest-common';
 import { type AnyTransaction, PrismaService } from '../prisma/prisma.service';
 import { NotificationPublisher } from '../notifications/notification-publisher.service';
@@ -942,7 +943,7 @@ export class UsersService {
   async resolveInboundSender(
     request: ResolveInboundSenderRequest,
   ): Promise<ResolveInboundSenderResponse> {
-    const email = request.email?.trim().toLowerCase();
+    const email = request.email ? normalizeEmail(request.email) : undefined;
     const organizationId = request.organizationId;
 
     if (!email || !organizationId) return { created: false };
@@ -1276,7 +1277,7 @@ export class UsersService {
         expiresAt: toProtoTimestamp(presigned.expiresAt),
       };
     } catch (error) {
-      throw StorageReferenceService.asClientError(error);
+      throw storageClientError(error);
     }
   }
 
@@ -1297,7 +1298,7 @@ export class UsersService {
     try {
       await this.storage.confirmAvatar(request.objectPath, context);
     } catch (error) {
-      throw StorageReferenceService.asClientError(error);
+      throw storageClientError(error);
     }
 
     const existing = await this.prisma
