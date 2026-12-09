@@ -4,8 +4,8 @@
  * e2e reads it).
  *
  * It starts nothing. Before it: the dev stack (the gateway on
- * `localhost:3000`, with auth, ticket, notification, storage and rag services,
- * and the Storage emulator on `localhost:9199`), Metro
+ * `localhost:3000`, with auth, ticket, notification, storage, ingestion and
+ * rag services, and the Storage emulator on `localhost:9199`), Metro
  * (`npm start -w @synapsedesk/mobile`), the debug app installed on the one
  * device `adb` sees, and the demo seed (`.demo-seed/manifest.json`). It points
  * the device's `localhost:3000` and `localhost:9199` (where the emulator's

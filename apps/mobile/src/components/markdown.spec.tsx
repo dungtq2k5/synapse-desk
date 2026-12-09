@@ -54,4 +54,34 @@ describe('Markdown', () => {
       /"type":"Image"|https:\/\/example\.com\/c\.png/,
     );
   });
+
+  describe('with gfm', () => {
+    const TABLE = '| Item | Limit |\n| --- | --- |\n| Desk | 200 |';
+
+    it('renders a table, its header row strong', async () => {
+      await render(<Markdown gfm>{TABLE}</Markdown>);
+      expect(screen.getByText('Item').props.className).toContain(
+        'font-semibold',
+      );
+      expect(screen.getByText('Desk').props.className).not.toContain(
+        'font-semibold',
+      );
+      expect(screen.getByText('200')).toBeOnTheScreen();
+      expect(screen.queryByText(/---/)).toBeNull();
+    });
+
+    it('strikes through, and ticks a task list', async () => {
+      await render(
+        <Markdown gfm>{'~~old~~ new\n\n- [x] Sent\n- [ ] Approved'}</Markdown>,
+      );
+      expect(screen.getByText('old').props.className).toContain('line-through');
+      expect(screen.getByText('☑')).toBeOnTheScreen();
+      expect(screen.getByText('☐')).toBeOnTheScreen();
+    });
+
+    it('leaves a table as its text without gfm, as messages have it', async () => {
+      await render(<Markdown>{TABLE}</Markdown>);
+      expect(screen.getByText(/\| Item \| Limit \|/)).toBeOnTheScreen();
+    });
+  });
 });

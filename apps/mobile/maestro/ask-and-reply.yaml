@@ -3,7 +3,8 @@
 # connection:ready and the ticket's room, end to end), then attach a file to
 # a reply and delete it (subflows/attachments.yaml), then go back and find
 # the request under Requests on the navigation bar; then the next reply's
-# notification, in Alerts (subflows/notifications.yaml). Run by
+# notification, in Alerts (subflows/notifications.yaml); then an article
+# in Knowledge (subflows/knowledge.yaml). Run by
 # `npm run test:e2e:mobile`, which passes HOOK_URL.
 appId: com.synapsedesk.mobile
 ---
@@ -37,3 +38,4 @@ appId: com.synapsedesk.mobile
     visible: Where is the expenses policy?
     timeout: 15000
 - runFlow: subflows/notifications.yaml
+- runFlow: subflows/knowledge.yaml

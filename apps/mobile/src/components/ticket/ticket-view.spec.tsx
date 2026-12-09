@@ -19,6 +19,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { leaveOpeningSkipped } from '@/lib/attachments';
+import { router } from 'expo-router';
 import { TicketView } from './ticket-view';
 
 jest.mock('@synapsedesk/api-client', () => ({
@@ -445,5 +446,31 @@ describe('TicketView', () => {
         'The assistant couldn’t read scan.png; the support team can still see it.',
       ),
     ).toBeOnTheScreen();
+  });
+
+  it('opens a source of an answer at its passage', async () => {
+    given(ticket(), [
+      {
+        ...aiMessage,
+        answerStatus: 'DOC_ANSWER',
+        citations: [
+          {
+            chunkId: 'c4',
+            documentId: 'd1',
+            documentTitle: 'Remote Work Policy.pdf',
+            pageNumber: 4,
+          },
+        ],
+      } as unknown as MessageResponseDto,
+    ]);
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    await fireEvent.press(
+      screen.getByLabelText('[1] Remote Work Policy.pdf, p. 4'),
+    );
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/knowledge/[articleId]',
+      params: { articleId: 'd1', passage: 'c4' },
+    });
   });
 });

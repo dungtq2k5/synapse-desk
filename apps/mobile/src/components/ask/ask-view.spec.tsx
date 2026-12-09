@@ -31,8 +31,10 @@ jest.mock('@synapsedesk/api-client', () => ({
   useKnowledgeControllerListArticlesV1: jest.fn(),
   useTicketsControllerListV1: jest.fn(),
 }));
+let mockParams: { question?: string } = {};
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), navigate: jest.fn() },
+  router: { push: jest.fn(), navigate: jest.fn(), setParams: jest.fn() },
+  useLocalSearchParams: () => mockParams,
 }));
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({
@@ -85,6 +87,7 @@ async function renderAsk() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockParams = {};
   jest.mocked(useKnowledgeControllerListArticlesV1).mockReturnValue({
     data: { data: { meta: { totalItems: 4 }, items: [] } },
   } as never);
@@ -230,5 +233,62 @@ describe('AskView', () => {
     await attachReceipt();
     expect(screen.getByText('Uploading… 0%')).toBeOnTheScreen();
     expect(screen.getByTestId('ask')).toBeDisabled();
+  });
+
+  it('shows the newest articles from the knowledge base, with Browse articles', async () => {
+    jest.mocked(useKnowledgeControllerListArticlesV1).mockReturnValue({
+      data: {
+        data: {
+          meta: { totalItems: 9 },
+          items: [
+            {
+              id: 'a1',
+              title: 'Expenses FAQ',
+              updatedAt: '2026-09-28T09:00:00Z',
+              chunkCount: 2,
+            },
+          ],
+        },
+      },
+    } as never);
+    await renderAsk();
+
+    expect(
+      jest.mocked(useKnowledgeControllerListArticlesV1),
+    ).toHaveBeenCalledWith({
+      page: 1,
+      limit: 3,
+      sortBy: 'updatedAt',
+      sortOrder: 'DESC',
+    });
+    expect(screen.getByText('From the knowledge base')).toBeOnTheScreen();
+    await fireEvent.press(
+      screen.getByLabelText('Expenses FAQ, updated 28 Sept 2026'),
+    );
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/knowledge/[articleId]',
+      params: { articleId: 'a1' },
+    });
+    await fireEvent.press(screen.getByText('Browse articles'));
+    expect(router.navigate).toHaveBeenCalledWith('/knowledge');
+  });
+
+  it('says there are no articles yet, with nothing to browse', async () => {
+    jest.mocked(useKnowledgeControllerListArticlesV1).mockReturnValue({
+      data: { data: { meta: { totalItems: 0 }, items: [] } },
+    } as never);
+    await renderAsk();
+    expect(screen.getByText('No articles yet.')).toBeOnTheScreen();
+    expect(screen.queryByText('Browse articles')).toBeNull();
+  });
+
+  it('opens with a question handed over from Knowledge', async () => {
+    mockParams = { question: 'Parking spaces' };
+    await renderAsk();
+    expect(screen.getByTestId('question')).toHaveProp(
+      'value',
+      'Parking spaces',
+    );
+    expect(router.setParams).toHaveBeenCalledWith({ question: undefined });
   });
 });

@@ -6,7 +6,7 @@ import {
   type TicketResponseDto,
 } from '@synapsedesk/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   ArrowRightIcon,
   CircleAlertIcon,
@@ -15,7 +15,13 @@ import {
   SendIcon,
   TriangleAlertIcon,
 } from 'lucide-react-native';
-import { type ComponentRef, useRef, useState, type ReactNode } from 'react';
+import {
+  type ComponentRef,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import {
   AttachButton,
@@ -23,6 +29,7 @@ import {
   FULL_HINT,
   useAttachPicker,
 } from '@/components/attachments';
+import { ArticleRow } from '@/components/knowledge/article-row';
 import { StatusBadge, SourceLabel } from '@/components/tickets/badges';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -47,7 +54,9 @@ type Failure = { kind: 'failed' } | { kind: 'busy'; minutes: number };
 /**
  * Ask: one question, sent as a new conversation (`POST /chat/conversations`)
  * under a title derived from it, with any files attached, then the
- * conversation's thread. Below the box, the person's latest requests.
+ * conversation's thread. Below the box, the person's latest requests and
+ * the newest articles. Knowledge's "Ask as a conversation" opens it with its
+ * question in the box (`question`).
  */
 export function AskView() {
   const auth = useAuth();
@@ -65,7 +74,25 @@ export function AskView() {
   const attach = useAttachPicker(files);
   const title = titleFrom(question);
 
-  const articles = useKnowledgeControllerListArticlesV1({ page: 1, limit: 1 });
+  // A question handed over from Knowledge, taken once into the box.
+  const handed = useLocalSearchParams<{ question?: string }>().question;
+  const [taken, setTaken] = useState<string | undefined>();
+  if (handed && handed !== taken) {
+    setTaken(handed);
+    setQuestion(handed);
+  }
+  // Cleared with the parameter, so the same question can be handed again.
+  if (!handed && taken) setTaken(undefined);
+  useEffect(() => {
+    if (handed) router.setParams({ question: undefined });
+  }, [handed]);
+
+  const articles = useKnowledgeControllerListArticlesV1({
+    page: 1,
+    limit: 3,
+    sortBy: 'updatedAt',
+    sortOrder: 'DESC',
+  });
   const noDocuments = articles.data?.data?.meta.totalItems === 0;
 
   const submit = async () => {
@@ -229,6 +256,34 @@ export function AskView() {
           organization={organization}
           hideWhenEmpty={noDocuments}
         />
+      )}
+
+      {articles.data?.data && (
+        <ListCard
+          title="From the knowledge base"
+          action={
+            noDocuments ? undefined : (
+              <Pressable
+                role="link"
+                className="flex-row items-center gap-1.5"
+                onPress={() => router.navigate('/knowledge')}
+              >
+                <Text className="text-sm text-primary">Browse articles</Text>
+                <Icon as={ArrowRightIcon} className="size-4 text-primary" />
+              </Pressable>
+            )
+          }
+        >
+          {articles.data.data.items.length === 0 ? (
+            <Text className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
+              No articles yet.
+            </Text>
+          ) : (
+            articles.data.data.items.map((article) => (
+              <ArticleRow key={article.id} article={article} />
+            ))
+          )}
+        </ListCard>
       )}
     </View>
   );

@@ -1,11 +1,9 @@
 import {
   attachmentsControllerDownloadV1,
   type AttachmentResponseDto,
-  type DraftCitationResponseDto,
   type MessageResponseDto,
 } from '@synapsedesk/api-client';
 import {
-  BookOpenIcon,
   BotIcon,
   CircleAlertIcon,
   EyeOffIcon,
@@ -21,6 +19,7 @@ import {
 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
+import { Citations } from '@/components/knowledge/citations';
 import { Markdown } from '@/components/markdown';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -363,30 +362,6 @@ function Footer({ icon, children }: { icon: LucideIcon; children: string }) {
     <View className="flex-row items-start gap-2">
       <Icon as={icon} className="mt-0.5 size-3.5" />
       <Text className="min-w-0 flex-1 text-xs">{children}</Text>
-    </View>
-  );
-}
-
-/** An answer's sources, numbered as its text cites them. */
-function Citations({ citations }: { citations: DraftCitationResponseDto[] }) {
-  return (
-    <View className="gap-1">
-      <Text className="text-xs font-medium">Sources</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {citations.map((citation, index) => (
-          <View
-            key={citation.chunkId}
-            className="max-w-full flex-row items-center gap-1 rounded-sm border border-author-ai-border px-1.5 py-0.5"
-          >
-            <Text className="font-mono text-xs">[{index + 1}]</Text>
-            <Icon as={BookOpenIcon} className="size-3" />
-            <Text numberOfLines={1} className="shrink font-mono text-xs">
-              {citation.documentTitle}
-              {citation.pageNumber !== null && `, p. ${citation.pageNumber}`}
-            </Text>
-          </View>
-        ))}
-      </View>
     </View>
   );
 }

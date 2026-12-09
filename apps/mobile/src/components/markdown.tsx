@@ -1,7 +1,10 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
+import { gfmFromMarkdown } from 'mdast-util-gfm';
+import { gfm as gfmSyntax } from 'micromark-extension-gfm';
 import { useMemo, type ReactNode } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 
 // The syntax tree's node types, read off the parser's own result.
 type Block = ReturnType<typeof fromMarkdown>['children'][number];
@@ -20,10 +23,29 @@ const LINKABLE = /^(https?:|mailto:)/i;
  * either (an image is its alt text), and links only to `http(s)` and
  * `mailto`, opened outside the app. Headings read as strong body text.
  *
+ * With `gfm`, as the web's article reader has it: tables (scrolling sideways,
+ * each column one width), strikethrough and task lists.
+ *
  * @example <Markdown>{message.content}</Markdown>
+ * @example <Markdown gfm>{block.contentText}</Markdown>
  */
-export function Markdown({ children }: { children: string }) {
-  const tree = useMemo(() => fromMarkdown(children), [children]);
+export function Markdown({
+  children,
+  gfm = false,
+}: {
+  children: string;
+  gfm?: boolean;
+}) {
+  const tree = useMemo(
+    () =>
+      gfm
+        ? fromMarkdown(children, {
+            extensions: [gfmSyntax()],
+            mdastExtensions: [gfmFromMarkdown()],
+          })
+        : fromMarkdown(children),
+    [children, gfm],
+  );
   return <View className="gap-2">{blocks(tree)}</View>;
 }
 
@@ -47,7 +69,13 @@ function block(node: Block, key: number): ReactNode {
           {node.children.map((item, index) => (
             <View key={index} className="flex-row gap-2 pl-1">
               <Text>
-                {node.ordered ? `${(node.start ?? 1) + index}.` : '•'}
+                {typeof item.checked === 'boolean'
+                  ? item.checked
+                    ? '☑'
+                    : '☐'
+                  : node.ordered
+                    ? `${(node.start ?? 1) + index}.`
+                    : '•'}
               </Text>
               <View className="min-w-0 flex-1 gap-1">{blocks(item)}</View>
             </View>
@@ -68,6 +96,38 @@ function block(node: Block, key: number): ReactNode {
           </Text>
         </View>
       );
+    case 'table':
+      return (
+        <ScrollView key={key} horizontal>
+          <View className="rounded-md border border-border">
+            {node.children.map((row, rowIndex) => (
+              <View
+                key={rowIndex}
+                className={cn(
+                  'flex-row',
+                  rowIndex > 0 && 'border-t border-border',
+                )}
+              >
+                {row.children.map((cell, cellIndex) => (
+                  <View
+                    key={cellIndex}
+                    className={cn(
+                      'w-40 px-2 py-1.5',
+                      cellIndex > 0 && 'border-l border-border',
+                    )}
+                  >
+                    <Text className={cn(rowIndex === 0 && 'font-semibold')}>
+                      {inlines(cell)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+      );
+    case 'footnoteDefinition':
+      return null;
     case 'thematicBreak':
       return <View key={key} className="h-px bg-border" />;
     case 'html':
@@ -95,6 +155,14 @@ function inline(node: Block | Inline, key: number): ReactNode {
           {inlines(node)}
         </Text>
       );
+    case 'delete':
+      return (
+        <Text key={key} className="line-through">
+          {inlines(node)}
+        </Text>
+      );
+    case 'footnoteReference':
+      return `[${node.label ?? node.identifier}]`;
     case 'emphasis':
       return (
         <Text key={key} className="italic">
