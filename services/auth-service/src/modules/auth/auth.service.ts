@@ -38,6 +38,7 @@ import {
   WEB_ROUTES,
   FREE_TIER_ORGANIZATION_GRANTS,
   MAX_REMEMBERED_ACCOUNTS_PER_BROWSER,
+  JWT_ALGORITHM,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -737,7 +738,7 @@ export class AuthService {
         request.tenantSelectionToken,
         {
           publicKey: this.JWT_2FA_PUBLIC_KEY,
-          algorithms: ['RS256'],
+          algorithms: [JWT_ALGORITHM],
         },
       );
     } catch {
@@ -1695,7 +1696,7 @@ export class AuthService {
       } satisfies TenantSelectionJwtPayload,
       {
         privateKey: this.JWT_2FA_PRIVATE_KEY,
-        algorithm: 'RS256',
+        algorithm: JWT_ALGORITHM,
         expiresIn: this.JWT_TENANT_SELECTION_EXPIRES_IN,
       } as JwtSignOptions,
     );
@@ -1720,7 +1721,7 @@ export class AuthService {
       } satisfies TwoFactorJwtPayload,
       {
         privateKey: this.JWT_2FA_PRIVATE_KEY,
-        algorithm: 'RS256',
+        algorithm: JWT_ALGORITHM,
         expiresIn: this.JWT_2FA_EXPIRES_IN,
       } as JwtSignOptions,
     );

@@ -28,6 +28,7 @@ import {
   RequestOrigin,
   UNKNOWN_ORIGIN,
   type TwoFactorJwtPayload,
+  JWT_ALGORITHM,
 } from '@synapsedesk/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
@@ -568,7 +569,7 @@ export class TwoFactorAuthService {
     try {
       const payload = this.jwtService.verify<TwoFactorJwtPayload>(token, {
         publicKey: this.JWT_2FA_PUBLIC_KEY,
-        algorithms: ['RS256'],
+        algorithms: [JWT_ALGORITHM],
       });
       if (!payload.is2faPending) throw new Error('Not a 2FA token');
 

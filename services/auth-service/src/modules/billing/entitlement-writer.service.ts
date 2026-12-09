@@ -10,6 +10,7 @@ import {
   STRIPE_DUNNING_EVENTS,
   STRIPE_ENTITLEMENT_EVENTS,
   STRIPE_STATUS_TO_ORG_STATUS,
+  PLAN_GRANT_FIELDS,
 } from '@synapsedesk/contracts';
 import { isUniqueConstraintViolation } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
@@ -320,7 +321,12 @@ export class EntitlementWriterService {
     // case: it announces once rather than staying silent forever.
     if (!before) return true;
 
-    return GRANT_COLUMNS.some(
+    // Only the grants a tenant would notice moving: `planId`,
+    // `stripeSubscriptionId`, `billingCycleStart` and `status` are left out,
+    // because a renewal moves the cycle on every invoice and "your limits
+    // changed" for a rolled billing period is noise. Compared as strings so a
+    // `bigint` and a `number` holding the same value don't read as a change.
+    return PLAN_GRANT_FIELDS.some(
       (column) => String(before[column]) !== String(entitlements[column]),
     );
   }
@@ -505,26 +511,6 @@ export class EntitlementWriterService {
     return { status, billingEventId };
   }
 }
-
-/**
- * The grants a tenant would notice moving.
- *
- * `planId`, `stripeSubscriptionId`, `billingCycleStart` and `status` are
- * deliberately absent: a renewal moves the cycle on every invoice, and
- * announcing "your limits changed" because the billing period rolled is exactly
- * the noise this list exists to prevent. Compared as strings so a `bigint` and
- * a `number` holding the same value do not read as a change.
- */
-const GRANT_COLUMNS = [
-  'maxAgentSeats',
-  'maxStorageBytes',
-  'monthlyAiTokenBudget',
-  'aiModelTier',
-  'maxDocumentBytes',
-  'maxAttachmentBytes',
-  'maxDocumentUploads',
-  'maxAnalyticsRangeDays',
-] as const satisfies readonly (keyof PlanEntitlements)[];
 
 /**
  * The events that carry a FAILED PAYMENT, handled by their own consumer.

@@ -3,7 +3,8 @@ import { ClientProxy } from '@nestjs/microservices';
 import {
   ORGANIZATION_PATTERNS,
   type OrganizationStatusChangedEvent,
-  type OrgStatus,
+  OrgStatus,
+  asMember,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg, NATS_CLIENT } from '@synapsedesk/nest-common';
 
@@ -34,9 +35,13 @@ export class OrganizationStatusPublisher {
     const event: OrganizationStatusChangedEvent = {
       pattern: ORGANIZATION_PATTERNS.statusChanged,
       organizationId: organization.id,
-      // The column is a plain VARCHAR, so Prisma reads it as `string`; every
-      // writer stores an `OrgStatus`, and the event says so once, here.
-      status: organization.status as OrgStatus,
+      // The column is a plain VARCHAR, so Prisma reads it as `string`; a
+      // value this build doesn't know is an error, not an event.
+      status: asMember(
+        Object.values(OrgStatus),
+        organization.status,
+        'organization status',
+      ),
       deleted: organization.deletedAt !== null,
       occurredAt: new Date().toISOString(),
     };

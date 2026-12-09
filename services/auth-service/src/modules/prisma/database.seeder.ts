@@ -15,6 +15,7 @@ import { formatErrorMsg, assertTablesExist } from '@synapsedesk/nest-common';
 import { decryptSecret, encryptSecret } from '../../common/utils/secrets';
 import { PrismaService } from './prisma.service';
 import { Prisma } from '../../generated/prisma/client';
+import { type SuperAdminReenrollReason } from '../../common/configs/app.config';
 
 /**
  * Serializes the seed across service replicas. Any arbitrary but *stable* key
@@ -56,7 +57,7 @@ type SeedSummary = {
    * Why an already-enrolled Super Admin was enrolled again with
    * `SUPER_ADMIN_TOTP_SECRET`, or null when it wasn't.
    */
-  superAdminReenrolled: 'differed' | 'unreadable' | null;
+  superAdminReenrolled: SuperAdminReenrollReason | null;
   rolesCreated: string[];
   freePlanCreated: boolean;
 };
@@ -716,7 +717,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
     id: string;
     created: boolean;
     enrolled: boolean;
-    reenrolled: 'differed' | 'unreadable' | null;
+    reenrolled: SuperAdminReenrollReason | null;
   }> {
     const { id, created } = await this.findOrCreateSuperAdmin(tx, passwordHash);
     const secret = this.configService.get<string>('SUPER_ADMIN_TOTP_SECRET');
@@ -729,7 +730,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
       where: { id },
       select: { isTwoFactorEnabled: true, twoFactorSecret: true },
     });
-    let reenrolled: 'differed' | 'unreadable' | null = null;
+    let reenrolled: SuperAdminReenrollReason | null = null;
     if (current.isTwoFactorEnabled && current.twoFactorSecret) {
       let stored: string | null;
       try {

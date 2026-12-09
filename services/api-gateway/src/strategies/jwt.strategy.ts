@@ -4,7 +4,11 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { Request } from 'express';
 import { readFileSync } from 'node:fs';
-import { JwtPayload, MaybeJwtPayload } from '@synapsedesk/contracts';
+import {
+  JwtPayload,
+  MaybeJwtPayload,
+  JWT_ALGORITHM,
+} from '@synapsedesk/contracts';
 import { RevokedSessionsService } from '../common/redis/revoked-sessions.service';
 
 @Injectable()
@@ -40,7 +44,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       secretOrKey: readFileSync(
         configService.getOrThrow<string>('JWT_ACCESS_PUBLIC_KEY_PATH'),
       ),
-      algorithms: ['RS256'],
+      algorithms: [JWT_ALGORITHM],
     });
   }
 

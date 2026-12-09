@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sign } from 'jsonwebtoken';
 import type { JwtPayload, TwoFactorJwtPayload } from '@synapsedesk/contracts';
+import { JWT_ALGORITHM } from '@synapsedesk/contracts';
 
 /**
  * Resolved from `__dirname`, not from cwd.
@@ -36,7 +37,7 @@ export function signAccessToken(
   expiresIn = '15m',
 ): string {
   return sign(payload, ACCESS_PRIVATE_KEY, {
-    algorithm: 'RS256',
+    algorithm: JWT_ALGORITHM,
     expiresIn,
   } as never);
 }
@@ -51,7 +52,7 @@ export function signTwoFactorToken(
   expiresIn = '5m',
 ): string {
   return sign(payload, TWO_FA_PRIVATE_KEY, {
-    algorithm: 'RS256',
+    algorithm: JWT_ALGORITHM,
     expiresIn,
   } as never);
 }
@@ -65,7 +66,7 @@ export function signTwoFactorToken(
  */
 export function signWithWrongKey(payload: object): string {
   return sign(payload, TWO_FA_PRIVATE_KEY, {
-    algorithm: 'RS256',
+    algorithm: JWT_ALGORITHM,
     expiresIn: '15m',
   } as never);
 }

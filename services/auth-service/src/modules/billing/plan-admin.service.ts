@@ -9,6 +9,9 @@ import {
   PLAN_SORTABLE_FIELDS,
   type PlanLimitDimension,
   systemContext,
+  PLAN_GRANT_FIELDS,
+  type PlanGrantField,
+  type AiModelTier,
 } from '@synapsedesk/contracts';
 import Stripe from 'stripe';
 import { isUniqueConstraintViolation, withHttpStatus } from '@synapsedesk/core';
@@ -83,17 +86,7 @@ const SUBSCRIPTION_REFUSAL =
   'Cancel its Stripe subscription first; it would keep charging for its old plan.';
 
 /** The eight columns a plan grants, as the catalogue and the free tier hold them. */
-type Grants = Pick<
-  PlanRow,
-  | 'maxAgentSeats'
-  | 'maxStorageBytes'
-  | 'monthlyAiTokenBudget'
-  | 'aiModelTier'
-  | 'maxDocumentBytes'
-  | 'maxAttachmentBytes'
-  | 'maxDocumentUploads'
-  | 'maxAnalyticsRangeDays'
->;
+type Grants = Pick<PlanRow, PlanGrantField>;
 
 /** A subscriber row, with the two counts a seat check needs. */
 type SubscriberRow = {
@@ -996,7 +989,7 @@ export class PlanAdminService {
    * makes, and silently writing `FAST` for a field the caller left blank is how
    * a catalogue row ends up selling something nobody chose.
    */
-  private tierName(tier: number): string {
+  private tierName(tier: number): AiModelTier {
     const name = fromProtoAiModelTier(tier);
 
     if (!name) {
@@ -1067,14 +1060,7 @@ function refuseBesideSubscription(organization: {
 const PLAN_FIELDS = [
   'name',
   'stripeProductId',
-  'maxAgentSeats',
-  'maxStorageBytes',
-  'monthlyAiTokenBudget',
-  'aiModelTier',
-  'maxDocumentBytes',
-  'maxAttachmentBytes',
-  'maxDocumentUploads',
-  'maxAnalyticsRangeDays',
+  ...PLAN_GRANT_FIELDS,
   'isActive',
 ] as const;
 

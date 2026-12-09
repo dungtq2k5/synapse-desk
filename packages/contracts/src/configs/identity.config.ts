@@ -44,6 +44,13 @@ export type JwtPayload = {
  */
 export const REVOKED_SESSION_KEY_PREFIX = 'revoked-session:';
 
+/**
+ * The one algorithm auth-service signs every token with and the gateway
+ * accepts. A verifier that lists any other (or takes it from the token's
+ * header) is open to algorithm confusion.
+ */
+export const JWT_ALGORITHM = 'RS256';
+
 export type TwoFactorJwtPayload = Pick<JwtPayload, 'sub'> & {
   is2faPending: true;
 };

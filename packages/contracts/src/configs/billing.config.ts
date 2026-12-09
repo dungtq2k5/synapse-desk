@@ -165,6 +165,20 @@ export type PlanEntitlements = {
   displayName: string;
 };
 
+/** The grants a plan carries (every entitlement but its display name), in the plan form's order. */
+export const PLAN_GRANT_FIELDS = [
+  'maxAgentSeats',
+  'maxStorageBytes',
+  'monthlyAiTokenBudget',
+  'aiModelTier',
+  'maxDocumentBytes',
+  'maxAttachmentBytes',
+  'maxDocumentUploads',
+  'maxAnalyticsRangeDays',
+] as const satisfies readonly (keyof PlanEntitlements)[];
+
+export type PlanGrantField = (typeof PLAN_GRANT_FIELDS)[number];
+
 /**
  * What a workspace gets with no subscription.
  *

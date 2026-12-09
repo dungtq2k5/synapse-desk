@@ -1,5 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PlanEntitlements } from '@synapsedesk/contracts';
+import {
+  PlanEntitlements,
+  asMember,
+  AI_MODEL_TIERS,
+} from '@synapsedesk/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -61,7 +65,11 @@ export class PlanCatalogService {
       maxAgentSeats: price.plan.maxAgentSeats,
       maxStorageBytes: price.plan.maxStorageBytes,
       monthlyAiTokenBudget: price.plan.monthlyAiTokenBudget,
-      aiModelTier: price.plan.aiModelTier as PlanEntitlements['aiModelTier'],
+      aiModelTier: asMember(
+        AI_MODEL_TIERS,
+        price.plan.aiModelTier,
+        'AI model tier',
+      ),
       maxDocumentBytes: price.plan.maxDocumentBytes,
       maxAttachmentBytes: price.plan.maxAttachmentBytes,
       maxDocumentUploads: price.plan.maxDocumentUploads,

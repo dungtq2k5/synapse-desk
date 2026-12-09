@@ -46,6 +46,9 @@ import {
   quotaCounterKey,
   UsageUnavailableReason,
   systemContext,
+  ORGANIZATION_DOMAIN_PATTERN,
+  asMember,
+  AI_MODEL_TIERS,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -70,10 +73,7 @@ import { LIMIT_ALERT_REDIS } from '../limit-alerts/limit-alerts.module';
 import { SessionsService } from '../sessions/sessions.service';
 import { NotificationPublisher } from '../notifications/notification-publisher.service';
 import { Organization, Prisma } from '../../generated/prisma/client';
-import {
-  DOMAIN_PATTERN,
-  PUBLIC_EMAIL_DOMAINS,
-} from '../../common/configs/app.config';
+import { PUBLIC_EMAIL_DOMAINS } from '../../common/configs/app.config';
 import { parseOrganizationSlug } from '../../common/utils';
 import { toOrganizationResponse } from './organization.mapper';
 import { OrganizationStatusPublisher } from './organization-status.publisher';
@@ -434,7 +434,7 @@ export class OrganizationsService {
     // one — hence the conflict handling below rather than a pre-check.
     if (request.domain !== undefined) {
       const domain = request.domain.trim().toLowerCase();
-      if (domain && !DOMAIN_PATTERN.test(domain)) {
+      if (domain && !ORGANIZATION_DOMAIN_PATTERN.test(domain)) {
         throw new RpcException({
           code: status.INVALID_ARGUMENT,
           message: `'${domain}' is not a valid domain`,
@@ -1097,7 +1097,7 @@ export class OrganizationsService {
     const added = domains.filter((domain) => !existing.includes(domain));
 
     for (const domain of added) {
-      if (!DOMAIN_PATTERN.test(domain)) {
+      if (!ORGANIZATION_DOMAIN_PATTERN.test(domain)) {
         throw new RpcException({
           code: status.INVALID_ARGUMENT,
           message: `'${domain}' is not a valid domain`,
@@ -1215,7 +1215,10 @@ function planLabelFor(organization: {
   // reverse the label out of `aiModelTier`, which collapsed every QUALITY plan
   // into whichever one it found first — so two tenants on different plans could
   // read the same label. The row knows.
-  return organization.plan?.name ?? organization.aiModelTier;
+  return (
+    organization.plan?.name ??
+    asMember(AI_MODEL_TIERS, organization.aiModelTier, 'AI model tier')
+  );
 }
 
 /**
