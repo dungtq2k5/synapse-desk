@@ -35,7 +35,31 @@ import { manualKey } from '@/lib/sign-in';
 import { AuthScreen, useReach } from './auth-screen';
 import { CodeSlots } from './code-slots';
 
-type Enabled = { codes: string[]; signedIn: boolean };
+export type Enabled = { codes: string[]; signedIn: boolean };
+
+/**
+ * A new two-step secret, asked for once: a second would replace the one the
+ * key and the QR code show. `failed` is the reason it couldn't be had.
+ */
+export function useSetupSecret() {
+  const [secret, setSecret] = useState<GenerateTwoFactorResponseDto | null>(
+    null,
+  );
+  const [failed, setFailed] = useState<string | null>(null);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    twoFactorAuthControllerGenerateV1()
+      .then((answer) => setSecret(answer.data ?? null))
+      .catch((error: unknown) =>
+        setFailed(error instanceof Error ? error.message : String(error)),
+      );
+  }, []);
+
+  return { secret, failed };
+}
 
 /**
  * Two-step setup, for an organization that requires it (or a Super Admin, who
@@ -54,25 +78,10 @@ export function TwoStepSetup({
   onEnrolled: (signedIn: boolean) => void;
   onBack: () => void;
 }) {
-  const [secret, setSecret] = useState<GenerateTwoFactorResponseDto | null>(
-    null,
-  );
-  const [failed, setFailed] = useState<string | null>(null);
+  const { secret, failed } = useSetupSecret();
   const [enabled, setEnabled] = useState<Enabled | null>(null);
   const [saved, setSaved] = useState(false);
-  const started = useRef(false);
   const { reach, onFieldLayout, onInputLayout, onButtonLayout } = useReach();
-
-  // Asked for once: a second secret would replace the one the QR code shows.
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    twoFactorAuthControllerGenerateV1()
-      .then((answer) => setSecret(answer.data ?? null))
-      .catch((error: unknown) =>
-        setFailed(error instanceof Error ? error.message : String(error)),
-      );
-  }, []);
 
   if (failed) {
     return (
@@ -159,18 +168,21 @@ export function TwoStepSetup({
  * then the key to type, with Copy; then the QR code, folded away, for an
  * authenticator on another device; then the code that confirms it.
  */
-function ScanAndConfirm({
+export function ScanAndConfirm({
   secret,
   onEnabled,
+  spaced = false,
   onFieldLayout,
   onInputLayout,
   onButtonLayout,
 }: {
   secret: GenerateTwoFactorResponseDto | null;
   onEnabled: (enabled: Enabled) => void;
-  onFieldLayout: (event: LayoutChangeEvent) => void;
-  onInputLayout: (event: LayoutChangeEvent) => void;
-  onButtonLayout: (event: LayoutChangeEvent) => void;
+  /** The code's slots apart, as signed-in setup draws them. */
+  spaced?: boolean;
+  onFieldLayout?: (event: LayoutChangeEvent) => void;
+  onInputLayout?: (event: LayoutChangeEvent) => void;
+  onButtonLayout?: (event: LayoutChangeEvent) => void;
 }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -300,6 +312,7 @@ function ScanAndConfirm({
             onChange={setCode}
             invalid={Boolean(error)}
             autoFocus={false}
+            spaced={spaced}
           />
           {error && (
             <Text
@@ -329,14 +342,17 @@ function ScanAndConfirm({
  * Backup codes, shown once: the list, copy, the system share sheet (where a
  * phone saves a file), and the box that says they're saved.
  */
-function BackupCodeList({
+export function BackupCodeList({
   codes,
   saved,
   onSavedChange,
+  label = 'I’ve saved my backup codes somewhere safe',
 }: {
   codes: string[];
   saved: boolean;
   onSavedChange: (saved: boolean) => void;
+  /** The box's words: regenerated codes say "new". */
+  label?: string;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -378,13 +394,11 @@ function BackupCodeList({
       <View className="flex-row items-center gap-2">
         <Checkbox
           testID="codes-saved"
-          accessibilityLabel="I’ve saved my backup codes somewhere safe"
+          accessibilityLabel={label}
           checked={saved}
           onCheckedChange={onSavedChange}
         />
-        <Label onPress={() => onSavedChange(!saved)}>
-          I’ve saved my backup codes somewhere safe
-        </Label>
+        <Label onPress={() => onSavedChange(!saved)}>{label}</Label>
       </View>
     </>
   );

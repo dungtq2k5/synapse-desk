@@ -6,6 +6,25 @@ import {
 import { Platform } from 'react-native';
 import { GATEWAY_URL } from './gateway';
 
+/** What Android reports about the phone; either may be missing. */
+const phone = () =>
+  Platform.constants as { Release?: unknown; Model?: unknown };
+const named = (value: unknown): string | null =>
+  typeof value === 'string' && value !== '' ? value : null;
+
+/**
+ * The `User-Agent` every call sends, naming Android so the sessions list
+ * (the web's included) draws this session as a phone. React Native's own is
+ * OkHttp's, which names no system.
+ *
+ * @example userAgent() // 'SynapseDesk app (Android 16; Pixel 8)'
+ */
+export function userAgent(): string {
+  const release = named(phone().Release);
+  const model = named(phone().Model);
+  return `SynapseDesk app (Android${release ? ` ${release}` : ''}${model ? `; ${model}` : ''})`;
+}
+
 /** The session's state, kept on `globalThis` so it outlives a module re-run. */
 type SessionHolder = {
   fetcher: Fetcher;
@@ -16,8 +35,8 @@ const KEY = Symbol.for('synapsedesk.session');
 
 /**
  * The one session fetcher: the gateway's base URL, the cookie jar
- * (`credentials: 'include'`), and one shared refresh on a 401. A refresh that
- * fails tells every `onSessionEnded` listener.
+ * (`credentials: 'include'`), the app's `User-Agent`, and one shared refresh
+ * on a 401. A refresh that fails tells every `onSessionEnded` listener.
  *
  * Made once per JavaScript runtime. Fast refresh can run this module again;
  * the holder on `globalThis` hands back the same fetcher, which
@@ -33,6 +52,7 @@ function holder(): SessionHolder {
         baseUrl: GATEWAY_URL,
         credentials: 'include',
         onSignedOut: () => signedOutListeners.forEach((listener) => listener()),
+        headers: { 'User-Agent': userAgent() },
       }),
     };
   }
@@ -65,8 +85,6 @@ export function onSessionEnded(listener: () => void): () => void {
  * @example deviceName() // 'SynapseDesk app on Pixel 8'
  */
 export function deviceName(): string {
-  const model = (Platform.constants as { Model?: unknown }).Model;
-  return typeof model === 'string' && model !== ''
-    ? `SynapseDesk app on ${model}`
-    : 'SynapseDesk app on Android';
+  const model = named(phone().Model);
+  return model ? `SynapseDesk app on ${model}` : 'SynapseDesk app on Android';
 }

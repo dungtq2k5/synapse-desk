@@ -1,5 +1,6 @@
 import {
   ApiError,
+  authControllerLogoutAllV1,
   authControllerLogoutV1,
   usersControllerGetCurrentUserV1,
   type CurrentUserResponseDto,
@@ -19,7 +20,12 @@ import { dropPushToken, forgetDevice } from './push';
 import { onSessionEnded } from './session';
 
 /** Why the sign-in screen is showing, said above the form. */
-export type SignInNotice = 'session-ended' | 'signed-out' | null;
+export type SignInNotice =
+  | 'session-ended'
+  | 'signed-out'
+  /** Signed out everywhere, ending this many sessions. */
+  | { everywhere: number }
+  | null;
 
 /** Where the person is: checked once at launch, then moved by sign-in and sign-out. */
 export type AuthState =
@@ -46,6 +52,12 @@ type Auth = {
    * logout fails, leaving the person signed in.
    */
   signOut: () => Promise<void>;
+  /**
+   * As `signOut`, but ends every session of the person's, this one included,
+   * and says how many ended. Throws when the call fails, leaving the person
+   * signed in.
+   */
+  signOutEverywhere: () => Promise<void>;
   dismissWarning: () => void;
   /** The signed-in person as an answer just gave them (a profile save, a photo). */
   setUser: (user: UserResponseDto) => void;
@@ -107,6 +119,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await forgetDevice();
         await authControllerLogoutV1({});
         setState({ status: 'signed-out', notice: 'signed-out' });
+      },
+      signOutEverywhere: async () => {
+        await forgetDevice();
+        const answer = await authControllerLogoutAllV1();
+        setState({
+          status: 'signed-out',
+          notice: { everywhere: answer.data?.revokedSessionCount ?? 1 },
+        });
       },
       dismissWarning: () =>
         setState((current) =>

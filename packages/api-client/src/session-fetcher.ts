@@ -13,6 +13,11 @@ export type SessionFetcherOptions = {
   credentials: RequestCredentials;
   /** Called once a refresh has failed, before the call's 401 is thrown. */
   onSignedOut: () => void;
+  /**
+   * Sent with every call, the refresh included, unless the call sets its own:
+   * the app's `User-Agent`.
+   */
+  headers?: Record<string, string>;
 };
 
 /**
@@ -39,6 +44,7 @@ export function createSessionFetcher({
   baseUrl,
   credentials,
   onSignedOut,
+  headers,
 }: SessionFetcherOptions): Fetcher {
   /** The refresh in flight, shared by every call that hits a 401 meanwhile. */
   let refreshing: Promise<boolean> | null = null;
@@ -46,7 +52,11 @@ export function createSessionFetcher({
   let generation = 0;
 
   const send = (path: string, init: RequestInit): Promise<Response> =>
-    fetch(`${baseUrl}${path}`, { ...init, credentials });
+    fetch(`${baseUrl}${path}`, {
+      ...init,
+      ...(headers && { headers: withDefaults(init.headers, headers) }),
+      credentials,
+    });
 
   const refreshOnce = (): Promise<boolean> => {
     refreshing ??= send(REFRESH_PATH, { method: 'POST' })
@@ -84,6 +94,18 @@ export function createSessionFetcher({
     onSignedOut();
     throw new ApiError(401, await bodyOf(response));
   };
+}
+
+/** The call's headers, with each of `defaults` it doesn't set itself. */
+function withDefaults(
+  own: HeadersInit | undefined,
+  defaults: Record<string, string>,
+): Headers {
+  const merged = new Headers(own);
+  for (const [name, value] of Object.entries(defaults)) {
+    if (!merged.has(name)) merged.set(name, value);
+  }
+  return merged;
 }
 
 /** Whether the document secures this call with the access cookie. */

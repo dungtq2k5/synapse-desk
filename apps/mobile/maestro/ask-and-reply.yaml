@@ -4,9 +4,10 @@
 # a reply and delete it (subflows/attachments.yaml), then go back and find
 # the request under Requests on the navigation bar; then the next reply's
 # notification, in Alerts (subflows/notifications.yaml); then an article
-# in Knowledge (subflows/knowledge.yaml) and the profile
-# (subflows/profile.yaml). Run by
-# `npm run test:e2e:mobile`, which passes HOOK_URL.
+# in Knowledge (subflows/knowledge.yaml), the profile
+# (subflows/profile.yaml), and last Security's sessions, ending with Sign out
+# everywhere (subflows/security.yaml). Run by `npm run test:e2e:mobile`,
+# which passes HOOK_URL.
 appId: com.synapsedesk.mobile
 ---
 - runFlow: subflows/signed-in.yaml
@@ -41,3 +42,4 @@ appId: com.synapsedesk.mobile
 - runFlow: subflows/notifications.yaml
 - runFlow: subflows/knowledge.yaml
 - runFlow: subflows/profile.yaml
+- runFlow: subflows/security.yaml

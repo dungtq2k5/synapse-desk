@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
 import { Modal, Pressable, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Text } from '@/components/ui/text';
 
 /**
  * A dialog in the middle of the screen, as design 13 draws "Discard unsaved
  * changes?": the title, an optional line under it, then its content (the
- * actions, stacked full width). A modal named by its title; Back closes it,
- * and so does tapping the scrim unless `dismissable` is false.
+ * actions, stacked full width), lifted above the keyboard. A modal named by
+ * its title; Back closes it, and so does tapping the scrim unless
+ * `dismissable` is false.
  *
  * @example
  * <Dialog title="Discard unsaved changes?" open={open} onClose={stay}>
@@ -37,7 +39,10 @@ export function Dialog({
       navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <View className="flex-1 justify-center p-4">
+      <KeyboardAvoidingView
+        behavior="padding"
+        className="flex-1 justify-center p-4"
+      >
         <Pressable
           testID="dialog-scrim"
           // Back closes the dialog for a screen reader; the scrim is for touch.
@@ -67,7 +72,7 @@ export function Dialog({
           </View>
           {children}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

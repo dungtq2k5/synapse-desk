@@ -55,6 +55,12 @@ describe('AccountView', () => {
     expect(router.push).toHaveBeenCalledWith('/profile');
   });
 
+  it('opens Security', async () => {
+    await render(<AccountView />);
+    await fireEvent.press(screen.getByRole('link', { name: 'Security' }));
+    expect(router.push).toHaveBeenCalledWith('/security');
+  });
+
   it('shows the person’s photo in place of their initials', async () => {
     mockAvatar = 'https://storage.test/priya.jpg';
     await render(<AccountView />);

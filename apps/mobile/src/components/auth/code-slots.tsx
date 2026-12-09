@@ -25,6 +25,7 @@ export function CodeSlots({
   label = 'Verification code',
   autoFocus = true,
   testID = 'code',
+  spaced = false,
   onLayout,
 }: {
   value: string;
@@ -35,6 +36,8 @@ export function CodeSlots({
   label?: string;
   autoFocus?: boolean;
   testID?: string;
+  /** Each slot on its own, a gap between, as the web's signed-in dialogs draw them. */
+  spaced?: boolean;
   onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -55,8 +58,8 @@ export function CodeSlots({
         key={index}
         className={cn(
           'h-11 w-11 items-center justify-center border-y border-r border-input bg-background dark:bg-input/30',
-          first && 'rounded-l-md border-l',
-          last && 'rounded-r-md',
+          (first || spaced) && 'rounded-l-md border-l',
+          (last || spaced) && 'rounded-r-md',
           invalid && 'border-destructive',
           active && 'border-2 border-ring',
         )}
@@ -71,9 +74,13 @@ export function CodeSlots({
       className="flex-row items-center gap-3 self-start"
       onLayout={onLayout}
     >
-      <View className="flex-row">{[0, 1, 2].map(slot)}</View>
+      <View className={cn('flex-row', spaced && 'gap-2')}>
+        {[0, 1, 2].map(slot)}
+      </View>
       <Text className="text-muted-foreground">–</Text>
-      <View className="flex-row">{[3, 4, 5].map(slot)}</View>
+      <View className={cn('flex-row', spaced && 'gap-2')}>
+        {[3, 4, 5].map(slot)}
+      </View>
       <TextInput
         ref={input}
         testID={testID}

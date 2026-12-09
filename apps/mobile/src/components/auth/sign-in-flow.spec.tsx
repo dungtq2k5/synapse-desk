@@ -14,6 +14,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import { openBrowserAsync } from 'expo-web-browser';
+import type { SignInNotice } from '@/lib/auth';
 import { googleIdToken } from '@/lib/google-sign-in';
 import { SignInFlow } from './sign-in-flow';
 
@@ -32,9 +33,10 @@ jest.mock('@synapsedesk/api-client', () => ({
 }));
 
 const mockSignedIn = jest.fn();
+let mockNotice: SignInNotice = null;
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({
-    state: { status: 'signed-out', notice: null },
+    state: { status: 'signed-out', notice: mockNotice },
     signedIn: mockSignedIn,
   }),
 }));
@@ -52,6 +54,26 @@ async function signIn(email = 'maya@northwind.health') {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNotice = null;
+});
+
+describe('SignInFlow’s notice', () => {
+  it('says how many sessions signing out everywhere ended', async () => {
+    mockNotice = { everywhere: 3 };
+    await render(<SignInFlow />);
+    expect(screen.getByText('You’ve signed out everywhere')).toBeOnTheScreen();
+    expect(
+      screen.getByText('3 sessions ended. Sign in again to continue.'),
+    ).toBeOnTheScreen();
+  });
+
+  it('says one session, in the singular', async () => {
+    mockNotice = { everywhere: 1 };
+    await render(<SignInFlow />);
+    expect(
+      screen.getByText('1 session ended. Sign in again to continue.'),
+    ).toBeOnTheScreen();
+  });
 });
 
 describe('SignInFlow with Google', () => {

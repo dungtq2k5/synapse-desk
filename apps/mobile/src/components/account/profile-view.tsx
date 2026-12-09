@@ -373,5 +373,5 @@ function PhoneField({
   );
 }
 
-/** Where Back goes from Profile: the Account screen. */
-export const PROFILE_TRAIL = { label: 'Account', href: '/account' } as const;
+/** Where Back goes from a screen pushed from Account (Profile, Security). */
+export const ACCOUNT_TRAIL = { label: 'Account', href: '/account' } as const;

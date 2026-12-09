@@ -1,5 +1,6 @@
 import {
   ApiError,
+  authControllerLogoutAllV1,
   authControllerLogoutV1,
   usersControllerGetCurrentUserV1,
 } from '@synapsedesk/api-client';
@@ -11,6 +12,7 @@ import { AuthProvider, useAuth } from './auth';
 
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
+  authControllerLogoutAllV1: jest.fn(),
   authControllerLogoutV1: jest.fn(),
   usersControllerGetCurrentUserV1: jest.fn(),
 }));
@@ -35,20 +37,22 @@ const me = jest.mocked(usersControllerGetCurrentUserV1);
 /** Shows the state as text: `status` and, signed out, the notice. */
 const handle: {
   signOut?: () => Promise<void>;
+  signOutEverywhere?: () => Promise<void>;
   setUser?: (user: never) => void;
   refresh?: () => Promise<void>;
 } = {};
 function Probe() {
-  const { state, signOut, setUser, refresh } = useAuth();
+  const { state, signOut, signOutEverywhere, setUser, refresh } = useAuth();
   useEffect(() => {
     handle.signOut = signOut;
+    handle.signOutEverywhere = signOutEverywhere;
     handle.setUser = setUser;
     handle.refresh = refresh;
   });
   return (
     <Text>
       {state.status}
-      {state.status === 'signed-out' ? ` ${String(state.notice)}` : ''}
+      {state.status === 'signed-out' ? ` ${JSON.stringify(state.notice)}` : ''}
       {state.status === 'unreachable' ? ` ${state.message}` : ''}
       {state.status === 'signed-in' && state.me.user.fullName
         ? ` ${state.me.user.fullName}`
@@ -102,7 +106,7 @@ describe('AuthProvider', () => {
 
     await act(() => mockEnded.forEach((listener) => listener()));
 
-    expect(screen.getByText('signed-out session-ended')).toBeOnTheScreen();
+    expect(screen.getByText('signed-out "session-ended"')).toBeOnTheScreen();
   });
 
   it('empties the server-state cache once signed out, so nothing outlives the session', async () => {
@@ -133,7 +137,44 @@ describe('AuthProvider', () => {
     await act(() => handle.signOut!());
 
     expect(order).toEqual(['forget', 'logout']);
-    expect(screen.getByText('signed-out signed-out')).toBeOnTheScreen();
+    expect(screen.getByText('signed-out "signed-out"')).toBeOnTheScreen();
+  });
+
+  it('signs out everywhere after removing this phone, saying how many sessions ended', async () => {
+    const order: string[] = [];
+    me.mockResolvedValue({ success: true, data: { user: {} } } as never);
+    mockForget.mockImplementation(() => {
+      order.push('forget');
+      return Promise.resolve();
+    });
+    jest.mocked(authControllerLogoutAllV1).mockImplementation(() => {
+      order.push('logout-all');
+      return Promise.resolve({ data: { revokedSessionCount: 3 } } as never);
+    });
+    await renderAuth();
+    await screen.findByText('signed-in');
+
+    await act(() => handle.signOutEverywhere!());
+
+    expect(order).toEqual(['forget', 'logout-all']);
+    expect(screen.getByText('signed-out {"everywhere":3}')).toBeOnTheScreen();
+  });
+
+  it('stays signed in when signing out everywhere fails', async () => {
+    me.mockResolvedValue({ success: true, data: { user: {} } } as never);
+    mockForget.mockResolvedValue(undefined);
+    jest
+      .mocked(authControllerLogoutAllV1)
+      .mockRejectedValue(new ApiError(500, null));
+    await renderAuth();
+    await screen.findByText('signed-in');
+
+    await act(() =>
+      expect(handle.signOutEverywhere!()).rejects.toMatchObject({
+        status: 500,
+      }),
+    );
+    expect(screen.getByText('signed-in')).toBeOnTheScreen();
   });
 
   it('deletes the phone’s FCM token when the session ends while signed in', async () => {

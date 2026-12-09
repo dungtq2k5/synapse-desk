@@ -6,6 +6,7 @@ import {
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
+  ShieldCheckIcon,
   SunIcon,
   UserIcon,
   type LucideIcon,
@@ -22,7 +23,7 @@ import { useTheme, type Theme } from '@/lib/theme';
 
 /**
  * The Account screen: who is signed in and to which organization, the
- * screens about the person (Profile, Notification settings), the theme, then
+ * screens about the person (Profile, Security, Notification settings), the theme, then
  * Sign out. A sign-out that fails leaves the person here, signed in, with the
  * reason under the button.
  */
@@ -88,6 +89,13 @@ export function AccountView() {
             icon={UserIcon}
             label="Profile"
             onPress={() => router.push('/profile')}
+          />
+          <ScreenRow
+            testID="open-security"
+            icon={ShieldCheckIcon}
+            label="Security"
+            onPress={() => router.push('/security')}
+            divided
           />
           <ScreenRow
             testID="open-notification-settings"

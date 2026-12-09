@@ -46,6 +46,39 @@ describe('createSessionFetcher', () => {
     ]);
   });
 
+  it('adds its headers to every call, the refresh included, unless the call sets its own', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(401, { statusCode: 401 }))
+      .mockResolvedValueOnce(json(200, { success: true }))
+      .mockResolvedValueOnce(json(200, { data: 'retried' }))
+      .mockResolvedValueOnce(json(200, { data: 'own' }));
+    const appFetch = createSessionFetcher({
+      baseUrl: BASE,
+      credentials: 'include',
+      onSignedOut: jest.fn(),
+      headers: { 'User-Agent': 'SynapseDesk app (Android 16; Pixel 8)' },
+    });
+
+    await appFetch('/api/v1/tickets', {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    await appFetch('/api/v1/tickets', {
+      method: 'GET',
+      headers: { 'user-agent': 'own' },
+    });
+    const sent = fetchMock.mock.calls.map(
+      ([, init]) => new Headers(init.headers),
+    );
+    expect(sent.map((headers) => headers.get('user-agent'))).toEqual([
+      'SynapseDesk app (Android 16; Pixel 8)',
+      'SynapseDesk app (Android 16; Pixel 8)',
+      'SynapseDesk app (Android 16; Pixel 8)',
+      'own',
+    ]);
+    expect(sent[0].get('content-type')).toBe('application/json');
+  });
+
   it('a failed refresh calls its own "go to sign-in", then throws the 401', async () => {
     fetchMock.mockResolvedValue(json(401, { statusCode: 401 }));
     const onSignedOut = jest.fn();

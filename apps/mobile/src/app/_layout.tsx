@@ -75,6 +75,8 @@ function Screens() {
         <Stack.Screen name="tickets/[ticketId]" />
         <Stack.Screen name="knowledge/[articleId]" />
         <Stack.Screen name="profile" />
+        <Stack.Screen name="security" />
+        <Stack.Screen name="two-step-on" />
         <Stack.Screen name="notification-settings" />
         <Stack.Screen name="new-ticket" />
       </Stack.Protected>
