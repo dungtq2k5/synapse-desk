@@ -1,6 +1,6 @@
 # WebSocket API — a reference for the front end
 
-Real-time in SynapseDesk is one Socket.IO namespace on the API gateway. This document is the contract: what to connect to, what you are subscribed to without asking, what you may send, what arrives, and the handful of behaviours that will cost you an afternoon if you assume the obvious thing.
+Real-time in SynapseDesk is one Socket.IO namespace on the API gateway. This document is the contract: what to connect to, what you are subscribed to without asking, what you may send, what arrives, and the handful of behaviors that will cost you an afternoon if you assume the obvious thing.
 
 Everything here is generated from the declarations themselves — `packages/contracts/src/contracts/realtime.contract.ts` holds the event names and the room shapes (shared, because the contract harness and a second gateway implementation read them too), `realtime.config.ts` holds the gateway's own limits and timings, and `realtime.gateway.ts` holds the handshake. **If this document and those files disagree, they are right and this is stale**; please report it.
 
@@ -168,7 +168,7 @@ Named from your point of view, and deliberately **coarser than the server's own 
 
 **Citations on the frame are the mapped shape, not the raw one.** Each is `{ chunkId, documentId, documentTitle, pageNumber, vectorPointId }`, and a citation without a page number carries **`pageNumber: null`** — the key is always present. The same five fields come back on the stored message, so a client can swap the frame's list for the persisted one field for field. On the cap path (`escalated: true`, `messageId: null`) the list is `[]` and nothing is stored, because nothing was answered.
 
-`status` on `ai:stream:done` may be a value this build does not recognise, in which case it is the literal `UNSPECIFIED`. Write a default arm.
+`status` on `ai:stream:done` may be a value this build does not recognize, in which case it is the literal `UNSPECIFIED`. Write a default arm.
 
 ### Notifications
 
@@ -205,7 +205,7 @@ Socket.IO reconnects on its own. Your responsibilities on each reconnect:
 
 1. **Wait for `connection:ready` again** before emitting.
 2. **Re-join every ticket room.** Room membership does not survive a reconnection — the server has a new socket and no memory of what the old one was watching.
-3. **Refetch what you missed.** The socket is a *delivery optimisation, not a channel of record*: every event here has a REST equivalent, and rows are always written before the frame is emitted. After a gap, re-read the feed and the thread rather than assuming continuity.
+3. **Refetch what you missed.** The socket is a *delivery optimization, not a channel of record*: every event here has a REST equivalent, and rows are always written before the frame is emitted. After a gap, re-read the feed and the thread rather than assuming continuity.
 
    **Not everything has a REST equivalent.** `typing`, `presence:*` and the AI stream chunks are socket-only — there is no presence or typing controller in the gateway. Those are ephemeral by design: after a gap there is nothing to refetch and nothing was lost that matters. Everything durable — tickets, messages, notifications, documents — does have a REST read.
 4. **Re-authenticate first if the cookie expired.** A refused handshake is a hard disconnect; reconnect attempts against an expired cookie will keep failing until you refresh the session over REST.

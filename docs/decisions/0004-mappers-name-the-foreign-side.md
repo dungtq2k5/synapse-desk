@@ -27,7 +27,7 @@ So `toProtoGender` and `fromProtoGender` both name *Proto*, and `toTicketRespons
 
 ### The directions behave differently
 
-- **`to*` is the response path and must not throw.** A row carrying a value nobody recognises maps to `UNSPECIFIED`, so an unknown enum surfaces as "unset" rather than failing a read the caller is entitled to.
+- **`to*` is the response path and must not throw.** A row carrying a value nobody recognizes maps to `UNSPECIFIED`, so an unknown enum surfaces as "unset" rather than failing a read the caller is entitled to.
 - **`from*` returns `null` for `UNSPECIFIED`** and lets the caller decide how to complain — it knows its own transport, and proto3's zero value means *"the field was not set"*, which no domain value can honestly stand in for.
 
 ## Consequences

@@ -16,7 +16,7 @@ The twenty-four objects Prisma cannot express — partial indexes, `CHECK` const
 
 1. **It creates a missing database on connect** rather than failing — `PostgreSQL database ci_probe_scratch_db created at localhost:5433`. A typo in a production `DATABASE_URL` does not stop the deploy; it provisions an empty database, and the service then boots against it.
 2. **It refuses data-losing changes** without `--accept-data-loss`. A release that drops a column fails at the moment of deploy, with the previous version already stopped and no recorded way back.
-3. **It leaves no history.** Nothing on the database records which schema it is at, so _"is this replica up to date"_ has no answer that does not involve reading the catalogue by hand.
+3. **It leaves no history.** Nothing on the database records which schema it is at, so _"is this replica up to date"_ has no answer that does not involve reading the catalog by hand.
 
 `migrate deploy` answers all three: it refuses to run against an unexpected state, it records what has been applied, and it never creates a database as a side effect.
 

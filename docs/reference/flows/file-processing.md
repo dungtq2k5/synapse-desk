@@ -73,9 +73,9 @@ QUEUED → PARSING → CHUNKING → EMBEDDING → COMPLETED
                                         ↘ CANCELLED
 ```
 
-`CANCELLED` is a **job** status only. A cancelled job's *document* is `DocumentStatus.FAILED` when it has no live version, and stays `INDEXED` when it has one — the two enums are not parallel and reading one for the other is a common mistake. It means stopped on request, or superseded by a retry.
+`CANCELLED` is a **job** status only. A canceled job's *document* is `DocumentStatus.FAILED` when it has no live version, and stays `INDEXED` when it has one — the two enums are not parallel and reading one for the other is a common mistake. It means stopped on request, or superseded by a retry.
 
-**A document with a live version stays `INDEXED`** through a reindex, a replace or a retry, and after one fails or is cancelled: it is still answering from that version. Only a document that has never completed moves through `PENDING`, `PROCESSING` and `FAILED`. The **job** carries the run's state, and every document response carries its newest job as `latestJob` (`status`, `waitingReason`, `errorCode`), which is what a client reads to show a document updating or an update failed.
+**A document with a live version stays `INDEXED`** through a reindex, a replace or a retry, and after one fails or is canceled: it is still answering from that version. Only a document that has never completed moves through `PENDING`, `PROCESSING` and `FAILED`. The **job** carries the run's state, and every document response carries its newest job as `latestJob` (`status`, `waitingReason`, `errorCode`), which is what a client reads to show a document updating or an update failed.
 
 The status is written at each stage boundary, so a stuck job says where it stuck. A job sitting in `PARSING` for minutes is almost always OCR (§4).
 
@@ -132,7 +132,7 @@ Losing *all* of them is `NoExtractableText`, which is an error: the job is `FAIL
 
 **A new version is built beside the live one and swapped in at the end** ([ADR 0051](../../decisions/0051-a-documents-new-version-is-staged-then-swapped.md)). The chunk rows and their points are written **staged** (`document_chunks.is_staged`, and the same field on each point); both retrieval arms skip staged chunks, so until the swap every reader sees exactly the live version. The swap is two steps, each by filter on the document, so a crash between them converges on the re-run: **Qdrant first** (delete the live points, clear `is_staged` on the new ones), **then Postgres** in one transaction (delete the live rows, clear `is_staged` on the new ones). Qdrant goes first because its window is mixed rather than empty: hydration reads rows by id, staged or not, so a new point returns the new text while the lexical arm still returns the old.
 
-**A run that stops before the swap leaves the live version answering in full**: refused, deferred at the AI cap, failed on its last attempt, or cancelled. A refusal, a cancellation and the last attempt purge the staged data; an earlier failed attempt and a deferral keep it, and the next run **reuses each staged chunk whose text is unchanged and already embedded**, paying only for the rest. A reindex re-embeds every chunk: the live version is never reused.
+**A run that stops before the swap leaves the live version answering in full**: refused, deferred at the AI cap, failed on its last attempt, or canceled. A refusal, a cancellation and the last attempt purge the staged data; an earlier failed attempt and a deferral keep it, and the next run **reuses each staged chunk whose text is unchanged and already embedded**, paying only for the rest. A reindex re-embeds every chunk: the live version is never reused.
 
 ---
 
@@ -168,7 +168,7 @@ Each chunk is embedded and upserted to Qdrant with a payload carrying the four f
 
 `MAX_DOCUMENT_BYTES` is 100 MB and the worker runs at `concurrency: 2`, so two raw buffers can be resident at the peak. **Those buffers live outside the V8 heap**, so the `--max-old-space-size` in the image bounds the extracted text and the chunk arrays and does *not* bound them — only the container memory limit does. Both are set together in `k8s/services/ingestion-service.yaml`; changing one without the other is how this becomes an OOMKill.
 
-The OCR path adds a second bound: `pdftoppm` rasterises each page to a temp file before `tesseract` reads it, so scanned pages land on the container filesystem rather than in memory. That is what `ephemeral-storage` is sized for.
+The OCR path adds a second bound: `pdftoppm` rasterizes each page to a temp file before `tesseract` reads it, so scanned pages land on the container filesystem rather than in memory. That is what `ephemeral-storage` is sized for.
 
 ---
 

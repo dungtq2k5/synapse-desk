@@ -94,7 +94,7 @@ Twenty, grouped by what they read. The permission column is the `@RequirePermiss
 | `roles(first, page, searchTerm)` | `RolePage` | `role.read` |
 | `permissions` | `[Permission!]!` | `role.read` |
 
-`permissions` returns the **full catalogue including retired codes**. A retired code is still held by roles that were granted it and can never be granted again — render it, do not offer it.
+`permissions` returns the **full catalog including retired codes**. A retired code is still held by roles that were granted it and can never be granted again — render it, do not offer it.
 
 ### Notifications
 
@@ -210,7 +210,7 @@ List edges come in three shapes and the difference is cardinality:
 | :--- | :--- | :--- |
 | `Ticket.messages(first: 50)` | head-of-thread cap, **oldest first** | clamped to `MAX_PAGE_SIZE` = **100** |
 | `User.departments`, `Document.departments` | cap | `MAX_EDGE_LIST` = **50** |
-| `Role.permissions` | neither — filtered from the tenant catalogue by the codes the role holds | the catalogue's size |
+| `Role.permissions` | neither — filtered from the tenant catalog by the codes the role holds | the catalog's size |
 
 `TicketMessage.citations` is `[Citation!]` — **nullable list, non-null items**. `null` means the message is not an AI answer or predates citation storage; `[]` means an AI answer that cited nothing. `Citation` is `{ chunkId, documentId, documentTitle, pageNumber }` — four fields, **no `vectorPointId`**: that field exists on REST so a client can reconcile the live `ai:stream:done` frame against the stored list field for field, and GraphQL has no frame to reconcile with. The parity sweep records it as REST-only.
 
@@ -267,7 +267,7 @@ A 50-ticket page with two cross-service edges, asking only for ids — `tickets(
 
 > A VARIABLE cannot be read here … so a variable is priced at the cap. Pricing it at 1 would make `first: $n` the universal way around this limit.
 
-Every real client parameterises its page size, so this is the rule that decides whether your query is accepted — and it means **`first: $first` costs the same as `first: 100`.** Measured on §11's query: `first: 20` scores **742** and `first: $first` scores **3702**, rejected.
+Every real client parameterizes its page size, so this is the rule that decides whether your query is accepted — and it means **`first: $first` costs the same as `first: 100`.** Measured on §11's query: `first: 20` scores **742** and `first: $first` scores **3702**, rejected.
 
 If a parameterized list query is refused, the fix is not a smaller variable — the variable is already being charged at 100. Drop a cross-service edge, or split the query.
 
@@ -328,7 +328,7 @@ A null field is not one condition here. The schema distinguishes three, on almos
 
 > Null when unassigned, **or when the user could not be resolved — one unreachable peer costs this field, not the response.**
 
-**The only field that says so, but not the only field it happens to.** `Ticket.author`, `TicketMessage.sender`, `Notification.actor`, `Document.createdBy` and `AgentStat.agent` all resolve through the same loader instance, so all of them go null when auth-service is unreachable — only `assignee`'s description mentions it. `author` and `createdBy` are nullable with no documented reason at all, which is the gap to be aware of rather than a behaviour to rely on.
+**The only field that says so, but not the only field it happens to.** `Ticket.author`, `TicketMessage.sender`, `Notification.actor`, `Document.createdBy` and `AgentStat.agent` all resolve through the same loader instance, so all of them go null when auth-service is unreachable — only `assignee`'s description mentions it. `author` and `createdBy` are nullable with no documented reason at all, which is the gap to be aware of rather than a behavior to rely on.
 
 This is the one null in the schema that means *try again later*. A ticket list stays renderable when auth-service is down; the person columns are what you lose. Do not infer "unassigned" from a null `assignee` if the other person fields in the same response are also null — that pattern is the peer, not the data.
 
@@ -392,7 +392,7 @@ Two ways out, and the first is usually right:
 - **Drop a cross-service edge.** `assignee` and `department` are 10 each and the page multiplies them. Rendering a department *name* per row is often a client-side lookup against a `departments` query you already made.
 - **Split the query.** The badge and the list have nothing to do with each other; asking separately costs one more round trip and removes the multiplication entirely.
 
-Measured neighbours, for calibration. Every row here was **validated against the schema as well as scored** — see the note below for why that distinction earned its place:
+Measured neighbors, for calibration. Every row here was **validated against the schema as well as scored** — see the note below for why that distinction earned its place:
 
 | query | cost | depth | verdict |
 | :--- | :--- | :--- | :--- |

@@ -160,7 +160,7 @@ Four things can bound one operation: a **platform ceiling** (a code constant), t
 - **A plan may only narrow.** The platform ceiling protects a parser or a transport, and is not sellable — so a plan column is an argument to `min()`, never a replacement for it. Selling more than the platform admits must stay unexpressible.
 - **An override above the ceiling is REFUSED, not clamped.** Clamping accepts a request that asked for a self-service entitlement grant and silently gives less; the edge must 400.
 - **A plan grant is `NOT NULL`; a tenant override is nullable.** A subscription always grants a value, so a blank grant is a bug. `NULL` on an override means "the tenant configured nothing", which is the normal state — the two nullabilities carry different meanings and must not be unified.
-- **Denormalize the grant onto the tenant row.** Enforcement paths read one row; joining the catalogue on every presign puts it in the hot path of the highest-volume route in the system.
+- **Denormalize the grant onto the tenant row.** Enforcement paths read one row; joining the catalog on every presign puts it in the hot path of the highest-volume route in the system.
 - **The direction of dial-out is fixed: `ingestion-service` calls `auth-service`, never the reverse.** Auth owns the limits, ingestion owns storage and document counts, and neither can produce a whole verdict — the **gateway** composes the legs and reports **which dimensions each run actually covered**. An unevaluated dimension and an evaluated-and-clear one are different answers; collapsing them lets a downgrade through on a timeout.
 - **Adding a dimension is five edits, not one:** the plan column, the denormalized tenant column, the `min()` at every read, the composer's coverage list, and [rdm-spec.md](./rdm-spec.md). A dimension added to only the first two enforces nothing.
 
@@ -232,7 +232,7 @@ Order matters — Nest runs guards left to right.
 
 - **Unverified is not unauthenticated.** An unverified user has a real session and a real identity; they are *limited*. That limit belongs on the routes below, not on the verification endpoints.
 - **`EmailVerifiedGuard` guards OUTBOUND MAIL, not spend.** This row used to read *"anything spending quota or sending mail"*, and five controllers disagreed with it in silence — tickets, documents, chat, and both `/knowledge` AI routes all spend and none carries the guard. The narrow rule is the one the code already argues: `departments.controller.ts` says it is ungated because *"unlike invitations, nothing here sends mail on the tenant's behalf"*, and `otp.controller.ts` says the guard would deadlock the account. Spend is bounded by the AI cap per tenant and by `ROUTE_THROTTLE` per user; verification adds nothing those two do not already enforce, and it would lock a brand-new user out of the self-service path before they ever open a ticket.
-- **The help centre is explicitly ungated.** `GET /knowledge/articles*` spends nothing and is what someone reads *instead of* raising a ticket. Gating deflection behind a verification mail is the wrong end of the funnel.
+- **The help center is explicitly ungated.** `GET /knowledge/articles*` spends nothing and is what someone reads *instead of* raising a ticket. Gating deflection behind a verification mail is the wrong end of the funnel.
 - `GuestGuard` checks **only the access token**, on purpose. It is a UX guard, not a security control — failing open is correct.
 
 ### 5.4 Permissions
@@ -378,7 +378,7 @@ Soft-deletable: `organizations`, `departments`, `users`, `documents`, `tickets`.
 
 Same trap, opposite conclusions. Ask whether anything un-deletes the row before choosing: a partial index on a restorable row is a restore that fails later, and a full `@unique` on a non-restorable one is a name burned forever.
 
-**Adding a NOT NULL column to a SEEDED table is a backfill in its migration.** A grant column carries no `@default()` by design (every create answers "what does this get" at compile time), and a required column with no default can't be added to a table that already has rows. The catalogue tables are seeded, so **every grant added from now on has this shape in its migration**: add the column with a temporary default, backfill the existing rows, then `DROP DEFAULT` so the column matches the schema. Every database runs the same migration, so it lands in all of them or fails in CI.
+**Adding a NOT NULL column to a SEEDED table is a backfill in its migration.** A grant column carries no `@default()` by design (every create answers "what does this get" at compile time), and a required column with no default can't be added to a table that already has rows. The catalog tables are seeded, so **every grant added from now on has this shape in its migration**: add the column with a temporary default, backfill the existing rows, then `DROP DEFAULT` so the column matches the schema. Every database runs the same migration, so it lands in all of them or fails in CI.
 
 ### 7.3 No enums in `schema.prisma` — ever
 
@@ -445,7 +445,7 @@ export type CacheScope = (typeof CACHE_SCOPES)[keyof typeof CACHE_SCOPES];
 
 | Value | Hash | Column | Why |
 | :--- | :--- | :--- | :--- |
-| `users.password_hash` | **Argon2 / bcrypt** | VarChar(255) | Low-entropy human secret; slowness is the defence |
+| `users.password_hash` | **Argon2 / bcrypt** | VarChar(255) | Low-entropy human secret; slowness is the defense |
 | `device_sessions.refresh_token_hash` | **SHA-256 hex** | VarChar(64) | `@unique`, looked up **by value** |
 | `trusted_devices.token_hash` | **SHA-256 hex** | VarChar(64) | same |
 | `password_reset_tokens.token_hash` | **SHA-256 hex** | VarChar(64) | same |
@@ -842,9 +842,9 @@ expect(cookies.some((c) => c.startsWith(`${twoFaCookieName}=`))).toBe(false);
 
 `test/gateway-contract/` starts the **built** gateway as a separate process, puts real gRPC servers behind it (generated from the same `.proto` files it loads) and asserts only what a client can see: status, envelope, headers, cookies, socket frames, published NATS messages, the metrics port.
 
-**Which suite a behaviour belongs in:**
+**Which suite a behavior belongs in:**
 
-| The behaviour is about | Suite |
+| The behavior is about | Suite |
 | :--- | :--- |
 | a wire fact — a header, a cookie flag, an envelope field, a frame, a metric name | `test/gateway-contract/` |
 | routing, guards composing, DI wiring, a mapper's shape | `services/api-gateway/test/` (13.4) |
@@ -866,7 +866,7 @@ it spends.** Not just cache keys but the values in them, and not just values but
 
 **A row declares the API tag it exercises**, and `declared-tags.contract-spec.ts` proves every published API has one.
 
-**A wire behaviour belongs in a row here**, not only in the in-process e2e suite: this suite reads the gateway the way a client does, from outside the process.
+**A wire behavior belongs in a row here**, not only in the in-process e2e suite: this suite reads the gateway the way a client does, from outside the process.
 
 ### 13.5 What never gets mocked, and what always does
 
@@ -904,7 +904,7 @@ Before writing one, ask **what the property actually is**:
 
 **The second row is why scans exist.** `FREE_TIER_ENTITLEMENTS` referencing `MAX_DOCUMENTS_PER_TENANT` rather than the literal `100_000` has **no runtime expression** — measured, the two are indistinguishable until the constant moves, which is the moment nobody is looking. Same for *"the mapper branch was deleted"*: both arrangements put identical bytes on the wire. No test can be written that fails today, so the scan is not scaffolding — it is the guard.
 
-**The third row is the ceiling.** Measured: `if (false && days > maxRangeDays)` still matches a source pattern looking for that comparison. A scan cannot see that the text does not run, so a behavioural property guarded only by a scan is guarded only in appearance. `analytics-window.spec.ts` moved OUT of this row when the two windows were unified: sharing `parseAnalyticsRange` made *"both windows resolve identically"* true by construction, and what was left to guard — *"neither service has grown a local copy back"* — has no runtime expression. The replacement is better because the property changed underneath it.
+**The third row is the ceiling.** Measured: `if (false && days > maxRangeDays)` still matches a source pattern looking for that comparison. A scan cannot see that the text does not run, so a behavioral property guarded only by a scan is guarded only in appearance. `analytics-window.spec.ts` moved OUT of this row when the two windows were unified: sharing `parseAnalyticsRange` made *"both windows resolve identically"* true by construction, and what was left to guard — *"neither service has grown a local copy back"* — has no runtime expression. The replacement is better because the property changed underneath it.
 
 **Every scan MUST carry its own vacuity guards**, because the failure mode of a scan is silence:
 
@@ -913,13 +913,13 @@ Before writing one, ask **what the property actually is**:
 
 ---
 
-### 13.9 Verify a mechanism at the mechanism, not at its neighbour
+### 13.9 Verify a mechanism at the mechanism, not at its neighbor
 
-A comment describes **its own half of a boundary** and is silent about the half that produces the behaviour. That is not carelessness — it follows from the architecture — which is why reading one side carefully still gets the mechanism wrong. Four examples, all found by review rather than by tests:
+A comment describes **its own half of a boundary** and is silent about the half that produces the behavior. That is not carelessness — it follows from the architecture — which is why reading one side carefully still gets the mechanism wrong. Four examples, all found by review rather than by tests:
 
 | Claim, read from one side | What the other side did |
 | :--- | :--- |
-| a lazy initializer is memoised | it assigns **only on success**, so a failed load retries every call |
+| a lazy initializer is memoized | it assigns **only on success**, so a failed load retries every call |
 | the inbound-mail relay "reports rather than retries" a 401 | it `throw`s, and throwing is what made its host retry |
 | the at-cap path skips fusion | `reciprocal_rank_fusion` is called on **both** branches |
 | a page that parsed is a page that indexed | the chunker drops it again at a **second, smaller** bar |
@@ -927,7 +927,7 @@ A comment describes **its own half of a boundary** and is silent about the half 
 Two rules follow, and they are cheap:
 
 - **Read the component you are not currently thinking about.** The mechanism usually lives at the boundary between two of them.
-- **Follow the failing path, not the happy one.** A lazy initializer *looks* memoised because on success it is; a boot-time check *looks* once-per-process because on success it is; an error branch is unreachable when nothing is wrong. The failing path is also where the reader ends up — nobody consults a flow document or a docblock when things are working.
+- **Follow the failing path, not the happy one.** A lazy initializer *looks* memoized because on success it is; a boot-time check *looks* once-per-process because on success it is; an error branch is unreachable when nothing is wrong. The failing path is also where the reader ends up — nobody consults a flow document or a docblock when things are working.
 
 **This is a different failure from the counting rule** (strip comments before counting anything over source, §13.8). That one catches a miscount; this one catches a correct count of the wrong thing.
 
@@ -1008,13 +1008,13 @@ Two failure modes this ordering exists to prevent:
 - [ ] Handler returns raw data; message via `@ResponseMessage` or `res.locals`.
 - [ ] DTOs cover every accepted field (`forbidNonWhitelisted` 400s otherwise).
 - [ ] Request DTOs live in `<entity>.dto.ts`, response DTOs in `<entity>-response.dto.ts`, and every response class ends `ResponseDto` (§12.1).
-- [ ] A `?` dropped in favour of a default carries `@ApiPropertyOptional()`, the default satisfies the field's own validators, and the proto field it feeds is **not** `optional` (§5.2).
+- [ ] A `?` dropped in favor of a default carries `@ApiPropertyOptional()`, the default satisfies the field's own validators, and the proto field it feeds is **not** `optional` (§5.2).
 - [ ] List endpoint extends `SearchPaginationDto` and returns `PaginationResponseDto<T>`.
 - [ ] New env var added to the Joi schema **and** `env.example`.
 - [ ] New permission code added to `PERMISSION_CODES` + `PERMISSION_NAMES` + role grants + [api-endpoints-plan.md §9](./api-endpoints-plan.md).
 - [ ] Route, DTO or Swagger decorator changed → `npm run openapi:export`, and the diff on `docs/reference/openapi.json` is in the PR. CI's `build` job runs `openapi:check` and fails on drift.
 - [ ] Endpoint documented in [api-endpoints-plan.md](./api-endpoints-plan.md); schema change reflected in [rdm-spec.md](./rdm-spec.md) — **columns, types, nullability, defaults and the enum's full value list.** A widened enum whose doc still lists the old members is the most common drift and the least visible.
-- [ ] New cross-service behaviour — an ordering constraint, a dial-out direction, a consistency sweep — recorded in [reference/sys-flows.md](./reference/sys-flows.md). Anything visible inside one service does **not** go there.
+- [ ] New cross-service behavior — an ordering constraint, a dial-out direction, a consistency sweep — recorded in [reference/sys-flows.md](./reference/sys-flows.md). Anything visible inside one service does **not** go there.
 - [ ] `npm run lint` clean.
 
 ### Docs & comments

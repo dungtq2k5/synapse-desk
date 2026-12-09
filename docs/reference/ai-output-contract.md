@@ -23,7 +23,7 @@ Truncation deserves its own note: `finish_reason == MAX_TOKENS` produces symptom
 
 The generation prompt states an output format. Markdown came out of it before it was ever asked for, because the training data is full of it — a property of the **model**, not of the system, and one a version bump or a `FAST → QUALITY` tier change can withdraw silently. `eval/run.py` scores `renders_as_markdown` so that withdrawal shows up as a number rather than as a support ticket.
 
-Two consequences do **not** belong in the backend, and writing them down is the only way they get honoured.
+Two consequences do **not** belong in the backend, and writing them down is the only way they get honored.
 
 **Render with HTML disabled — markdown-to-text, never markdown-to-raw-HTML.** The answer is generated from tenant-uploaded documents, so a document containing `<img src=x onerror=…>` reaches the renderer through the answer. The backend forwards the model's output **verbatim** and is tested for it: escaping server-side would corrupt every legitimate `<` in a code sample while still leaving the renderer free to interpret HTML — protection that costs correctness and buys nothing. One layer decides, and it is the one that knows whether it is producing text or markup.
 

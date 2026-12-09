@@ -13,7 +13,7 @@ The tenant is identified by a token in the address **local part**, so the Worker
 
 ## Consequences
 
-- **An unrecognised sender domain is a drop, not a signup.** Self-signup can afford to create an organization and make the sender its founding Org Admin because a human deliberately registered; an inbound email is not that, and treating it as such hands a tenant to whoever emailed.
+- **An unrecognized sender domain is a drop, not a signup.** Self-signup can afford to create an organization and make the sender its founding Org Admin because a human deliberately registered; an inbound email is not that, and treating it as such hands a tenant to whoever emailed.
 - **The right answer is a contact model** — a person who can have tickets without an account. `tickets.author_id` is `NOT NULL`, so that is a schema change and a permission model of its own: genuinely correct, genuinely out of scope, recorded so the constraint is visible.
 - **No attachments via inbound email.**
 - The webhook is HMAC-signed; `INBOUND_SECRET` in the Worker must match the gateway's `INBOUND_EMAIL_SECRET`.
