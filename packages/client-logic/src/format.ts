@@ -196,7 +196,7 @@ export function calendarTime(at: string | Date, timeZone?: string): string {
  * @example andList(['Agent', 'Knowledge manager']) // 'Agent and Knowledge manager'
  * @example andList(['A', 'B', 'C']) // 'A, B and C'
  */
-export function andList(items: string[]): string {
+export function andList(items: readonly string[]): string {
   return items.length <= 1
     ? (items[0] ?? '')
     : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;

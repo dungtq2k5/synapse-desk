@@ -22,12 +22,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { useEffect, useMemo, useState, type SubmitEvent } from 'react';
 import { Field } from '@/components/auth/field';
-import {
-  ALL,
-  Empty,
-  FilterSelect,
-  Pagination,
-} from '@/components/documents/parts';
+import { Empty, FilterSelect, Pagination } from '@/components/documents/parts';
 import { UserAvatar } from '@/components/shell/user-avatar';
 import {
   Popover,
@@ -77,7 +72,7 @@ import { useViewer } from '@/hooks/use-viewer';
 import { RESOURCE_TYPE_WORDS, auditActionWords } from '@/lib/administration';
 import { dayDate, fileSize, logTime } from '@synapsedesk/client-logic';
 import { useStoredExport } from '@/lib/stored-export';
-import { cn } from '@/lib/utils';
+import { cn, isKeyOf } from '@/lib/utils';
 import { announce } from '@/lib/toast';
 import { refusalText } from '../people/person-dialogs';
 import { PeoplePicker, type Picked } from '../people-picker';
@@ -238,7 +233,9 @@ export function AuditView() {
           onValue={(value) =>
             change({
               ...filters,
-              action: value === ALL ? undefined : (value as Action),
+              action: (actions.data?.data?.actions ?? []).find(
+                (action) => action === value,
+              ),
             })
           }
         />
@@ -253,17 +250,13 @@ export function AuditView() {
           label="Resource type"
           value={filters.resourceType}
           options={RESOURCE_TYPE_WORDS}
-          onValue={(value) =>
-            change({
-              ...filters,
-              resourceType: value === ALL ? undefined : (value as ResourceType),
-            })
-          }
+          onValue={(resourceType) => change({ ...filters, resourceType })}
         />
         <Select
           value={range}
           onValueChange={(value) => {
-            setRange(value as Range);
+            if (!isKeyOf(RANGES, value)) return;
+            setRange(value);
             setPage(1);
           }}
         >

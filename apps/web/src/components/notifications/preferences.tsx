@@ -37,7 +37,8 @@ import {
 } from '@synapsedesk/client-logic';
 import type { NotificationType } from '@synapsedesk/contracts';
 import { toastError } from '@/lib/toast';
-import { cn } from '@/lib/utils';
+import { cn, isKeyOf } from '@/lib/utils';
+import { type PreferenceSource } from '@synapsedesk/contracts';
 
 /** The channels shown. Push is out of scope, whatever the server lists. */
 const CHANNELS = [
@@ -53,9 +54,8 @@ type Channel = (typeof CHANNELS)[number]['channel'];
 type Row = NotificationType | '*';
 
 const DIGESTS = { IMMEDIATE: 'Right away', HOURLY: 'Hourly', DAILY: 'Daily' };
-type Digest = keyof typeof DIGESTS;
 
-const SOURCE: Record<string, string> = {
+const SOURCE: Record<`${PreferenceSource}`, string> = {
   EXPLICIT: 'Set by you',
   WILDCARD: 'From “All types”',
   DEFAULT: 'Default',
@@ -395,7 +395,9 @@ function PreferenceCell({
           <Select
             value={value.digest in DIGESTS ? value.digest : 'IMMEDIATE'}
             disabled={!value.isEnabled}
-            onValueChange={(digest) => onSave({ digest: digest as Digest })}
+            onValueChange={(digest) => {
+              if (isKeyOf(DIGESTS, digest)) onSave({ digest });
+            }}
           >
             <SelectTrigger
               size="sm"

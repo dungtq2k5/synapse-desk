@@ -32,7 +32,8 @@ import {
   purposeWords,
   valuesFor,
 } from '@/lib/analytics';
-import { aiMoney, tierWords } from '@/lib/billing';
+import { aiMoney } from '@/lib/billing';
+import { tierWords } from '@/lib/tier';
 import { cn } from '@/lib/utils';
 import { BarList, ChartCard, TimeChart } from './charts';
 import { AnalyticsFrame, DataThrough, useAnalyticsFilters } from './frame';

@@ -51,6 +51,7 @@ import {
   RUNNABLE_JOBS,
   serviceWords,
   type Health,
+  type GrpcPeer,
 } from '@/lib/platform';
 import { cn } from '@/lib/utils';
 import { HealthBadge } from './badges';
@@ -60,7 +61,7 @@ import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 type Row = {
   jobName: string;
-  service: string;
+  service: GrpcPeer;
   health: Health;
   status: JobRunStatusResponseDto | null;
   step: boolean;
@@ -73,7 +74,7 @@ type Row = {
  */
 export function jobRows(
   items: JobRunStatusResponseDto[],
-  unavailable: string[],
+  unavailable: GrpcPeer[],
 ): Row[] {
   const jobs = items.filter((item) => item.health !== 'step');
   const steps = items.filter((item) => item.health === 'step');
@@ -202,7 +203,7 @@ function JobTable({
   onBackfill: (job: string) => void;
 }) {
   const actions = (row: Row) =>
-    RUNNABLE_JOBS.includes(row.jobName) && row.status ? (
+    RUNNABLE_JOBS.some((job) => job === row.jobName) && row.status ? (
       <span className="flex flex-wrap gap-1">
         <Button
           variant="outline"

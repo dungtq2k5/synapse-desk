@@ -92,6 +92,10 @@ const GENDERS = [
 
 const NOT_GIVEN = 'none';
 
+/** A gender this form offers, or '' for none (UNSPECIFIED and unknown ones included). */
+const genderOf = (value: string | null | undefined) =>
+  GENDERS.find(([gender]) => gender === value)?.[0] ?? '';
+
 /**
  * Settings › People › {name}: details, roles and departments, what they can
  * do, security, sessions, and delete or restore, each by its permission. No
@@ -268,7 +272,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
     fullName: user.fullName,
     phoneNumber: user.phoneNumber ?? '',
     dob: user.dob ? usDate(user.dob) : '',
-    gender: user.gender === 'UNSPECIFIED' ? '' : (user.gender ?? ''),
+    gender: genderOf(user.gender),
   };
   const [draft, setDraft] = useState(saved);
   const [dobError, setDobError] = useState<string | null>(null);
@@ -314,9 +318,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
         fullName: draft.fullName.trim(),
         phoneNumber: draft.phoneNumber.trim() || null,
         dob,
-        gender: draft.gender
-          ? (draft.gender as UpdateUserDtoGender)
-          : UpdateUserDtoGender.UNSPECIFIED,
+        gender: draft.gender || UpdateUserDtoGender.UNSPECIFIED,
       });
       await refresh();
       toast.success('Changes saved.');
@@ -403,7 +405,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
               onValueChange={(gender) =>
                 setDraft({
                   ...draft,
-                  gender: gender === NOT_GIVEN ? '' : gender,
+                  gender: genderOf(gender),
                 })
               }
             >

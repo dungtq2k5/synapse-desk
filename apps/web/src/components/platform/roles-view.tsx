@@ -151,7 +151,7 @@ function NewGlobalRoleDialog({
 }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [codes, setCodes] = useState<ReadonlySet<string>>(new Set());
+  const [codes, setCodes] = useState<ReadonlySet<PermissionCode>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const queryClient = useQueryClient();
@@ -169,7 +169,7 @@ function NewGlobalRoleDialog({
     setCodes(new Set());
     setError(null);
   };
-  const toggle = (code: string, on: boolean) => {
+  const toggle = (code: PermissionCode, on: boolean) => {
     const next = new Set(codes);
     if (on) next.add(code);
     else next.delete(code);
@@ -188,7 +188,7 @@ function NewGlobalRoleDialog({
       await platformControllerCreateGlobalRoleV1({
         name: name.trim(),
         description: description.trim() || undefined,
-        permissionCodes: [...codes] as PermissionCode[],
+        permissionCodes: [...codes],
       });
       void queryClient.invalidateQueries({
         queryKey: ['/api/v1/platform/roles'],

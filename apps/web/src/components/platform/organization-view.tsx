@@ -36,7 +36,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { aiMoney, tierWords } from '@/lib/billing';
+import { aiMoney } from '@/lib/billing';
+import { tierWords } from '@/lib/tier';
 import { absoluteTime, dayDate, fileSize } from '@synapsedesk/client-logic';
 import {
   consequence,

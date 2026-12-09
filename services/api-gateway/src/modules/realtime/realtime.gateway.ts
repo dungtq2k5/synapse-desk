@@ -38,6 +38,8 @@ import {
   type DocumentPattern,
   type NotificationRealtimePattern,
   type AiStreamCancelAckPayload,
+  type PresenceUpdateAckPayload,
+  type MessageSendAckPayload,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 import { SecureGateway } from '../../common/decorators/secure-gateway.decorator';
@@ -441,7 +443,7 @@ export class RealtimeGateway
   async handlePresenceUpdate(
     @ConnectedSocket() client: Socket,
     @MessageBody() body: unknown,
-  ): Promise<WsAck<{ state: PresenceState }>> {
+  ): Promise<WsAck<PresenceUpdateAckPayload>> {
     return this.acknowledge(client, CLIENT_EVENTS.presenceUpdate, async () => {
       const payload = this.requireUser(client);
       await this.requireEventBudget(client, CLIENT_EVENTS.presenceUpdate);
@@ -623,7 +625,7 @@ export class RealtimeGateway
   async handleMessageSend(
     @ConnectedSocket() client: Socket,
     @MessageBody() body: unknown,
-  ): Promise<WsAck<{ messageId: string; streamId?: string }>> {
+  ): Promise<WsAck<MessageSendAckPayload>> {
     // **Every refusal returns in the ACK rather than throwing**.
     //
     // The ack is what lets the client clear its pending state, and a refused

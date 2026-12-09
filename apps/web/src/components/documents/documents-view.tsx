@@ -84,7 +84,6 @@ import {
 } from './document-actions';
 import { ReplaceDialog } from './replace-dialog';
 import {
-  ALL,
   Empty,
   FilterSelect,
   Pagination,
@@ -426,8 +425,8 @@ function Toolbar({
     return () => globalThis.clearTimeout(timer);
   }, [search, filters, onChange]);
 
-  const set = <K extends keyof Filters>(key: K, value: string) =>
-    onChange({ ...filters, [key]: value === ALL ? undefined : value });
+  const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
+    onChange({ ...filters, [key]: value });
   const chosen = [
     filters.status,
     filters.departmentId,

@@ -1,23 +1,8 @@
 import { CLIENT_EVENTS, type ClientEvent } from '@synapsedesk/contracts';
 
-/**
- * What a user's presence can be.
- *
- * Deliberately small: every state here must mean something a colleague would
- * act on differently. Custom statuses are a product decision with no backend
- * cost and no demand yet.
- *
- * **Here rather than in `presence.service.ts`, and not in `dto.config.ts`.**
- * `PresenceUpdateDto` validates against this list, and importing it from the
- * SERVICE made a DTO depend on the thing that consumes it. This file is where
- * every other constant two files in this module share already lives —
- * `TYPING_TTL_MS`, `WS_EVENT_LIMITS`. `dto.config.ts` is the
- * wrong home for the opposite reason: it holds bounds on request shapes
- * (lengths, batch caps), and this is a domain vocabulary.
- */
-export const PRESENCE_STATES = ['online', 'away', 'busy', 'offline'] as const;
-
-export type PresenceState = (typeof PRESENCE_STATES)[number];
+// The presence vocabulary is the clients' too, so it lives in the realtime
+// contract; re-exported so this module's imports stay local.
+export { PRESENCE_STATES, type PresenceState } from '@synapsedesk/contracts';
 
 /**
  * How long a `typing` frame is valid for, in ms.

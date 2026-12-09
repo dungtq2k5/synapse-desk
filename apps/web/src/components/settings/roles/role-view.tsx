@@ -290,7 +290,7 @@ function Catalog({ role }: { role: RoleResponseDto }) {
     query: { staleTime: 300_000 },
   });
   const editable = !role.isSystemRole && can('role.permission.assign');
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(
+  const [ticked, setTicked] = useState<ReadonlySet<PermissionCode>>(
     () => new Set(role.permissionCodes),
   );
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -323,7 +323,7 @@ function Catalog({ role }: { role: RoleResponseDto }) {
     setRefusal(null);
     try {
       await rolesControllerSetPermissionsV1(role.id, {
-        permissionCodes: [...ticked] as PermissionCode[],
+        permissionCodes: [...ticked],
       });
       void refresh();
       toast.success('Permissions saved.');
@@ -336,7 +336,7 @@ function Catalog({ role }: { role: RoleResponseDto }) {
     }
   };
 
-  const toggle = (code: string, on: boolean) => {
+  const toggle = (code: PermissionCode, on: boolean) => {
     const next = new Set(ticked);
     if (on) next.add(code);
     else next.delete(code);

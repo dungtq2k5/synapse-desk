@@ -36,10 +36,10 @@ import {
   count,
   overLimitLine,
   overLimitWarning,
-  type OverLimitItem,
 } from '@/lib/platform';
 import { ConsolePage } from './console-page';
 import { planRefusal } from './plan-form';
+import { type OverLimitItem } from '@synapsedesk/contracts';
 
 const PAGE_SIZE = 10;
 

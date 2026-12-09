@@ -18,7 +18,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { aiMoney, money, tierWords } from '@/lib/billing';
+import { aiMoney, money } from '@/lib/billing';
+import { tierWords } from '@/lib/tier';
 import { count } from '@/lib/platform';
 import { fileSize } from '@synapsedesk/client-logic';
 import { PlanBadges } from './badges';

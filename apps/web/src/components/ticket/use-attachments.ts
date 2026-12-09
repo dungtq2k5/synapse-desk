@@ -3,17 +3,18 @@
 import {
   ticketsControllerPresignOpeningAttachmentV1,
   type PresignAttachmentResponseDto,
-  type UploadAttachmentDtoMimeType,
 } from '@synapsedesk/api-client';
 import {
   attachmentRoom,
   refusal,
   storedName,
   type AttachmentRefusal,
+  isAttachmentMimeType,
 } from '@synapsedesk/client-logic';
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { announce } from '@/lib/toast';
 import { sendFile } from '@/lib/upload';
+import { type AllowedAttachmentMimeType } from '@synapsedesk/contracts';
 
 export type Attachment = {
   key: string;
@@ -28,7 +29,7 @@ export type Attachment = {
 /** What the server asks for a file, and how a presign is had for it. */
 export type Presign = (file: {
   fileName: string;
-  mimeType: string;
+  mimeType: AllowedAttachmentMimeType;
   fileSizeBytes: number;
 }) => Promise<PresignAttachmentResponseDto | null | undefined>;
 
@@ -40,8 +41,6 @@ export const presignOpening: Presign = async (file) =>
   (
     await ticketsControllerPresignOpeningAttachmentV1({
       ...file,
-      // Checked against the allowlist before any upload (`refusal`).
-      mimeType: file.mimeType as UploadAttachmentDtoMimeType,
     })
   ).data;
 
@@ -99,9 +98,14 @@ export function useAttachments(presign: Presign) {
     async (item: Attachment) => {
       patch(item.key, { state: 'uploading', percent: 0 });
       try {
+        // `refusal` kept every other type from reaching an upload.
+        const mimeType = item.file.type;
+        if (!isAttachmentMimeType(mimeType)) {
+          throw new Error(`Not an attachment type: ${mimeType}`);
+        }
         const signed = await presign({
           fileName: item.name,
-          mimeType: item.file.type,
+          mimeType,
           fileSizeBytes: item.file.size,
         });
         if (!signed) throw new Error('No upload URL');

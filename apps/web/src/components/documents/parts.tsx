@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useViewer } from '@/hooks/use-viewer';
-import { cn } from '@/lib/utils';
+import { cn, isKeyOf } from '@/lib/utils';
 import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 /** Department names by id, for the people who may read them. */
@@ -140,19 +140,25 @@ export const ALL = 'all';
  * A toolbar filter: the label until something's chosen, then "{label}: {value}".
  * "All" clears it.
  */
-export function FilterSelect({
+export function FilterSelect<T extends string>({
   label,
   value,
   options,
   onValue,
 }: {
   label: string;
-  value: string | undefined;
-  options: Record<string, string>;
-  onValue: (value: string) => void;
+  value: T | undefined;
+  options: Readonly<Partial<Record<T, string>>>;
+  /** The option picked, or undefined for All. */
+  onValue: (value: T | undefined) => void;
 }) {
   return (
-    <Select value={value ?? ALL} onValueChange={onValue}>
+    <Select
+      value={value ?? ALL}
+      onValueChange={(next) =>
+        onValue(isKeyOf(options, next) ? next : undefined)
+      }
+    >
       <SelectTrigger aria-label={label} className="w-auto min-w-37 gap-2">
         {value ? (
           <span className="flex gap-1">
@@ -165,7 +171,7 @@ export function FilterSelect({
       </SelectTrigger>
       <SelectContent className="shadow-md">
         <SelectItem value={ALL}>All</SelectItem>
-        {Object.entries(options).map(([key, text]) => (
+        {Object.entries<string | undefined>(options).map(([key, text]) => (
           <SelectItem key={key} value={key}>
             {text}
           </SelectItem>

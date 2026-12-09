@@ -40,7 +40,7 @@ const HEALTH = {
     job('orphan-step', 'ingestion-service', { health: 'step' }),
   ],
   degraded: true,
-  unavailable: ['notification-service'],
+  unavailable: ['notification-service' as const],
 };
 
 describe('the jobs', () => {

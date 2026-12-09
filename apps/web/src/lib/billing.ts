@@ -4,11 +4,8 @@ import type {
   TenantPlanPriceResponseDto,
   TenantPlanResponseDto,
 } from '@synapsedesk/api-client';
-import {
-  type AiModelTier,
-  DEFAULT_AI_MODEL_TIER,
-  isAiModelTier,
-} from '@synapsedesk/contracts';
+import { type AiModelTier } from '@synapsedesk/contracts';
+import { TIER_WORDS, tierOf, tierWords } from './tier';
 
 /**
  * Billing's words and numbers (design 09): prices in the reader's locale, a
@@ -27,7 +24,7 @@ export type Grants = {
   maxAgentSeats: number;
   maxStorageBytes: number;
   monthlyAiTokenBudget: number;
-  aiModelTier: string | null;
+  aiModelTier: AiModelTier | null;
   /** Absent on Free: it isn't sold, so its document limits aren't drawn. */
   maxDocumentBytes?: number;
   maxAttachmentBytes?: number;
@@ -118,22 +115,6 @@ export function grantLines(grants: Grants, locale?: string): string[] {
 
 /** Which way a grant moves against the plan held now. */
 export type Direction = 'more' | 'less' | 'same';
-
-/** The AI model tiers in words; each caller adds its own noun. */
-export const TIER_WORDS: Record<AiModelTier, string> = {
-  FAST: 'Fast',
-  QUALITY: 'Quality',
-};
-
-/** A stored tier as this build reads it: none, or one it doesn't know, is the default. */
-function tierOf(value: string | null | undefined): AiModelTier {
-  return isAiModelTier(value) ? value : DEFAULT_AI_MODEL_TIER;
-}
-
-/** A stored tier in words: "Fast" or "Quality". */
-export function tierWords(value: string | null | undefined): string {
-  return TIER_WORDS[tierOf(value)];
-}
 
 const MODEL_RANK: Record<AiModelTier, number> = { FAST: 0, QUALITY: 1 };
 

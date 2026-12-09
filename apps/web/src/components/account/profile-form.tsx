@@ -55,12 +55,18 @@ const GENDERS = [
   [UpdateOwnProfileDtoGender.UNSPECIFIED, 'Prefer not to say'],
 ] as const;
 
-type Draft = { fullName: string; dob: string; gender: string };
+type Gender = (typeof GENDERS)[number][0];
+
+/** A gender this form offers, or '' for none (an unknown one included). */
+const genderOf = (value: string | null | undefined): Gender | '' =>
+  GENDERS.find(([gender]) => gender === value)?.[0] ?? '';
+
+type Draft = { fullName: string; dob: string; gender: Gender | '' };
 
 const draftOf = (user: UserResponseDto): Draft => ({
   fullName: user.fullName,
   dob: user.dob ? usDate(user.dob) : '',
-  gender: user.gender ?? '',
+  gender: genderOf(user.gender),
 });
 
 /**
@@ -112,9 +118,7 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
       const answer = await usersControllerUpdateOwnProfileV1({
         fullName: draft.fullName.trim(),
         dob,
-        gender: draft.gender
-          ? (draft.gender as UpdateOwnProfileDtoGender)
-          : null,
+        gender: draft.gender || null,
       });
       const next = answer.data ? draftOf(answer.data) : draft;
       setSaved(next);
@@ -183,7 +187,7 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
               <Label htmlFor="gender">Gender</Label>
               <Select
                 value={draft.gender}
-                onValueChange={(gender) => edit({ gender })}
+                onValueChange={(gender) => edit({ gender: genderOf(gender) })}
               >
                 <SelectTrigger id="gender" className="w-full">
                   <SelectValue placeholder="Choose one" />

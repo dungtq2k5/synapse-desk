@@ -3,6 +3,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_FILE_NAME_LENGTH,
   MAX_ATTACHMENTS_PER_MESSAGE,
+  type AllowedAttachmentMimeType,
 } from '@synapsedesk/contracts';
 
 /** Why a file can't be attached. */
@@ -38,6 +39,13 @@ export function refusal(file: AttachmentFile): AttachmentRefusal | null {
   if (!ALLOWED.has(file.type)) return 'unsupported';
   if (file.size > MAX_ATTACHMENT_BYTES) return 'too-large';
   return null;
+}
+
+/** Whether a file's type is one a message may attach: what `refusal` allows. */
+export function isAttachmentMimeType(
+  type: string,
+): type is AllowedAttachmentMimeType {
+  return ALLOWED_ATTACHMENT_MIME_TYPES.some((allowed) => allowed === type);
 }
 
 /**

@@ -39,6 +39,7 @@ import {
 } from './organization-status';
 import { TwoStepWarning } from './two-step-warning';
 import { UserMenu } from './user-menu';
+import { OrgStatus } from '@synapsedesk/contracts';
 
 type Item = {
   label: string;
@@ -153,7 +154,7 @@ function SuperAdminAccount({ children }: { children: ReactNode }) {
 
 function Shell({ children }: { children: ReactNode }) {
   useOrganizationStatusRefusals();
-  const frozen = useOrganizationStatus() === 'FROZEN';
+  const frozen = useOrganizationStatus() === OrgStatus.FROZEN;
   const pathname = usePathname();
   const { isAgent, can } = useViewer();
   const items = [

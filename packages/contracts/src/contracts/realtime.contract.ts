@@ -342,6 +342,17 @@ export type MessageSendAckPayload = {
   skippedAttachments: string[];
 };
 
+/**
+ * What a user's presence can be. Deliberately small: every state must mean
+ * something a colleague would act on differently.
+ */
+export const PRESENCE_STATES = ['online', 'away', 'busy', 'offline'] as const;
+
+export type PresenceState = (typeof PRESENCE_STATES)[number];
+
+/** `presence:update`'s ack: the state now held. */
+export type PresenceUpdateAckPayload = { state: PresenceState };
+
 /** `ai:stream:cancel`'s ack: whether a stream this socket owns was canceled. */
 export type AiStreamCancelAckPayload = { canceled: boolean };
 

@@ -5,7 +5,6 @@ import {
   ApiError,
   messagesControllerPresignNewAttachmentV1,
   ticketsControllerEscalateV1,
-  type UploadAttachmentDtoMimeType,
   useMessagesControllerListV1,
   useTicketsControllerGetV1,
   useTicketsControllerListStatusChangesV1,
@@ -384,7 +383,6 @@ function Loaded({
               (
                 await messagesControllerPresignNewAttachmentV1(ticket.id, {
                   ...file,
-                  mimeType: file.mimeType as UploadAttachmentDtoMimeType,
                 })
               ).data
             }

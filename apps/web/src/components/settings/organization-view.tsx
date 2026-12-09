@@ -36,7 +36,7 @@ import { LoadError, PageHeading, SettingsFrame } from './settings-frame';
 import { useOrganizationCache } from './use-organization-cache';
 import { UsageMeters } from './usage-meter';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
-import { tierWords } from '@/lib/billing';
+import { tierWords } from '@/lib/tier';
 
 /** The 409s that name a field, in the server's words. */
 export const SLUG_TAKEN =

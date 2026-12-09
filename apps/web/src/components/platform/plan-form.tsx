@@ -17,6 +17,7 @@ import {
   MAX_DOCUMENTS_PER_TENANT,
   type AiModelTier,
   DEFAULT_AI_MODEL_TIER,
+  isAiModelTier,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -567,7 +568,9 @@ function PlanForm({ plan }: { plan: SubscriptionPlanResponseDto | null }) {
               {(aria) => (
                 <Select
                   value={form.tier}
-                  onValueChange={(value) => set('tier', value as Form['tier'])}
+                  onValueChange={(value) => {
+                    if (isAiModelTier(value)) set('tier', value);
+                  }}
                 >
                   <SelectTrigger id="plan-tier" className="w-full" {...aria}>
                     <SelectValue placeholder="Choose" />
