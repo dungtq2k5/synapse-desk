@@ -17,7 +17,7 @@
  * NFC, whitespace collapsed, trimmed.
  *
  * NFC first, and it has to be first: composing characters changes the string's
- * length and content, so collapsing whitespace before normalising would compare
+ * length and content, so collapsing whitespace before normalizing would compare
  * two strings that are still different representations of the same text.
  */
 export function normalizeForComparison(text: string): string {

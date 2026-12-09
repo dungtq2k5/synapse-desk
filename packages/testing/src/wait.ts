@@ -5,7 +5,7 @@
  * Several paths here are fire-and-forget by design — `AuditPublisher`, the
  * ledger write, the supersede emit — so the row arrives after the method
  * returns. A bare `setImmediate` is not enough: those are real round trips, and
- * asserting immediately fails on timing rather than behaviour.
+ * asserting immediately fails on timing rather than behavior.
  *
  * Two shapes, because call sites want different things:
  *

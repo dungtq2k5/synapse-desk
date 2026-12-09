@@ -1,7 +1,7 @@
 import { stripComments } from './strip-comments';
 
 /**
- * The behaviour three source scans now share.
+ * The behavior three source scans now share.
  *
  * Pinned functionally rather than by regex source, because the one regression
  * that actually happened — `[ \t]` widened back to `\s` — changes no output on

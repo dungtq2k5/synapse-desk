@@ -126,7 +126,7 @@ export function fromProtoGender(gender: ProtoGender): Gender {
  * Returns null for that, leaving the "how do I complain?" decision (RpcException
  * vs HTTP 400) to the caller, which knows its own transport.
  *
- * **Hand-written rather than `enumBridge`, unlike its neighbours.** `to*` takes
+ * **Hand-written rather than `enumBridge`, unlike its neighbors.** `to*` takes
  * the domain enum and has no fallback: an OTP purpose is chosen in code, never
  * read out of a `VarChar`, and its call site passes a real domain value. The
  * narrow parameter is doing work here — which is exactly what stopped being
@@ -452,7 +452,7 @@ export const fromProtoDocumentStatus = documentStatus.fromProto;
  * `ingestion_jobs.status`.
  *
  * Seven members, and `CANCELLED` has no counterpart in `documentStatus` above
- * on purpose — a cancelled job leaves its document `FAILED`. The `Record` this
+ * on purpose — a canceled job leaves its document `FAILED`. The `Record` this
  * bridge takes is exhaustive, so adding a member to either enum without its
  * partner is a compile error rather than a value that silently maps to
  * UNSPECIFIED.

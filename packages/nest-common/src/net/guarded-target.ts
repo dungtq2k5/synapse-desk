@@ -29,7 +29,7 @@ import type { NodeEnv } from '@synapsedesk/contracts';
 /**
  * What `https.request` hands its `lookup` option.
  *
- * Two shapes, and honouring the caller's is load-bearing: Node's
+ * Two shapes, and honoring the caller's is load-bearing: Node's
  * happy-eyeballs path (`autoSelectFamily`, default ON since v20) invokes the
  * lookup with `all: true` and expects an ARRAY back — answering with the
  * scalar form there produced `Invalid IP address: undefined` on every send,
@@ -86,7 +86,7 @@ function v4IntDenied(value: number): boolean {
 
 /**
  * An IPv6 address as its eight 16-bit groups — or `null` for text this parser
- * does not recognise, which the caller treats as denied.
+ * does not recognize, which the caller treats as denied.
  *
  * The reason this exists instead of string patterns: the same sixteen bytes
  * can be spelled compressed (`::7f00:1`), uncompressed
@@ -162,7 +162,7 @@ export function addressIsDenied(address: string): boolean {
   //
   // The deprecated "compatible" `::/96` (`::127.0.0.1`, hex `::7f00:1`, and
   // `::`/`::1` with it) needs NO arm of its own: everything in it falls to the
-  // inversion below, and the only distinct behaviour an arm could add —
+  // inversion below, and the only distinct behavior an arm could add —
   // allowing a compatible-PUBLIC form — is one nothing legitimate emits.
   // Sabotage-measured: with such an arm removed, every denial test still
   // passed, so it never existed.
@@ -220,7 +220,7 @@ export function deniedLiteral(urlHostname: string): string | null {
  * A localhost server is exactly what a developer testing an integration wants
  * and exactly what the deny list refuses. Gated on BOTH the flag and the
  * environment so a production deployment cannot inherit it from a copied
- * `.env`: outside development the flag is ignored, not honoured.
+ * `.env`: outside development the flag is ignored, not honored.
  *
  * The flag is the caller's own variable, read by the caller —
  * `WEBHOOK_ALLOW_PRIVATE_TARGETS` in notification-service,

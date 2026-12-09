@@ -124,7 +124,7 @@ describe('webhook target guard', () => {
       expect(deniedLiteral('[2606:4700::1111]')).toBeNull();
     });
 
-    it('**the URL parser canonicalises spelling games before the check**', () => {
+    it('**the URL parser canonicalizes spelling games before the check**', () => {
       // Octal and single-integer IPv4 forms never reach `deniedLiteral` as
       // written: `new URL()` canonicalizes them first, which is exactly why
       // the check must take the PARSED hostname and never the raw string.
@@ -145,7 +145,7 @@ describe('webhook target guard', () => {
     });
   });
 
-  it('**the escape hatch needs BOTH halves, and honours development only**', () => {
+  it('**the escape hatch needs BOTH halves, and honors development only**', () => {
     // Off by default, and — the load-bearing half — ignored outside
     // development no matter what the variable says, so a copied .env cannot
     // carry it into production.

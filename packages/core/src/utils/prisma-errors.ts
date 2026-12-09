@@ -80,7 +80,7 @@ export function isUniqueConstraintViolation(
  *
  * Reading only `target` made every raw-SQL-index check return false under the
  * adapter: a partial unique index fired correctly in Postgres, the service
- * failed to recognise it, and a clean 409 surfaced as an unhandled 500.
+ * failed to recognize it, and a clean 409 surfaced as an unhandled 500.
  *
  * `constraint.fields` is deliberately NOT consulted — it lists COLUMN names, so
  * matching against it would make any two indexes over the same columns

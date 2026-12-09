@@ -53,7 +53,7 @@ export const EMBEDDING_DIMENSION = 768;
  * other two are how a hit becomes a citation.
  *
  * **All four filter fields must be payload-indexed**, which is not an
- * optimisation: without an index Qdrant cannot estimate filter cardinality and
+ * optimization: without an index Qdrant cannot estimate filter cardinality and
  * falls back to scanning. That returns correct answers, so nothing fails — the
  * tenant filter merely becomes the dominant cost of every query.
  */

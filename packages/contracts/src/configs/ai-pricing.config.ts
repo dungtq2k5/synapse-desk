@@ -119,7 +119,7 @@ export const LOCAL_ENERGY_PRICE_MICROS_PER_KWH = Math.ceil(
 export function pricingFor(modelName: string): ModelPricing {
   // Takes `string`, not `AiModel`: the name arrives from `ai_generations.
   // model_name`, a VarChar, so this lookup is exactly where a value outside the
-  // catalogue has to be caught rather than assumed away by the type.
+  // catalog has to be caught rather than assumed away by the type.
   const pricing = (MODEL_PRICING as Record<string, ModelPricing | undefined>)[
     modelName
   ];

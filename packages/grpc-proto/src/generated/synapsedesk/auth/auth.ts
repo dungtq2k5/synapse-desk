@@ -91,7 +91,7 @@ export interface LoginResponse {
   tenants: TenantOption[];
   /**
    * The tenant REQUIRES 2FA and this account has not enrolled yet, so
-   * `two_factor_token` is an ENROLMENT challenge rather than a code prompt: the
+   * `two_factor_token` is an ENROLLMENT challenge rather than a code prompt: the
    * client must send the user to setup, not to "enter your 6-digit code".
    *
    * Only ever true alongside requires_two_factor. Without it the two cases are

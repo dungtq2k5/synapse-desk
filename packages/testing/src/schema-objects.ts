@@ -11,7 +11,7 @@
  *
  * **Dropping is indexes only**: `DROP INDEX IF EXISTS` on a constraint name
  * no-ops silently, so `dropIndexes` takes index names and `missingIndexes`
- * checks only them. `missingObjects` checks both catalogues.
+ * checks only them. `missingObjects` checks both catalogs.
  *
  * Test-only, and deliberately narrow: it drops named objects, never a schema.
  */
@@ -86,7 +86,7 @@ export function seederObjectNames(seederSource: string): string[] {
 }
 
 /**
- * The named objects absent from the current schema, looking in both catalogues:
+ * The named objects absent from the current schema, looking in both catalogs:
  * `pg_indexes` for indexes, `pg_constraint` for constraints.
  */
 export async function missingObjects(

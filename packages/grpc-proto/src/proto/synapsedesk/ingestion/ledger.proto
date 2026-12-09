@@ -60,7 +60,7 @@ enum AiGenerationStatus {
   AI_GENERATION_STATUS_SUCCESS = 1;
   // A failed call still consumed prompt tokens.
   AI_GENERATION_STATUS_FAILED = 2;
-  // A cancelled stream still spent money on the tokens it produced.
+  // A canceled stream still spent money on the tokens it produced.
   AI_GENERATION_STATUS_CANCELLED = 3;
 }
 
@@ -140,7 +140,7 @@ message RecordGenerationOutcomeRequest {
   string generation_id = 1;
   string resulting_message_id = 2;
   // The text as SENT. Compared against the stored draft to classify the
-  // outcome, and compared NORMALISED — NFC, whitespace collapse, trim — or a
+  // outcome, and compared NORMALIZED — NFC, whitespace collapse, trim — or a
   // trailing newline reports as EDITED and understates the one metric that
   // justifies the co-pilot.
   string sent_text = 3;

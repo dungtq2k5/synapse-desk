@@ -57,7 +57,7 @@ export async function restoreOrConflict<T>(
 /**
  * The soft-delete predicate for a read.
  *
- * `includeDeleted` is honoured ONLY when the caller holds the module's manage
+ * `includeDeleted` is honored ONLY when the caller holds the module's manage
  * permission — the gateway checks that with `@RequirePermission`, and this
  * function trusts the boolean it is handed. Deleted rows come back with
  * `deletedAt` populated so the UI can tell them apart rather than silently

@@ -5,7 +5,7 @@ package synapsedesk.auth;
 import "google/protobuf/timestamp.proto";
 import "synapsedesk/auth/common.proto";
 
-// Roles and the permission catalogue.
+// Roles and the permission catalog.
 //
 // A tenant sees its OWN roles plus the global system roles
 // (`organization_id IS NULL`). That union is the point: SUPPORT_AGENT must be
@@ -17,7 +17,7 @@ message RoleResponse {
   optional string description = 3;
 
   // True for a GLOBAL role: readable by every tenant, mutable by none. The
-  // gateway uses it to grey out edit controls; the service enforces it.
+  // gateway uses it to gray out edit controls; the service enforces it.
   bool is_system_role = 4;
 
   // Denormalized counter on `roles.user_assigned`, maintained in the same
@@ -80,7 +80,7 @@ message SetRolePermissionsRequest {
   repeated string permission_codes = 2;
 }
 
-// ---------------------------------------------------------------- Permission catalogue
+// ---------------------------------------------------------------- Permission catalog
 
 message PermissionResponse {
   string id = 1;
@@ -94,7 +94,7 @@ message PermissionResponse {
   // Codes never mutate but they do RETIRE: one removed from the array is left
   // in the table on purpose, because tenant custom roles may still reference it
   // and dropping the row would cascade that grant away silently (ADR 0038). So
-  // the catalogue can legitimately hold rows the union does not, and without
+  // the catalog can legitimately hold rows the union does not, and without
   // this the role editor offers them beside live ones -- `assertGrantable` then
   // refuses the write, correctly, and it reads as a bug because the UI offered
   // it.

@@ -39,7 +39,7 @@ export enum DocumentStatus {
  * `document.config.ts`.
  *
  * **`CANCELLED` is deliberately absent from `DocumentStatus` above.** A
- * cancelled job leaves its document `FAILED`, because that enum's own
+ * canceled job leaves its document `FAILED`, because that enum's own
  * documentation delegates the reason here — the document says "not indexed",
  * the job says why. `AiGenerationStatus` draws the same line.
  */
@@ -711,7 +711,7 @@ export interface DocumentServiceClient {
   getDocumentFlag(request: DocumentFlagIdRequest, metadata?: Metadata): Observable<DocumentFlagResponse>;
 
   /**
-   * The end-user help centre over the same corpus. On this service for the
+   * The end-user help center over the same corpus. On this service for the
    * reason the flag and job RPCs are: one database, one client, one health
    * entry.
    */
@@ -871,7 +871,7 @@ export interface DocumentServiceController {
   ): Promise<DocumentFlagResponse> | Observable<DocumentFlagResponse> | DocumentFlagResponse;
 
   /**
-   * The end-user help centre over the same corpus. On this service for the
+   * The end-user help center over the same corpus. On this service for the
    * reason the flag and job RPCs are: one database, one client, one health
    * entry.
    */

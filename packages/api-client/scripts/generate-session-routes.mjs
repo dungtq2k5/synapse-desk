@@ -1,7 +1,7 @@
 /**
  * @file Writes `src/generated/session-routes.ts`: the operations the published
  * document secures with the access cookie alone, as method and path pattern.
- * An operation that also accepts another credential (the 2FA enrolment
+ * An operation that also accepts another credential (the 2FA enrollment
  * routes, which take the sign-in challenge too) is left out.
  *
  * The session fetcher refreshes on a 401 only for these, because a refresh can

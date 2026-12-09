@@ -118,7 +118,7 @@ export enum NotificationChannel {
  * Mirrors `DigestMode` in `@synapsedesk/contracts` — RDM Table 25.
  *
  * `HOURLY` and `DAILY` are read by the resolver but the SCHEDULER is deferred,
- * so only `IMMEDIATE` and `OFF` change behaviour today. They are
+ * so only `IMMEDIATE` and `OFF` change behavior today. They are
  * on the wire anyway: a user can choose one, and the value must survive the
  * round trip rather than being silently rewritten.
  */
@@ -315,7 +315,7 @@ export interface PreferenceResponse {
   source: PreferenceSource;
 }
 
-/** Empty: the catalogue is for the CALLER, whose id is in metadata. */
+/** Empty: the catalog is for the CALLER, whose id is in metadata. */
 export interface ListPreferencesRequest {
 }
 
@@ -553,7 +553,7 @@ export interface ListWebhookDeliveriesResponse {
 }
 
 /**
- * The catalogue, so a customer can tell "not subscribed" from "never
+ * The catalog, so a customer can tell "not subscribed" from "never
  * happened" -- we are the provider in known-gap #25's picture now.
  */
 export interface ListWebhookEventTypesRequest {
@@ -562,7 +562,7 @@ export interface ListWebhookEventTypesRequest {
 export interface ListWebhookEventTypesResponse {
   /**
    * The same type as the subscription list it exists to be chosen from. A
-   * catalogue answering in strings while `CreateWebhookEndpointRequest` took
+   * catalog answering in strings while `CreateWebhookEndpointRequest` took
    * enums would be one concept with two wire formats -- the shape the note
    * above `NotificationChannel` refuses.
    */

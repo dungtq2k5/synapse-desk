@@ -43,7 +43,7 @@ export enum IngestionJobStatus {
   COMPLETED = 'COMPLETED',
   FAILED = 'FAILED',
   /** Stopped on request, or superseded by a retry. A job status only — a
-   *  cancelled job's document is `DocumentStatus.FAILED`. */
+   *  canceled job's document is `DocumentStatus.FAILED`. */
   CANCELLED = 'CANCELLED',
 }
 
@@ -148,7 +148,7 @@ export enum DocumentFlagType {
    *
    * **Its provenance differs from every value above it, and that is worth a
    * sentence rather than a silent addition.** The others are derived from
-   * RETRIEVAL behaviour: `UNRETRIEVED` means nobody's question came near it,
+   * RETRIEVAL behavior: `UNRETRIEVED` means nobody's question came near it,
    * `UNCITED` means it kept winning a context slot without earning one. Those
    * are observations made weeks after ingestion by a scheduled job.
    *
@@ -524,7 +524,7 @@ export const DEFAULT_OCR_LANGUAGE: OcrLanguage = 'en';
  * it. The count was unlimited until this column existed, so a tenant already
  * above it is instantly over — safe, because a limit gates admission and never
  * tenure (they keep every document and are refused the next upload), but it is
- * a real behaviour change and the reason this number is set well above anything
+ * a real behavior change and the reason this number is set well above anything
  * a tenant has reached.
  */
 export const MAX_DOCUMENTS_PER_TENANT = 100_000;
@@ -627,7 +627,7 @@ export const INGESTION_JOB_SORTABLE_FIELDS = ['createdAt', 'status'] as const;
 export type IngestionJobSortableField =
   (typeof INGESTION_JOB_SORTABLE_FIELDS)[number];
 
-/** What an end user may sort the help centre by. */
+/** What an end user may sort the help center by. */
 export const KNOWLEDGE_ARTICLE_SORTABLE_FIELDS = [
   'updatedAt',
   'title',

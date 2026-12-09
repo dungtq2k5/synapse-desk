@@ -64,7 +64,7 @@ describe('JetStream retry constants (unit)', () => {
 
   it('4b. and clamps rather than returning undefined past the end', () => {
     // The failure this prevents is silent: `nak(undefined)` is a nak with NO
-    // delay, which is the un-paced behaviour the array exists to replace.
+    // delay, which is the un-paced behavior the array exists to replace.
     expect(nakDelayMs(MAX_DELIVER + 10)).toBe(
       RETRY_BACKOFF_MS[RETRY_BACKOFF_MS.length - 1],
     );

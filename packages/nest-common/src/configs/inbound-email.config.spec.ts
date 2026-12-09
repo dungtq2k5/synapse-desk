@@ -30,7 +30,7 @@ describe('inbound email addressing', () => {
 
     it('**and survives a mail hop that lowercases the address**', () => {
       // The reason this is not `generateSecureToken()`. That helper is
-      // `base64url` — case-sensitive — and local-part case is normalised by
+      // `base64url` — case-sensitive — and local-part case is normalized by
       // plenty of real mail systems, so one such hop would unroute the tenant
       // permanently and look exactly like nobody emailing them.
       const token = generateInboundToken();
@@ -64,7 +64,7 @@ describe('inbound email addressing', () => {
       ).toEqual({ tenantToken: TENANT, ticketToken: TICKET });
     });
 
-    it('**normalises case, because a hop may have changed it**', () => {
+    it('**normalizes case, because a hop may have changed it**', () => {
       expect(
         parseInboundAddress(`SUPPORT+${TENANT.toUpperCase()}@${DOMAIN}`),
       ).toEqual({ tenantToken: TENANT, ticketToken: null });
@@ -152,7 +152,7 @@ describe('inbound email addressing', () => {
 
     it('**an altered ticket NUMBER is refused** — the interesting forgery', () => {
       // Editing the number is the attack a reader would actually try: the
-      // address is in their inbox, the number is legible, and neighbouring
+      // address is in their inbox, the number is legible, and neighboring
       // tickets belong to other customers.
       const token = buildTicketReplyToken(ORG, 4211, SECRET);
       const mac = token.split('-')[1];

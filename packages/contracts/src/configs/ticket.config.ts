@@ -573,7 +573,7 @@ export const MAX_EXTRACTED_TEXT_PER_MESSAGE = 200_000;
  * The MIME type an extracted-text part is SENT as.
  *
  * **`text/markdown`, because that is what the extraction is** — mammoth through
- * turndown emits GFM, tables included. Labelling it `text/plain` would be a
+ * turndown emits GFM, tables included. Labeling it `text/plain` would be a
  * small lie the model reads: a pipe table announced as plain text is a wall of
  * punctuation rather than a structure.
  *

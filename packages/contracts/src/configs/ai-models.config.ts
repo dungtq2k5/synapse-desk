@@ -1,4 +1,4 @@
-/** @file The model catalogue both the tier settings and the price table key off. */
+/** @file The model catalog both the tier settings and the price table key off. */
 
 /**
  * Every model this system may be configured to call.

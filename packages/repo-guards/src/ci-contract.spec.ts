@@ -395,7 +395,7 @@ describe('the CI contract', () => {
      * `--check` report it — while
      * `matchesGlob(file, 'docs/**\/*.json')` is `false`.
      *
-     * Unmodelled, that gap makes this test demand a glob for a file prettier
+     * Unmodeled, that gap makes this test demand a glob for a file prettier
      * ALREADY covers, and the natural response is to widen the glob until the
      * red goes away — which is the test teaching the config to be wrong. The
      * fix belongs here, because prettier is the authority and this is only a

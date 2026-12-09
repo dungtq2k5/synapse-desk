@@ -56,7 +56,7 @@ export function parseDay(value: string, field: string): Date {
 /**
  * The day a row is bucketed under, at the requested granularity.
  *
- * ISO weeks start Monday, and a week is labelled by its Monday rather than by a
+ * ISO weeks start Monday, and a week is labeled by its Monday rather than by a
  * week number — "2026-W14" is a label almost nobody can place on a calendar.
  */
 export function bucketKey(

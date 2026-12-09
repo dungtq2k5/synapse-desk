@@ -395,7 +395,7 @@ describe('the environment contract', () => {
      * device and tenant-selection equal theirs. It was written down and not
      * checked, and `COOKIE_REFRESH_MAX_AGE` shipped as `10081000` — 2 h 48 min,
      * against a seven-day refresh token — so an idle user was logged out while
-     * the server still honoured the token.
+     * the server still honored the token.
      *
      * Each file is compared with its OWN counterpart (`.env.test` with
      * `.env.test`), so a test file that shortens a token for suite speed keeps

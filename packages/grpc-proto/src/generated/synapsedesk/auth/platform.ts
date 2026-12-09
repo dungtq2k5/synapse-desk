@@ -32,7 +32,7 @@ export interface PlatformOrganizationResponse {
   revokedSessionCount?:
     | number
     | undefined;
-  /** The catalogue plan the organization is on, absent when none is assigned. */
+  /** The catalog plan the organization is on, absent when none is assigned. */
   planName?:
     | string
     | undefined;
@@ -347,7 +347,7 @@ export interface DunningTenant {
 
 /**
  * *`FROZEN` is deliberately absent from this message.** Two unrelated things
- * produce it: Stripe cancelling a subscription, and an operator applying a
+ * produce it: Stripe canceling a subscription, and an operator applying a
  * compliance hold through `SetOrganizationStatus` -- which exists precisely
  * because it has no Stripe equivalent. A churn figure built on `FROZEN` counts
  * legal holds as lost customers. Cancellations come from `billing_events`,
@@ -435,7 +435,7 @@ export interface ListBillingEventsResponse {
    * Tenants CURRENTLY offboarded, bucketed by the day they were offboarded.
    *
    * Beside the cancellation events rather than merged into them: Stripe
-   * cancelling a subscription and an operator offboarding a workspace are
+   * canceling a subscription and an operator offboarding a workspace are
    * different endings, and a series that conflates them cannot tell voluntary
    * churn from an incident.
    *
@@ -489,7 +489,7 @@ export interface SubscriptionPlanResponse {
   /**
    * Absent for a plan ASSIGNED rather than sold: the negotiated agreement,
    * invisible to self-service and legal on purpose. A UI must show which kind
-   * a plan is, or Super Admins create catalogue entries nobody can buy.
+   * a plan is, or Super Admins create catalog entries nobody can buy.
    */
   stripeProductId?: string | undefined;
   maxAgentSeats: number;
@@ -555,7 +555,7 @@ export interface CreatePlanPriceInput {
 
 /**
  * Every field OPTIONAL on update, and absent means "leave it": a PATCH that
- * silently reset unmentioned grants to a proto zero would empty a catalogue row
+ * silently reset unmentioned grants to a proto zero would empty a catalog row
  * from a form that touched one field.
  */
 export interface UpdatePlanRequest {
@@ -618,7 +618,7 @@ export interface PlanSubscriberProjection {
    */
   overLimit: string[];
   /**
-   * Skipped entirely: the tenant is off-catalogue by deliberate policy — a
+   * Skipped entirely: the tenant is off-catalog by deliberate policy — a
    * Super Admin pinned their entitlements, and re-deriving from the plan is the
    * silent revert the pin exists to prevent.
    */

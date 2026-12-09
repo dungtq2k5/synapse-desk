@@ -142,7 +142,7 @@ export type EmailContent =
       data: {
         fullName: string;
         /**
-         * One labelled link per tenant that holds this address.
+         * One labeled link per tenant that holds this address.
          *
          * A single-tenant user gets a one-element array.
          */
@@ -309,7 +309,7 @@ export const NOTIFICATION_TYPES = {
 export type NotificationType =
   (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
 
-/** Every type, for the preference catalogue and for validation. */
+/** Every type, for the preference catalog and for validation. */
 export const NOTIFICATION_TYPE_VALUES: NotificationType[] =
   Object.values(NOTIFICATION_TYPES);
 
@@ -591,7 +591,7 @@ export type CreateInAppNotificationCommand = {
  * Subjects the gateway subscribes to in order to push a notification down a
  * socket.
  *
- * The socket is a delivery optimisation, not a channel of record: write the row
+ * The socket is a delivery optimization, not a channel of record: write the row
  * first and emit fire-and-forget, so a disconnected user still finds the
  * notification on next load.
  */
