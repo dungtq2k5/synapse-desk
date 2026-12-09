@@ -176,6 +176,13 @@ export const GRPC_LOADER_OPTIONS = {
  */
 export const GRPC_DEADLINE_MS = 5_000;
 
+/**
+ * The deadline for streaming one stored object's bytes: megabytes over a
+ * stream rather than a lookup, so the unary deadline would cut every large
+ * file off at the same size.
+ */
+export const STORAGE_DOWNLOAD_DEADLINE_MS = 120_000;
+
 export const GRPC_CHANNEL_OPTIONS = {
   maxReceiveMessageLength: 10 * 1024 * 1024,
   maxSendMessageLength: 10 * 1024 * 1024,

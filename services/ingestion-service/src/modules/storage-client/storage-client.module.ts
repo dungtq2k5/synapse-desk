@@ -1,12 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule } from '@nestjs/microservices';
 import {
-  GRPC_CHANNEL_OPTIONS,
-  GRPC_LOADER_OPTIONS,
   STORAGE_GRPC_CLIENT,
   STORAGE_PACKAGE_NAME,
   STORAGE_PROTO_PATHS,
+  grpcClientOptions,
 } from '@synapsedesk/grpc-proto';
 import { StorageReferenceService } from './storage-reference.service';
 
@@ -24,16 +23,12 @@ import { StorageReferenceService } from './storage-reference.service';
     ClientsModule.registerAsync([
       {
         name: STORAGE_GRPC_CLIENT,
-        useFactory: (configService: ConfigService) => ({
-          transport: Transport.GRPC,
-          options: {
-            package: STORAGE_PACKAGE_NAME,
-            protoPath: STORAGE_PROTO_PATHS,
-            url: configService.getOrThrow<string>('STORAGE_SERVICE_URL'),
-            ...GRPC_CHANNEL_OPTIONS,
-            loader: GRPC_LOADER_OPTIONS,
-          },
-        }),
+        useFactory: (configService: ConfigService) =>
+          grpcClientOptions(
+            STORAGE_PACKAGE_NAME,
+            STORAGE_PROTO_PATHS,
+            configService.getOrThrow<string>('STORAGE_SERVICE_URL'),
+          ),
         inject: [ConfigService],
       },
     ]),

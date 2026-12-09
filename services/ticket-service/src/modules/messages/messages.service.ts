@@ -48,7 +48,11 @@ import {
   transcriptRole,
 } from '@synapsedesk/contracts';
 import { isUniqueConstraintViolation, exceedsLimit } from '@synapsedesk/core';
-import { formatErrorMsg, requireActor } from '@synapsedesk/nest-common';
+import {
+  formatErrorMsg,
+  requireActor,
+  storageClientError,
+} from '@synapsedesk/nest-common';
 import { editWindowEnd } from '../../common/utils/edit-window';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -758,7 +762,7 @@ export class MessagesService {
         expiresAt: toProtoTimestamp(presigned.expiresAt),
       };
     } catch (error) {
-      throw StorageReferenceService.asClientError(error);
+      throw storageClientError(error);
     }
   }
 
@@ -839,7 +843,7 @@ export class MessagesService {
     try {
       confirmed = await this.storage.confirmUpload(request.objectPath, context);
     } catch (error) {
-      throw StorageReferenceService.asClientError(error);
+      throw storageClientError(error);
     }
 
     const attachment = await this.prisma

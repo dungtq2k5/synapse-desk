@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule } from '@nestjs/microservices';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuthServiceGrpcClient } from './auth-service-grpc.client';
@@ -11,8 +11,7 @@ import {
   AUTH_GRPC_CLIENT,
   AUTH_PACKAGE_NAME,
   AUTH_PROTO_PATHS,
-  GRPC_CHANNEL_OPTIONS,
-  GRPC_LOADER_OPTIONS,
+  grpcClientOptions,
 } from '@synapsedesk/grpc-proto';
 import { ConfigService } from '@nestjs/config';
 import { PassportModule } from '@nestjs/passport';
@@ -47,16 +46,12 @@ import { RedisModule } from '../../common/redis/redis.module';
     ClientsModule.registerAsync([
       {
         name: AUTH_GRPC_CLIENT,
-        useFactory: (configService: ConfigService) => ({
-          transport: Transport.GRPC,
-          options: {
-            package: AUTH_PACKAGE_NAME,
-            protoPath: AUTH_PROTO_PATHS,
-            url: configService.getOrThrow<string>('AUTH_SERVICE_URL'),
-            ...GRPC_CHANNEL_OPTIONS,
-            loader: GRPC_LOADER_OPTIONS,
-          },
-        }),
+        useFactory: (configService: ConfigService) =>
+          grpcClientOptions(
+            AUTH_PACKAGE_NAME,
+            AUTH_PROTO_PATHS,
+            configService.getOrThrow<string>('AUTH_SERVICE_URL'),
+          ),
         inject: [ConfigService],
       },
     ]),

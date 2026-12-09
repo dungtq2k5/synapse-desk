@@ -1,12 +1,16 @@
 import { Logger } from '@nestjs/common';
 import type { CallerContext } from '@synapsedesk/contracts';
-import { type Observable, of, throwError } from 'rxjs';
+import { EMPTY, type Observable, of, throwError } from 'rxjs';
 import type {
   GetSignedReadUrlsResponse,
   StorageServiceClient,
 } from './generated/synapsedesk/storage/storage';
 import { toProtoTimestamp } from './mappers';
-import { resolveReadUrl } from './storage-read-url';
+import {
+  downloadStorageObject,
+  resolveReadUrl,
+  resolveReadUrls,
+} from './storage-client';
 
 describe('resolveReadUrl', () => {
   const PATH = 'organizations/o/documents/d/f.pdf';
@@ -73,5 +77,58 @@ describe('resolveReadUrl', () => {
         context,
       ),
     ).rejects.toThrow('expiresAt');
+  });
+});
+
+describe('resolveReadUrls', () => {
+  const context = { sub: 'u', organizationId: 'o' } as CallerContext;
+
+  beforeEach(() =>
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {}),
+  );
+  afterEach(() => jest.restoreAllMocks());
+
+  it('answers an empty map, logged, when storage cannot be reached, and asks nothing for no paths', async () => {
+    const getSignedReadUrls = jest.fn(() =>
+      throwError(() => new Error('UNAVAILABLE')),
+    );
+    const storage = { getSignedReadUrls } as unknown as StorageServiceClient;
+
+    await expect(resolveReadUrls(storage, ['a'], context)).resolves.toEqual({});
+    await expect(resolveReadUrls(storage, [''], context)).resolves.toEqual({});
+    expect(getSignedReadUrls).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('downloadStorageObject', () => {
+  const context = { sub: 'u', organizationId: 'o' } as CallerContext;
+  const storage = (stream: () => Observable<{ data: Uint8Array }>) =>
+    ({ downloadObject: jest.fn(stream) }) as unknown as StorageServiceClient;
+
+  it('joins the streamed chunks', async () => {
+    const bytes = await downloadStorageObject(
+      storage(() =>
+        of({ data: Buffer.from('ab') }, { data: Buffer.from('cd') }),
+      ),
+      'organizations/o/f.txt',
+      context,
+    );
+
+    expect(bytes.toString()).toBe('abcd');
+  });
+
+  it('**an empty read is a missing object**, NOT_FOUND naming the path', async () => {
+    await expect(
+      downloadStorageObject(
+        storage(() => EMPTY),
+        'organizations/o/f.txt',
+        context,
+      ),
+    ).rejects.toMatchObject({
+      error: expect.objectContaining({
+        code: 5,
+        message: expect.stringContaining('organizations/o/f.txt'),
+      }),
+    });
   });
 });

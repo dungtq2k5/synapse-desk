@@ -1,12 +1,11 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule } from '@nestjs/microservices';
 import {
-  GRPC_CHANNEL_OPTIONS,
-  GRPC_LOADER_OPTIONS,
   RAG_GRPC_CLIENT,
   RAG_PACKAGE_NAME,
   RAG_PROTO_PATHS,
+  grpcClientOptions,
 } from '@synapsedesk/grpc-proto';
 import { RagReferenceService } from './rag-reference.service';
 
@@ -23,16 +22,12 @@ import { RagReferenceService } from './rag-reference.service';
     ClientsModule.registerAsync([
       {
         name: RAG_GRPC_CLIENT,
-        useFactory: (configService: ConfigService) => ({
-          transport: Transport.GRPC,
-          options: {
-            package: RAG_PACKAGE_NAME,
-            protoPath: RAG_PROTO_PATHS,
-            url: configService.get<string>('RAG_SERVICE_URL') ?? 'localhost:0',
-            ...GRPC_CHANNEL_OPTIONS,
-            loader: GRPC_LOADER_OPTIONS,
-          },
-        }),
+        useFactory: (configService: ConfigService) =>
+          grpcClientOptions(
+            RAG_PACKAGE_NAME,
+            RAG_PROTO_PATHS,
+            configService.get<string>('RAG_SERVICE_URL') ?? 'localhost:0',
+          ),
         inject: [ConfigService],
       },
     ]),

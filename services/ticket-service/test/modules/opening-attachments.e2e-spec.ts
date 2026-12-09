@@ -274,13 +274,10 @@ describe('Files on the opening (e2e)', () => {
     it('**downloads and deletes an opening file**; another tenant gets NOT_FOUND', async () => {
       const { ticket } = await open([uploaded('screen.png')]);
       const attachmentId = ticket!.attachments[0].id;
-      jest
-        .spyOn(storage, 'resolveReadUrls')
-        .mockImplementation((paths: string[]) =>
-          Promise.resolve(
-            Object.fromEntries(paths.map((path) => [path, 'https://signed'])),
-          ),
-        );
+      jest.spyOn(storage, 'resolveReadUrl').mockResolvedValue({
+        url: 'https://signed',
+        expiresAt: new Date(Date.now() + 840_000),
+      });
       const stranger = memberContext(
         { id: faker.string.uuid(), organizationId: faker.string.uuid() },
         ['ticket.read.all', 'ticket.message.moderate'],

@@ -1,14 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ClientGrpc, ClientProxy, RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
-import {
-  defaultIfEmpty,
-  firstValueFrom,
-  lastValueFrom,
-  tap,
-  timeout,
-  TimeoutError,
-} from 'rxjs';
+import { firstValueFrom, timeout, TimeoutError } from 'rxjs';
 import {
   CallerContext,
   GRPC_DEADLINE_MS,
@@ -21,28 +14,22 @@ import {
   resolveReadUrl,
   type PresignedUpload,
   uploadMethodOf,
+  resolveReadUrls,
+  downloadStorageObject,
 } from '@synapsedesk/grpc-proto';
 import {
   INGEST_DEADLINE_MS,
-  isStorageObjectPath,
-  ObjectSupersededEvent,
-  STORAGE_PATTERNS,
   SupersededReason,
   systemContext,
 } from '@synapsedesk/contracts';
-import { withHttpStatus } from '@synapsedesk/core';
 import {
   formatErrorMsg,
   NATS_CLIENT,
   requireActor,
   grpcStatusCodeOf,
+  emitObjectSuperseded,
+  storageClientError,
 } from '@synapsedesk/nest-common';
-
-/**
- * Longer than a normal RPC because this one moves bytes — the same figure
- * ingestion-service uses for the same reason.
- */
-const DOWNLOAD_DEADLINE_MS = 120_000;
 
 /**
  * ticket-service's view of storage — presign, confirm, resolve, and the
@@ -336,39 +323,8 @@ export class StorageReferenceService implements OnModuleInit {
    * silently become an answer about the other four — the caller decides whether
    * to skip it, and it can only decide if it is told.
    */
-  async downloadObject(
-    objectPath: string,
-    context: CallerContext,
-  ): Promise<Buffer> {
-    const chunks: Buffer[] = [];
-
-    await lastValueFrom(
-      this.storageService
-        .downloadObject({ objectPath }, packRequestContext(context))
-        .pipe(
-          // Longer than `GRPC_DEADLINE_MS`: this is megabytes over a stream
-          // rather than a lookup, and the standard deadline would kill every
-          // large attachment at the same size boundary.
-          timeout(DOWNLOAD_DEADLINE_MS),
-          tap((chunk) => {
-            if (chunk.data?.length) chunks.push(Buffer.from(chunk.data));
-          }),
-          defaultIfEmpty({ data: new Uint8Array() }),
-        ),
-    );
-
-    const bytes = Buffer.concat(chunks);
-    if (bytes.length === 0) {
-      // An empty read is a MISSING object, not an empty file — confirm rejects
-      // zero-byte uploads. Treating it as "read nothing successfully" would put
-      // an empty part in the prompt and spend a call on it.
-      throw new RpcException({
-        code: status.NOT_FOUND,
-        message: 'That file is no longer available',
-      });
-    }
-
-    return bytes;
+  downloadObject(objectPath: string, context: CallerContext): Promise<Buffer> {
+    return downloadStorageObject(this.storageService, objectPath, context);
   }
 
   /** One object's read URL and its advertised expiry; see `resolveReadUrl`. */
@@ -387,29 +343,11 @@ export class StorageReferenceService implements OnModuleInit {
    * the map and the mapper renders null: a missing download link, which is a
    * far better outcome than a 500 on a conversation.
    */
-  async resolveReadUrls(
+  resolveReadUrls(
     objectPaths: string[],
     context: CallerContext,
   ): Promise<Record<string, string>> {
-    const paths = objectPaths.filter(Boolean);
-    if (paths.length === 0) return {};
-
-    try {
-      const response = await firstValueFrom(
-        this.storageService
-          .getSignedReadUrls(
-            { objectPaths: paths },
-            packRequestContext(context),
-          )
-          .pipe(timeout(GRPC_DEADLINE_MS)),
-      );
-      return response.urlsByPath ?? {};
-    } catch (error) {
-      this.logger.error(
-        `Could not resolve attachment URLs: ${formatErrorMsg(error)}`,
-      );
-      return {};
-    }
+    return resolveReadUrls(this.storageService, objectPaths, context);
   }
 
   /**
@@ -420,30 +358,7 @@ export class StorageReferenceService implements OnModuleInit {
    * storage; the alternative costs the user their action.
    */
   emitSuperseded(objectPath: string, reason: SupersededReason): void {
-    if (!objectPath) return;
-
-    // The same refusal auth-service makes, for the same reason: this is the
-    // last point before a stored value becomes a delete call, so anything that
-    // is not one of our paths stops here. Logged and dropped, never thrown —
-    // the row is already gone by the time this runs.
-    if (!isStorageObjectPath(objectPath)) {
-      this.logger.error(
-        `Refusing to supersede '${objectPath}': not a storage object path`,
-      );
-      return;
-    }
-
-    const event: ObjectSupersededEvent = { objectPath, reason };
-
-    // `.subscribe()` is mandatory: `emit()` returns a COLD observable and
-    // nothing is published until something subscribes. Omitting it is the
-    // classic silent failure with this API — no error, no message, no clue.
-    this.nats.emit(STORAGE_PATTERNS.objectSuperseded, event).subscribe({
-      error: (error: unknown) =>
-        this.logger.error(
-          `Failed to publish supersede for '${objectPath}': ${formatErrorMsg(error)}`,
-        ),
-    });
+    emitObjectSuperseded(this.nats, this.logger, objectPath, reason);
   }
 
   /**
@@ -472,24 +387,6 @@ export class StorageReferenceService implements OnModuleInit {
       return new RpcException({ code, message: formatErrorMsg(error) });
     }
 
-    return StorageReferenceService.asClientError(error);
-  }
-
-  static asClientError(error: unknown): RpcException {
-    const code = grpcStatusCodeOf(error);
-
-    // INVALID_ARGUMENT and NOT_FOUND are the caller's problem and pass through;
-    // anything else is storage-service being unwell, which is not.
-    if (code === status.INVALID_ARGUMENT || code === status.NOT_FOUND) {
-      return new RpcException({
-        code,
-        message: formatErrorMsg(error),
-      });
-    }
-
-    return new RpcException({
-      code: status.UNAVAILABLE,
-      message: withHttpStatus(503, 'File storage is currently unavailable'),
-    });
+    return storageClientError(error);
   }
 }

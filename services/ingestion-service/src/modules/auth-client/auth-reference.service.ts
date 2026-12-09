@@ -13,15 +13,17 @@ import {
   packRequestContext,
   fromProtoAiModelTier,
   requireProtoTimestamp,
+  readAnalyticsRangeDays,
+  listOrganizationTimezones,
+  assertResolves,
 } from '@synapsedesk/grpc-proto';
 import {
   DEFAULT_AI_MODEL_TIER,
   MAX_DOCUMENT_BYTES,
   MAX_DOCUMENTS_PER_TENANT,
-  resolveAnalyticsRangeDays,
   systemContext,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
+import { formatErrorMsg } from '@synapsedesk/nest-common';
 
 /**
  * Validates the ids this service stores but does not own, and reads the one
@@ -73,7 +75,7 @@ export class AuthReferenceService implements OnModuleInit {
     // what the caller needs named. Parallel would race several rejections and
     // report whichever one lost.
     for (const departmentId of new Set(departmentIds)) {
-      await this.assertResolves(
+      await assertResolves(
         () =>
           firstValueFrom(
             this.departmentService
@@ -130,25 +132,8 @@ export class AuthReferenceService implements OnModuleInit {
    *
    * @throws RpcException `UNAVAILABLE` when the organization cannot be read.
    */
-  async getAnalyticsRangeDays(context: CallerContext): Promise<number> {
-    try {
-      const organization = await firstValueFrom(
-        this.organizationService
-          .getCurrentOrganization({}, packRequestContext(context))
-          .pipe(timeout(GRPC_DEADLINE_MS)),
-      );
-
-      return resolveAnalyticsRangeDays(organization.maxAnalyticsRangeDays);
-    } catch (error) {
-      this.logger.error(
-        `Could not read the analytics range limit: ${formatErrorMsg(error)}`,
-      );
-
-      throw new RpcException({
-        code: status.UNAVAILABLE,
-        message: 'Could not verify the analytics range limit',
-      });
-    }
+  getAnalyticsRangeDays(context: CallerContext): Promise<number> {
+    return readAnalyticsRangeDays(this.organizationService, context);
   }
 
   /**
@@ -359,48 +344,6 @@ export class AuthReferenceService implements OnModuleInit {
   }
 
   /**
-   * INVALID_ARGUMENT, not NOT_FOUND.
-   *
-   * The distinction matters at the gateway, which maps them to 400 and 404. A
-   * 404 here would be about the wrong resource: the caller asked to create a
-   * DOCUMENT, and the document is not what is missing — a field in their
-   * request names something that does not exist. 400 tells them to fix the
-   * body rather than the URL.
-   *
-   * An UNREACHABLE peer is deliberately not swallowed into the same answer.
-   * "auth-service is down" and "that department does not exist" are different
-   * facts, and reporting the outage as a validation error sends an operator
-   * hunting for a bad id that was fine all along. Both fail CLOSED; only one of
-   * them fails closed with the right reason.
-   */
-  private async assertResolves(
-    call: () => Promise<unknown>,
-    notFoundMessage: string,
-    subject: string,
-  ): Promise<void> {
-    try {
-      await call();
-    } catch (error) {
-      const code = grpcStatusCodeOf(error);
-
-      if (code === status.NOT_FOUND || code === status.PERMISSION_DENIED) {
-        throw new RpcException({
-          code: status.INVALID_ARGUMENT,
-          message: notFoundMessage,
-        });
-      }
-
-      this.logger.error(
-        `Could not validate ${subject} against auth-service: ${formatErrorMsg(error)}`,
-      );
-      throw new RpcException({
-        code: status.UNAVAILABLE,
-        message: 'Could not verify the request against the identity service',
-      });
-    }
-  }
-
-  /**
    * Tenant timezones for a set of ids.
    *
    * Called by the daily rollup jobs, which run across every tenant that had
@@ -417,36 +360,10 @@ export class AuthReferenceService implements OnModuleInit {
    * a backfill. Failing the run instead would lose the day's numbers entirely
    * and leave nothing to recompute from until somebody noticed.
    */
-  async listOrganizationTimezones(
+  listOrganizationTimezones(
     organizationIds: string[],
   ): Promise<Map<string, string>> {
-    if (organizationIds.length === 0) return new Map();
-
-    try {
-      const response = await firstValueFrom(
-        this.organizationService
-          // A system caller with no tenant: the lookup crosses tenants, and
-          // auth-service answers only a job.
-          .listOrganizationTimezones(
-            { organizationIds },
-            packRequestContext(systemContext(null)),
-          )
-          .pipe(timeout(GRPC_DEADLINE_MS)),
-      );
-
-      return new Map(
-        response.items
-          .filter((item) => item.timezone)
-          .map((item) => [item.organizationId, item.timezone as string]),
-      );
-    } catch (error) {
-      this.logger.error(
-        `Could not resolve timezones for ${organizationIds.length} tenant(s); ` +
-          `bucketing in UTC: ${formatErrorMsg(error)}`,
-      );
-
-      return new Map();
-    }
+    return listOrganizationTimezones(this.organizationService, organizationIds);
   }
 
   /**

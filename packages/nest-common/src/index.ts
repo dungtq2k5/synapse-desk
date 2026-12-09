@@ -6,6 +6,7 @@ export * from './configs/nats.config';
 export * from './configs/env-validation.config';
 export * from './utils/format-error';
 export * from './utils/hash';
+export * from './utils/storage-client';
 export * from './scheduler/scheduler.registrar';
 export * from './utils/schema-apply';
 export * from './utils/redis-errors';

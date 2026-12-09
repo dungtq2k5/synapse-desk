@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { ClientGrpc, ClientProxy, RpcException } from '@nestjs/microservices';
-import { status } from '@grpc/grpc-js';
+import { ClientGrpc, ClientProxy } from '@nestjs/microservices';
 import { firstValueFrom, timeout } from 'rxjs';
 import {
   CallerContext,
@@ -13,19 +12,10 @@ import {
   requireProtoTimestamp,
   type PresignedUpload,
   uploadMethodOf,
+  resolveReadUrls,
 } from '@synapsedesk/grpc-proto';
-import {
-  isStorageObjectPath,
-  ObjectSupersededEvent,
-  STORAGE_PATTERNS,
-  SupersededReason,
-} from '@synapsedesk/contracts';
-import { withHttpStatus } from '@synapsedesk/core';
-import {
-  formatErrorMsg,
-  NATS_CLIENT,
-  grpcStatusCodeOf,
-} from '@synapsedesk/nest-common';
+import { SupersededReason } from '@synapsedesk/contracts';
+import { NATS_CLIENT, emitObjectSuperseded } from '@synapsedesk/nest-common';
 
 /**
  * auth-service's view of storage — presign, confirm, resolve, and the
@@ -106,29 +96,11 @@ export class StorageReferenceService implements OnModuleInit {
    * simply has no entry in the map, and the mapper renders null: a missing
    * picture, which is a far better outcome than a 500 on a user list.
    */
-  async resolveReadUrls(
+  resolveReadUrls(
     objectPaths: string[],
     context: CallerContext,
   ): Promise<Record<string, string>> {
-    const paths = objectPaths.filter(Boolean);
-    if (paths.length === 0) return {};
-
-    try {
-      const response = await firstValueFrom(
-        this.storageService
-          .getSignedReadUrls(
-            { objectPaths: paths },
-            packRequestContext(context),
-          )
-          .pipe(timeout(GRPC_DEADLINE_MS)),
-      );
-      return response.urlsByPath ?? {};
-    } catch (error) {
-      this.logger.error(
-        `Could not resolve avatar URLs: ${formatErrorMsg(error)}`,
-      );
-      return {};
-    }
+    return resolveReadUrls(this.storageService, objectPaths, context);
   }
 
   /**
@@ -177,53 +149,6 @@ export class StorageReferenceService implements OnModuleInit {
    * storage; the alternative costs the user their action.
    */
   emitSuperseded(objectPath: string, reason: SupersededReason): void {
-    if (!objectPath) return;
-
-    // Refuse anything that is not one of our paths. This is the last point
-    // before an `objectPath` becomes a `bucket.file(...).delete()`, so a value
-    // that entered the column from somewhere else — an external CDN URL, say —
-    // must stop here rather than reach a delete call.
-    //
-    // Logged and dropped rather than thrown: the caller has already committed
-    // the avatar change the user asked for, and this is fire-and-forget
-    // cleanup. Throwing would fail a request whose real work succeeded, which
-    // is the one outcome worse than an orphaned object.
-    if (!isStorageObjectPath(objectPath)) {
-      this.logger.error(
-        `Refusing to supersede '${objectPath}': not a storage object path`,
-      );
-      return;
-    }
-
-    const event: ObjectSupersededEvent = { objectPath, reason };
-
-    // `.subscribe()` is mandatory: `emit()` returns a COLD observable and
-    // nothing is published until something subscribes. Omitting it is the
-    // classic silent failure with this API — no error, no message, no clue.
-    this.nats.emit(STORAGE_PATTERNS.objectSuperseded, event).subscribe({
-      error: (error: unknown) =>
-        this.logger.error(
-          `Failed to publish supersede for '${objectPath}': ${formatErrorMsg(error)}`,
-        ),
-    });
-  }
-
-  /** Maps a storage failure into something the caller can act on. */
-  static asClientError(error: unknown): RpcException {
-    const code = grpcStatusCodeOf(error);
-
-    // INVALID_ARGUMENT and NOT_FOUND are the caller's problem and pass through;
-    // anything else is storage-service being unwell, which is not.
-    if (code === status.INVALID_ARGUMENT || code === status.NOT_FOUND) {
-      return new RpcException({
-        code,
-        message: formatErrorMsg(error),
-      });
-    }
-
-    return new RpcException({
-      code: status.UNAVAILABLE,
-      message: withHttpStatus(503, 'File storage is currently unavailable'),
-    });
+    emitObjectSuperseded(this.nats, this.logger, objectPath, reason);
   }
 }
