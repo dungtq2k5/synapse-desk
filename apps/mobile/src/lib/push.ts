@@ -2,6 +2,7 @@ import {
   notificationsControllerForgetDeviceV1,
   notificationsControllerRegisterDeviceV1,
 } from '@synapsedesk/api-client';
+import { NotificationResourceType } from '@synapsedesk/contracts';
 import type { Href } from 'expo-router';
 import {
   getDevicePushTokenAsync,
@@ -104,7 +105,11 @@ export function notificationTarget(notification: Notification): Href | null {
   const data = notification.request.content.data as
     Record<string, unknown> | null | undefined;
   const id = data?.resourceId;
-  if (data?.resourceType !== 'TICKET' || typeof id !== 'string' || !id) {
+  if (
+    data?.resourceType !== NotificationResourceType.TICKET ||
+    typeof id !== 'string' ||
+    !id
+  ) {
     return null;
   }
   return `/tickets/${id}`;

@@ -97,6 +97,11 @@ beforeEach(() => {
 });
 
 describe('AskView', () => {
+  it('takes a question up to the server’s 20,000 characters', async () => {
+    await renderAsk();
+    expect(screen.getByTestId('question')).toHaveProp('maxLength', 20_000);
+  });
+
   it('names the organization, and says what the question will be saved as', async () => {
     await renderAsk();
     expect(

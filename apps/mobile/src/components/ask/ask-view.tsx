@@ -45,9 +45,8 @@ import { relativeTime } from '@synapsedesk/client-logic';
 import { offerAfterQuestion } from '@/lib/push-offer';
 import { minutesFrom } from '@/lib/sign-in';
 import { isAgent, titleFrom } from '@synapsedesk/client-logic';
+import { MAX_MESSAGE_CONTENT_LENGTH } from '@synapsedesk/contracts';
 import { cn } from '@/lib/utils';
-
-const MESSAGE_MAX = 20_000;
 
 type Failure = { kind: 'failed' } | { kind: 'busy'; minutes: number };
 
@@ -190,7 +189,7 @@ export function AskView() {
             aria-invalid={tooShort || undefined}
             placeholder="Ask a question…"
             multiline
-            maxLength={MESSAGE_MAX}
+            maxLength={MAX_MESSAGE_CONTENT_LENGTH}
             editable={!busy}
             value={question}
             onChangeText={(text) => {

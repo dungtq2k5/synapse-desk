@@ -1,4 +1,5 @@
 import type { PendingSend } from '@synapsedesk/client-logic';
+import { MAX_MESSAGE_CONTENT_LENGTH } from '@synapsedesk/contracts';
 import { SendIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
@@ -21,7 +22,6 @@ const IDLE_MS = 3000;
  * vanish from the other side mid-sentence.
  */
 const REFRESH_MS = 2000;
-const MESSAGE_MAX = 20_000;
 
 /**
  * The requester's reply box: a message, its files (presigned by `presign`,
@@ -91,7 +91,7 @@ export function Composer({
           accessibilityLabel="Message"
           placeholder="Write a message…"
           multiline
-          maxLength={MESSAGE_MAX}
+          maxLength={MAX_MESSAGE_CONTENT_LENGTH}
           value={content}
           onChangeText={change}
           textAlignVertical="top"

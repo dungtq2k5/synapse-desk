@@ -3,6 +3,7 @@ import {
   ticketsControllerMarkReadV1,
 } from '@synapsedesk/api-client';
 import {
+  AnswerStatus,
   CLIENT_EVENTS,
   REALTIME_EVENTS,
   type TicketDomainEvent,
@@ -33,7 +34,7 @@ type DoneData = {
   streamId: string;
   ticketId: string;
   messageId: string | null;
-  status: string;
+  status: AnswerStatus;
 };
 type StreamIdData = { streamId: string; ticketId: string };
 type SkippedData = { ticketId: string; fileNames: string[] };
@@ -287,7 +288,7 @@ export function useLiveTicket(
               : current,
           );
         }
-        if (data.status === 'AT_CAP') {
+        if (data.status === AnswerStatus.AT_CAP) {
           // Nothing is stored; the ticket escalated itself, and the history
           // brings that notice.
           setNotices((current) => [

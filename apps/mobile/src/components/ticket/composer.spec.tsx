@@ -34,6 +34,13 @@ async function attach(count: number) {
 beforeEach(() => jest.clearAllMocks());
 
 describe('Composer', () => {
+  it('takes a reply up to the server’s 20,000 characters', async () => {
+    await render(
+      <Composer onSend={jest.fn()} onTyping={jest.fn()} presign={jest.fn()} />,
+    );
+    expect(screen.getByTestId('reply')).toHaveProp('maxLength', 20_000);
+  });
+
   it('sends the reply with its files, then empties both', async () => {
     const onSend = jest.fn();
     const presign = jest.fn().mockResolvedValue(SIGNED);
