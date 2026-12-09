@@ -366,7 +366,7 @@ The unified Tier 1 + Tier 2 timeline (RDM §1.3).
 
 Gateway → `ticket-service` → `rag-service` over gRPC. All cost-metered against `ai_generations` (RDM Table 29).
 
-**Generated text is GitHub-flavoured Markdown, by contract** ([ai-output-contract.md](./reference/ai-output-contract.md)) — not by habit. Models emit markdown anyway, which is a property of the model rather than of the system: a version change, a tier change or a prompt edit can silently return plain text into a renderer expecting structure, and nothing fails. The prompt now states the format, and tests assert it. **Clients must render markdown with raw HTML disabled** — the text is generated from tenant-uploaded documents, so a document containing markup can reach the renderer through an answer.
+**Generated text is GitHub-flavored Markdown, by contract** ([ai-output-contract.md](./reference/ai-output-contract.md)) — not by habit. Models emit markdown anyway, which is a property of the model rather than of the system: a version change, a tier change or a prompt edit can silently return plain text into a renderer expecting structure, and nothing fails. The prompt now states the format, and tests assert it. **Clients must render markdown with raw HTML disabled** — the text is generated from tenant-uploaded documents, so a document containing markup can reach the renderer through an answer.
 
 | Method | Path | Description | Auth |
 | :--- | :--- | :--- | :--- |

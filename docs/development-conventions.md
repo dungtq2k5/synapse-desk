@@ -687,7 +687,7 @@ export const MAX_UPLOAD_FILE_NAME_LENGTH = 255;
 
 ### 13.1 Naming
 
-- **Files.** `*.spec.ts` (unit), `*.e2e-spec.ts` (either e2e flavour — the directory says which).
+- **Files.** `*.spec.ts` (unit), `*.e2e-spec.ts` (either e2e flavor — the directory says which).
 - **Jest configs.** `jest.config.ts` (unit) and `jest.e2e.config.ts` (e2e), per service. Same filename in both services on purpose; `displayName` (`'auth-service:e2e'`) disambiguates in output.
 - **npm scripts.** Split per service — each needs different setup that can't share one `dotenv -e` invocation.
 - **Bootstrap symbols.** `bootstrapE2eTest()` returning an `E2eFixture`, in each service's `test/utils/bootstrap.ts`.
