@@ -123,7 +123,7 @@ async def test_liveness_never_consults_a_dependency(deps):
     # Readiness reacted...
     # `cast(Any, None)` for the context: neither `Check` nor `GetVersion` reads
     # it, and building a real `ServicerContext` to satisfy a signature would add
-    # a fake with no behaviour to assert on.
+    # a fake with no behavior to assert on.
     no_context = cast(Any, None)
 
     readiness = await servicer.Check(

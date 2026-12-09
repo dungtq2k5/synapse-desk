@@ -66,7 +66,7 @@ export async function buildPdf(
  * tell from a diff what page 2 is supposed to say, and page attribution is
  * exactly what these tests assert.
  *
- * No new dependency: `pdf-lib` draws text but cannot rasterise, so the text is
+ * No new dependency: `pdf-lib` draws text but cannot rasterize, so the text is
  * drawn into a PDF, `pdftoppm` renders that page to a PNG, and `embedPng` puts
  * it back as a full-bleed image. pdfjs then extracts **zero** text items —
  * verified, not assumed.
@@ -100,7 +100,7 @@ export async function buildScannedPdf(
     const page = source.addPage([612, 792]);
     page.drawText(text, { x: 50, y: 600, size, font });
 
-    // 2. Rasterised through poppler — stdin to stdout, no temp file, which is
+    // 2. Rasterized through poppler — stdin to stdout, no temp file, which is
     // the same pipe route production uses.
     //
     // **Re-thrown with the remedy rather than the errno.** Bare, an unguarded
@@ -120,7 +120,7 @@ export async function buildScannedPdf(
       );
     } catch (cause) {
       throw new Error(
-        'This fixture rasterises through poppler, which this machine cannot ' +
+        'This fixture rasterizes through poppler, which this machine cannot ' +
           'run: sudo apt-get install -y poppler-utils. If the test should ' +
           'instead SKIP here, guard it with `itWithPoppler` or ' +
           '`describeWithPoppler` from `test/utils/ocr-binaries.ts`.',
@@ -141,7 +141,7 @@ export async function buildScannedPdf(
  * Text and image pages interleaved — the mixed document this is about.
  *
  * `pages` marks each one: a string is drawn as text, a `{ scanned }` entry is
- * rasterised. Interleaving matters because page NUMBERS are the property under
+ * rasterized. Interleaving matters because page NUMBERS are the property under
  * test, and a fixture with all its images at the end would pass even if the
  * OCR'd pages were appended rather than kept in place.
  */

@@ -116,7 +116,7 @@ def build_refine_prompt(
     The sources are repeated rather than assumed remembered: each pass is an
     independent call with no shared state, so a refine prompt without them is a
     request to improve a text from general knowledge — which is precisely the
-    behaviour the grounding rule forbids, arriving through the quality mechanism.
+    behavior the grounding rule forbids, arriving through the quality mechanism.
     """
     sources = "\n\n".join(
         f"[{index + 1}] {chunk.content_text}" for index, chunk in enumerate(chunks)
@@ -138,7 +138,7 @@ def build_refine_prompt(
 
 
 def parse_review(text: str) -> Review:
-    """Reads the verdict, defaulting to COMPLETE on anything unrecognisable.
+    """Reads the verdict, defaulting to COMPLETE on anything unrecognizable.
 
     **COMPLETE is the safe default here**, which is the opposite of the usual
     instinct. An unparseable review means the reviewer failed, not that the

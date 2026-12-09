@@ -106,7 +106,7 @@ describe('Ingestion-service foundations (e2e)', () => {
 
   it('7. seeds NO rows — Domain C has no reference data', async () => {
     // Stated as a test so a future contributor adding row seeding has to
-    // notice. auth-service seeds a permission catalogue and a system actor;
+    // notice. auth-service seeds a permission catalog and a system actor;
     // this service has neither, and `reset()`'s unconditional TRUNCATE depends
     // on that staying true.
     const counts = await Promise.all([

@@ -1,6 +1,6 @@
 """Every path that reaches retrieval goes through `tenant_scope()`.
 
-The behaviour is already covered from the outside: `test_tenant_scope_e2e.py`
+The behavior is already covered from the outside: `test_tenant_scope_e2e.py`
 exercises both arms in isolation and the four-clause boundary over every
 combination, and `test_visibility_agreement_e2e.py` proves the two arms agree.
 
@@ -9,7 +9,7 @@ names is a fallback branch that skips the boundary because it is "just keyword
 search" — and a fallback branch, by definition, only runs in the degraded
 conditions the e2e tests are least likely to reproduce. It would ship green.
 
-So this asserts the structure rather than the behaviour, from two directions:
+So this asserts the structure rather than the behavior, from two directions:
 
   1. Every raw retrieval call — a Qdrant `query_points`, an FTS `to_tsvector` —
      lives in `arms.py`, which receives a `TenantScope` it did not build.

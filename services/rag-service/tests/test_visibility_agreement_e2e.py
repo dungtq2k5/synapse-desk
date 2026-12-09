@@ -197,7 +197,7 @@ class TestVisibilityAgreement:
         self, pool, scoped_seed, tenant_a
     ):
         # The two express deletion differently — `documents.deleted_at` on one
-        # side, the denormalised `document_chunks.is_deleted` on the other —
+        # side, the denormalized `document_chunks.is_deleted` on the other —
         # so agreement here is not automatic. It is exactly what the fan-out
         # exists to maintain.
         live = await scoped_seed(tenant_a.organization_id, text="live")

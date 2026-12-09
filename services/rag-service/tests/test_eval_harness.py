@@ -305,7 +305,7 @@ class TestTheMarkdownContract:
     """
 
     def test_a_whole_answer_in_ONE_FENCE_fails(self):
-        # The failure that makes an entire reply unreadable — a grey block
+        # The failure that makes an entire reply unreadable — a gray block
         # where the answer should be. Models asked for markdown do this
         # surprisingly often.
         assert (

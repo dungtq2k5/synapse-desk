@@ -376,7 +376,7 @@ describe('Documents (e2e)', () => {
     });
 
     it('**2e. Both owned dimensions are evaluated on a successful presign**', async () => {
-      // Behavioural, and deliberately not a source scan: a scan asserting the
+      // Behavioral, and deliberately not a source scan: a scan asserting the
       // file mentions `limitAlerts.evaluate` is satisfied by ONE of the two
       // call sites, so deleting the storage one leaves it green. Measured —
       // that mutation passed the scan and only this test catches it.

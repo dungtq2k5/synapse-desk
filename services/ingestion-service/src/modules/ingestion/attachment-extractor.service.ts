@@ -144,7 +144,7 @@ export class AttachmentExtractorService {
 
     for (const page of pages) {
       const cost = page.length + (kept.length > 0 ? SEPARATOR.length : 0);
-      // Budget for the marker itself, so the stored value honours the cap
+      // Budget for the marker itself, so the stored value honors the cap
       // rather than exceeding it by the width of its own warning.
       if (used + cost > MAX_EXTRACTED_TEXT_CHARS - MARKER_HEADROOM) break;
 

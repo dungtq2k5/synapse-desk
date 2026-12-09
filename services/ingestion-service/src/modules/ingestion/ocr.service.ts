@@ -72,7 +72,7 @@ export class OcrService implements OnModuleInit {
    * process on Node 22+.
    *
    * **It deliberately does NOT reach the readiness probe.** Reporting unready
-   * because a minority feature is unavailable is the boot-closed behaviour the
+   * because a minority feature is unavailable is the boot-closed behavior the
    * run-open rule rejects, one layer up.
    *
    * See `docs/decisions/0016-ocr-is-a-per-page-branch.md`.
@@ -89,7 +89,7 @@ export class OcrService implements OnModuleInit {
   /**
    * Whether both binaries exist, and it does NOT fail the boot.
    *
-   * Called at boot by `onModuleInit` and again by every `recognisePage`; the
+   * Called at boot by `onModuleInit` and again by every `recognizePage`; the
    * memoisation makes all but the first free, so the lazy call sites cost
    * nothing and the eager one decides when the warning lands.
    *
@@ -160,13 +160,13 @@ export class OcrService implements OnModuleInit {
   }
 
   /**
-   * One page: rasterize, recognise, return the text.
+   * One page: rasterize, recognize, return the text.
    *
    * Returns a result rather than throwing, because every caller has something
    * better to do than fail the document's whole argument is that 197 good
    * pages beat discarding all 200 to signal three.
    */
-  async recognisePage(
+  async recognizePage(
     pdf: Buffer,
     pageNumber: number,
     languages: OcrLanguage[],

@@ -109,7 +109,7 @@ class TestCitationPayload:
 
 
 class TestDegradedAtCap:
-    """S 3-4 — degraded must mean CHEAPER, not relabelled."""
+    """S 3-4 — degraded must mean CHEAPER, not relabeled."""
 
     async def test_at_cap_returns_200_with_lexical_only(
         self, search, seed, tenant_a, at_cap
@@ -131,7 +131,7 @@ class TestDegradedAtCap:
         await search(SHARED_TEXT, tenant_a.outsider())
 
         # The assertion that makes "degraded" mean something. A path that still
-        # embedded and merely relabelled its response would pass every other
+        # embedded and merely relabeled its response would pass every other
         # test in this class.
         assert embeddings.calls == []
 
@@ -290,15 +290,13 @@ class TestFusion:
         lexical = self._chunk("l")
         arms = {"semantic": [semantic], "lexical": [lexical]}
 
-        favour_semantic = reciprocal_rank_fusion(
-            arms, {"semantic": 0.9, "lexical": 0.1}
-        )
-        favour_lexical = reciprocal_rank_fusion(arms, {"semantic": 0.1, "lexical": 0.9})
+        favor_semantic = reciprocal_rank_fusion(arms, {"semantic": 0.9, "lexical": 0.1})
+        favor_lexical = reciprocal_rank_fusion(arms, {"semantic": 0.1, "lexical": 0.9})
 
-        assert favour_semantic[0].chunk.vector_point_id == "s"
-        assert favour_lexical[0].chunk.vector_point_id == "l"
+        assert favor_semantic[0].chunk.vector_point_id == "s"
+        assert favor_lexical[0].chunk.vector_point_id == "l"
         # Both candidates survive BOTH weightings — that is the whole point.
-        assert len(favour_semantic) == len(favour_lexical) == 2
+        assert len(favor_semantic) == len(favor_lexical) == 2
 
     def test_fuses_on_the_vector_point_id(self):
         # The common key. Fusing on `chunk_id` would work today and break the

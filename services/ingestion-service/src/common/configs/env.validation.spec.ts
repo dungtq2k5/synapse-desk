@@ -1,6 +1,6 @@
 import { envValidationSchema } from './env.validation';
 
-/** The offline switch: honoured off production, refused on it. */
+/** The offline switch: honored off production, refused on it. */
 describe('INGESTION_OFFLINE_MODEL (unit)', () => {
   /** Which keys the schema refuses, the other required ones aside. */
   const refused = (env: Record<string, unknown>) => {

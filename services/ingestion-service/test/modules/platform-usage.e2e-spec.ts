@@ -97,7 +97,7 @@ describe('Platform usage (e2e)', () => {
 
   it('2b. An EMPTY id list asks the database nothing', async () => {
     // `IN ()` is not a query worth sending, and a plan with no subscribers is
-    // the ordinary case for a catalogue row somebody just created.
+    // the ordinary case for a catalog row somebody just created.
     const groupBy = jest.spyOn(fx.prisma.document, 'groupBy');
 
     await expect(

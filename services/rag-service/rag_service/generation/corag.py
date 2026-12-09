@@ -124,7 +124,7 @@ DOC_MISSING_NO_HANDOFF = (
 #:
 #: A set rather than a boolean argument, so adding a surface is a decision made
 #: here — where the reason is written down — rather than at a call site that
-#: copied whichever flag the neighbouring call used.
+#: copied whichever flag the neighboring call used.
 HANDOFF_CAPABLE_PURPOSES = frozenset({"CHAT_ANSWER_TICKET", "DRAFT"})
 
 
@@ -260,12 +260,12 @@ def build_prompt(
         #     and is enormous in most themes.
         #   - Never fence the whole answer: models asked for markdown do this
         #     surprisingly often, and it turns the entire reply into an
-        #     unrendered grey block.
+        #     unrendered gray block.
         #   - Backticks for exact values is the one that improves USEFULNESS
         #     rather than appearance. A policy number or error code in prose
         #     gets reformatted by the model; inside backticks it survives
         #     verbatim, which is what a user copies.
-        "Format the answer as GitHub-flavoured Markdown. Use bullet lists for "
+        "Format the answer as GitHub-flavored Markdown. Use bullet lists for "
         "steps or options, `code` for exact values, commands and error "
         "strings, and **bold** for the single most important fact. Do not use "
         "headings — the answer is rendered inside an existing page. Never wrap "
@@ -453,7 +453,7 @@ class CoRagGenerator:
         self._generator = generator
         self._ledger = ledger
         self._quota = quota
-        self._cancelled_writes: set[asyncio.Task] = set()
+        self._canceled_writes: set[asyncio.Task] = set()
         self._last_generation_id: str = ""
 
     async def stream_answer(
@@ -472,7 +472,7 @@ class CoRagGenerator:
     ) -> AsyncIterator[GenerationDelta | GeneratedAnswer]:
         """Yields token deltas, then ONE `GeneratedAnswer` as the last item.
 
-        Two terminal behaviours matter more than the streaming itself:
+        Two terminal behaviors matter more than the streaming itself:
 
         **An empty retrieval never reaches the model.** It yields the canned
         `DOC_MISSING` answer and still writes a ledger row — with EMPTY
@@ -480,9 +480,9 @@ class CoRagGenerator:
         test 4). Skipping the row would make gaps invisible precisely where
         they matter.
 
-        **A cancelled stream still charges and still records.** Partial
+        **A canceled stream still charges and still records.** Partial
         generation is real spend, and the natural implementation is the broken
-        one: with `asyncio.create_task`, cancelling the request cancels its
+        one: with `asyncio.create_task`, canceling the request cancels its
         children, so the ledger write is exactly what dies — the metering hole
         hides inside the metering design.
         """
@@ -542,7 +542,7 @@ class CoRagGenerator:
             # generated and still cost money.
             #
             # **Both exceptions, and the second one is the trap.** When the
-            # consuming task is cancelled while suspended at a `yield`, Python
+            # consuming task is canceled while suspended at a `yield`, Python
             # does not throw CancelledError in here — it throws GeneratorExit
             # during `aclose()`. Catching only CancelledError produces a
             # handler that looks correct, passes a naive test, and never runs
@@ -552,7 +552,7 @@ class CoRagGenerator:
             # awaiting during GeneratorExit raises "async generator ignored
             # GeneratorExit" and loses the write anyway. The charge and the row
             # are scheduled as an INDEPENDENT task — `create_task` does not
-            # inherit the canceller's fate — and the exception is re-raised
+            # inherit the canceler's fate — and the exception is re-raised
             # immediately, because swallowing it would leave the caller's task
             # believing it completed normally.
             answer = GeneratedAnswer(
@@ -562,7 +562,7 @@ class CoRagGenerator:
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens or _estimate(parts),
             )
-            self._schedule_cancelled_record(
+            self._schedule_canceled_record(
                 answer,
                 settings,
                 budget,
@@ -875,10 +875,10 @@ class CoRagGenerator:
 
         return content
 
-    def _schedule_cancelled_record(self, *args, **kwargs) -> None:
+    def _schedule_canceled_record(self, *args, **kwargs) -> None:
         """Fires the cancellation write without awaiting anything.
 
-        Held in `_cancelled_writes` for the same reason `LedgerClient` holds its
+        Held in `_canceled_writes` for the same reason `LedgerClient` holds its
         tasks: a task nothing references can be garbage-collected mid-flight,
         and the write would disappear with no error anywhere — the same hole
         cancellation opens, arriving by a different route.
@@ -887,8 +887,8 @@ class CoRagGenerator:
             self._record(*args, status=AiGenerationStatus.CANCELLED, **kwargs)
         )
 
-        self._cancelled_writes.add(task)
-        task.add_done_callback(self._cancelled_writes.discard)
+        self._canceled_writes.add(task)
+        task.add_done_callback(self._canceled_writes.discard)
 
     async def _record(
         self,

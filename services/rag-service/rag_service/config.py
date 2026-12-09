@@ -44,7 +44,7 @@ class Config:
     # anything left to configure.
 
     #: Layer A, the pattern pass. On by default: it is free, and off by default
-    #: would mean the common deployment has no injection defence at all.
+    #: would mean the common deployment has no injection defense at all.
     injection_regex_enabled: bool
 
     #: `production` in a cluster, `development` anywhere else. Read only to

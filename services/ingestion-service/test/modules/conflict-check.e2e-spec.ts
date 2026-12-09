@@ -32,7 +32,7 @@ import { LedgerDailySequence } from '../../src/modules/scheduler/ledger-daily.se
  * `CONFLICTING`: a document's passages against the nearest passages of the
  * other documents in its tenant, judged by rag-service.
  *
- * The nearest-neighbour read and the judge are faked in most rows, so each
+ * The nearest-neighbor read and the judge are faked in most rows, so each
  * row says which pairs exist and what the judge decides. One row runs the
  * real Qdrant read.
  */
@@ -47,7 +47,7 @@ describe('The conflict check (e2e)', () => {
   let budget: jest.SpyInstance;
 
   /** The pairs Qdrant answers, by chunk: chunk id → other chunks. */
-  let neighbours: Map<string, { chunkId: string; documentId: string }[]>;
+  let neighbors: Map<string, { chunkId: string; documentId: string }[]>;
   /** The judge's verdict, by the other passage's text. */
   let verdicts: Map<string, { confidence: number; detail: string }>;
 
@@ -85,15 +85,15 @@ describe('The conflict check (e2e)', () => {
     return { ...document, chunkId: chunk.id };
   };
 
-  /** Makes `b` a near neighbour of `a`, and the judge's answer about it. */
+  /** Makes `b` a near neighbor of `a`, and the judge's answer about it. */
   const pair = (
     a: { chunkId: string },
     b: { id: string; chunkId: string },
     otherText: string,
     confidence = 0.9,
   ) => {
-    neighbours.set(a.chunkId, [
-      ...(neighbours.get(a.chunkId) ?? []),
+    neighbors.set(a.chunkId, [
+      ...(neighbors.get(a.chunkId) ?? []),
       { chunkId: b.chunkId, documentId: b.id },
     ]);
     verdicts.set(otherText, {
@@ -104,7 +104,7 @@ describe('The conflict check (e2e)', () => {
 
   /**
    * A new version of `document`: its passage is a new row (a new id), as a
-   * re-ingestion makes it, with the same neighbours.
+   * re-ingestion makes it, with the same neighbors.
    */
   const rewrite = async (
     document: { id: string; chunkId: string },
@@ -126,7 +126,7 @@ describe('The conflict check (e2e)', () => {
         departmentIds: old.departmentIds,
       },
     });
-    neighbours.set(chunk.id, neighbours.get(old.id) ?? []);
+    neighbors.set(chunk.id, neighbors.get(old.id) ?? []);
 
     return { ...document, chunkId: chunk.id };
   };
@@ -153,14 +153,14 @@ describe('The conflict check (e2e)', () => {
   beforeEach(async () => {
     await fx.reset();
     tenant = buildTenant();
-    neighbours = new Map();
+    neighbors = new Map();
     verdicts = new Map();
 
     nearest.mockReset().mockImplementation(async (vectorPointId: string) => {
       const chunk = await fx.prisma.documentChunk.findFirst({
         where: { vectorPointId },
       });
-      return (neighbours.get(chunk?.id ?? '') ?? []).map((hit) => ({
+      return (neighbors.get(chunk?.id ?? '') ?? []).map((hit) => ({
         ...hit,
         score: 0.95,
       }));
@@ -306,7 +306,7 @@ describe('The conflict check (e2e)', () => {
     pair(a, b, 'Badges are red.');
     await conflicts.check(a.id);
 
-    neighbours.clear();
+    neighbors.clear();
     await conflicts.check(a.id);
 
     expect(await openConflicts()).toEqual([]);

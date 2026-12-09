@@ -212,7 +212,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
 
     it('4. REFUSES to assert on a non-REFUSE surface', async () => {
       // Chat escalates and search degrades. A caller that asserted on those
-      // would turn a product behaviour into an error, so the misuse is loud.
+      // would turn a product behavior into an error, so the misuse is loud.
       await setSpend(BUDGET_MICROS);
 
       await expect(
@@ -817,7 +817,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
     it('1. fires ONCE per threshold per cycle', async () => {
       // Publish twice, assert one notification. The durable guard is Domain E's
       // `UNIQUE (recipient_id, event_id)`; this one is the local guard that
-      // makes the behaviour true today, while Domain E does not exist.
+      // makes the behavior true today, while Domain E does not exist.
       await setSpend(790_000n);
       await ledger.charge(tenant.organizationId, 20_000n, context());
       await new Promise((resolve) => setTimeout(resolve, 100));

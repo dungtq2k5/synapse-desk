@@ -257,7 +257,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
         The FTS arm needs no embedding and therefore costs nothing, so a
         Knowledge Manager keeps their corpus diagnostics at precisely the moment
         someone is trying to work out what happened. And "degraded" has to mean
-        CHEAPER, not merely relabelled — the embedding client is not called at
+        CHEAPER, not merely relabeled — the embedding client is not called at
         all on that path.
         """
         ctx = unpack_caller_context(context.invocation_metadata())
@@ -1401,7 +1401,7 @@ def _transcript(history) -> str:
     """The conversation, oldest first, as plain text.
 
     Roles are kept. A transcript that flattened who said what would ask a model
-    to summarise a conversation without knowing which half was the customer,
+    to summarize a conversation without knowing which half was the customer,
     and the summaries come out attributing the agent's questions to the user.
     """
     return "\n".join(f"{turn.role}: {turn.content}" for turn in history)

@@ -5,7 +5,7 @@ import {
 } from '@synapsedesk/grpc-proto';
 import { Document, DocumentChunk } from '../../generated/prisma/client';
 
-/** A document row, as the help centre sees it. */
+/** A document row, as the help center sees it. */
 export function toKnowledgeArticleResponse(
   document: Document & { _count: { chunks: number } },
 ): KnowledgeArticleResponse {

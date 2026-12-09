@@ -153,7 +153,7 @@ describe('B AiSettingsService (unit)', () => {
       expect(resolveTier).toHaveBeenCalledTimes(2);
     });
 
-    it('7. Leaves the NEIGHBOURING tenant cached', async () => {
+    it('7. Leaves the NEIGHBORING tenant cached', async () => {
       // A global flush on every webhook is a thundering
       // herd, and webhooks arrive in bursts — a plan change, an invoice and a
       // subscription update within seconds of each other.

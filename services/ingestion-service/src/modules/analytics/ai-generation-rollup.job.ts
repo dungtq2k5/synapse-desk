@@ -20,7 +20,7 @@ export type AiRollupOutcome = {
 /**
  * `ai_generation_daily_stats`.
  *
- * **Not an optimisation. The only durable record.** `ai_generations` is
+ * **Not an optimization. The only durable record.** `ai_generations` is
  * retention-rolled (RDM Table 29): raw rows aggregate away after ~90 days, so
  * an analytics query written against them silently loses history the moment
  * retention ships — the same trap that made `UNCITED` a projection rather than

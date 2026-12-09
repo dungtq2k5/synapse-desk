@@ -39,7 +39,7 @@ def test_an_attachment_becomes_a_provider_part():
     assert contents[0] == "what is this?"
     # The SDK's own part type, built from bytes and a mime type. Asserted
     # structurally rather than by class name so a provider SDK upgrade that
-    # renames it fails on behaviour instead of on spelling.
+    # renames it fails on behavior instead of on spelling.
     inline_data = getattr(contents[1], "inline_data", None)
     assert inline_data is not None
     assert inline_data.mime_type == "image/png"

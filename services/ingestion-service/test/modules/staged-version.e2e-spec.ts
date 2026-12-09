@@ -205,7 +205,7 @@ describe('A staged version (e2e)', () => {
       await expect(statusOf(document.id)).resolves.toBe(DocumentStatus.INDEXED);
     });
 
-    it('when its update is cancelled', async () => {
+    it('when its update is canceled', async () => {
       const { document } = await updating();
       const running = await createIngestionJob(fx.prisma, tenant, document.id, {
         status: IngestionJobStatus.EMBEDDING,

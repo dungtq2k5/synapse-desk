@@ -35,7 +35,7 @@ describe('The document size limit composition (unit)', () => {
 
   const context = { organizationId: 'org-1', sub: 'user-1' } as never;
 
-  it('1. **a stored override ABOVE the ceiling is clamped, not honoured**', async () => {
+  it('1. **a stored override ABOVE the ceiling is clamped, not honored**', async () => {
     // The case edge validation cannot cover, and the one the whole rule is
     // written for: no layer widens. Reached by lowering `MAX_DOCUMENT_BYTES`
     // in code under an override that was legal when a tenant set it — at which
@@ -137,7 +137,7 @@ describe('The document size limit composition (unit)', () => {
 
   it('7. **a plan grant ABOVE the platform ceiling does NOT widen it**', async () => {
     // `MAX_DOCUMENT_BYTES` protects the parser and is not sellable. A
-    // catalogue row that tries to sell past it is bounded here, so the
+    // catalog row that tries to sell past it is bounded here, so the
     // mistake costs nothing at the enforcement point.
     const service = serviceWith({ maxDocumentBytes: MAX_DOCUMENT_BYTES * 4 });
 

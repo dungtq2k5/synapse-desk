@@ -376,7 +376,7 @@ export class AiLedgerService {
   /**
    * Classifies a draft the agent actually sent — the acceptance loop's close.
    *
-   * The comparison is NORMALISED (NFC, whitespace collapse, trim). Exact
+   * The comparison is NORMALIZED (NFC, whitespace collapse, trim). Exact
    * equality systematically understates acceptance: a rich-text editor adds a
    * trailing newline or emits a decomposed accent, and a draft nobody touched
    * reports as EDITED. That number is the whole justification for the co-pilot,

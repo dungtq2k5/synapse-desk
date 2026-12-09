@@ -292,7 +292,7 @@ export class QdrantService implements OnApplicationBootstrap {
           key: QDRANT_PAYLOAD_FIELDS.documentId,
           match: { value: documentId },
         },
-        // Defence in depth, NOT a second authorization: every caller has
+        // Defense in depth, NOT a second authorization: every caller has
         // already passed a tenant-scoped Postgres load, and `documentId` is an
         // unguessable primary key. Present because a wrong id is survivable on
         // two of these three and not on `setDocumentScope`, which would flip

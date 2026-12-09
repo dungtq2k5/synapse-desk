@@ -2,7 +2,7 @@
 
 The most valuable test in this file is the ordering one. Reversing the two
 steps costs money on every social turn of every conversation and changes no
-visible behaviour — so without a test that fails, the regression is invisible
+visible behavior — so without a test that fails, the regression is invisible
 except on the bill.
 """
 
@@ -154,7 +154,7 @@ class TestOrdering:
     ):
         # THE test. An earlier draft ran reformulation first, so in any ongoing
         # conversation every "thanks!" paid for an LLM rewrite before anything
-        # checked whether it was a greeting. Nothing about the behaviour
+        # checked whether it was a greeting. Nothing about the behavior
         # changes — only the bill.
         history = [
             Turn(role="user", content="what is the expense threshold?"),

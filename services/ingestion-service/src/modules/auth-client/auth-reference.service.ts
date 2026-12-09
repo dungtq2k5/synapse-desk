@@ -125,7 +125,7 @@ export class AuthReferenceService implements OnModuleInit {
    * How far back this tenant may look, in days — `min(platform, plan)`.
    *
    * **The one limit whose narrowing is retroactive**, and the one that must
-   * resolve identically in `ticket-service`. A window honoured on one analytics
+   * resolve identically in `ticket-service`. A window honored on one analytics
    * page and not the other is worse than no window: the answer would depend on
    * which page the tenant opened, and neither number would be wrong on its own.
    * `analytics-window.contract.ts` is the shared test that pins the two

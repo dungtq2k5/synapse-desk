@@ -5,7 +5,7 @@ import {
 } from '../../src/modules/embeddings/embedding.contract';
 
 /**
- * A substitute that HONOURS the embedding contract.
+ * A substitute that HONORS the embedding contract.
  *
  * A maximally permissive fake — return whatever, never throw — makes every
  * pipeline test pass while the production path stays broken in exactly the way
