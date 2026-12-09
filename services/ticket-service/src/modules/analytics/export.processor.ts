@@ -7,6 +7,7 @@ import {
   ExportKind,
   MAX_EXPORT_ROWS,
   systemContext,
+  asMember,
 } from '@synapsedesk/contracts';
 import { safeTimezone, toIsoDay } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
@@ -150,16 +151,12 @@ export class ExportProcessor extends WorkerHost {
     rowCount: number;
     rollupComputedAt: Date | null;
   }> {
-    // A VarChar column, compared as a string — see the facade's note.
-    const kind = row.kind;
-    const { header, rows, rollupComputedAt } =
-      kind === String(ExportKind.AGENT_DAILY)
-        ? await this.agentRows(row)
-        : kind === String(ExportKind.TICKET) // NOSONAR
-          ? await this.ticketExportRows(row)
-          : kind === String(ExportKind.AUDIT_LOG) // NOSONAR
-            ? await this.auditLogRows(row)
-            : await this.ticketRows(row);
+    // A VarChar column the facade wrote from a parsed kind: one this build
+    // doesn't know fails the job rather than rendering ticket rows.
+    const { header, rows, rollupComputedAt } = await this.rowsFor(
+      asMember(Object.values(ExportKind), row.kind, 'export kind'),
+      row,
+    );
 
     const provenance = [
       `# synapsedesk analytics export`,
@@ -174,6 +171,23 @@ export class ExportProcessor extends WorkerHost {
     const csv = [provenance, header, ...rows].join('\n');
 
     return { csv, rowCount: rows.length, rollupComputedAt };
+  }
+
+  /** The rows one export kind renders. */
+  private rowsFor(
+    kind: ExportKind,
+    row: ExportRow,
+  ): ReturnType<ExportProcessor['ticketRows']> {
+    switch (kind) {
+      case ExportKind.AGENT_DAILY:
+        return this.agentRows(row);
+      case ExportKind.TICKET:
+        return this.ticketExportRows(row);
+      case ExportKind.AUDIT_LOG:
+        return this.auditLogRows(row);
+      case ExportKind.TICKET_DAILY:
+        return this.ticketRows(row);
+    }
   }
 
   /**

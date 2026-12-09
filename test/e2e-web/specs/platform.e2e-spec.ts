@@ -51,7 +51,7 @@ async function organizationOf(
 test('a Super Admin without two-step sets it up, then lands on the console', async ({
   page,
 }) => {
-  const admin = await superAdmin('enrol', { twoStep: false });
+  const admin = await superAdmin('enroll', { twoStep: false });
   await clearThrottles();
   await signIn(page, admin.email, DEMO_PASSWORD);
 

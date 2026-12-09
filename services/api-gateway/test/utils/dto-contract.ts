@@ -114,7 +114,7 @@ export function compareContract(contract: DtoContract): {
     undecorated: undecoratedFields(gqlSource, contract.gqlClass),
 
     // `@Field()` with no explicit type: `number` cannot distinguish `Int` from
-    // `Float`, nor `string` an `ID` from a `String`, and both serialise
+    // `Float`, nor `string` an `ID` from a `String`, and both serialize
     // identically — so a wrong inference is invisible until a client generates
     // types from the schema.
     inferredFields: inferredFieldTypes(gqlSource, contract.gqlClass),

@@ -91,13 +91,13 @@ INJECTION_CRITERIA = {
 }
 GREETING_INSTRUCTIONS = (
     "Is the user's message only a social pleasantry (a greeting, thanks, an "
-    "acknowledgement or a farewell) that asks for no information?"
+    "acknowledgment or a farewell) that asks for no information?"
 )
 LANGUAGE_INSTRUCTIONS = "Which language is the user's message written in?"
 INTENT_INSTRUCTIONS = "What kind of message is the user's last message?"
 INTENT_CRITERIA = {
     "GREETING": (
-        "Social pleasantries, thanks, acknowledgements, farewells: messages "
+        "Social pleasantries, thanks, acknowledgments, farewells: messages "
         "that ask for no information."
     ),
     "FACTUAL": (

@@ -99,7 +99,7 @@ export function Composer({
   const caret = useRef(0);
   const cancel = useRef<AbortController | null>(null);
   const typing = useRef(false);
-  const signalled = useRef(0);
+  const signaled = useRef(0);
   const idle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const helpId = useId();
   const limitId = useId();
@@ -128,12 +128,9 @@ export function Composer({
     setContent(value);
     if (note) return;
     if (!value) return stopTyping();
-    if (
-      !typing.current ||
-      Date.now() - signalled.current >= TYPING_REFRESH_MS
-    ) {
+    if (!typing.current || Date.now() - signaled.current >= TYPING_REFRESH_MS) {
       typing.current = true;
-      signalled.current = Date.now();
+      signaled.current = Date.now();
       onTyping(true);
     }
     globalThis.clearTimeout(idle.current);

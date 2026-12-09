@@ -2,7 +2,7 @@
 
 The most valuable tests here are the metering ones. A generation that produces a
 perfect answer and records nothing is indistinguishable from a working system
-until an invoice arrives, and a cancelled stream is the case where the NATURAL
+until an invoice arrives, and a canceled stream is the case where the NATURAL
 implementation is the broken one.
 """
 
@@ -287,7 +287,7 @@ class TestGrounding:
         # fails. Stating it is what makes it testable at all.
         prompt = build_prompt("q", [chunk(1)])
 
-        assert "GitHub-flavoured Markdown" in prompt
+        assert "GitHub-flavored Markdown" in prompt
 
     def test_the_prompt_forbids_the_two_formats_that_BREAK_THE_RENDERER(self):
         # Both are defensive rather than stylistic, and both are things models
@@ -296,7 +296,7 @@ class TestGrounding:
         #   - a heading inside a chat bubble that already sits under a page
         #     heading breaks the document outline and is enormous in most themes
         #   - fencing the WHOLE answer turns the entire reply into an unrendered
-        #     grey block
+        #     gray block
         prompt = build_prompt("q", [chunk(1)])
 
         assert "Do not use headings" in prompt
@@ -491,11 +491,11 @@ class TestMetering:
 
 
 class TestCancellation:
-    async def test_a_cancelled_stream_STILL_records_and_STILL_charges(
+    async def test_a_canceled_stream_STILL_records_and_STILL_charges(
         self, ledger, quota, settings, budget
     ):
         # And the reason it is called out: with
-        # `asyncio.create_task`, cancelling the request cancels its children —
+        # `asyncio.create_task`, canceling the request cancels its children —
         # so the ledger write is exactly what dies, and the metering hole hides
         # inside the metering design.
         scripted = ScriptedGenerator(answer="a" * 200, pieces=20)
@@ -528,7 +528,7 @@ class TestCancellation:
 
         # The write is scheduled rather than awaited — it cannot be awaited
         # during GeneratorExit — so the loop needs a turn to run it. That is
-        # the real behaviour, not a test artifact: the row lands just after the
+        # the real behavior, not a test artifact: the row lands just after the
         # request ends, which is why `LedgerClient.drain()` exists.
         await asyncio.sleep(0.05)
 
@@ -815,7 +815,7 @@ class TestJsonExtraction:
     def test_TRUNCATION_still_returns_an_empty_object(self):
         from rag_service.generation.copilot import _json_object
 
-        # Unchanged behaviour on purpose. The empty result IS right here — the
+        # Unchanged behavior on purpose. The empty result IS right here — the
         # object genuinely is not there. `gemini.py` logs `MAX_TOKENS` so the
         # cause is findable.
         assert _json_object('```json\n{"summary":') == {}

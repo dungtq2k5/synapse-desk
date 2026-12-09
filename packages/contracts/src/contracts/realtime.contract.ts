@@ -23,6 +23,7 @@
 // nothing. There is no runtime error for emitting into a room that does not
 // exist — Socket.IO simply delivers to the zero sockets in it.
 
+import type { OrgStatus } from '../configs/organization.config';
 import type { AnswerStatus } from '../configs/ticket.config';
 
 export type UserRoom = `user:${string}`;
@@ -257,9 +258,7 @@ export type ConnectionRefusedCode =
 export function connectionRefusedCodeOf(
   value: unknown,
 ): ConnectionRefusedCode | undefined {
-  return (Object.values(CONNECTION_REFUSED_CODES) as unknown[]).includes(value)
-    ? (value as ConnectionRefusedCode)
-    : undefined;
+  return Object.values(CONNECTION_REFUSED_CODES).find((code) => code === value);
 }
 
 /** One agent in a ticket; `fullName` is null when it couldn't be resolved. */
@@ -340,6 +339,37 @@ export type MessageSendAckPayload = {
   streamId?: string;
   skippedAttachments: string[];
 };
+
+/**
+ * What a user's presence can be. Deliberately small: every state must mean
+ * something a colleague would act on differently.
+ */
+export const PRESENCE_STATES = ['online', 'away', 'busy', 'offline'] as const;
+
+export type PresenceState = (typeof PRESENCE_STATES)[number];
+
+/** `presence:update`'s ack: the state now held. */
+export type PresenceUpdateAckPayload = { state: PresenceState };
+
+/** `ai:stream:cancel`'s ack: whether a stream this socket owns was canceled. */
+export type AiStreamCancelAckPayload = { canceled: boolean };
+
+/**
+ * `connection:refused`'s payload: why the socket is about to be disconnected.
+ * With `ORGANIZATION_UNAVAILABLE`, the organization's status (`FROZEN`);
+ * absent for a closed workspace, as over HTTP.
+ */
+export type ConnectionRefusedPayload = {
+  code: ConnectionRefusedCode;
+  organizationStatus?: OrgStatus;
+};
+
+/**
+ * `notification:unread-count`: the badge number, sent bare (not in a
+ * `RealtimeFrame`). `countedAt` is when the database counted it (ISO 8601): a
+ * client keeps the newest count it has, from any source.
+ */
+export type UnreadCountPayload = { count: number; countedAt: string };
 
 /** Events the CLIENT emits to the server. */
 export const CLIENT_EVENTS = {

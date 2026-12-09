@@ -277,7 +277,7 @@ describe('SmartThrottlerGuard (e2e)', () => {
       // The other half of "keys per user", and the half that a per-IP tracker
       // passed by accident: an identity must not get a fresh budget by moving
       // between a laptop and a phone. Before the fix this test's expectation
-      // was inverted and recorded as the CURRENT behaviour.
+      // was inverted and recorded as the CURRENT behavior.
       fx.stubs.department.listDepartments.mockReturnValue(of(wirePage([])));
 
       const agent = authenticatedAgent(fx.app, {

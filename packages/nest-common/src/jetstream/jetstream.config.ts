@@ -117,7 +117,7 @@ export const ACK_WAIT_MS = 30 * 1000;
  * the first leaves an explicit `nak()` firing every retry in milliseconds.
  *
  * The sum is 225s against {@link DUPLICATE_WINDOW_MS}'s 600s, so a full retry
- * cycle finishes inside the window that would recognise a republish. That is the
+ * cycle finishes inside the window that would recognize a republish. That is the
  * arithmetic to redo when changing either.
  */
 export const RETRY_BACKOFF_MS = [

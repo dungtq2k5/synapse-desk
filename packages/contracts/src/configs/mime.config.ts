@@ -94,9 +94,14 @@ export const EXTENSION_BY_MIME = {
 /** What a type with no extension mapping is filed as. */
 export const UNKNOWN_EXTENSION = 'bin';
 
-export function extensionFor(contentType: string): string {
-  return (
-    (EXTENSION_BY_MIME as Record<string, string>)[contentType] ??
-    UNKNOWN_EXTENSION
+/** Every extension a stored object can be filed as. */
+export type FileExtension =
+  | (typeof EXTENSION_BY_MIME)[keyof typeof EXTENSION_BY_MIME]
+  | typeof UNKNOWN_EXTENSION;
+
+export function extensionFor(contentType: string): FileExtension {
+  const match = Object.entries(EXTENSION_BY_MIME).find(
+    ([mime]) => mime === contentType,
   );
+  return match ? match[1] : UNKNOWN_EXTENSION;
 }

@@ -617,7 +617,7 @@
             }
           }
         },
-        "$description": "The scene’s neon: question shapes, the core’s edges, the travelling light, a highlighted step’s ring. Light teal.600 (3:1 on the page for the ring), Dark teal.400."
+        "$description": "The scene’s neon: question shapes, the core’s edges, the traveling light, a highlighted step’s ring. Light teal.600 (3:1 on the page for the ring), Dark teal.400."
       },
       "glow-soft": {
         "$type": "color",

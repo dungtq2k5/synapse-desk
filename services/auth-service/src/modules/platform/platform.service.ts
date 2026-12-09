@@ -45,6 +45,7 @@ import {
   USER_SORTABLE_FIELDS,
   FREE_TIER_ORGANIZATION_GRANTS,
   limitAlertStateKeys,
+  asMember,
 } from '@synapsedesk/contracts';
 import { isUniqueConstraintViolation, normalizeEmail } from '@synapsedesk/core';
 import { organizationConflict } from '../organizations/organizations.service';
@@ -439,7 +440,11 @@ export class PlatformService {
   ): Promise<PlatformOrganizationResponse> {
     const existing = await this.load(request.organizationId);
 
-    const from = existing.status as OrgStatus;
+    const from = asMember(
+      Object.values(OrgStatus),
+      existing.status,
+      'organization status',
+    );
     const to = fromProtoOrgStatus(request.status);
 
     // Only UNSPECIFIED reaches here now. The membership check this replaces

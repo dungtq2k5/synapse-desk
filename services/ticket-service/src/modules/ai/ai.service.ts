@@ -195,7 +195,7 @@ export class AiService {
       // that was just refused must not reach the NEXT draft's transcript;
       // without this the guard refuses the same question every time an agent
       // presses the button, which makes the refusal a delay rather than a
-      // defence.
+      // defense.
       //
       // Rethrown either way: the agent still gets the refusal. This records it.
       await this.excludeRefused(ticket.id, error, context);
@@ -381,7 +381,7 @@ export class AiService {
       //
       // Without this clause a question refused as injection is still in the
       // thread, and the next draft's transcript hands it straight back to the
-      // model — which makes the refusal a delay rather than a defence.
+      // model — which makes the refusal a delay rather than a defense.
       where: { ticketId, excludedFromAiContext: false },
       // NEWEST first, so `take` keeps the tail. `asc` + `take` would be the
       // FIRST forty — and under forty messages the two return the same rows,

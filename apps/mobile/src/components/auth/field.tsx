@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 
 /**
- * A labelled control with its help and its error, as the web's field draws
+ * A labeled control with its help and its error, as the web's field draws
  * it. `announce` reads the error out when it appears: an answer from the
  * server rather than a check as you type.
  *

@@ -482,23 +482,20 @@ describe('Ingestion jobs (e2e)', () => {
       // the only record of why. Nothing may overwrite its `error_log` — the
       // successor is named in a column instead.
       const document = await createDocument(fx.prisma, tenant);
-      const cancelled = await createIngestionJob(
+      const canceled = await createIngestionJob(
         fx.prisma,
         tenant,
         document.id,
-        { status: IngestionJobStatus.CANCELLED, errorLog: 'Cancelled' },
+        { status: IngestionJobStatus.CANCELLED, errorLog: 'Canceled' },
       );
 
-      const retry = await jobs.retryIngestionJob(
-        { id: cancelled.id },
-        caller(),
-      );
+      const retry = await jobs.retryIngestionJob({ id: canceled.id }, caller());
 
-      expect(retry.id).not.toBe(cancelled.id);
+      expect(retry.id).not.toBe(canceled.id);
       const source = await fx.prisma.ingestionJob.findUniqueOrThrow({
-        where: { id: cancelled.id },
+        where: { id: canceled.id },
       });
-      expect(source.errorLog).toBe('Cancelled');
+      expect(source.errorLog).toBe('Canceled');
       expect(source.status).toBe(IngestionJobStatus.CANCELLED);
       expect(source.supersededById).toBe(retry.id);
     });
@@ -638,7 +635,7 @@ describe('Ingestion jobs (e2e)', () => {
         caller(),
       );
 
-      expect(result.cancelled).toBe(true);
+      expect(result.canceled).toBe(true);
       expect(await queue.getJob(waiting.id)).toBeUndefined();
       const row = await fx.prisma.ingestionJob.findUniqueOrThrow({
         where: { id: waiting.id },
@@ -657,7 +654,7 @@ describe('Ingestion jobs (e2e)', () => {
         caller(),
       );
 
-      expect(result.cancelled).toBe(true);
+      expect(result.canceled).toBe(true);
       const row = await fx.prisma.ingestionJob.findUniqueOrThrow({
         where: { id: stranded.id },
       });
@@ -665,7 +662,7 @@ describe('Ingestion jobs (e2e)', () => {
       expect(row.processedAt).not.toBeNull();
     });
 
-    it('21. **puts the document in FAILED, not a cancelled-shaped status**', async () => {
+    it('21. **puts the document in FAILED, not a canceled-shaped status**', async () => {
       // `DocumentStatus` has no CANCELLED by design: the document row says
       // "not indexed", the job row says why.
       const document = await createDocument(fx.prisma, tenant, {
@@ -684,7 +681,7 @@ describe('Ingestion jobs (e2e)', () => {
     });
 
     it('22. **a finished job is refused, and the document is left alone**', async () => {
-      // The conditional write and its rollback: cancelling a COMPLETED job
+      // The conditional write and its rollback: canceling a COMPLETED job
       // would report an indexed document as failed.
       const document = await createDocument(fx.prisma, tenant, {
         status: DocumentStatus.INDEXED,

@@ -16,6 +16,7 @@ import { StorageClientModule } from '../storage-client/storage-client.module';
 import { AuditModule } from '../audit/audit.module';
 import { LimitAlertsModule } from '../limit-alerts/limit-alerts.module';
 import { readFileSync } from 'node:fs';
+import { JWT_ALGORITHM } from '@synapsedesk/contracts';
 
 @Module({
   imports: [
@@ -43,7 +44,7 @@ import { readFileSync } from 'node:fs';
           config.getOrThrow('JWT_ACCESS_PRIVATE_KEY_PATH'),
         ),
         signOptions: {
-          algorithm: 'RS256',
+          algorithm: JWT_ALGORITHM,
           expiresIn: config.getOrThrow<string>('JWT_ACCESS_EXPIRES_IN'),
         } as JwtSignOptions,
       }),

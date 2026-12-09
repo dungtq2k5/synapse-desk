@@ -31,7 +31,7 @@ on:
   workflow_dispatch:
 
 # **Never cancel a deploy in progress.** `ci.yml` cancels superseded PR runs
-# because a stale test result is merely useless; a cancelled deploy can leave a
+# because a stale test result is merely useless; a canceled deploy can leave a
 # rollout half-applied, and the next run starts from a state nobody chose.
 concurrency:
   group: cd-production

@@ -36,8 +36,8 @@ describe('Trusted devices (e2e)', () => {
 
   const currentStep = () => Math.floor(Date.now() / 1000 / 30);
 
-  /** Two-step on for the user, with the enrolment's step spent before the test. */
-  async function enrol(userId: string): Promise<string> {
+  /** Two-step on for the user, with the enrollment's step spent before the test. */
+  async function enroll(userId: string): Promise<string> {
     const setup = await twoFactor.generateTwoFactor({ userId });
     const secret = new URL(setup.otpauthUri).searchParams.get('secret')!;
     await twoFactor.activateTwoFactor(
@@ -101,7 +101,7 @@ describe('Trusted devices (e2e)', () => {
     // Rotation used to copy the device's unique hash onto the next row, so the
     // first refresh of a remembered session failed and signed the user out.
     const { user } = await seedTenantWithUser(fx.prisma);
-    const secret = await enrol(user.id);
+    const secret = await enroll(user.id);
     const signedIn = await rememberedSignIn(user.email, secret);
     expect(signedIn.deviceToken).toBeTruthy();
 
@@ -126,7 +126,7 @@ describe('Trusted devices (e2e)', () => {
     // A replay means the token was stolen, and the thief likely holds the
     // device cookie too: burning the family alone would let them skip 2FA.
     const { user } = await seedTenantWithUser(fx.prisma);
-    const secret = await enrol(user.id);
+    const secret = await enroll(user.id);
     const signedIn = await rememberedSignIn(user.email, secret);
     const spent = signedIn.refreshToken;
     await auth.refreshToken({ refreshToken: spent }, requestOrigin());
@@ -168,7 +168,7 @@ describe('Trusted devices (e2e)', () => {
 
   it('a sign-out keeps the trust: the next sign-in skips the code', async () => {
     const { user } = await seedTenantWithUser(fx.prisma);
-    const secret = await enrol(user.id);
+    const secret = await enroll(user.id);
     const signedIn = await rememberedSignIn(user.email, secret);
 
     await auth.logout({
@@ -244,7 +244,7 @@ describe('Trusted devices (e2e)', () => {
 
   it('turning two-step off ends the trust of every device', async () => {
     const { user } = await seedTenantWithUser(fx.prisma);
-    const secret = await enrol(user.id);
+    const secret = await enroll(user.id);
     await rememberedSignIn(user.email, secret);
     await fx.prisma.user.update({
       where: { id: user.id },

@@ -499,7 +499,7 @@ describe('Billing at the gateway (e2e)', () => {
         overLimit: [{ dimension: 'SEATS', inUse: 12, allowed: 10 }],
       });
       expect(fx.stubs.billing.changePlan).not.toHaveBeenCalled();
-      // Seats are auth's to answer, so no usage leg is dialled for them.
+      // Seats are auth's to answer, so no usage leg is dialed for them.
       expect(fx.stubs.document.getStorageUsage).not.toHaveBeenCalled();
     });
 
@@ -944,9 +944,9 @@ describe('Billing at the gateway (e2e)', () => {
     });
   });
 
-  // --------------------------------------------------- the tenant catalogue
+  // --------------------------------------------------- the tenant catalog
 
-  describe('The tenant plan catalogue', () => {
+  describe('The tenant plan catalog', () => {
     it('9. Carries no operator fields — no product id, no subscriber count', async () => {
       // The Super Admin projection carries `stripeProductId`, `deletedAt`,
       // `deletedById`, `isActive` and a subscriber count. Reusing that DTO

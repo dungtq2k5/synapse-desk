@@ -131,7 +131,7 @@ export class WebhookEndpointsService {
   ): Promise<WebhookEventTypesResponseDto> {
     const response = await this.client.listEventTypes(context);
 
-    // The catalogue is the owning service's `NOTIFICATION_TYPE_VALUES`, and
+    // The catalog is the owning service's `NOTIFICATION_TYPE_VALUES`, and
     // the enum is what carries that now — so this narrows through the bridge
     // rather than restating the guarantee as a cast.
     return { types: toNotificationTypes(response.types) };

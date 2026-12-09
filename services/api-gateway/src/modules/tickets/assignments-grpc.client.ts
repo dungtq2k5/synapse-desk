@@ -47,7 +47,7 @@ export class AssignmentsGrpcClient
   /**
    * Routed to the proto's `ReassignTicket`, which ticket-service implements
    * with the same service method as `AssignTicket` — the distinction is a
-   * PERMISSION one at the gateway, not a behavioural one in the service.
+   * PERMISSION one at the gateway, not a behavioral one in the service.
    */
   reassign(
     request: AssignTicketRequest,

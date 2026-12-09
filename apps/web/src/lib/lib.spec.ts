@@ -7,6 +7,7 @@ import { WEB_ROUTES } from '@synapsedesk/contracts';
 import { historyTimeline } from './history';
 import { ok, stubApi } from '@/test/api';
 import { afterSignIn, safeNext } from './sign-in';
+import { isKeyOf } from './utils';
 
 describe('safeNext', () => {
   it.each([
@@ -41,6 +42,15 @@ it.each([
 ])('serves %s, where an email links', (route) => {
   const page = join(__dirname, '../app/(auth)', route, 'page.tsx');
   expect(existsSync(page)).toBe(true);
+});
+
+it('serves the billing settings and a ticket, where a notification links', () => {
+  const app = join(__dirname, '../app/(app)');
+  expect(existsSync(join(app, WEB_ROUTES.billingSettings, 'page.tsx'))).toBe(
+    true,
+  );
+  expect(WEB_ROUTES.ticket(1042)).toBe('/tickets/1042');
+  expect(existsSync(join(app, 'tickets/[ticketId]/page.tsx'))).toBe(true);
 });
 
 describe('afterSignIn', () => {
@@ -127,5 +137,16 @@ describe('historyTimeline', () => {
     ]);
     expect(events[1]).toMatchObject({ reason: 'department change' });
     expect(events[3]).toMatchObject({ from: 'New', to: 'Open' });
+  });
+});
+
+describe('isKeyOf', () => {
+  const RANGES = { '7d': 'Last 7 days', '30d': 'Last 30 days' };
+
+  it('reads a select value back as the option it names, and nothing else', () => {
+    expect(isKeyOf(RANGES, '30d')).toBe(true);
+    expect(isKeyOf(RANGES, 'all')).toBe(false);
+    // An inherited name isn't an option: `in` would say it is.
+    expect(isKeyOf(RANGES, 'toString')).toBe(false);
   });
 });

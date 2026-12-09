@@ -9,7 +9,7 @@ toolchain because this is this toolchain's file.
 is a *parameter*, so a grep for literal `os.environ` structurally cannot see
 the two variables that flow through it. Measured before this guard existed:
 the naive scan reported eight, missed two, and the two it missed were the
-injection-defence kill switches — security controls that appeared in no
+injection-defense kill switches — security controls that appeared in no
 `.env`, no example, and no scan.
 """
 

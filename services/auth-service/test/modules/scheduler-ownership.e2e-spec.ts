@@ -109,7 +109,7 @@ describe('scheduled jobs reach only their owner (e2e)', () => {
 
   afterAll(() => fx.close());
 
-  it("**each service receives its OWN jobs and none of its neighbours'**", async () => {
+  it("**each service receives its OWN jobs and none of its neighbors'**", async () => {
     // The assertion the doc insists on: the job-name-to-WORKER pairing, not
     // merely that everything completed. Under the bug everything completed too
     // — that was the bug.
@@ -165,7 +165,7 @@ describe('scheduled jobs reach only their owner (e2e)', () => {
     ]);
   }, 30_000);
 
-  it('**an unrecognised name lands in `failed`, never `completed`**', async () => {
+  it('**an unrecognized name lands in `failed`, never `completed`**', async () => {
     // The old branch returned, so BullMQ recorded SUCCESS and advanced
     // the schedule for a run that did not happen — which is what made the
     // shared-queue loss invisible: the queue looked healthy because every

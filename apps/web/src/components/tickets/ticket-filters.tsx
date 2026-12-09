@@ -31,6 +31,8 @@ import {
   SOURCE_LABEL,
   STATUS_LABEL,
 } from '@synapsedesk/client-logic';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
+import { isKeyOf } from '@/lib/utils';
 
 /** The filters the toolbar sets; one value each, as the API takes them. */
 export type Filters = Pick<
@@ -94,8 +96,8 @@ export function TicketFilters({
     return () => globalThis.clearTimeout(timer);
   }, [search, filters, onChange]);
 
-  const set = <K extends keyof Filters>(key: K, value: string) =>
-    onChange({ ...filters, [key]: value === ALL ? undefined : value });
+  const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
+    onChange({ ...filters, [key]: value });
   const mine = Boolean(user && filters.assigneeId === user.id);
   const active = Object.values(filters).some((value) => value !== undefined);
 
@@ -201,7 +203,9 @@ function SortSelect({
   return (
     <Select
       value={value}
-      onValueChange={(next) => onValue(next as TicketsControllerListV1SortBy)}
+      onValueChange={(next) => {
+        if (isKeyOf(SORT_LABEL, next)) onValue(next);
+      }}
     >
       <SelectTrigger
         size="sm"
@@ -221,19 +225,25 @@ function SortSelect({
   );
 }
 
-function FilterSelect({
+function FilterSelect<T extends string>({
   label,
   value,
   options,
   onValue,
 }: {
   label: string;
-  value: string | undefined;
-  options: Record<string, string>;
-  onValue: (value: string) => void;
+  value: T | undefined;
+  options: Readonly<Partial<Record<T, string>>>;
+  /** The option picked, or undefined for All. */
+  onValue: (value: T | undefined) => void;
 }) {
   return (
-    <Select value={value ?? ALL} onValueChange={onValue}>
+    <Select
+      value={value ?? ALL}
+      onValueChange={(next) =>
+        onValue(isKeyOf(options, next) ? next : undefined)
+      }
+    >
       <SelectTrigger size="sm" aria-label={label} className="w-auto gap-2">
         <span className="text-muted-foreground">{label}:</span>
         {/* Named here, not by Radix: its text arrives only once the options
@@ -245,7 +255,7 @@ function FilterSelect({
       </SelectTrigger>
       <SelectContent className="shadow-md">
         <SelectItem value={ALL}>All</SelectItem>
-        {Object.entries(options).map(([key, text]) => (
+        {Object.entries<string | undefined>(options).map(([key, text]) => (
           <SelectItem key={key} value={key}>
             {text}
           </SelectItem>
@@ -260,11 +270,11 @@ function AssigneeFilter({
   onValue,
 }: {
   value: string | undefined;
-  onValue: (value: string) => void;
+  onValue: (value: string | undefined) => void;
 }) {
   // ponytail: the first 100 users; a searchable picker when organizations outgrow it.
   const users = useUserAdminControllerListV1({
-    limit: 100,
+    limit: DEFAULT_SEARCH.MAX_LIMIT,
     sortBy: 'fullName',
     sortOrder: 'ASC',
   });
@@ -286,11 +296,11 @@ function DepartmentFilter({
   onValue,
 }: {
   value: string | undefined;
-  onValue: (value: string) => void;
+  onValue: (value: string | undefined) => void;
 }) {
   // ponytail: the first 100 departments, as for assignees.
   const departments = useDepartmentsControllerListV1({
-    limit: 100,
+    limit: DEFAULT_SEARCH.MAX_LIMIT,
     sortBy: 'name',
     sortOrder: 'ASC',
   });

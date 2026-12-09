@@ -106,7 +106,7 @@ export class TicketRollupJob {
       try {
         // Per tenant rather than one statement over all of them, because the
         // timezone is a literal in the date cast and tenants do not share one.
-        // A handful of statements a day is not a cost worth optimising into a
+        // A handful of statements a day is not a cost worth optimizing into a
         // CASE expression nobody can read.
         ticketRows += await this.rollupTickets(
           organizationId,

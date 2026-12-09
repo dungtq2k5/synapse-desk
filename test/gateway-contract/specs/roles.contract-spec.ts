@@ -8,10 +8,17 @@ import { sign } from 'jsonwebtoken';
 import { OrgStatus } from '@synapsedesk/contracts';
 import { toProtoOrgStatus } from '@synapsedesk/grpc-proto';
 import { API, Session } from '../utils/client';
-import { type Gateway, GATEWAY_ENV, startGateway } from '../utils/gateway';
+import {
+  type Gateway,
+  GATEWAY_ENV,
+  REPO_ROOT,
+  startGateway,
+} from '../utils/gateway';
 import { type Peers, startPeers, TEST_KEYS } from '../utils/peers';
 import { readRunState } from '../utils/run-state';
 import { rowFor } from '../utils/pending';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 describe('roles', () => {
   let gateway: Gateway;
@@ -97,6 +104,51 @@ describe('roles', () => {
       expect(first.status).toBe(200);
       expect(second.body).toEqual(first.body);
       expect(peers.auth.calls('RoleService/ListRoles')).toHaveLength(1);
+    },
+  );
+
+  rowFor('Roles')(
+    '**a role holding a retired code comes back with it, typed and published as a string**',
+    async () => {
+      // ADR 0038: the table keeps retired codes and a role may still hold one.
+      const id = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
+      peers.auth.on('RoleService/GetRole').reply(
+        wireRole(id, {
+          permissionCodes: ['ticket.read.all', 'ticket.retired'],
+        }),
+      );
+
+      const response = await new Session(gateway.baseUrl).get(
+        `${API}/roles/${id}`,
+        headers(['role.read']),
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        data: { permissionCodes: ['ticket.read.all', 'ticket.retired'] },
+      });
+      const schemas = (
+        JSON.parse(
+          readFileSync(join(REPO_ROOT, 'docs/reference/openapi.json'), 'utf8'),
+        ) as {
+          components: {
+            schemas: Record<string, { properties: Record<string, unknown> }>;
+          };
+        }
+      ).components.schemas;
+      expect(schemas.RoleResponseDto.properties.permissionCodes).toMatchObject({
+        type: 'array',
+        items: { type: 'string' },
+      });
+      expect(
+        schemas.RoleResponseDto.properties.permissionCodes,
+      ).not.toHaveProperty('items.enum');
+      expect(schemas.PermissionResponseDto.properties.code).toMatchObject({
+        type: 'string',
+      });
+      expect(schemas.PermissionResponseDto.properties.code).not.toHaveProperty(
+        'enum',
+      );
     },
   );
 

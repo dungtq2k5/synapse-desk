@@ -5,7 +5,7 @@
  * `Role.permissions` is where the tenant-keyed loader gets its first real
  * row: N roles on the SAME tenant resolving it make exactly ONE
  * `RoleService/ListPermissions` call, not N — the property
- * `PermissionCatalogueLoaderConfig` exists for.
+ * `PermissionCatalogLoaderConfig` exists for.
  */
 
 import { status as GrpcStatus } from '@grpc/grpc-js';
@@ -176,7 +176,7 @@ describe('roles and users', () => {
       );
     });
 
-    it('**`Query.permissions` returns the whole catalogue, including retired codes**', async () => {
+    it('**`Query.permissions` returns the whole catalog, including retired codes**', async () => {
       peers.auth.on('RoleService/ListPermissions').reply({
         items: [
           wirePermission('ticket.read'),
@@ -201,7 +201,7 @@ describe('roles and users', () => {
     });
 
     it('**10 roles on one tenant resolving `permissions` make exactly ONE `ListPermissions` call**', async () => {
-      // A tenant of its own: the catalogue loader caches by organization id
+      // A tenant of its own: the catalog loader caches by organization id
       // for an hour, and the `Query.permissions` row above already warmed
       // `ORGANIZATION`'s entry — sharing it here would prove the cache, not
       // the loader's batch-of-one property this row exists to prove.

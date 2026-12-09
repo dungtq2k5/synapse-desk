@@ -9,17 +9,17 @@ import type { RequestContext } from '@synapsedesk/contracts';
 import type { CacheService } from '../../cache/cache.service';
 import {
   CACHE_SCOPES,
-  PERMISSION_CATALOGUE_TTL_SECONDS,
+  PERMISSION_CATALOG_TTL_SECONDS,
 } from '../../config/cache.config';
 import { createLoader } from './loaders.factory';
 import { toPermissionResponseDtos } from '../../../modules/roles/role.mapper';
 import type { PermissionResponseGqlDto } from '../../../modules/roles/dto/graphql/role-response.gql-dto';
 
 /**
- * The permission catalogue loader
+ * The permission catalog loader
  *
  * **Not keyed by permission id — keyed by TENANT, and always a batch of one.**
- * The catalogue is a single list per tenant, so this is a DataLoader used for
+ * The catalog is a single list per tenant, so this is a DataLoader used for
  * its per-request memo rather than for batching: a page of fifty roles each
  * resolving `permissions` makes ONE call, not fifty.
  *
@@ -42,7 +42,7 @@ import type { PermissionResponseGqlDto } from '../../../modules/roles/dto/graphq
  * code leaves up to an hour of editors offering it, and the API refuses the
  * grant regardless.
  */
-export function createPermissionCatalogueLoader(
+export function createPermissionCatalogLoader(
   client: ClientGrpc,
   context: () => RequestContext,
   cache: CacheService,
@@ -56,7 +56,7 @@ export function createPermissionCatalogueLoader(
     async (organizationIds) => {
       const caller = context();
 
-      const catalogue = await cache.wrap(
+      const catalog = await cache.wrap(
         {
           organizationId: caller.organizationId,
           // **Its own scope, not the REST route's.** An earlier version shared
@@ -66,10 +66,10 @@ export function createPermissionCatalogueLoader(
           // while this stores the bare list, so whichever wrote first broke the
           // other. Caught by the e2e test that reads back what REST warmed.
           scope: CACHE_SCOPES.permissionsGraphql,
-          // No params: the catalogue is per-tenant and takes no arguments.
+          // No params: the catalog is per-tenant and takes no arguments.
           params: {},
         },
-        PERMISSION_CATALOGUE_TTL_SECONDS,
+        PERMISSION_CATALOG_TTL_SECONDS,
         async () =>
           toPermissionResponseDtos(
             await firstValueFrom(
@@ -81,7 +81,7 @@ export function createPermissionCatalogueLoader(
       // One entry per requested key, which DataLoader requires. Every key in a
       // request is the same tenant, so this is the same list N times rather than
       // N lists.
-      return organizationIds.map(() => catalogue);
+      return organizationIds.map(() => catalog);
     },
     // No `maxBatchSize`: the batch is bounded by the number of distinct tenants
     // in one request, which is one.

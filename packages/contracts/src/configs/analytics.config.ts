@@ -347,7 +347,7 @@ export const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
  * **One function, called by BOTH analytics services**, because the failure this
  * limit invites is divergence rather than absence: `ai-analytics.service.ts` and
  * `analytics.service.ts` each guard their own `parseRange`, and a window
- * honoured by one and not the other means the history a tenant can see depends
+ * honored by one and not the other means the history a tenant can see depends
  * on which page they opened. Two correct-looking implementations would each
  * pass their own suite.
  *

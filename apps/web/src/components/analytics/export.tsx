@@ -33,17 +33,13 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useDepartments } from '@/components/ticket/use-directory';
-import {
-  longDay,
-  MAX_EXPORT_DAYS,
-  rangeWords,
-  spanDays,
-} from '@/lib/analytics';
+import { longDay, rangeWords, spanDays } from '@/lib/analytics';
 import { clockTime } from '@synapsedesk/client-logic';
 import { useStoredExport } from '@/lib/stored-export';
 import { announce, toastError } from '@/lib/toast';
 import type { AnalyticsFilters } from './frame';
 import { RangePicker } from './range-picker';
+import { MAX_EXPORT_SPAN_DAYS } from '@synapsedesk/contracts';
 
 /** Where a requested export waits while the reader is elsewhere in Analytics. */
 const EXPORT_KEY = 'synapsedesk.analytics-export';
@@ -111,7 +107,7 @@ function ExportDialog({
   const [kind, setKind] = useState<CreateExportDtoKind>('TICKET');
   const [range, setRange] = useState({ from: filters.from, to: filters.to });
   const [department, setDepartment] = useState(filters.department ?? ALL);
-  const longest = Math.min(MAX_EXPORT_DAYS, limit);
+  const longest = Math.min(MAX_EXPORT_SPAN_DAYS, limit);
   const days = spanDays(range.from, range.to);
   const tooLong = days > longest;
   const create = useAnalyticsControllerCreateExportV1();

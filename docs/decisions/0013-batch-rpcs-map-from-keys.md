@@ -16,7 +16,7 @@ return ids.map((id) => byId.get(id) ?? null);
 
 ## Consequences
 
-- **Every DataLoader edge is nullable, for availability rather than for modelling.** A nulled `UserSummary` is a missing name; a nulled non-null field would take its parent with it, and the parent's parent.
+- **Every DataLoader edge is nullable, for availability rather than for modeling.** A nulled `UserSummary` is a missing name; a nulled non-null field would take its parent with it, and the parent's parent.
 - That is only safe because the GraphQL edge types are narrow — see [0014](./0014-narrow-graphql-edge-types.md).
 - The loader key carries the tenant when the id alone does not disambiguate. For most reads the batch RPC is itself tenant-scoped, but that is a property of the RPC, so it is a contract rather than an assumption.
 - Prefer a **flag over a second RPC** (`includeInactive`, defaulting false): one query, one tenant check, one place to get scoping wrong.

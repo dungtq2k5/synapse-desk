@@ -17,6 +17,7 @@ import {
   NotificationPriority,
   quotaCounterKey,
   quotaThresholdEventId,
+  systemContext,
 } from '@synapsedesk/contracts';
 import { readHttpStatusHint } from '@synapsedesk/core';
 import { JetStreamPublisher } from '@synapsedesk/nest-common';
@@ -43,6 +44,11 @@ import {
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
 import { faultInjector } from '@synapsedesk/testing/fault';
 import { expectRpc } from '@synapsedesk/testing/rpc';
+import {
+  packRequestContext,
+  type RecordGenerationRequest,
+} from '@synapsedesk/grpc-proto';
+import { AiLedgerGrpcController } from '../../src/modules/ai-ledger/ai-ledger-grpc.controller';
 
 describe('The AI ledger and quota gate (e2e)', () => {
   // Every injected fault in this file is registered here and restored in an
@@ -206,7 +212,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
 
     it('4. REFUSES to assert on a non-REFUSE surface', async () => {
       // Chat escalates and search degrades. A caller that asserted on those
-      // would turn a product behaviour into an error, so the misuse is loud.
+      // would turn a product behavior into an error, so the misuse is loud.
       await setSpend(BUDGET_MICROS);
 
       await expect(
@@ -591,6 +597,52 @@ describe('The AI ledger and quota gate (e2e)', () => {
     });
   });
 
+  // ------------------------------------------------ the RPC rag-service calls
+
+  describe('recordGeneration, as rag-service sends it', () => {
+    const send = (overrides: Partial<RecordGenerationRequest> = {}) =>
+      fx.moduleRef.get(AiLedgerGrpcController).recordGeneration(
+        {
+          organizationId: tenant.organizationId,
+          purpose: AiGenerationPurpose.CHAT_ANSWER,
+          modelName: GENERATION_MODEL_BY_TIER.FAST,
+          promptTokens: 1_000,
+          completionTokens: 500,
+          latencyMs: 10,
+          status: AiGenerationStatus.SUCCESS,
+          retrievedChunkIds: [],
+          citedChunkIds: [],
+          attachmentCount: 0,
+          ...overrides,
+        },
+        packRequestContext(systemContext(tenant.organizationId)),
+      );
+
+    it('1. **refuses a status this build does not know**, naming the field', async () => {
+      // The status decides billing, so it can't be guessed.
+      const refused = Promise.resolve().then(() =>
+        send({ status: 'REFUNDED' }),
+      );
+      await expectRpc(refused, status.INVALID_ARGUMENT);
+      await expect(refused).rejects.toThrow("in field 'status'");
+      expect(await fx.prisma.aiGeneration.count()).toBe(0);
+    });
+
+    it('2. **records a purpose this build does not know as sent**, logged at error', async () => {
+      // The money is already spent: losing the row would lose the spend.
+      const error = faults.spy(Logger.prototype, 'error');
+
+      send({ purpose: 'TRANSLATE' });
+      await waitForRows(1);
+
+      const row = await fx.prisma.aiGeneration.findFirstOrThrow();
+      expect(row.purpose).toBe('TRANSLATE');
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining("Unknown generation purpose 'TRANSLATE'"),
+      );
+    });
+  });
+
   // ------------------------------------------------------- reconciliation
 
   describe('reconciliation', () => {
@@ -765,7 +817,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
     it('1. fires ONCE per threshold per cycle', async () => {
       // Publish twice, assert one notification. The durable guard is Domain E's
       // `UNIQUE (recipient_id, event_id)`; this one is the local guard that
-      // makes the behaviour true today, while Domain E does not exist.
+      // makes the behavior true today, while Domain E does not exist.
       await setSpend(790_000n);
       await ledger.charge(tenant.organizationId, 20_000n, context());
       await new Promise((resolve) => setTimeout(resolve, 100));

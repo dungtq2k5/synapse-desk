@@ -84,7 +84,7 @@ async function bootstrap() {
 
   // Enable CORS for all origins
   //
-  // **Normalised once**, and the socket decorator reads the same helper — the
+  // **Normalized once**, and the socket decorator reads the same helper — the
   // variable used to be split here and `Set`-ed there, which is how `CORS = *`
   // refused every browser request while allowing every socket handshake.
   //

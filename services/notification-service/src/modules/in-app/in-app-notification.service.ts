@@ -10,6 +10,7 @@ import {
   NOTIFICATION_TYPES,
   EmailContent,
   systemContext,
+  DeliverySkipReason,
 } from '@synapsedesk/contracts';
 import { isUniqueConstraintViolation } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
@@ -24,7 +25,10 @@ import { EmailService } from '../email/email.service';
 import { ReplyAddressService } from '../email/reply-address.service';
 import { DeliveryRecorder } from '../deliveries/delivery-recorder.service';
 import { PreferenceResolver } from '../preferences/preference-resolver.service';
-import { NotificationRealtimePublisher } from '../realtime/notification-realtime.publisher';
+import {
+  NotificationRealtimePublisher,
+  type PersistOutcome,
+} from '../realtime/notification-realtime.publisher';
 
 /** What one delivery attempt did, for the log and the tests. */
 export type DeliveryOutcome = {
@@ -768,7 +772,7 @@ export class InAppNotificationService {
   private async skipPush(
     command: CreateInAppNotificationCommand,
     { notificationId }: Notified,
-    reason: string,
+    reason: DeliverySkipReason,
   ): Promise<void> {
     await this.deliveries.recordSkipped(
       notificationId,
@@ -781,7 +785,7 @@ export class InAppNotificationService {
   private async skipEmail(
     command: CreateInAppNotificationCommand,
     recipient: Recipient,
-    reason: string,
+    reason: DeliverySkipReason,
   ): Promise<void> {
     await this.deliveries.recordSkipped(
       await this.notificationIdFor(command, recipient.userId),
@@ -816,11 +820,6 @@ export class InAppNotificationService {
     return this.prisma.scoped(systemContext(command.organizationId));
   }
 }
-
-type PersistOutcome = {
-  kind: 'created' | 'grouped' | 'duplicate';
-  notificationId: string | null;
-};
 
 /** For a log line that says what was tried, not just that nothing matched. */
 function describeAudience(audience: NotificationAudience): string {

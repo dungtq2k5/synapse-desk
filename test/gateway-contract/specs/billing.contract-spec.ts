@@ -209,7 +209,7 @@ describe('billing', () => {
   );
 
   rowFor('Billing')(
-    '**`listPlans` returns the tenant-visible catalogue with prices**',
+    '**`listPlans` returns the tenant-visible catalog with prices**',
     async () => {
       peers.auth.on('BillingService/ListTenantPlans').reply({
         items: [

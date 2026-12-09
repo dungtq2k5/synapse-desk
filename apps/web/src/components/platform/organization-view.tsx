@@ -37,6 +37,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { aiMoney } from '@/lib/billing';
+import { tierWords } from '@/lib/tier';
 import { absoluteTime, dayDate, fileSize } from '@synapsedesk/client-logic';
 import {
   consequence,
@@ -57,7 +58,6 @@ import {
   StatusDialog,
 } from './organization-dialogs';
 import { AssignPlanDialog, ReleasePlanDialog } from './plan-assignment-dialogs';
-import { tier } from './plans-view';
 import { recentActs } from './recent-acts';
 
 type Dialog =
@@ -379,7 +379,7 @@ function PlanAndLimits({
           ['Document storage', fileSize(organization.maxStorageBytes)],
           [
             'AI allowance',
-            `${aiMoney(organization.monthlyAiTokenBudget, 'en-US')} a month, ${tier(data.aiModelTier)} model`,
+            `${aiMoney(organization.monthlyAiTokenBudget, 'en-US')} a month, ${tierWords(data.aiModelTier)} model`,
           ],
           ['Analytics ranges', `up to ${organization.analyticsRangeDays} days`],
           ['Billing cycle started', dayDate(organization.billingCycleStart)],

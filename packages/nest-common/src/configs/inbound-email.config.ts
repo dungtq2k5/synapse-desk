@@ -37,9 +37,9 @@ const INBOUND_TOKEN_BYTES = 16;
  * **Hex, not `generateSecureToken()`**. That helper produces 43
  * `base64url` characters, which does not fit `organizations.inbound_token` and,
  * far worse, is CASE-SENSITIVE: local-part case is preserved in theory and
- * normalised by plenty of real mail systems in practice, so one hop lowercasing
+ * normalized by plenty of real mail systems in practice, so one hop lowercasing
  * the address would unroute that tenant permanently — indistinguishable from
- * nobody emailing them. Hex is single-case, so a normalising hop is a no-op.
+ * nobody emailing them. Hex is single-case, so a normalizing hop is a no-op.
  */
 export function generateInboundToken(): string {
   return randomBytes(INBOUND_TOKEN_BYTES).toString('hex');
@@ -70,7 +70,7 @@ export type InboundAddress = {
  * nobody could route, which happens constantly and must cost a log line rather
  * than an exception.
  *
- * Case is normalised before matching, for the reason
+ * Case is normalized before matching, for the reason
  * {@link generateInboundToken} explains: a hop that lowercases the local part
  * must not change the answer.
  */

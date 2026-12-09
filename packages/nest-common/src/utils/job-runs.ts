@@ -191,7 +191,7 @@ export class JobRunRecorder {
  * **Every row, unfiltered.** The caller decides what is stale, because the
  * check has to be told which jobs it EXPECTS: a job that has never run has no
  * row at all, and a reader that only looks at what it finds reports nothing
- * wrong. That is the exact failure this table exists to catch, so the judgement
+ * wrong. That is the exact failure this table exists to catch, so the judgment
  * lives in `checkStaleness` where the expected list is passed in explicitly.
  *
  * No tenant scoping: these jobs sweep across every tenant, so "did the rollup

@@ -191,7 +191,7 @@ message ListUsersRequest {
   optional string role_id = 3;
   optional bool is_locked = 4;
 
-  // Honoured only when the caller holds user.delete -- checked at the gateway.
+  // Honored only when the caller holds user.delete -- checked at the gateway.
   bool include_deleted = 5;
 }
 
@@ -251,7 +251,7 @@ message LockUserRequest {
   // Stored in the audit metadata and quoted in the email to the user. Required:
   // "why is this account locked?" is asked months later, by someone else.
   string reason = 2;
-  // **Absent means INDEFINITE** -- the existing behaviour, unchanged. Supplied, it must be in the FUTURE: a past value would lock and
+  // **Absent means INDEFINITE** -- the existing behavior, unchanged. Supplied, it must be in the FUTURE: a past value would lock and
   // instantly unlock, which the database accepts and nobody understands. The
   // gateway rejects that; this service re-checks, because the gateway is not
   // the only possible caller.

@@ -21,6 +21,7 @@ import {
 import { requestIp } from '../utils/client-ip';
 import { isSocketFrame } from '../utils/socket-frame.util';
 import { formatErrorMsg, sha256Hex } from '@synapsedesk/nest-common';
+import { JWT_ALGORITHM } from '@synapsedesk/contracts';
 
 /**
  * Routes requests to ONE tier set instead of all of them.
@@ -152,7 +153,7 @@ export class SmartThrottlerGuard extends ThrottlerGuard {
 
     try {
       const payload = verify(token, this.accessPublicKey, {
-        algorithms: ['RS256'],
+        algorithms: [JWT_ALGORITHM],
       });
 
       return typeof payload === 'object' && typeof payload.sub === 'string'

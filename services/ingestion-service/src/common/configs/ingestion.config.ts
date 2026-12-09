@@ -1,3 +1,5 @@
+import { AiGenerationPurpose } from '@synapsedesk/contracts';
+
 /** @file This service's own ingestion vocabulary — not shared, not persisted. */
 
 /**
@@ -43,3 +45,13 @@ export const INGESTION_OUTCOMES = {
 
 export type IngestionOutcome =
   (typeof INGESTION_OUTCOMES)[keyof typeof INGESTION_OUTCOMES];
+
+/**
+ * The purposes that ANSWER a question: the only ones an empty retrieval means
+ * anything for. An embedding retrieves nothing by definition, and a
+ * classification retrieves nothing on purpose.
+ */
+export const ANSWERING_PURPOSES: readonly AiGenerationPurpose[] = [
+  AiGenerationPurpose.CHAT_ANSWER,
+  AiGenerationPurpose.DRAFT,
+];

@@ -280,7 +280,7 @@ describe('B Notifications at the HTTP boundary (e2e)', () => {
       expect(res.status).toBe(404);
     });
 
-    it('15. Rejects a non-uuid id before dialling the service', async () => {
+    it('15. Rejects a non-uuid id before dialing the service', async () => {
       const res = await authenticatedAgent(fx.app).post(
         `${API}/notifications/not-a-uuid/read`,
       );
@@ -299,7 +299,7 @@ describe('B Notifications at the HTTP boundary (e2e)', () => {
   });
 
   describe('preferences', () => {
-    it('17. Returns the resolved catalogue with its SOURCE', async () => {
+    it('17. Returns the resolved catalog with its SOURCE', async () => {
       // `source` is what lets the UI show "inherited" rather than pretending
       // every value was chosen.
       fx.stubs.notification.listPreferences.mockReturnValue(

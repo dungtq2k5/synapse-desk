@@ -10,6 +10,7 @@ import {
   STRIPE_DUNNING_EVENTS,
   STRIPE_ENTITLEMENT_EVENTS,
   STRIPE_STATUS_TO_ORG_STATUS,
+  PLAN_GRANT_FIELDS,
 } from '@synapsedesk/contracts';
 import { isUniqueConstraintViolation } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
@@ -134,7 +135,7 @@ export class EntitlementWriterService {
     if (!organization) {
       // **Left with `organization_id = NULL`, not dropped.** Checkout can
       // complete before onboarding does, so an unresolvable customer is a
-      // timing artefact rather than an error — and losing the event loses
+      // timing artifact rather than an error — and losing the event loses
       // money, because nothing else will ever tell us that subscription
       // exists.
       this.logger.warn(
@@ -163,7 +164,7 @@ export class EntitlementWriterService {
       // **A deliberate policy about one tenant, not an ordering fact about the
       // transport** — which is why it is its own status rather than another
       // `SKIPPED_STALE`. A Super Admin granted this workspace something
-      // off-catalogue; re-deriving from the price on the next renewal would
+      // off-catalog; re-deriving from the price on the next renewal would
       // revert it silently, and the monotonic guard cannot see the difference
       // because a manual edit carries no Stripe `created` timestamp.
       //
@@ -320,7 +321,12 @@ export class EntitlementWriterService {
     // case: it announces once rather than staying silent forever.
     if (!before) return true;
 
-    return GRANT_COLUMNS.some(
+    // Only the grants a tenant would notice moving: `planId`,
+    // `stripeSubscriptionId`, `billingCycleStart` and `status` are left out,
+    // because a renewal moves the cycle on every invoice and "your limits
+    // changed" for a rolled billing period is noise. Compared as strings so a
+    // `bigint` and a `number` holding the same value don't read as a change.
+    return PLAN_GRANT_FIELDS.some(
       (column) => String(before[column]) !== String(entitlements[column]),
     );
   }
@@ -386,9 +392,9 @@ export class EntitlementWriterService {
   ): OrgStatus | undefined {
     if (eventType === 'customer.subscription.deleted') {
       // Deletion is terminal regardless of the status the object carries —
-      // Stripe reports a cancelled subscription's status as `canceled`, but
+      // Stripe reports a canceled subscription's status as `canceled`, but
       // reading the event type directly means a future status value cannot
-      // silently leave a cancelled tenant ACTIVE.
+      // silently leave a canceled tenant ACTIVE.
       return OrgStatus.FROZEN;
     }
 
@@ -505,26 +511,6 @@ export class EntitlementWriterService {
     return { status, billingEventId };
   }
 }
-
-/**
- * The grants a tenant would notice moving.
- *
- * `planId`, `stripeSubscriptionId`, `billingCycleStart` and `status` are
- * deliberately absent: a renewal moves the cycle on every invoice, and
- * announcing "your limits changed" because the billing period rolled is exactly
- * the noise this list exists to prevent. Compared as strings so a `bigint` and
- * a `number` holding the same value do not read as a change.
- */
-const GRANT_COLUMNS = [
-  'maxAgentSeats',
-  'maxStorageBytes',
-  'monthlyAiTokenBudget',
-  'aiModelTier',
-  'maxDocumentBytes',
-  'maxAttachmentBytes',
-  'maxDocumentUploads',
-  'maxAnalyticsRangeDays',
-] as const satisfies readonly (keyof PlanEntitlements)[];
 
 /**
  * The events that carry a FAILED PAYMENT, handled by their own consumer.

@@ -84,7 +84,6 @@ import {
 } from './document-actions';
 import { ReplaceDialog } from './replace-dialog';
 import {
-  ALL,
   Empty,
   FilterSelect,
   Pagination,
@@ -94,6 +93,7 @@ import {
 import { UploadButton } from './upload-dialog';
 import { useDocumentLive } from './use-document-live';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 const PAGE = 8;
 /** How often a list with work in flight looks again. */
@@ -141,7 +141,7 @@ export function DocumentsView() {
     query: { enabled: readable },
   });
   const flags = useDocumentsControllerListFlagsV1(
-    { limit: 100 },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT },
     { query: { enabled: readable } },
   );
   const flagCounts = useMemo(() => {
@@ -425,8 +425,8 @@ function Toolbar({
     return () => globalThis.clearTimeout(timer);
   }, [search, filters, onChange]);
 
-  const set = <K extends keyof Filters>(key: K, value: string) =>
-    onChange({ ...filters, [key]: value === ALL ? undefined : value });
+  const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
+    onChange({ ...filters, [key]: value });
   const chosen = [
     filters.status,
     filters.departmentId,

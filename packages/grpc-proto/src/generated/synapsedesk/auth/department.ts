@@ -37,7 +37,7 @@ export interface ListDepartmentsRequest {
     | PageRequest
     | undefined;
   /**
-   * Honoured only when the caller holds department.delete — the gateway checks
+   * Honored only when the caller holds department.delete — the gateway checks
    * that; this service trusts the flag it is handed.
    */
   includeDeleted: boolean;

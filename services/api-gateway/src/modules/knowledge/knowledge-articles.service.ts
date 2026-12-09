@@ -18,7 +18,7 @@ import {
 } from './dto/rest/knowledge-article-response.dto';
 
 /**
- * The help centre, mapped for REST.
+ * The help center, mapped for REST.
  *
  * Separate from `KnowledgeService`, which owns `search` and `ask`: those reach
  * `rag-service` and these reach `ingestion-service`. The two share a URL prefix

@@ -151,7 +151,7 @@ export class AuditPublisher {
     const command: RecordAuditCommand = {
       action: event.action,
       // `!== undefined` rather than `??`: null is a MEANINGFUL override here
-      // (platform acts record no tenant), and `??` would discard it in favour
+      // (platform acts record no tenant), and `??` would discard it in favor
       // of the actor's own organization.
       //
       // **`??` produces the same value, and the reason is enforced.** Platform

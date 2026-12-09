@@ -29,6 +29,7 @@ import { andList } from '@synapsedesk/client-logic';
 import { changeLines, overLimitLine } from '@/lib/platform';
 import { ReasonField } from './fields';
 import { awaitNewAct } from './recent-acts';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 type Subject = { id: string; name: string };
 
@@ -109,7 +110,12 @@ export function AssignPlanDialog({
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const plans = usePlatformControllerListPlansV1(
-    { limit: 100, includeInactive: true, sortBy: 'name', sortOrder: 'ASC' },
+    {
+      limit: DEFAULT_SEARCH.MAX_LIMIT,
+      includeInactive: true,
+      sortBy: 'name',
+      sortOrder: 'ASC',
+    },
     { query: { enabled: open } },
   );
   const negotiated = (plans.data?.data?.items ?? []).filter(

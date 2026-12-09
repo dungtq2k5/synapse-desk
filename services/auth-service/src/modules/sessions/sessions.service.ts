@@ -26,7 +26,7 @@ import { RevokedSessions } from './revoked-sessions';
 import { Prisma } from '../../generated/prisma/client';
 
 /**
- * What counts as a session a human would recognise.
+ * What counts as a session a human would recognize.
  *
  * Spent rotation rows are RETAINED deliberately (RDM): presenting an
  * already-rotated token is evidence of theft, and deleting the row would make

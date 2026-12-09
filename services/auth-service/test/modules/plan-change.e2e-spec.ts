@@ -143,7 +143,7 @@ describe('Plan change (e2e)', () => {
 
     // **The `api` GETTER is stubbed, not the client.** `.env.test` carries no
     // Stripe secret, so `StripeService.api` refuses with "billing is not
-    // configured" — which is the correct production behaviour and makes the
+    // configured" — which is the correct production behavior and makes the
     // real client unavailable here. Every assertion in this file is about what
     // we ASK Stripe rather than what it answers.
     retrieve = jest.fn();
@@ -294,9 +294,9 @@ describe('Plan change (e2e)', () => {
 
   describe('The four refusals, before Stripe is touched', () => {
     it('6. Refuses a PINNED tenant', async () => {
-      // A Super Admin granted this workspace something off-catalogue, and the
+      // A Super Admin granted this workspace something off-catalog, and the
       // webhook already refuses to overwrite it (`SKIPPED_PINNED`). Letting the
-      // tenant self-serve onto a catalogue plan would discard the negotiated
+      // tenant self-serve onto a catalog plan would discard the negotiated
       // grant through the front door while the back door is bolted.
       const t = await subscribedTenant({ entitlementsPinned: true });
       const starter = await planNamed('Starter');
@@ -342,7 +342,7 @@ describe('Plan change (e2e)', () => {
       );
     });
 
-    it('8. A RETIRED plan is absent from the catalogue AND refused by the endpoint', async () => {
+    it('8. A RETIRED plan is absent from the catalog AND refused by the endpoint', async () => {
       // One definition of "joinable", used by the list and by the gate — or the
       // UI offers a plan the endpoint rejects and the tenant reads a refusal as
       // a bug. Retired stays readable for the tenants already on it.
@@ -428,9 +428,9 @@ describe('Plan change (e2e)', () => {
     });
   });
 
-  // ------------------------------------------------------- the public catalogue
+  // ------------------------------------------------------- the public catalog
 
-  describe('The public catalogue: what anyone can get', () => {
+  describe('The public catalog: what anyone can get', () => {
     /** A negotiated plan the platform assigns: no Stripe product, no price. */
     const negotiated = () =>
       fx.prisma.subscriptionPlan.create({

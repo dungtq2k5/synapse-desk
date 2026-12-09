@@ -13,7 +13,7 @@ import { AuthReferenceService } from '../../src/modules/auth-client/auth-referen
 /**
  * The AI rollup.
  *
- * **This one is not an optimisation, it is the only durable record.**
+ * **This one is not an optimization, it is the only durable record.**
  * `ai_generations` is retention-rolled (RDM Table 29), so every figure here
  * becomes unrecoverable the moment retention runs over the same window — which
  * makes test 14, the under-reporting one, the most consequential test in the

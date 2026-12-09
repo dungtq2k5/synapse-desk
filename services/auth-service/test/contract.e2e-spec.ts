@@ -23,6 +23,7 @@ import {
   OPS_PACKAGE_NAMES,
   OPS_PROTO_PATHS,
   READINESS_SERVICE,
+  packRequestContext,
 } from '@synapsedesk/grpc-proto';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { AppModule } from '../src/app.module';
@@ -36,8 +37,8 @@ import { AppModule } from '../src/app.module';
  * disagree on the wire."* Here both ends are real.
  *
  * **What it asserts.** For each RPC: the method is REACHABLE (not
- * `UNIMPLEMENTED`), the request SERIALISES, and the reply — message or gRPC
- * error — DESERIALISES. It does not care whether the business logic succeeded;
+ * `UNIMPLEMENTED`), the request SERIALIZES, and the reply — message or gRPC
+ * error — DESERIALIZES. It does not care whether the business logic succeeded;
  * a `NOT_FOUND` for an empty request means the request crossed the wire, was
  * decoded, reached a handler, and the answer came back decoded.
  *
@@ -70,7 +71,7 @@ describe('gRPC wire contract (e2e)', () => {
    * Calls one RPC with an empty request and reports what came back.
    *
    * Empty is valid for EVERY message: proto3 has no required fields, and
-   * `defaults: true` materialises the zero value for each one. So this
+   * `defaults: true` materializes the zero value for each one. So this
    * exercises the encode/decode path without needing a fixture per RPC — which
    * is what keeps the list proto-driven.
    */
@@ -89,9 +90,10 @@ describe('gRPC wire contract (e2e)', () => {
     ) => void;
 
     return new Promise((resolve) => {
-      const metadata = new Metadata();
-      metadata.set('ip_address', '203.0.113.1');
-      metadata.set('user_agent', 'contract-test');
+      const metadata = packRequestContext({
+        ip: '203.0.113.1',
+        userAgent: 'contract-test',
+      });
 
       // Without this, a single hung stub blocks the whole sweep — 60+ RPCs
       // across six `it()` blocks — with nothing but jest's own 120s timeout to
@@ -222,12 +224,12 @@ describe('gRPC wire contract (e2e)', () => {
   );
 
   it(
-    'EVERY reply decodes — no serialisation mismatch between the peers',
+    'EVERY reply decodes — no serialization mismatch between the peers',
     async () => {
       // The other half. A reply that cannot be decoded surfaces as INTERNAL with
       // a message from the protobuf layer rather than from any handler, so those
       // are the ones worth separating out: a business `INTERNAL` says something
-      // threw, a serialisation one says the two ends disagree about the shape.
+      // threw, a serialization one says the two ends disagree about the shape.
       const undecodable: string[] = [];
 
       for (const rpc of rpcs) {
@@ -299,8 +301,8 @@ describe('gRPC wire contract (e2e)', () => {
       // gateway answers 500 where it should answer 401.
       //
       // Not exploitable today: the gateway's own guards refuse an unauthenticated
-      // caller long before the RPC is dialled, so nothing reaches these handlers
-      // without an identity in practice. It is a defence-in-depth gap and a
+      // caller long before the RPC is dialed, so nothing reaches these handlers
+      // without an identity in practice. It is a defense-in-depth gap and a
       // consistency one — two RPCs answering the same malformed request with
       // different statuses is the kind of thing that costs an afternoon later.
       //
@@ -343,9 +345,10 @@ describe('gRPC wire contract (e2e)', () => {
         callback: (error: (Error & { code?: number }) | null) => void,
       ) => void;
 
-      const metadata = new Metadata();
-      metadata.set('ip_address', '203.0.113.1');
-      metadata.set('user_agent', 'contract-test');
+      const metadata = packRequestContext({
+        ip: '203.0.113.1',
+        userAgent: 'contract-test',
+      });
 
       fn.call(client, {}, metadata, (error) => resolve({ code: error?.code }));
     });

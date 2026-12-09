@@ -209,7 +209,7 @@ export class DocumentChunkerService {
  * Moves a stranded sentence terminator back onto the chunk it belongs to —
  * The length-bounded second pass.
  *
- * **The one behaviour the library swap lost.** `RecursiveCharacterTextSplitter`
+ * **The one behavior the library swap lost.** `RecursiveCharacterTextSplitter`
  * splits with a LOOKAHEAD, so a separator lands at the start of the *following*
  * chunk:
  *

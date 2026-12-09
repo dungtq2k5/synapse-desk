@@ -4,10 +4,13 @@ import {
   usersControllerConfirmAvatarV1,
   usersControllerDeleteAvatarV1,
   usersControllerPresignAvatarV1,
-  type PresignAvatarDtoContentType,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
-import { AVATAR_MIME_TYPES, MAX_AVATAR_BYTES } from '@synapsedesk/contracts';
+import {
+  AVATAR_MIME_TYPES,
+  MAX_AVATAR_BYTES,
+  isAvatarMimeType,
+} from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { CircleAlertIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
@@ -54,16 +57,15 @@ export function ProfilePhoto({ user }: { user: UserResponseDto }) {
 
   const upload = async (file: File) => {
     setProblem(null);
-    if (!(AVATAR_MIME_TYPES as readonly string[]).includes(file.type)) {
-      return setProblem('failed');
-    }
+    const contentType = file.type;
+    if (!isAvatarMimeType(contentType)) return setProblem('failed');
     if (file.size > MAX_AVATAR_BYTES) return setProblem('too-large');
 
     setPreview(URL.createObjectURL(file));
     setProgress(0);
     try {
       const signed = await usersControllerPresignAvatarV1({
-        contentType: file.type as PresignAvatarDtoContentType,
+        contentType,
         sizeBytes: file.size,
         fileName: file.name,
       });
@@ -129,7 +131,7 @@ export function ProfilePhoto({ user }: { user: UserResponseDto }) {
             )}
           </div>
           <p className="text-sm text-muted-foreground">
-            JPEG, PNG or WebP, up to 2 MB.
+            {`JPEG, PNG or WebP, up to ${MAX_AVATAR_BYTES / 1024 / 1024} MB.`}
           </p>
           {uploading && (
             <div className="flex flex-col gap-1.5">
@@ -161,7 +163,9 @@ export function ProfilePhoto({ user }: { user: UserResponseDto }) {
         <Alert variant="destructive" role="alert">
           <CircleAlertIcon />
           <AlertTitle>That photo is too large</AlertTitle>
-          <AlertDescription>Choose an image up to 2 MB.</AlertDescription>
+          <AlertDescription>
+            {`Choose an image up to ${MAX_AVATAR_BYTES / 1024 / 1024} MB.`}
+          </AlertDescription>
         </Alert>
       )}
       {problem === 'failed' && (

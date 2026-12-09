@@ -24,8 +24,7 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { STATUS_LABEL, type StatusMove } from '@synapsedesk/client-logic';
-
-const REASON_MAX = 500;
+import { MAX_STATUS_CHANGE_REASON_LENGTH } from '@synapsedesk/contracts';
 
 /** Each route's call; every one answers with the ticket. */
 const CALL: Record<
@@ -82,7 +81,7 @@ export function StatusDialog({
 
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!move || reason.length > REASON_MAX) return;
+    if (!move || reason.length > MAX_STATUS_CHANGE_REASON_LENGTH) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -128,7 +127,10 @@ export function StatusDialog({
               id="status-reason"
               label="Reason (optional)"
               description="Shown in the ticket’s history."
-              count={{ length: reason.length, max: REASON_MAX }}
+              count={{
+                length: reason.length,
+                max: MAX_STATUS_CHANGE_REASON_LENGTH,
+              }}
             >
               {(aria) => (
                 <Textarea
@@ -140,7 +142,9 @@ export function StatusDialog({
                   disabled={busy}
                   onChange={(event) => setReason(event.target.value)}
                   {...aria}
-                  aria-invalid={reason.length > REASON_MAX || undefined}
+                  aria-invalid={
+                    reason.length > MAX_STATUS_CHANGE_REASON_LENGTH || undefined
+                  }
                 />
               )}
             </Field>
@@ -152,7 +156,9 @@ export function StatusDialog({
               </DialogClose>
               <Button
                 type="submit"
-                disabled={busy || reason.length > REASON_MAX}
+                disabled={
+                  busy || reason.length > MAX_STATUS_CHANGE_REASON_LENGTH
+                }
               >
                 {busy ? move.busy : move.confirm}
               </Button>

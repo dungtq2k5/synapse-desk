@@ -208,7 +208,7 @@ describe('Preferences and quiet hours (e2e)', () => {
     });
   });
 
-  describe('the settings catalogue', () => {
+  describe('the settings catalog', () => {
     it('5. Returns every (type, channel) pair RESOLVED, not the stored rows', async () => {
       // A settings screen built from stored rows shows a new user an empty
       // page, which reads as "notifications are off".

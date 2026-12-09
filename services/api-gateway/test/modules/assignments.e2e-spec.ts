@@ -207,7 +207,7 @@ describe('Assignment at the HTTP boundary (e2e)', () => {
 
     it('3. sends the SAME request shape as assign', async () => {
       // The two routes differ only in who may call them. If their payloads ever
-      // diverge, one of them stops honouring the ledger invariant.
+      // diverge, one of them stops honoring the ledger invariant.
       fx.stubs.assignment.reassignTicket.mockReturnValue(of(wireAssignment()));
       fx.stubs.assignment.assignTicket.mockReturnValue(of(wireAssignment()));
 

@@ -31,11 +31,13 @@ import type {
   AiStreamDonePayload,
   AiStreamErrorPayload,
   ConnectionRefusedCode,
+  ConnectionRefusedPayload,
   FrameAnswerStatus,
   MessageSendAckPayload,
   OrgStatus,
   TicketJoinedPayload,
   TypingPayload,
+  UnreadCountPayload,
 } from '@synapsedesk/contracts';
 import { CitationResponseDto } from '../../tickets/dto/rest/message-response.dto';
 import { PresenceState } from '../realtime.config';
@@ -48,7 +50,7 @@ export class ConnectionReadyPayloadDto {
 }
 
 /** `connection:refused` — why the socket is about to be disconnected. */
-export class ConnectionRefusedPayloadDto {
+export class ConnectionRefusedPayloadDto implements ConnectionRefusedPayload {
   code!: ConnectionRefusedCode;
   /**
    * With `ORGANIZATION_UNAVAILABLE`: the organization's status (`FROZEN`).
@@ -152,7 +154,7 @@ export class AiStreamErrorPayloadDto implements AiStreamErrorPayload {
  * arguably should be: changing the envelope is a client-visible wire change, and
  * a typing pass is the wrong place to make one silently.
  */
-export class UnreadCountPayloadDto {
+export class UnreadCountPayloadDto implements UnreadCountPayload {
   count!: number;
   /**
    * When the database counted it (ISO 8601). A client keeps the newest count

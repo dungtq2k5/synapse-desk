@@ -59,7 +59,7 @@ export function createNatsTransport(configService: ConfigService): NatsOptions {
       // and the default's fallback was quietly doing the work. Tightening the
       // return type to `NatsOptions` is what surfaced it. Rather than fix the
       // key and lose the fallback, the pair is gone — the defaults were what
-      // was running all along, and they are the better behaviour.
+      // was running all along, and they are the better behavior.
     },
   };
 }

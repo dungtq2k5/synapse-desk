@@ -5,7 +5,7 @@ the unparseable review, the bounds-checked `[n]` markers). What was missing is
 the sweep: **one set of hostile responses fired at every generation RPC.**
 
 Why the sweep is worth more than the six unit tests it overlaps. The current
-behaviour is correct because six independent decisions each happened to be
+behavior is correct because six independent decisions each happened to be
 right — not because a rule is enforced anywhere. The seventh parse site will be
 written by someone who has read none of them, and the failure will not look like
 a parse bug: it will look like a 500 on one surface, in one tenant, for one

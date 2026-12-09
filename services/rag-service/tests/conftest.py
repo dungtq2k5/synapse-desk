@@ -316,7 +316,7 @@ def tenant_b() -> Tenant:
 
 
 class FakeEmbeddingClient:
-    """HONOURS the embedding contract
+    """HONORS the embedding contract
 
     A permissive fake would make every test here pass while production stayed
     broken in exactly the way the test claimed to cover. So this keeps the
@@ -481,7 +481,7 @@ class ScriptedGenerator:
         #: Added when Layer 2 stopped having one possible answer: the fused
         #: classification can reply GREETING, FACTUAL or
         #: INJECTION, and a fake that always says FACTUAL cannot exercise the
-        #: other two. Empty means the old behaviour.
+        #: other two. Empty means the old behavior.
         self.answers: list[str] = []
         #: Every prompt as given, parts included. `calls` keeps only the text,
         #: which cannot answer "did the file go?".

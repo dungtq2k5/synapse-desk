@@ -11,7 +11,6 @@ import { MailIcon, SendIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import {
-  ALL,
   Empty,
   FilterSelect,
   Pagination,
@@ -140,11 +139,7 @@ export function InvitationsView() {
           value={status}
           options={STATUSES}
           onValue={(value) => {
-            setStatus(
-              value === ALL
-                ? undefined
-                : (value as InvitationsControllerListV1Status),
-            );
+            setStatus(value);
             setPage(1);
           }}
         />

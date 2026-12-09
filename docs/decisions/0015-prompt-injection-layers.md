@@ -15,7 +15,7 @@ Three layers. Layer A is a multilingual regex pass. Layer B is a model check. La
 
 ## Why
 
-- **The local ONNX classifier was measured and does not work here.** It was removed rather than left dormant — a disabled code path with a 1.4 GB conditional build stage is maintenance surface for a defence measurement says cannot serve this corpus.
+- **The local ONNX classifier was measured and does not work here.** It was removed rather than left dormant — a disabled code path with a 1.4 GB conditional build stage is maintenance surface for a defense measurement says cannot serve this corpus.
 - **The two obvious replacements fail the same way.** `llm-guard`'s `PromptInjection` scanner defaults to the same weights just rejected, with the same `en` tag and the same false refusals, behind a library that pulls in a large transformer stack.
 - **A decision model replaces the LLM check only where it's measured to refuse no more real questions and miss no more injections.** `eval/injection_eval.py` measures any classifier over `eval/injection_set.yaml` (400 items in four languages), and `eval/followup_eval.py` measures how often a short reply to the assistant reads as a greeting. On `Ask` and `Draft`, `gemini-decision-1` matched the LLM check with no errors, at lower cost and latency. On `Chat`, no decision model held with history (real questions refused), and a bare message misread replies like "yes" as greetings, so `Chat` keeps the fused LLM check. On Ollama, no decision model stays loaded beside the generation and embedding models on the target GPU, so a check on every request swaps models and times out.
 - **A threshold is measured per model,** never shared: a decision model's probability measures concentration, not calibrated correctness.

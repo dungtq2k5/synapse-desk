@@ -90,7 +90,7 @@ export enum InboundOutcome {
  * one instance, one peer, because that field is also the `peer` label on the
  * latency metric and the name a 504 reports. This adapter calls three services
  * across five stubs, so it composes three of these rather than extending the
- * base class once and mislabelling every measurement it takes.
+ * base class once and mislabeling every measurement it takes.
  *
  * What it buys is the reason not to hand-roll the calls: the shared deadline
  * (an unbounded call from a webhook is a hung request holding a socket the

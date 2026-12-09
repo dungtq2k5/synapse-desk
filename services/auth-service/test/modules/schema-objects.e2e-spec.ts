@@ -89,7 +89,7 @@ describe('Schema objects are not seeding (e2e)', () => {
     await fx.close();
   });
 
-  it('**1. the hook does NOT apply the DDL — the relocation, behaviourally**', async () => {
+  it('**1. the hook does NOT apply the DDL — the relocation, behaviorally**', async () => {
     // The inverse of what this test asserted before ADR 0043, and the only
     // direct proof that the move happened. A hook that still applied would
     // leave `missingIndexes` empty here and nothing else in the tree would

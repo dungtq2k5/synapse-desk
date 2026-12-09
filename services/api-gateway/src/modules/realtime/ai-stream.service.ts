@@ -252,7 +252,7 @@ export class AiStreamService implements OnModuleInit {
    *
    * **A stream this socket does not own is IGNORED**, not refused — the map is
    * per-socket, so an id belonging to somebody else simply is not in it. That is
-   * and the failure it prevents is one socket cancelling another
+   * and the failure it prevents is one socket canceling another
    * user's generation by guessing a uuid.
    */
   cancel(client: Socket, streamId: string): boolean {

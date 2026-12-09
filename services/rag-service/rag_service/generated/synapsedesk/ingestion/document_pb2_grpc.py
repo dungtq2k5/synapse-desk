@@ -297,7 +297,7 @@ class DocumentServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def ListKnowledgeArticles(self, request, context):
-        """The end-user help centre over the same corpus. On this service for the
+        """The end-user help center over the same corpus. On this service for the
         reason the flag and job RPCs are: one database, one client, one health
         entry.
         """

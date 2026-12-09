@@ -48,7 +48,7 @@ async function tenantCount(): Promise<number> {
   try {
     // **Tenants, not "any row".** The seeder's whole product is a tenant with
     // an admin, departments and tickets; a database holding only the plan
-    // catalogue a service writes at boot would pass a `count() > 0` check and
+    // catalog a service writes at boot would pass a `count() > 0` check and
     // fail every assertion that matters.
     return await prisma.organization.count({ where: { deletedAt: null } });
   } finally {

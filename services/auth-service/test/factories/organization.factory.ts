@@ -32,7 +32,7 @@ export function buildOrganization(
     slug,
     // ACTIVE rather than the real registration default of PENDING_ONBOARDING:
     // most tests are about something else entirely, and PENDING_ONBOARDING is a
-    // state whose own behaviour a handful of tests assert deliberately. A
+    // state whose own behavior a handful of tests assert deliberately. A
     // default that quietly changes what half the suite exercises is worse than
     // one that requires those few tests to say what they mean.
     status: OrgStatus.ACTIVE,

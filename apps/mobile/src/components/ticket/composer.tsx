@@ -40,7 +40,7 @@ export function Composer({
   const files = useAttachments(presign);
   const attach = useAttachPicker(files);
   const typing = useRef(false);
-  const signalled = useRef(0);
+  const signaled = useRef(0);
   const idle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const stopTyping = () => {
@@ -57,12 +57,9 @@ export function Composer({
   const change = (value: string) => {
     setContent(value);
     if (!value) return stopTyping();
-    if (
-      !typing.current ||
-      Date.now() - signalled.current >= TYPING_REFRESH_MS
-    ) {
+    if (!typing.current || Date.now() - signaled.current >= TYPING_REFRESH_MS) {
       typing.current = true;
-      signalled.current = Date.now();
+      signaled.current = Date.now();
       onTyping(true);
     }
     clearTimeout(idle.current);

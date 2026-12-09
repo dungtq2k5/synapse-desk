@@ -4,7 +4,7 @@
 # `emptyDir`.** JetStream persists durables to disk, and known gap #14's third
 # sighting is precisely a durable that outlived a restart: *"the obstacle
 # belongs to nobody's suite, survives every restart because JetStream persists
-# to disk"*. That persistence is the behaviour production wants — a durable
+# to disk"*. That persistence is the behavior production wants — a durable
 # consumer that forgot its position on every pod restart would redeliver or lose
 # the backlog it exists to hold — and it needs real storage.
 #

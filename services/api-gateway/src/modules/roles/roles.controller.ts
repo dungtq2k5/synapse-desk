@@ -44,7 +44,7 @@ import { RoleResponseDto } from './dto/rest/role-response.dto';
  * Roles (`api-endpoints-plan.md`).
  *
  * A tenant sees its own roles plus the four global system roles, and may modify
- * none of the latter — enforced in auth-service, not just greyed out here. A
+ * none of the latter — enforced in auth-service, not just grayed out here. A
  * UI-only guard would be bypassed by anyone with curl.
  */
 @ApiTags('Roles')

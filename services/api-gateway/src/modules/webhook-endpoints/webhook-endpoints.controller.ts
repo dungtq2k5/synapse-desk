@@ -72,7 +72,7 @@ export class WebhookEndpointsController {
   @ApiOperation({
     summary: 'Every event type an endpoint can subscribe to',
     description:
-      'The catalogue is what keeps "not subscribed" and "never happened" ' +
+      'The catalog is what keeps "not subscribed" and "never happened" ' +
       'distinguishable — an integration reads it instead of guessing.',
   })
   @ApiWrappedResponse(WebhookEventTypesResponseDto)

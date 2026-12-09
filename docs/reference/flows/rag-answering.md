@@ -4,7 +4,7 @@
 
 **Its sibling is [`sys-flows.md` §2–§3](../sys-flows.md), and they do not overlap.** That section is the *horizontal* view — seven RPC surfaces compared in one matrix. This is the *vertical* through the two surfaces a user actually touches, `Chat` and `Search`: the three boxes §2 draws as `Hybrid → hydrate → FlashRank`, opened up.
 
-**The seven surfaces do not share an at-cap behaviour**, and §2's single `CAP` node is a simplification this document has to undo — see §3.
+**The seven surfaces do not share an at-cap behavior**, and §2's single `CAP` node is a simplification this document has to undo — see §3.
 
 ---
 
@@ -78,7 +78,7 @@ The gateway never talks to Qdrant, Gemini or the ledger.
 
 ---
 
-## 3. The budget gate — and it is not one behaviour
+## 3. The budget gate — and it is not one behavior
 
 `_budget_state` is the first call in every surface, and **what happens at the cap differs per surface.** This is the single most commonly mis-stated thing about this flow:
 
@@ -90,7 +90,7 @@ The gateway never talks to Qdrant, Gemini or the ledger.
 | `Suggest` | **articles only** — keyword retrieval, no model call, no ledger row, `degraded = LEXICAL_ONLY`; next steps are empty and the response is `200` |
 | `Summarize` | aborts *unless* in escalation grace |
 
-`Chat`'s own reasoning: *"a 402 mid-conversation is a dead end for a user who cannot buy anything."* `Search`'s: *"'degraded' has to mean CHEAPER, not merely relabelled."*
+`Chat`'s own reasoning: *"a 402 mid-conversation is a dead end for a user who cannot buy anything."* `Search`'s: *"'degraded' has to mean CHEAPER, not merely relabeled."*
 
 So on the two surfaces this document follows, **the cap is not an error path** — it is a cheaper path, and `Chat` still answers greetings and injection refusals at the cap with no ledger row at all.
 
@@ -221,20 +221,20 @@ The answer's shape is [`ai-output-contract.md`](../ai-output-contract.md).
 | Situation | What happens | Why that, and not an error |
 | :--- | :--- | :--- |
 | **At the cap, `Chat`** | answers with `ANSWER_STATUS_AT_CAP` | A 402 mid-conversation is a dead end for a user who cannot buy anything |
-| **At the cap, `Search`** | lexical-only; no embedding call | Degraded must mean *cheaper*, not relabelled |
+| **At the cap, `Search`** | lexical-only; no embedding call | Degraded must mean *cheaper*, not relabeled |
 | **At the cap, greeting or refusal** | still answered, no ledger row | Neither costs anything to produce |
 | **Counter unreadable** | treated as at the cap | Fails **closed** — never proceeds unmetered |
 | **Escalation grace** | `Summarize` proceeds to `limit + 10%` | The flag grants eligibility; the ratio grants the spend |
 | **Layer A hit** | refusal, written back — see `sys-flows.md` §5 | The refusal is part of the record |
 | **Layer 2 fails** | degrades to `FACTUAL` | Run-open: never silently to `GREETING` or `REFUSED` |
-| **Semantic arm returns thin** | retried once with `HNSW_EF_RELAXED` | An index-tuning artefact, **not** "nothing relevant" |
+| **Semantic arm returns thin** | retried once with `HNSW_EF_RELAXED` | An index-tuning artifact, **not** "nothing relevant" |
 | **Qdrant or the embedder errors** | the lexical arm serves alone (`_semantic_or_none`); `Search` reports `LEXICAL_ONLY` | The keyword arm needs no provider, so an outage still returns results. A logged warning is the only trace on `Chat`, `Ask` and `Draft` |
 | **Pool ≤ `final_context_k`** | rerank skipped silently | Reordering five to keep five changes nothing |
 | **Reranker cannot load** | warns **per request**, falls back to fused order | `_load` assigns only on success, so a failed load is retried and re-paid every request |
 | **Retrieval genuinely empty** | `DOC_MISSING_WITH_HANDOFF` or `..._NO_HANDOFF`, on `can_escalate` | Whether a human is offered is part of the answer |
 | **Generation fails after retrieval** | the embedding spend is already booked | It was already incurred; the alternative loses money to concurrency |
 
-**The reranker row is the one to watch, and the asymmetry is the point.** The *logs* are loud — one warning per request, because the failed load is never memoised — while the *response* is silent. Every answer is complete, plausible and worse.
+**The reranker row is the one to watch, and the asymmetry is the point.** The *logs* are loud — one warning per request, because the failed load is never memoized — while the *response* is silent. Every answer is complete, plausible and worse.
 
 ---
 

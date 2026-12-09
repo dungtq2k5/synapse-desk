@@ -37,7 +37,7 @@ describe('cookie sweep (e2e)', () => {
    *      echoing the same value into JSON hands it straight back to the script
    *      the flag was protecting it from.
    *
-   * The fixtures use recognisable literal token values (`access-token-fixture`)
+   * The fixtures use recognizable literal token values (`access-token-fixture`)
    * precisely so the second assertion can search for them: a UUID would be
    * indistinguishable from every other id in the response.
    */

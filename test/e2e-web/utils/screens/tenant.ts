@@ -18,6 +18,11 @@ import {
   uploadToPresigned,
   type SignedUpload,
 } from '@synapsedesk/testing/upload';
+import {
+  TicketSource,
+  OrgStatus,
+  type PermissionCode,
+} from '@synapsedesk/contracts';
 
 /**
  * A tenant the screen rows draw: the same people, names and tickets on every
@@ -532,7 +537,7 @@ export async function givePhoto(person: Person): Promise<void> {
  */
 export async function startedAs(
   ticketId: string,
-  source: 'CHAT' | 'EMAIL',
+  source: `${TicketSource.CHAT}` | `${TicketSource.EMAIL}`,
 ): Promise<void> {
   const prisma = ticketPrisma();
   try {
@@ -684,7 +689,10 @@ export async function setStorageLimit(
  */
 export async function setOrganizationStatus(
   member: Person,
-  status: 'ACTIVE' | 'SUSPENDED_PAST_DUE' | 'FROZEN',
+  status:
+    | `${OrgStatus.ACTIVE}`
+    | `${OrgStatus.SUSPENDED_PAST_DUE}`
+    | `${OrgStatus.FROZEN}`,
 ): Promise<void> {
   const prisma = new AuthPrisma({
     adapter: new PrismaPg({ connectionString: databaseUrl('auth-service') }),
@@ -736,7 +744,7 @@ export async function giveOnly(
   admin: Person,
   person: Person,
   name: string,
-  codes: string[],
+  codes: PermissionCode[],
 ): Promise<void> {
   const session = await sessionAs(admin);
   const role = await api<{ id: string }>(session, 'POST', '/roles', {

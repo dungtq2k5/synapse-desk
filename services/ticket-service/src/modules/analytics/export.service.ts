@@ -14,6 +14,7 @@ import {
   EXPORT_FILTER_KEYS,
   EXPORT_FILTER_VALUES,
   MAX_EXPORT_SPAN_DAYS,
+  asMember,
 } from '@synapsedesk/contracts';
 import { safeTimezone, withHttpStatus, toIsoDay } from '@synapsedesk/core';
 import {
@@ -79,7 +80,7 @@ export class ExportService {
       filters?: string;
     },
     context: CallerContext,
-  ): Promise<{ exportId: string; status: string }> {
+  ): Promise<{ exportId: string; status: ExportStatus }> {
     const organizationId = requireTenant(context);
     const requestedById = requireActor(context);
     const kind = this.validateKind(input.kind);
@@ -145,7 +146,14 @@ export class ExportService {
     });
 
     if (inFlight) {
-      return { exportId: inFlight.id, status: inFlight.status };
+      return {
+        exportId: inFlight.id,
+        status: asMember(
+          Object.values(ExportStatus),
+          inFlight.status,
+          'export status',
+        ),
+      };
     }
 
     const row = await this.prisma.scoped(context).export.create({
@@ -216,7 +224,14 @@ export class ExportService {
       },
     });
 
-    return { exportId: row.id, status: row.status };
+    return {
+      exportId: row.id,
+      status: asMember(
+        Object.values(ExportStatus),
+        row.status,
+        'export status',
+      ),
+    };
   }
 
   /**

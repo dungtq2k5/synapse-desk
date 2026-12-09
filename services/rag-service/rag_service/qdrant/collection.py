@@ -76,7 +76,7 @@ class KnowledgeBaseRebuilding(RuntimeError):
 
 #: The four payload fields the retrieval filter compares.
 #:
-#: **Payload indexes are mandatory, not an optimisation.** Without them Qdrant
+#: **Payload indexes are mandatory, not an optimization.** Without them Qdrant
 #: cannot estimate filter cardinality and falls back to scanning, which turns
 #: the tenant filter from a cheap pre-condition into the dominant cost of every
 #: query.

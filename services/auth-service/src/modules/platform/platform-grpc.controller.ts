@@ -180,7 +180,7 @@ export class PlatformGrpcController implements PlatformServiceController {
     );
   }
 
-  // ---------------------------------------------------------------- The plan catalogue
+  // ---------------------------------------------------------------- The plan catalog
   // Delegates to `PlanAdminService` rather than `PlatformService`: a plan is
   // not a tenant, and the two services already differ in what they own.
 

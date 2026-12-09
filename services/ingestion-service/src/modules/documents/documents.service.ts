@@ -41,7 +41,6 @@ import {
   BATCH_ID_LIMIT,
   normalizeBatchIds,
   ALLOWED_DOCUMENT_MIME_TYPES,
-  type AllowedDocumentMimeType,
   DOCUMENT_CHUNK_SORTABLE_FIELDS,
   DOCUMENT_PATTERNS,
   DOCUMENT_SORTABLE_FIELDS,
@@ -55,6 +54,7 @@ import {
   MAX_DOCUMENT_TITLE_LENGTH,
   systemContext,
   asDocumentFileType,
+  asMember,
 } from '@synapsedesk/contracts';
 import {
   exceedsLimit,
@@ -964,8 +964,13 @@ export class DocumentsService {
     const document = await this.load(request.id, context);
 
     // `documents.status` is a `VarChar` rather than a Postgres enum
-    // (conventions §7.3), so Prisma types it `string` and nothing narrows it.
-    const documentStatus = document.status as DocumentStatus;
+    // (conventions §7.3), so Prisma types it `string`; one this build doesn't
+    // know is an error.
+    const documentStatus = asMember(
+      Object.values(DocumentStatus),
+      document.status,
+      'document status',
+    );
 
     if (documentStatus !== DocumentStatus.INDEXED) {
       throw new RpcException({
@@ -1352,14 +1357,7 @@ export class DocumentsService {
   }
 
   private assertUploadable(contentType: string, sizeBytes: number): void {
-    if (
-      // `AllowedDocumentMimeType` is the exported name for exactly this
-      // indexed access — spelling it out inline meant the cast did not move
-      // when the list did.
-      !ALLOWED_DOCUMENT_MIME_TYPES.includes(
-        contentType as AllowedDocumentMimeType,
-      )
-    ) {
+    if (!ALLOWED_DOCUMENT_MIME_TYPES.some((type) => type === contentType)) {
       throw new RpcException({
         code: status.INVALID_ARGUMENT,
         message: `'${contentType}' is not a supported document type`,

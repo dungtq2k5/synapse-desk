@@ -500,8 +500,7 @@ describe('a live ticket', () => {
 
   it('stops a streaming answer when the server confirms it', async () => {
     const { socket, result } = setup({ invokeAi: true });
-    socket.acks[CLIENT_EVENTS.aiStreamCancel] = () =>
-      frame({ cancelled: true });
+    socket.acks[CLIENT_EVENTS.aiStreamCancel] = () => frame({ canceled: true });
 
     act(() => result.current.stop('s1'));
     await waitFor(() =>
@@ -517,7 +516,7 @@ describe('a live ticket', () => {
   it('leaves the answer as it is when the stop is refused or times out', async () => {
     const { socket, result } = setup({ invokeAi: true });
     socket.acks[CLIENT_EVENTS.aiStreamCancel] = () =>
-      frame({ cancelled: false });
+      frame({ canceled: false });
 
     const stop = () => {
       result.current.stop('s1');

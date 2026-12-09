@@ -41,7 +41,7 @@ import { OrganizationStatusConsumer } from './organization-status.consumer';
     TicketAccessService,
     // Holds the `Chat` server-stream per socket. In this module
     // rather than a `ChatModule` because the thing it owns is a SOCKET's
-    // lifetime: a stream is cancelled by disconnect, and disconnect is only
+    // lifetime: a stream is canceled by disconnect, and disconnect is only
     // observable here.
     AiStreamService,
     // Redis-backed rather than in-process. A pod that crashes never

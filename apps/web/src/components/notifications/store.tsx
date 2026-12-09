@@ -14,6 +14,7 @@ import {
   REALTIME_EVENTS,
   type NotificationReadPayload,
   type NotificationRealtimePayload,
+  type UnreadCountPayload,
 } from '@synapsedesk/contracts';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
@@ -263,7 +264,7 @@ export function useNotificationsLive(): void {
   useRealtimeEvent(
     REALTIME_EVENTS.notificationUnreadCount,
     useCallback(
-      (payload: { count: number; countedAt?: string }) =>
+      (payload: UnreadCountPayload) =>
         setCount(queryClient, payload.count, payload.countedAt),
       [queryClient],
     ),

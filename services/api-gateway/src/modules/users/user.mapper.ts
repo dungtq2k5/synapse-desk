@@ -185,7 +185,7 @@ export function toLockUserRequest(
  * Converts a `GetCurrentUserResponse` off the wire into its REST DTO.
  *
  * `permissionCodes` is narrowed here: the proto declares `repeated string`, and
- * the codes come from our own seeded catalogue rather than from user input.
+ * the codes come from our own seeded catalog rather than from user input.
  *
  * @throws Error if the response carries no user, which the proto requires.
  */

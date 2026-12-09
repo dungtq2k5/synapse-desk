@@ -59,6 +59,6 @@ export const Cacheable = (options: CacheableOptions) =>
   applyDecorators(
     SetMetadata(CACHEABLE_KEY, options),
     // The SAME object the interceptor reads. Publishing a copy would let the
-    // document and the behaviour disagree, which is worse than not publishing.
+    // document and the behavior disagree, which is worse than not publishing.
     ApiExtension('x-cache', options),
   );

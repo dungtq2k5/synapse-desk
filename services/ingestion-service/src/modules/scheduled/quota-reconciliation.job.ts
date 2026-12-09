@@ -17,7 +17,7 @@ export const RECENT_SPEND_WINDOW_MS = 45 * 24 * 60 * 60 * 1000;
 /**
  * Re-derives spend from the LEDGER and corrects the Redis counter.
  *
- * **This is what makes `record()`'s non-throwing behaviour safe.** The ledger
+ * **This is what makes `record()`'s non-throwing behavior safe.** The ledger
  * write swallows failures on purpose: the generation already happened and
  * already cost money, so failing the request because bookkeeping failed loses
  * the work as well. The consequence is that the counter and `SUM()` WILL

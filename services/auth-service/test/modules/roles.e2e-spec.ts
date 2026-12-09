@@ -311,6 +311,44 @@ describe('Roles & Permissions (e2e)', () => {
       expect(updated.permissionCodes).toEqual(['document.read']);
     });
 
+    it('**a save carrying a retired code is refused, and the role keeps what it had**', async () => {
+      // ADR 0038: a role may still hold a retired code, but it can't be granted
+      // again; the editor asks the person to untick it before saving.
+      const retired = await fx.prisma.permission.create({
+        data: { code: 'ticket.teleport', name: 'Teleport' },
+      });
+      try {
+        const t = await seedTenantWithUser(fx.prisma);
+        const role = await createRole(fx.prisma, {
+          organizationId: t.org.id,
+          createdById: t.user.id,
+          permissionCodes: ['document.read', 'ticket.teleport'],
+        });
+
+        await expectRpc(
+          roles.setRolePermissions(
+            {
+              id: role.id,
+              permissionCodes: [
+                'document.read',
+                'ticket.read.all',
+                'ticket.teleport',
+              ],
+            },
+            superuser(t),
+          ),
+          status.INVALID_ARGUMENT,
+        );
+
+        const after = await roles.getRole({ id: role.id }, superuser(t));
+        expect([...after.permissionCodes].sort()).toEqual(
+          ['document.read', 'ticket.teleport'].sort(),
+        );
+      } finally {
+        await fx.prisma.permission.delete({ where: { id: retired.id } });
+      }
+    });
+
     it('6. setRolePermissions applies the SAME no-escalation rule', async () => {
       // Second enforcement point for the same rule, and an independent code path
       // — without this an actor could create a harmless role and then widen it.
@@ -381,7 +419,7 @@ describe('Roles & Permissions (e2e)', () => {
      * the array exactly, so no retired row is reachable until a code is
      * removed. Removed again after each test — `reset()` preserves seeded
      * reference data, so this row would otherwise leak into every later
-     * assertion about the catalogue.
+     * assertion about the catalog.
      */
     const manufactured: string[] = [];
     const retire = async (code: string, name: string) => {
@@ -435,7 +473,7 @@ describe('Roles & Permissions (e2e)', () => {
 
     it('**7d. every SEEDED code comes back NOT retired**', async () => {
       // Not padding: `!includes` inverted passes 7c on a fixture that contains
-      // only the manufactured row, and would mark the entire catalogue dead —
+      // only the manufactured row, and would mark the entire catalog dead —
       // an editor with no grantable permission in it.
       await retire('ticket.levitate', 'Levitate Tickets');
 
@@ -447,8 +485,8 @@ describe('Roles & Permissions (e2e)', () => {
       );
     });
 
-    it('7e. granting a retired code is refused, as the catalogue now advertises', async () => {
-      // Existing behaviour, pinned now that the catalogue distinguishes them:
+    it('7e. granting a retired code is refused, as the catalog now advertises', async () => {
+      // Existing behavior, pinned now that the catalog distinguishes them:
       // the editor can stop offering it, and the API refuses it either way.
       const t = await seedTenantWithUser(fx.prisma);
       await retire('ticket.vanish', 'Vanish Tickets');
@@ -919,10 +957,10 @@ describe('Roles & Permissions (e2e)', () => {
      * The manufactured retired row, and why it has to be cleaned up by hand.
      *
      * `fx.reset()` truncates tenant data and deliberately LEAVES the seeded
-     * permission catalogue — the bootstrap spec asserts exactly that. So a row
+     * permission catalog — the bootstrap spec asserts exactly that. So a row
      * added here survives into every later test in the run: measured, it broke
      * the second test in this describe on a unique-name collision and the
-     * bootstrap spec's catalogue assertion at the same time.
+     * bootstrap spec's catalog assertion at the same time.
      */
     const RETIRED = 'retired.test';
 
@@ -996,7 +1034,7 @@ describe('Roles & Permissions (e2e)', () => {
 
     it('3. says nothing at all when every code is live', async () => {
       // The ordinary boot, which is every boot today. A report that fired on a
-      // healthy catalogue would train an operator to ignore it.
+      // healthy catalog would train an operator to ignore it.
       await seedTenantWithUser(fx.prisma);
 
       const lines = await retiredWarnings();

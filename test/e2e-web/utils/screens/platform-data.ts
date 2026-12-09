@@ -11,6 +11,7 @@ import type {
   RoleResponseDto,
   SubscriptionPlanResponseDto,
 } from '@synapsedesk/api-client';
+import { type OrgStatus } from '@synapsedesk/contracts';
 
 /**
  * The platform console's sample (design 11's handoff): 42 organizations, among
@@ -29,7 +30,7 @@ type Org = {
   id: string;
   name: string;
   slug: string;
-  status: string;
+  status: `${OrgStatus}`;
   plan: string | null;
   stripe: boolean;
   people: number;
@@ -199,7 +200,7 @@ export function organization(
       name: org.name,
       slug: org.slug,
       domain: org.domain ?? `${org.slug}.example`,
-      status: org.status as never,
+      status: org.status,
       enforceTwoFactor: false,
       allowedEmailDomains: [org.domain ?? `${org.slug}.example`],
       maxAgentSeats: org.seats,
@@ -792,20 +793,16 @@ const role = (
   isSystemRole: boolean,
   codes: number,
   description: string | null = null,
-): RoleResponseDto =>
-  ({
-    id,
-    name,
-    description,
-    isSystemRole,
-    userAssigned: 12,
-    permissionCodes: Array.from(
-      { length: codes },
-      (_, index) => `code.${index}`,
-    ),
-    createdAt: at('2026-01-01T00:00:00'),
-    updatedAt: at('2026-01-01T00:00:00'),
-  }) as RoleResponseDto;
+): RoleResponseDto => ({
+  id,
+  name,
+  description,
+  isSystemRole,
+  userAssigned: 12,
+  permissionCodes: Array.from({ length: codes }, (_, index) => `code.${index}`),
+  createdAt: at('2026-01-01T00:00:00'),
+  updatedAt: at('2026-01-01T00:00:00'),
+});
 
 export const GLOBAL_ROLES: RoleResponseDto[] = [
   role('r-admin', 'Org Admin', true, 38),

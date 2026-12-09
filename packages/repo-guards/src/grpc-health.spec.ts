@@ -11,7 +11,7 @@ import {
 /**
  * The shared gRPC health service.
  *
- * Two of these are behavioural and two are the RULE: that no service's
+ * Two of these are behavioral and two are the RULE: that no service's
  * readiness references another service. That rule decays first, because "we
  * depend on it, so check it" always looks like diligence — and the consequence
  * is the readiness cascade one level down, where a single Postgres failure in
@@ -101,7 +101,7 @@ describe('GrpcHealthService', () => {
   /**
    * The static half.
    *
-   * A grep-style assertion rather than a behavioural one, because the failure it
+   * A grep-style assertion rather than a behavioral one, because the failure it
    * guards against is a line somebody ADDS in good faith. There is no state to
    * observe: a readiness probe that calls auth-service looks correct, passes its
    * own test, and only misbehaves when auth-service is down — which is exactly

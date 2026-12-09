@@ -8,6 +8,7 @@ import {
   limitThresholdEventId,
   type NotificationPattern,
   type AlertThreshold,
+  WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import {
   CreateInAppNotificationCommand,
@@ -160,7 +161,7 @@ export class LimitAlertPublisher {
       occurredAt: new Date().toISOString(),
       resourceType: NotificationResourceType.ORGANIZATION,
       resourceId: organizationId,
-      actionUrl: '/settings/billing',
+      actionUrl: WEB_ROUTES.billingSettings,
       data: { dimension, threshold },
     };
 

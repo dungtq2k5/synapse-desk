@@ -86,7 +86,7 @@ describe('the sign-in flow', () => {
   });
 
   /** Setup through to the backup codes being acknowledged. */
-  const enrol = async (user: ReturnType<typeof userEvent.setup>) => {
+  const enroll = async (user: ReturnType<typeof userEvent.setup>) => {
     await signIn(user);
     await screen.findByText('JBSW Y3DP EHPK 3PXP');
     await user.type(
@@ -122,7 +122,7 @@ describe('the sign-in flow', () => {
       }),
     });
 
-    await enrol(user);
+    await enroll(user);
 
     expect(globalThis.location.hash).toBe(NEXT);
     expect(screen.queryByLabelText('Verification code')).toBeNull();
@@ -145,7 +145,7 @@ describe('the sign-in flow', () => {
       [ENABLE]: ok({ backupCodes: ['AAAAA-11111'], user: null }),
     });
 
-    await enrol(user);
+    await enroll(user);
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Two-step verification is on',

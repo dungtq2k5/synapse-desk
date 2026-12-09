@@ -37,7 +37,7 @@ AI_PROVIDERS: tuple[AiProvider, ...] = ("gemini", "ollama")
 #: **A model name lives in SIX files and they must move together.**
 #:
 #: `settings.py` (here), `pricing.py`, and in `packages/contracts/src/configs/`
-#: `ai-models.config.ts` (the catalogue), `ai-settings.config.ts`,
+#: `ai-models.config.ts` (the catalog), `ai-settings.config.ts`,
 #: `ai-pricing.config.ts` and `ai-settings.contract.json`. Both languages'
 #: suites assert their tables against that fixture, so a model changed on one
 #: side alone fails that side's tests.

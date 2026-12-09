@@ -11,6 +11,8 @@ import {
   REALTIME_SOCKET,
   type ConnectionRefusedCode,
   type RealtimeEvent,
+  type RealtimeFrame,
+  type ConnectionRefusedPayload,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -185,7 +187,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     });
     socket.on(
       REALTIME_EVENTS.connectionRefused,
-      (frame?: { data?: { code?: unknown } }) => {
+      (frame?: RealtimeFrame<ConnectionRefusedPayload>) => {
         refusedFor = connectionRefusedCodeOf(frame?.data?.code);
       },
     );

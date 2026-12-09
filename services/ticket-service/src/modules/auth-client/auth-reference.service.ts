@@ -136,7 +136,7 @@ export class AuthReferenceService implements OnModuleInit {
    * **Resolved by the SHARED `resolveAnalyticsRangeDays`, not by arithmetic
    * written here.** `ingestion-service` has the same method for its own
    * analytics surface, and the failure this limit invites is the two disagreeing
-   * — a window honoured on one page and not the other, with each service's own
+   * — a window honored on one page and not the other, with each service's own
    * suite green. Sharing the composition removes the way they could differ;
    * `analytics-window.contract.ts` is what proves they still do not.
    *
@@ -283,7 +283,7 @@ export class AuthReferenceService implements OnModuleInit {
    * **Returns an empty list rather than throwing when auth-service is
    * unreachable.** Classification is a convenience — the agent routes the
    * ticket either way — and an empty candidate list simply produces no
-   * suggestion. Failing the request would turn a neighbouring service's
+   * suggestion. Failing the request would turn a neighboring service's
    * hiccup into a broken button.
    */
   async listDepartments(

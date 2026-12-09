@@ -33,7 +33,7 @@ export type OrganizationState = {
  *
  * Short on purpose: this is the window in which a tenant frozen for abuse keeps
  * working. Thirty seconds is a bounded, statable exposure — where the previous
- * behaviour (no gate at all) was "until the access token expires", up to 15
+ * behavior (no gate at all) was "until the access token expires", up to 15
  * minutes. Longer would save little: the lookup is one indexed read behind a
  * cache that already absorbs the load.
  */

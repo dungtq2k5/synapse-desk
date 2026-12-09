@@ -10,6 +10,7 @@ import {
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { RealtimeGateway } from './realtime.gateway';
+import { UnreadCountPayloadDto } from './dto/realtime-payload.dto';
 
 /**
  * Domain E's events → sockets.
@@ -67,7 +68,7 @@ export class NotificationEventsConsumer {
       room.emit(REALTIME_EVENTS.notificationUnreadCount, {
         count: payload.unreadCount,
         countedAt: payload.countedAt,
-      });
+      } satisfies UnreadCountPayloadDto);
     });
   }
 

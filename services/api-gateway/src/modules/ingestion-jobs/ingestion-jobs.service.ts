@@ -42,7 +42,7 @@ export class IngestionJobsService {
   /**
    * Cancels a job.
    *
-   * The wire's `cancelled` flag is discarded: the only false it could carry is
+   * The wire's `canceled` flag is discarded: the only false it could carry is
    * a failure, and a failure arrives as an exception.
    */
   async cancel(id: string, context: RequestContext): Promise<void> {

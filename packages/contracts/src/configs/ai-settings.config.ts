@@ -19,6 +19,11 @@ import type { AiModel, AiProvider } from './ai-models.config';
 export const AI_MODEL_TIERS = ['FAST', 'QUALITY'] as const;
 export type AiModelTier = (typeof AI_MODEL_TIERS)[number];
 
+/** Whether a stored or sent value is a tier this build knows. */
+export function isAiModelTier(value: unknown): value is AiModelTier {
+  return AI_MODEL_TIERS.some((tier) => tier === value);
+}
+
 export const DEFAULT_AI_MODEL_TIER: AiModelTier = 'FAST';
 
 /**
@@ -240,11 +245,4 @@ export function resolveAiSettings(
       AI_RETRIEVAL_DEFAULTS.coRagMaxRetries,
     ),
   };
-}
-
-/** Narrows an untrusted string to a tier, falling back to the default. */
-export function asAiModelTier(value: string | null | undefined): AiModelTier {
-  return AI_MODEL_TIERS.includes(value as AiModelTier)
-    ? (value as AiModelTier)
-    : DEFAULT_AI_MODEL_TIER;
 }

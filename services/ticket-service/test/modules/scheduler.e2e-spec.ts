@@ -262,7 +262,7 @@ describe('The scheduler (e2e)', () => {
    * bindings are three chances to wire the wrong one — a mistake that would
    * compile, because every delegate satisfies the interface structurally.
    *
-   * The shared behaviour is covered once, against a fake store, in
+   * The shared behavior is covered once, against a fake store, in
    * `packages/nest-common/src/utils/job-runs.spec.ts`. What is left to check here is
    * only what is local: that a run recorded through the injected recorder lands
    * in this service's own database, in the same failure domain as the work.

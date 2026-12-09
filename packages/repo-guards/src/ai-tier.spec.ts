@@ -48,7 +48,7 @@ describe('The AI tier (unit)', () => {
   });
 
   describe('the tier vocabulary', () => {
-    // The plan catalogue is a TABLE now (`subscription_plans`), so these can no
+    // The plan catalog is a TABLE now (`subscription_plans`), so these can no
     // longer be asserted against a constant. Phrasing them on the TIER
     // vocabulary is stronger anyway: it holds for every plan anyone will ever
     // create, not for the three that happened to be hardcoded.

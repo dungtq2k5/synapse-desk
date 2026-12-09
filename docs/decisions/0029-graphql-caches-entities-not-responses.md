@@ -13,6 +13,6 @@ Cache behind the loaders, at entity granularity. Where response caching is used,
 
 ## Consequences
 
-- **The entity cache buys less per hit** — the resolver tree still runs, against cheaper data. That is the trade: a smaller win you can reason about instead of a larger one you apologise for.
+- **The entity cache buys less per hit** — the resolver tree still runs, against cheaper data. That is the trade: a smaller win you can reason about instead of a larger one you apologize for.
 - **Only entities behind narrow types are worth caching**, which is fortunate rather than coincidental: they are small, read constantly, and change rarely. A ticket is none of those.
 - **No `user.*` invalidation event is needed.** The four fields behind `UserSummary` are written by exactly four gateway mutations; nothing else touches them.

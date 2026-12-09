@@ -16,6 +16,7 @@ import { UserAvatar } from '@/components/shell/user-avatar';
 import { useViewer } from '@/hooks/use-viewer';
 import { cn } from '@/lib/utils';
 import { PageHeading } from '../settings-frame';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 /** Every role the organization can give, system roles first, by id. */
 export function useRoles(): {
@@ -26,7 +27,12 @@ export function useRoles(): {
 } {
   const { can } = useViewer();
   const query = useRolesControllerListV1(
-    { limit: 100, includeSystem: true, sortBy: 'name', sortOrder: 'ASC' },
+    {
+      limit: DEFAULT_SEARCH.MAX_LIMIT,
+      includeSystem: true,
+      sortBy: 'name',
+      sortOrder: 'ASC',
+    },
     {
       query: {
         enabled: can('role.read') || can('user.read'),

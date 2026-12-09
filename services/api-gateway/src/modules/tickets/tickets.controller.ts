@@ -356,7 +356,7 @@ export class TicketsController {
    * The real bound is the visibility filter, which is stronger than a
    * permission would be here: you can only escalate a ticket you can already
    * see, which for an end user means their own. `ticket.escalate` remains in
-   * the catalogue for a future agent-facing escalation flow that acts on
+   * the catalog for a future agent-facing escalation flow that acts on
    * SOMEBODY ELSE'S ticket; this route is not that.
    */
   @ApiOperation({ summary: 'Escalate' })

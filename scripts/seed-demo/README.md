@@ -8,7 +8,7 @@ npm run seed:demo -- --apply --only=ticket
 npm run seed:demo -- --apply --force --seed=99
 ```
 
-**Preconditions.** Boot auth-service once (`npm run dev`) so its `DatabaseSeeder` writes the permission catalogue and the system roles, then `npm run plans:seed:apply`. Every seeded quantity is derived from a plan grant, so without the catalogue there is nothing to derive from — both are checked up front with a message saying what to run.
+**Preconditions.** Boot auth-service once (`npm run dev`) so its `DatabaseSeeder` writes the permission catalog and the system roles, then `npm run plans:seed:apply`. Every seeded quantity is derived from a plan grant, so without the catalog there is nothing to derive from — both are checked up front with a message saying what to run.
 
 **Run `npm run typecheck` before an `--apply` that matters.** `tsx` compiles and runs without typechecking, so a wrong enum member is `undefined` at runtime rather than an error. That is not hypothetical: an early revision wrote `DocumentStatus.COMPLETED`, which does not exist, and Prisma silently applied the column default — every seeded document came out `PENDING` and the run reported success. These files are in the root tsconfig's program precisely so the repo's own typecheck sees them; there is no separate command to remember.
 

@@ -51,15 +51,17 @@ import {
   RUNNABLE_JOBS,
   serviceWords,
   type Health,
+  type GrpcPeer,
 } from '@/lib/platform';
 import { cn } from '@/lib/utils';
 import { HealthBadge } from './badges';
 import { ConsolePage } from './console-page';
 import { ReasonField } from './fields';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 type Row = {
   jobName: string;
-  service: string;
+  service: GrpcPeer;
   health: Health;
   status: JobRunStatusResponseDto | null;
   step: boolean;
@@ -72,7 +74,7 @@ type Row = {
  */
 export function jobRows(
   items: JobRunStatusResponseDto[],
-  unavailable: string[],
+  unavailable: GrpcPeer[],
 ): Row[] {
   const jobs = items.filter((item) => item.health !== 'step');
   const steps = items.filter((item) => item.health === 'step');
@@ -201,7 +203,7 @@ function JobTable({
   onBackfill: (job: string) => void;
 }) {
   const actions = (row: Row) =>
-    RUNNABLE_JOBS.includes(row.jobName) && row.status ? (
+    RUNNABLE_JOBS.some((job) => job === row.jobName) && row.status ? (
       <span className="flex flex-wrap gap-1">
         <Button
           variant="outline"
@@ -424,7 +426,7 @@ function BackfillDialog({
   const [errors, setErrors] = useState<{ range?: string; reason?: string }>({});
   const queryClient = useQueryClient();
   const organizations = usePlatformControllerListOrganizationsV1(
-    { limit: 100, sortBy: 'name', sortOrder: 'ASC' },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT, sortBy: 'name', sortOrder: 'ASC' },
     { query: { enabled: job !== null } },
   );
   const words = job ? jobWords(job) : '';

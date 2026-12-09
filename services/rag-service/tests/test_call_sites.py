@@ -5,7 +5,7 @@
 The lint in `scripts/check-model-literals.mjs` catches a model NAME typed at a
 call site. It cannot catch the subtler version: a call site that passes a model
 resolved somewhere other than `settings_for()` — read from an environment
-variable, defaulted in a helper, or copied off a neighbouring request. Those
+variable, defaulted in a helper, or copied off a neighboring request. Those
 compile, pass every other test, and quietly hand a premium tenant the cheap
 model.
 

@@ -10,7 +10,7 @@ is a second place for it to be got subtly wrong, on the path where wrong means
 either unmetered spend or a gate that does not hold.
 
 `CopilotService` keeps its own — its version returns the record task and can
-skip the charge for a cancelled stream, and folding those branches in here would
+skip the charge for a canceled stream, and folding those branches in here would
 make the shared thing more complicated than the duplication it removed.
 """
 
@@ -83,7 +83,7 @@ class QuotaCharger(Protocol):
     #: Positional-only for the same reason `record` is: the implementations
     #: name these differently (`_org`, `_cycle`, `*_args`) because most of them
     #: do not read every argument, and a structural check that also matched
-    #: names would reject a stub that is behaviourally identical.
+    #: names would reject a stub that is behaviorally identical.
     async def charge(
         self, organization_id: str, cycle_start, cost_micros: int, /
     ) -> object: ...

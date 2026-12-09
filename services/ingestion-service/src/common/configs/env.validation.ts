@@ -1,6 +1,10 @@
 import * as Joi from 'joi';
 import { DEFAULT_SHUTDOWN_GRACE_MS } from '@synapsedesk/nest-common';
-import { AI_PROVIDERS, NODE_ENV_OPTIONS } from '@synapsedesk/contracts';
+import {
+  AI_PROVIDERS,
+  NODE_ENV_OPTIONS,
+  DEFAULT_AI_PROVIDERS,
+} from '@synapsedesk/contracts';
 
 /**
  * Keys in the shared section order (RUNTIME, BUILD, DATA, MESSAGING, PEERS,
@@ -107,7 +111,7 @@ export const envValidationSchema = Joi.object({
   // two models' vectors.
   AI_EMBEDDING_PROVIDER: Joi.string()
     .valid(...AI_PROVIDERS)
-    .default('gemini'),
+    .default(DEFAULT_AI_PROVIDERS.embedding),
 
   // The Ollama server, required while a role says `ollama`.
   OLLAMA_BASE_URL: Joi.string()

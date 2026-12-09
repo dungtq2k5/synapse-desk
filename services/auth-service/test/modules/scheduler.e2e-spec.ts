@@ -183,7 +183,7 @@ describe('The scheduler (e2e)', () => {
       // This asserted `resolves.toBeUndefined()` — the old branch returned, so
       // BullMQ recorded success for work nobody did and advanced the schedule.
       // That was the mechanism by which the shared queue silently deleted runs:
-      // every service received its neighbours' jobs and marked them complete.
+      // every service received its neighbors' jobs and marked them complete.
       //
       // With one queue per service an unrecognized name can only be a repeat
       // entry from an older deploy, which is a defect worth seeing in `failed`.
@@ -209,7 +209,7 @@ describe('The scheduler (e2e)', () => {
    * bindings are three chances to wire the wrong one — a mistake that would
    * compile, because every delegate satisfies the interface structurally.
    *
-   * The shared behaviour is covered once, against a fake store, in
+   * The shared behavior is covered once, against a fake store, in
    * `packages/nest-common/src/utils/job-runs.spec.ts`. What is left to check here is
    * only what is local: that a run recorded through the injected recorder lands
    * in this service's own database, in the same failure domain as the work.

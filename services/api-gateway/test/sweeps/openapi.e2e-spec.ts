@@ -164,7 +164,7 @@ describe('The OpenAPI document', () => {
     );
 
     it('**a property carrying a `default` is never `required`** — across every schema', () => {
-      // The generalising row, and the rule the codebase already states at
+      // The generalizing row, and the rule the codebase already states at
       // `platform.dto.ts`'s `sortBy`: the plugin derives `required` from
       // TYPESCRIPT optionality, so a defaulted non-optional field is published
       // as mandatory and a generated client refuses to omit it. That is what
@@ -325,7 +325,7 @@ describe('The OpenAPI document', () => {
     /**
      * Measured on the built gateway BEFORE this existed:
      * `text/plain` was never a 415 — Express's JSON parser skips a body it
-     * does not recognise, `req.body` arrives as `{}`, and validation answers
+     * does not recognize, `req.body` arrives as `{}`, and validation answers
      * with a list of missing fields. The caller is told about the body when
      * the problem is the header.
      */
@@ -869,7 +869,7 @@ describe('The OpenAPI document', () => {
 
     it('**every cached route declares `x-cache`, and no other route does**', () => {
       // The decorator publishes the SAME object the interceptor reads, so the
-      // document cannot drift from the behaviour. A hand-maintained list of
+      // document cannot drift from the behavior. A hand-maintained list of
       // cached routes is a list that is wrong the first time a TTL changes.
       const declared = operations()
         .filter(({ operation }) => 'x-cache' in operation)

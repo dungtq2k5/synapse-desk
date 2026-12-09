@@ -29,7 +29,7 @@ export type Response<T> = {
 export class Session {
   // `readonly` on `cookies` and NOT on `lastSetCookie`, and the asymmetry is
   // the point: the map is mutated and never reassigned, the array is reassigned
-  // per response. The analyser flagged both as one finding; acting on it
+  // per response. The analyzer flagged both as one finding; acting on it
   // wholesale would not compile.
   private readonly cookies = new Map<string, string>();
 

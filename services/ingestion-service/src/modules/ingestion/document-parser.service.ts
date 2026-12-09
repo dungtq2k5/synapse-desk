@@ -4,6 +4,7 @@ import {
   MIN_PAGE_CHARACTERS,
   rowTruncationMarker,
   type OcrLanguage,
+  type FileExtension,
 } from '@synapsedesk/contracts';
 import { MAX_OCR_PAGES, OcrService, type OcrFailure } from './ocr.service';
 import { assertOfficeZipFits } from './office-zip';
@@ -31,7 +32,7 @@ export type ParsedPage = {
  * Why one page produced no indexable text.
  *
  * **Wider than `OcrFailure`, and it has to be.** `OcrFailure` is the return type
- * of `recognisePage` — it describes what happened to a page that REACHED OCR,
+ * of `recognizePage` — it describes what happened to a page that REACHED OCR,
  * and all four members are outcomes of an attempt. Pages past
  * `MAX_OCR_PAGES` never reach it, so borrowing a member for them would be a
  * lie in the one direction that matters: `binary_missing` is what the processor
@@ -126,7 +127,7 @@ export class DocumentParserService {
    */
   async parse(
     bytes: Buffer,
-    fileType: string,
+    fileType: FileExtension,
     /**
      * ISO 639-1 codes for OCR.
      *
@@ -167,7 +168,7 @@ export class DocumentParserService {
 
   private async extract(
     bytes: Buffer,
-    fileType: string,
+    fileType: FileExtension,
   ): Promise<ParsedPage[]> {
     switch (fileType) {
       // No `pdf` arm: `parse()` returns above before reaching this. There was
@@ -197,7 +198,7 @@ export class DocumentParserService {
       case 'txt':
         // Already text. Markdown passes through untouched, and plain text is
         // valid markdown with no headings — the chunker falls back to length
-        // splitting, which is the correct behaviour for a file with no
+        // splitting, which is the correct behavior for a file with no
         // structure to preserve.
         return [{ pageNumber: null, markdown: bytes.toString('utf8') }];
       default:
@@ -349,7 +350,7 @@ export class DocumentParserService {
     }
 
     for (const pageNumber of attempt) {
-      const result = await this.ocr.recognisePage(
+      const result = await this.ocr.recognizePage(
         bytes,
         pageNumber,
         ocrLanguages,
@@ -362,7 +363,7 @@ export class DocumentParserService {
           source: 'ocr',
         });
       } else {
-        // The reason stops dying here. It was already typed by `recognisePage`
+        // The reason stops dying here. It was already typed by `recognizePage`
         // and its docblock already said it was "carried upward so the page-count
         // check can report it" — this is the hop that makes that true.
         failed.push({ pageNumber, reason: result.reason });

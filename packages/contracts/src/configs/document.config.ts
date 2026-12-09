@@ -43,7 +43,7 @@ export enum IngestionJobStatus {
   COMPLETED = 'COMPLETED',
   FAILED = 'FAILED',
   /** Stopped on request, or superseded by a retry. A job status only — a
-   *  cancelled job's document is `DocumentStatus.FAILED`. */
+   *  canceled job's document is `DocumentStatus.FAILED`. */
   CANCELLED = 'CANCELLED',
 }
 
@@ -148,7 +148,7 @@ export enum DocumentFlagType {
    *
    * **Its provenance differs from every value above it, and that is worth a
    * sentence rather than a silent addition.** The others are derived from
-   * RETRIEVAL behaviour: `UNRETRIEVED` means nobody's question came near it,
+   * RETRIEVAL behavior: `UNRETRIEVED` means nobody's question came near it,
    * `UNCITED` means it kept winning a context slot without earning one. Those
    * are observations made weeks after ingestion by a scheduled job.
    *
@@ -303,6 +303,13 @@ export enum AiGenerationPurpose {
 
 export const AI_GENERATION_PURPOSES = Object.values(AiGenerationPurpose);
 
+/** Whether a purpose sent by another service is one this build knows. */
+export function isAiGenerationPurpose(
+  value: string,
+): value is AiGenerationPurpose {
+  return AI_GENERATION_PURPOSES.some((purpose) => String(purpose) === value);
+}
+
 /**
  * A FAILED call still consumed prompt tokens and still cost money.
  *
@@ -313,6 +320,15 @@ export enum AiGenerationStatus {
   SUCCESS = 'SUCCESS',
   FAILED = 'FAILED',
   CANCELLED = 'CANCELLED',
+}
+
+export const AI_GENERATION_STATUSES = Object.values(AiGenerationStatus);
+
+/** Whether a status sent by another service is one this build knows. */
+export function isAiGenerationStatus(
+  value: string,
+): value is AiGenerationStatus {
+  return AI_GENERATION_STATUSES.some((status) => String(status) === value);
 }
 
 /** Drafts only, written after the fact when the agent acts (or a sweep gives up). */
@@ -407,6 +423,11 @@ export const OCR_LANGUAGES = [
 ] as const;
 export type OcrLanguage = (typeof OCR_LANGUAGES)[number];
 
+/** Whether a code is an OCR language this build supports. */
+export function isOcrLanguage(code: string): code is OcrLanguage {
+  return OCR_LANGUAGES.some((language) => language === code);
+}
+
 /**
  * Narrows stored / on-the-wire language codes to {@link OcrLanguage}.
  *
@@ -424,15 +445,13 @@ export function parseOcrLanguages(codes: string[]): OcrLanguage[] {
   // Dropping an unrecognized code is silent: `-l` ends up empty, tesseract
   // falls back to English, and a Vietnamese scan comes back as noise with
   // nothing anywhere reporting why.
-  const unknown = codes.filter(
-    (code) => !OCR_LANGUAGES.includes(code as OcrLanguage),
-  );
-
-  if (unknown.length > 0) {
+  const known = codes.filter(isOcrLanguage);
+  if (known.length < codes.length) {
+    const unknown = codes.filter((code) => !isOcrLanguage(code));
     throw new Error(`Unsupported OCR language(s): ${unknown.join(', ')}`);
   }
 
-  return codes as OcrLanguage[];
+  return known;
 }
 
 /**
@@ -508,7 +527,7 @@ export const DEFAULT_OCR_LANGUAGE: OcrLanguage = 'en';
  * it. The count was unlimited until this column existed, so a tenant already
  * above it is instantly over — safe, because a limit gates admission and never
  * tenure (they keep every document and are refused the next upload), but it is
- * a real behaviour change and the reason this number is set well above anything
+ * a real behavior change and the reason this number is set well above anything
  * a tenant has reached.
  */
 export const MAX_DOCUMENTS_PER_TENANT = 100_000;
@@ -611,7 +630,7 @@ export const INGESTION_JOB_SORTABLE_FIELDS = ['createdAt', 'status'] as const;
 export type IngestionJobSortableField =
   (typeof INGESTION_JOB_SORTABLE_FIELDS)[number];
 
-/** What an end user may sort the help centre by. */
+/** What an end user may sort the help center by. */
 export const KNOWLEDGE_ARTICLE_SORTABLE_FIELDS = [
   'updatedAt',
   'title',

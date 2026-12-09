@@ -14,7 +14,7 @@ import {
   type DocumentResponseDto,
   type IngestionJobResponseDto,
 } from '@synapsedesk/api-client';
-import { parseOcrLanguages } from '@synapsedesk/contracts';
+import { parseOcrLanguages, DEFAULT_SEARCH } from '@synapsedesk/contracts';
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -78,7 +78,6 @@ import { useViewer } from '@/hooks/use-viewer';
 import {
   OCR_LANGUAGE_LABEL,
   RETRYING,
-  RUNNING,
   STAGES,
   STAGE_LABEL,
   UPDATING,
@@ -91,12 +90,14 @@ import {
   updatedLabel,
   visibilityLabel,
   type Stage,
+  isStage,
 } from '@/lib/documents';
 import {
   absoluteTime,
   clockTime,
   dayDate,
   fileSize,
+  andList,
 } from '@synapsedesk/client-logic';
 import { announce, toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -116,7 +117,7 @@ import { FlagCard } from './flag-card';
 import { Pagination, PlanLink, useDepartmentNames } from './parts';
 import { ReplaceDialog } from './replace-dialog';
 import { useDocumentLive } from './use-document-live';
-import { VisibilityField, andList } from './visibility-field';
+import { VisibilityField } from './visibility-field';
 
 const PASSAGES_PAGE = 4;
 /** How often a document being processed looks again. */
@@ -248,15 +249,14 @@ function Loaded({
       // While the document works, and until its latest attempt has finished:
       // the document can settle between two looks, leaving the job unread.
       refetchInterval: (query) =>
-        working ||
-        RUNNING.has(query.state.data?.data?.items.at(-1)?.status ?? '')
+        working || isStage(query.state.data?.data?.items.at(-1)?.status)
           ? WORKING_POLL_MS
           : false,
     },
   });
   const flags = useDocumentsControllerListFlagsV1({
     documentId: document.id,
-    limit: 100,
+    limit: DEFAULT_SEARCH.MAX_LIMIT,
   });
   const openFlags = flags.data?.data?.items ?? [];
   const searchParams = useSearchParams();
@@ -620,9 +620,7 @@ function Processing({
     latest?.status === 'QUEUED' && latest.waitingReason === 'AI_ALLOWANCE';
   const retrying =
     latest?.status === 'QUEUED' && latest.waitingReason === 'RETRYING';
-  const running =
-    latest !== null &&
-    ['QUEUED', 'PARSING', 'CHUNKING', 'EMBEDDING'].includes(latest.status);
+  const running = latest !== null && isStage(latest.status);
   const deleted = Boolean(document.deletedAt);
 
   // A stage change is said, politely; becoming searchable too.
@@ -634,8 +632,8 @@ function Processing({
     if (!before || before === now || !latest) return;
     if (latest.status === 'COMPLETED') {
       announce('Indexed. It’s searchable now.');
-    } else if (running) {
-      announce(STAGE_LABEL[latest.status as Stage]);
+    } else if (isStage(latest.status)) {
+      announce(STAGE_LABEL[latest.status]);
     }
   }, [latest, running]);
 

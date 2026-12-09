@@ -96,7 +96,7 @@ describe('the demo seeder', () => {
     // The one whose failure produces a demo that works right up until somebody
     // clicks the thing being demonstrated. A direct database write bypasses
     // every enforcement point, so a fixed count would put a tenant over a limit
-    // the product does have — demonstrating broken behaviour that does not
+    // the product does have — demonstrating broken behavior that does not
     // exist.
     for (const profileName of Object.keys(
       PROFILES,
@@ -211,7 +211,7 @@ describe('the demo seeder', () => {
     // **A scan IS the guard here, not a substitute for one.** "The typechecker
     // reads this file" has no runtime expression — nothing observable at
     // execution distinguishes an included file from an excluded one — so there
-    // is no behavioural test this stands in for.
+    // is no behavioral test this stands in for.
     const config = readFileSync(join(REPO, 'tsconfig.json'), 'utf8');
     const include = (
       JSON.parse(stripJsonComments(config)) as {

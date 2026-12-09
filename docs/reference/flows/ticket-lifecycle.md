@@ -2,7 +2,7 @@
 
 **One ticket, cradle to grave.** How it is created, who it belongs to, how its status moves, and which of those moves are refused.
 
-Two neighbouring flows are deliberately not here: [`inbound-email.md`](./inbound-email.md) covers the email door in detail (it spans a runtime outside the cluster), and [`notification-delivery.md`](./notification-delivery.md) covers what happens *after* an event is published.
+Two neighboring flows are deliberately not here: [`inbound-email.md`](./inbound-email.md) covers the email door in detail (it spans a runtime outside the cluster), and [`notification-delivery.md`](./notification-delivery.md) covers what happens *after* an event is published.
 
 ---
 

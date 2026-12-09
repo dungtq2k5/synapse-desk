@@ -34,7 +34,7 @@ Parameters are filtered (`undefined`, `null` and `''` dropped), then **sorted**,
 
 **`permissions` and `permissionsGraphql` are two scopes for one dataset, on purpose.** `CacheableInterceptor` runs outside `TransformInterceptor`, so `GET /permissions` stores the whole response envelope while a resolver stores the bare list. One key would mean whichever surface wrote first decides the shape and the other misreads it — GraphQL handing an envelope to a list field, or REST returning a bare array where a client expects the envelope. A second entry per tenant is the price.
 
-Both are TTL-only because the catalogue is a function of the deploy as much as of the tenant, and the route accepts up to an hour of editors being offered a just-retired code — the API refuses the grant regardless ([ADR 0038](../decisions/0038-permissions-are-a-compile-time-artifact.md)).
+Both are TTL-only because the catalog is a function of the deploy as much as of the tenant, and the route accepts up to an hour of editors being offered a just-retired code — the API refuses the grant regardless ([ADR 0038](../decisions/0038-permissions-are-a-compile-time-artifact.md)).
 
 ---
 

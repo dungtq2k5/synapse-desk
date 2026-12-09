@@ -245,7 +245,7 @@ export class PlatformGrpcClient extends BaseGrpcClient implements OnModuleInit {
     );
   }
 
-  // ----------------------------------------------------------------  The plan catalogue
+  // ----------------------------------------------------------------  The plan catalog
 
   listPlans(
     request: ListPlansRequest,

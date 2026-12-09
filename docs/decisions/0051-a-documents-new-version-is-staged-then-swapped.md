@@ -6,7 +6,7 @@
 
 **Every run that rebuilds a document's passages (a reindex, a replace, a retry) builds them beside the live version, invisible, and swaps them in at the end.** Chunk rows and their Qdrant points are written with `is_staged = true`; both retrieval arms and every list and count skip staged chunks. The swap deletes the document's live points and clears `is_staged` on the new ones in Qdrant, then does the same to its rows in one Postgres transaction. Each half works by filter on the document, so it is idempotent.
 
-**A document with a live version stays `INDEXED`** through the run and after it fails or is cancelled. The run's state is the job's, and every document response carries its newest job as `latestJob`.
+**A document with a live version stays `INDEXED`** through the run and after it fails or is canceled. The run's state is the job's, and every document response carries its newest job as `latestJob`.
 
 ## Why
 

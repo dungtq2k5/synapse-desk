@@ -2,7 +2,7 @@ import { exceedsLimit } from './limits';
 
 /**
  * The chain this guard exists to break, pinned as arithmetic first and as
- * behaviour second — so it stays true if the guard is rewritten.
+ * behavior second — so it stays true if the guard is rewritten.
  */
 describe('exceedsLimit', () => {
   it('1. compares like `>` for every usable limit', () => {

@@ -81,7 +81,7 @@ export const signedUrlFor = (objectPath: string): string =>
  * Nothing is mocked. That is the point of this layer: the unit layer already
  * proves the service does what it says with a fake repository, and every bug
  * this suite is meant to catch (partial unique indexes, transaction atomicity,
- * `ON DELETE` behaviour, concurrent writes racing to the same constraint) is
+ * `ON DELETE` behavior, concurrent writes racing to the same constraint) is
  * invisible to a mock by construction.
  */
 export async function bootstrapE2eTest(): Promise<E2eFixture> {
@@ -217,8 +217,8 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
       prisma.$executeRawUnsafe('DELETE FROM job_runs'),
       prisma.$executeRawUnsafe('DELETE FROM billing_events'),
 
-      // The plan catalogue, child-to-parent. Not tenant data, but it IS test
-      // data now that the catalogue is a table rather than a constant — and a
+      // The plan catalog, child-to-parent. Not tenant data, but it IS test
+      // data now that the catalog is a table rather than a constant — and a
       // surviving row collides on `stripe_product_id` the moment the next test
       // seeds it. `organizations.plan_id` is cleared by the organization sweep
       // below, which runs after these.

@@ -38,6 +38,7 @@ import {
   WEB_ROUTES,
   FREE_TIER_ORGANIZATION_GRANTS,
   MAX_REMEMBERED_ACCOUNTS_PER_BROWSER,
+  JWT_ALGORITHM,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -737,7 +738,7 @@ export class AuthService {
         request.tenantSelectionToken,
         {
           publicKey: this.JWT_2FA_PUBLIC_KEY,
-          algorithms: ['RS256'],
+          algorithms: [JWT_ALGORITHM],
         },
       );
     } catch {
@@ -834,7 +835,7 @@ export class AuthService {
     // **Lazy unlock, before the check**.
     //
     // The one place where being locked matters in real time, so the expiry is
-    // honoured the moment the user tries to use it, with no dependency on a
+    // honored the moment the user tries to use it, with no dependency on a
     // job having run. The hourly sweep covers what this cannot: a user whose
     // lock expired but who never attempts a login stays *listed* as locked and
     // excluded from notification audiences until something else notices.
@@ -868,7 +869,7 @@ export class AuthService {
 
     // Two DIFFERENT reasons to challenge, and the client has to tell them apart:
     //   - the user enrolled voluntarily          -> ask for a code
-    //   - the TENANT requires it, user has none  -> send them to enrolment
+    //   - the TENANT requires it, user has none  -> send them to enrollment
     // Collapsing them is what turns `enforce_two_factor` into a tenant-wide
     // lockout: everyone without a secret gets a code prompt for a code that
     // does not exist, and there is no other door.
@@ -1436,7 +1437,7 @@ export class AuthService {
       return {};
     }
 
-    // ONE email with one labelled link per organization, not N near-identical
+    // ONE email with one labeled link per organization, not N near-identical
     // messages the recipient cannot tell apart.
     this.notifications.sendEmail({
       template: EmailTemplateName.PASSWORD_RESET,
@@ -1695,7 +1696,7 @@ export class AuthService {
       } satisfies TenantSelectionJwtPayload,
       {
         privateKey: this.JWT_2FA_PRIVATE_KEY,
-        algorithm: 'RS256',
+        algorithm: JWT_ALGORITHM,
         expiresIn: this.JWT_TENANT_SELECTION_EXPIRES_IN,
       } as JwtSignOptions,
     );
@@ -1709,7 +1710,7 @@ export class AuthService {
    * verify where an access token is expected. Sharing one pair worked but left
    * the `is2faPending` claim checks load-bearing: one forgotten check anywhere
    * and a half-authenticated caller passes as a complete one. Separate keys make
-   * those checks defence-in-depth instead of the only line of defence, and let
+   * those checks defense-in-depth instead of the only line of defense, and let
    * either pair be rotated without invalidating the other's tokens.
    */
   private generate2faToken(userId: string): string {
@@ -1720,7 +1721,7 @@ export class AuthService {
       } satisfies TwoFactorJwtPayload,
       {
         privateKey: this.JWT_2FA_PRIVATE_KEY,
-        algorithm: 'RS256',
+        algorithm: JWT_ALGORITHM,
         expiresIn: this.JWT_2FA_EXPIRES_IN,
       } as JwtSignOptions,
     );

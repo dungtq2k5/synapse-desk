@@ -68,9 +68,9 @@ export interface OrganizationResponse {
    * carries both. They are a third argument to the same `min()` the overrides
    * above feed — plan narrows the platform ceiling, tenant narrows the plan.
    *
-   * They are read off `organizations` rather than joined from the catalogue
+   * They are read off `organizations` rather than joined from the catalog
    * because the enforcement paths read this one row on every presign, and a
-   * join would put the catalogue in that hot path for a value that only
+   * join would put the catalog in that hot path for a value that only
    * changes when a subscription does.
    */
   maxDocumentBytes: number;
@@ -84,7 +84,7 @@ export interface OrganizationResponse {
    *
    * `max_analytics_range_days` rides here rather than on a dedicated call
    * because BOTH analytics surfaces — ingestion's and ticket's — already read
-   * this message for their own limits, and a window honoured by one service and
+   * this message for their own limits, and a window honored by one service and
    * not the other is worse than no window: the number a tenant sees would depend
    * on which page they opened.
    */

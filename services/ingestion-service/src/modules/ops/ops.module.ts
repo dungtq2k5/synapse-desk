@@ -46,7 +46,7 @@ import { QdrantService } from '../qdrant/qdrant.service';
         new GrpcHealthService([
           postgresProbe(prisma.unscoped('schema')),
           natsProbe(nats),
-          // The quota counter's client, reused rather than re-dialled.
+          // The quota counter's client, reused rather than re-dialed.
           redisProbe(redis),
           {
             name: 'qdrant',

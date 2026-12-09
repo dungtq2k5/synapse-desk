@@ -45,7 +45,7 @@ const SKIP_DIRECTORIES = new Set([
  * pricing models by an alias, which is a worse problem.
  */
 const ALLOWED = [
-  // The catalogue itself. It DECLARES the names the other two files key off, so
+  // The catalog itself. It DECLARES the names the other two files key off, so
   // it is the one place a literal is the point rather than a leak — and
   // `MODEL_PRICING` being `Record<AiModel, …>` is what turns "unpriced model"
   // from a boot-time throw into a compile error.
@@ -108,7 +108,7 @@ function* walk(directory) {
 //
 // Verified equivalent to the regex over 400k fuzzed inputs, including the three
 // cases worth naming: an unterminated opener is left alone, `/*/` is not a
-// comment, and nesting is NOT honoured — the inner opener is ordinary text, so
+// comment, and nesting is NOT honored — the inner opener is ordinary text, so
 // the first closer wins, exactly as the lazy quantifier behaved.
 function stripBlockComments(text) {
   let out = '';

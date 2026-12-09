@@ -10,7 +10,7 @@ import type { NextFunction, Request, Response } from 'express';
  *
  * **Measured on the built gateway before this existed**: `text/plain` with a
  * body was never a 415. Express's JSON parser simply skips a body it does not
- * recognise, so `req.body` arrived as `{}` and the request fell through to
+ * recognize, so `req.body` arrived as `{}` and the request fell through to
  * validation — a caller who sent the right fields in the wrong content type
  * got back a list of missing fields, which points at the body rather than at
  * the header. Every one of the 88 body-taking routes declares

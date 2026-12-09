@@ -25,7 +25,7 @@ import { CodeSlots } from './two-step-code';
 import { deviceName, manualKey } from '@synapsedesk/client-logic';
 
 /**
- * The secret to enrol, asked for once: a second one would replace the secret
+ * The secret to enroll, asked for once: a second one would replace the secret
  * the QR code shows.
  */
 export function useSetupSecret() {
@@ -53,7 +53,7 @@ export function useSetupSecret() {
  * who always must): scan the QR code
  * (or type the key), confirm with a code, then the backup codes, shown once.
  * Both calls are allowed on the sign-in challenge alone, which is what lets a
- * member with no second factor yet enrol. Confirming through the challenge
+ * member with no second factor yet enroll. Confirming through the challenge
  * also signs the member in, so `onEnrolled` says whether a code is still due.
  */
 export function TwoStepSetup({

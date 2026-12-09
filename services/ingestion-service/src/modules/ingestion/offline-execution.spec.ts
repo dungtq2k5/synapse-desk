@@ -48,11 +48,12 @@ const spawnMock = spawn as unknown as jest.Mock;
 const execFileMock = execFile as unknown as jest.Mock;
 import { DocumentParserService } from './document-parser.service';
 import { OcrService } from './ocr.service';
+import { type FileExtension } from '@synapsedesk/contracts';
 
 describe('The only subprocesses are the OCR pair', () => {
   const parser = new DocumentParserService(new OcrService());
 
-  const parse = async (bytes: Buffer, type: string) =>
+  const parse = async (bytes: Buffer, type: FileExtension) =>
     (await parser.parse(bytes, type)).pages;
 
   beforeEach(() => {

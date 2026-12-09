@@ -12,11 +12,11 @@ Three things at once, because each of them was being decided by default and the 
 
 **One managed Redis, one logical database.** `@socket.io/redis-adapter` needs a single pub/sub namespace across gateway replicas, which rules out splitting by service. And the `REDIS_DB` 3/4/5 and `/15` URL-suffix split that exists in the repository is a **test** arrangement — it keeps suites off each other's keys and lives only in `.env.test`. Every `.env.example` is database 0. Production does not inherit a split it never had.
 
-**NATS and Qdrant stay in-cluster**, as StatefulSets with PersistentVolumeClaims rather than `emptyDir`. Known gap #14's third sighting is a JetStream durable that survived a restart and blocked an unrelated suite; that persistence is the behaviour we want in production, and it needs real storage.
+**NATS and Qdrant stay in-cluster**, as StatefulSets with PersistentVolumeClaims rather than `emptyDir`. Known gap #14's third sighting is a JetStream durable that survived a restart and blocked an unrelated suite; that persistence is the behavior we want in production, and it needs real storage.
 
 **2. `prisma migrate deploy` AND the schema objects run in one `initContainer`**, on each Deployment that owns a Prisma schema — auth, ticket, ingestion, notification. Not a `Job`, and not two containers.
 
-ADR 0042 named the ordering as the constraint: the step must complete before any replica serves. An initContainer gets that from the kubelet for free — the pod cannot start its app container until the init container exits 0 — with no sync-wave tooling and no chance of a Deployment rolling ahead of its `Job`. `migrate deploy` is idempotent and takes Prisma's own advisory lock, so the N concurrent runs a multi-replica rollout produces serialise and the losers no-op.
+ADR 0042 named the ordering as the constraint: the step must complete before any replica serves. An initContainer gets that from the kubelet for free — the pod cannot start its app container until the init container exits 0 — with no sync-wave tooling and no chance of a Deployment rolling ahead of its `Job`. `migrate deploy` is idempotent and takes Prisma's own advisory lock, so the N concurrent runs a multi-replica rollout produces serialize and the losers no-op.
 
 The three Deployments with no Prisma schema — api-gateway, storage-service, rag-service — get no init container, because there is nothing for it to do.
 

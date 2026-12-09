@@ -31,7 +31,7 @@ function probe(binary: string, args: string[]): boolean {
   }
 }
 
-/** poppler's rasteriser. Also required by the mixed-page FIXTURE. */
+/** poppler's rasterizer. Also required by the mixed-page FIXTURE. */
 export const HAS_POPPLER = probe('pdftoppm', ['-v']);
 
 /** The OCR engine itself. */
@@ -66,7 +66,7 @@ export const describeWithOcr = HAS_OCR_BINARIES
   ? describe
   : describe.skip.bind(describe);
 
-/** The same, for suites that only rasterise — the fixture needs poppler alone. */
+/** The same, for suites that only rasterize — the fixture needs poppler alone. */
 export const describeWithPoppler = HAS_POPPLER
   ? describe
   : describe.skip.bind(describe);
@@ -75,7 +75,7 @@ export const describeWithPoppler = HAS_POPPLER
  * The per-TEST form, for a suite that is mostly machine-independent.
  *
  * `The OCR pipeline` in `ocr.spec.ts` is the case it exists for: those tests
- * spy `recognisePage` away, so they need no tesseract and the suite is
+ * spy `recognizePage` away, so they need no tesseract and the suite is
  * deliberately not gated on one — but three of them build their fixture with
  * `buildStampedPdf`/`buildMixedPdf`/`buildScannedPdf`, which shell out to
  * `pdftoppm`. Gating the whole `describe` would skip the two pure ones

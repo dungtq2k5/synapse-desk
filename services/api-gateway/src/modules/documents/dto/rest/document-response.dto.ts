@@ -39,7 +39,7 @@ export class DocumentResponseDto {
    * The stored EXTENSION — `pdf`, `txt`, `md` — never the MIME type.
    *
    * `bin` is a real member: any accepted type with no extension mapping is
-   * filed under it, as is a value this build does not recognise.
+   * filed under it, as is a value this build does not recognize.
    */
   fileType!: DocumentFileType;
   /**
@@ -85,7 +85,7 @@ export class DocumentFlagResponseDto {
   documentTitle!: string;
   /**
    * What kind of attention this document needs, or `null` when the value is one
-   * this build does not recognise — the same nullability
+   * this build does not recognize — the same nullability
    * {@link DocumentResponseDto.status} carries, and for the same reason.
    */
   flagType!: DocumentFlagType;

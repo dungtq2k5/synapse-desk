@@ -1448,7 +1448,7 @@ export class UsersService {
  * them to try at the wrong hour and conclude the lock is permanent.
  *
  * Falls back to UTC with the zone named, rather than to a bare local-looking
- * string — an unlabelled time is the thing that generates the support ticket
+ * string — an unlabeled time is the thing that generates the support ticket
  * this sentence exists to prevent.
  */
 export function lockUntilSentence(

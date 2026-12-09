@@ -70,7 +70,7 @@ describe('Storage-service boots against the emulator (e2e)', () => {
     expect(url).toContain('X-Goog-Signature=');
   });
 
-  it('7. CONFIRMS the emulator does not honour signed URLs — 501', async () => {
+  it('7. CONFIRMS the emulator does not honor signed URLs — 501', async () => {
     // Written as an assertion rather than a comment, deliberately.
     //
     // The Firebase Storage emulator does not implement the V4 signed-URL

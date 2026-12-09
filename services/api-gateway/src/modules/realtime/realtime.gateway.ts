@@ -37,6 +37,9 @@ import {
   type TicketPattern,
   type DocumentPattern,
   type NotificationRealtimePattern,
+  type AiStreamCancelAckPayload,
+  type PresenceUpdateAckPayload,
+  type MessageSendAckPayload,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 import { SecureGateway } from '../../common/decorators/secure-gateway.decorator';
@@ -96,7 +99,7 @@ type HandshakeIdentity =
   | { kind: 'verified' | 'expired'; payload: JwtPayload }
   | { kind: 'unverified'; reason: string };
 
-/** What a consumer relays to sockets, and the event metric is labelled with. */
+/** What a consumer relays to sockets, and the event metric is labeled with. */
 export type RelayedPattern =
   TicketPattern | DocumentPattern | NotificationRealtimePattern;
 
@@ -440,7 +443,7 @@ export class RealtimeGateway
   async handlePresenceUpdate(
     @ConnectedSocket() client: Socket,
     @MessageBody() body: unknown,
-  ): Promise<WsAck<{ state: PresenceState }>> {
+  ): Promise<WsAck<PresenceUpdateAckPayload>> {
     return this.acknowledge(client, CLIENT_EVENTS.presenceUpdate, async () => {
       const payload = this.requireUser(client);
       await this.requireEventBudget(client, CLIENT_EVENTS.presenceUpdate);
@@ -622,7 +625,7 @@ export class RealtimeGateway
   async handleMessageSend(
     @ConnectedSocket() client: Socket,
     @MessageBody() body: unknown,
-  ): Promise<WsAck<{ messageId: string; streamId?: string }>> {
+  ): Promise<WsAck<MessageSendAckPayload>> {
     // **Every refusal returns in the ACK rather than throwing**.
     //
     // The ack is what lets the client clear its pending state, and a refused
@@ -649,7 +652,7 @@ export class RealtimeGateway
   async handleAiStreamCancel(
     @ConnectedSocket() client: Socket,
     @MessageBody() body: unknown,
-  ): Promise<WsAck<{ cancelled: boolean }>> {
+  ): Promise<WsAck<AiStreamCancelAckPayload>> {
     return this.acknowledge(client, CLIENT_EVENTS.aiStreamCancel, async () => {
       this.requireUser(client);
       await this.requireEventBudget(client, CLIENT_EVENTS.aiStreamCancel);
@@ -658,8 +661,8 @@ export class RealtimeGateway
 
       return {
         success: true,
-        message: 'Stream cancelled',
-        data: { cancelled: this.aiStreams.cancel(client, streamId) },
+        message: 'Stream canceled',
+        data: { canceled: this.aiStreams.cancel(client, streamId) },
       };
     });
   }
@@ -1228,7 +1231,7 @@ export class RealtimeGateway
   /**
    * Counts one relayed event.
    *
-   * Labelled by the NATS pattern the consumer relayed (`ticket.updated`), and
+   * Labeled by the NATS pattern the consumer relayed (`ticket.updated`), and
    * only that. The patterns are fixed vocabularies, so the cardinality is their
    * size; adding the ticket or the recipient would make it unbounded, which is
    * the trap presence is entirely about.

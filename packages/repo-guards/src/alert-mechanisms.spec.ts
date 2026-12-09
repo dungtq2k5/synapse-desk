@@ -18,7 +18,7 @@ describe('The two alert mechanisms', () => {
   const REPO = join(__dirname, '../../..');
 
   it('3. **The AI budget still deduplicates by CYCLE, untouched**', () => {
-    // Behaviour, not a source check: the budget's id must change when the
+    // Behavior, not a source check: the budget's id must change when the
     // cycle rolls and must not otherwise. Routing it through the level alarm
     // would give it a generation that only moves on recovery — and a budget
     // never "recovers", it resets.
@@ -114,7 +114,7 @@ describe('The two alert mechanisms', () => {
   it('7. **Every site that REFUSES on seats also ALERTS on them**', () => {
     // Omission, not rename — which is what makes this a scan. A new seat
     // refusal that forgets the alarm is invisible at runtime: the tenant is
-    // still refused, so every behavioural test passes, and the only symptom is
+    // still refused, so every behavioral test passes, and the only symptom is
     // a warning that never arrives.
     //
     // **Keyed on the COMPARISON, not on the identifier.** Grepping for

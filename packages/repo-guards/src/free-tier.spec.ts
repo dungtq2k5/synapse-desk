@@ -113,7 +113,7 @@ describe('The free tier', () => {
   });
 
   it('5. the Free PLAN row is seeded from the same numbers', () => {
-    // A second copy in the seeder would let the catalogue and the tenants
+    // A second copy in the seeder would let the catalog and the tenants
     // disagree about what free is.
     expect(FREE_PLAN_SEED.name).toBe(FREE_TIER_ENTITLEMENTS.displayName);
     expect(FREE_PLAN_SEED.maxAgentSeats).toBe(

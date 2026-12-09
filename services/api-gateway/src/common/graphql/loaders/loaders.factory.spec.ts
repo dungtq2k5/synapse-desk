@@ -39,7 +39,7 @@ describe('loader key alignment', () => {
     expect(loaded.map((u) => u?.id)).toEqual(['c', 'a', 'b']);
   });
 
-  it('2. **a missing id is null in ITS OWN slot** — neighbours unaffected', () => {
+  it('2. **a missing id is null in ITS OWN slot** — neighbors unaffected', () => {
     // The shift bug. A short array moves everything after the gap by one, which
     // is the same misattribution as test 1 with an off-by-one on top.
     const keys = ['a', 'missing', 'c'];
@@ -91,7 +91,7 @@ describe('loader key alignment', () => {
     // In miniature: two loaders are two caches. A singleton would
     // serve one tenant's row under a bare uuid to the next request that asked
     // for that id — a cross-tenant leak whose cause is a performance
-    // optimisation.
+    // optimization.
     const batch = jest.fn((ks: readonly string[]) =>
       Promise.resolve(alignToKeys(ks, [user('a')], (u) => u.id)),
     );

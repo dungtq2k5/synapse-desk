@@ -6,8 +6,18 @@ import {
   RevenueUnavailableReason,
   SCHEDULED_JOBS,
   type ScheduledJobName,
+  isAiModelTier,
+  isOrgStatus,
+  type AuditAction,
+  type AuditResourceType,
+  type OverLimitItem,
+  type OverLimitDimension,
 } from '@synapsedesk/contracts';
-import { dayDate } from '@synapsedesk/client-logic';
+import { dayDate, andList } from '@synapsedesk/client-logic';
+import { gb, mb } from './bytes';
+import { TIER_WORDS } from './tier';
+import { isKeyOf } from './utils';
+import { type JobHealthResponseDtoUnavailableItem } from '@synapsedesk/api-client';
 
 /**
  * The platform console's words (design 11's deck): statuses and what they do,
@@ -28,11 +38,11 @@ export const STATUS_WORDS: Record<ConsoleStatus, string> = {
 
 /** An organization's status as the console shows it: offboarded first. */
 export function consoleStatus(
-  status: string | null | undefined,
+  status: `${OrgStatus}` | null | undefined,
   deletedAt: string | null | undefined,
 ): ConsoleStatus {
   if (deletedAt) return 'OFFBOARDED';
-  return (status as OrgStatus | null) ?? OrgStatus.ACTIVE;
+  return status ?? OrgStatus.ACTIVE;
 }
 
 /**
@@ -135,13 +145,16 @@ export function jobWords(name: string): string {
 }
 
 /** The two jobs a Super Admin can run now or backfill. */
-export const RUNNABLE_JOBS: readonly string[] = [
+export const RUNNABLE_JOBS: readonly ScheduledJobName[] = [
   SCHEDULED_JOBS.ANALYTICS_DAILY,
   SCHEDULED_JOBS.LEDGER_DAILY,
 ];
 
+/** A service as the API names it (`GrpcPeer`, published since S5). */
+export type GrpcPeer = JobHealthResponseDtoUnavailableItem;
+
 /** The services, as the deck names them. */
-export const SERVICE_WORDS: Record<string, string> = {
+export const SERVICE_WORDS: Record<GrpcPeer, string> = {
   'ticket-service': 'Tickets',
   'ingestion-service': 'Documents',
   'auth-service': 'Accounts',
@@ -150,8 +163,8 @@ export const SERVICE_WORDS: Record<string, string> = {
   'storage-service': 'Files',
 };
 
-export function serviceWords(service: string): string {
-  return SERVICE_WORDS[service] ?? service;
+export function serviceWords(service: GrpcPeer): string {
+  return SERVICE_WORDS[service];
 }
 
 /**
@@ -188,7 +201,7 @@ export const HEALTH_WORDS: Record<Health, string> = {
 };
 
 /** The platform's own audit actions, as its log says them. */
-export const PLATFORM_ACTION_WORDS: Record<string, string> = {
+export const PLATFORM_ACTION_WORDS = {
   PLATFORM_ORGANIZATION_CREATED: 'Created an organization',
   PLATFORM_ORGANIZATION_UPDATED: 'Edited an organization',
   PLATFORM_ORGANIZATION_STATUS_CHANGED: 'Changed an organization’s status',
@@ -204,23 +217,25 @@ export const PLATFORM_ACTION_WORDS: Record<string, string> = {
   PLATFORM_JOB_BACKFILLED: 'Recomputed a job’s range',
   PLATFORM_PLAN_ASSIGNED: 'Assigned a plan',
   PLATFORM_PLAN_RELEASED: 'Released to self-service',
-};
+} satisfies Partial<Record<`${AuditAction}`, string>>;
 
 export function platformActionWords(action: string | null | undefined): string {
   if (!action) return '—';
-  return PLATFORM_ACTION_WORDS[action] ?? action;
+  return isKeyOf(PLATFORM_ACTION_WORDS, action)
+    ? PLATFORM_ACTION_WORDS[action]
+    : action;
 }
 
 /** What a platform entry is about, by kind. */
-export const PLATFORM_KIND_WORDS: Record<string, string> = {
+export const PLATFORM_KIND_WORDS = {
   ORGANIZATION: 'Organization',
   SUBSCRIPTION_PLAN: 'Plan',
   ROLE: 'Global role',
   JOB: 'Job',
-};
+} satisfies Partial<Record<`${AuditResourceType}`, string>>;
 
 /** An organization's own page lists the platform's acts on it in these words. */
-export const ORGANIZATION_ACT_WORDS: Record<string, string> = {
+export const ORGANIZATION_ACT_WORDS = {
   PLATFORM_ORGANIZATION_CREATED: 'Created it',
   PLATFORM_ORGANIZATION_UPDATED: 'Edited it',
   PLATFORM_ORGANIZATION_STATUS_CHANGED: 'Changed its status',
@@ -229,7 +244,7 @@ export const ORGANIZATION_ACT_WORDS: Record<string, string> = {
   PLATFORM_ORGANIZATION_RESTORED: 'Restored it',
   PLATFORM_PLAN_ASSIGNED: 'Assigned it',
   PLATFORM_PLAN_RELEASED: 'Released it to self-service',
-};
+} satisfies Partial<Record<`${AuditAction}`, string>>;
 
 /**
  * One of the platform's acts on an organization, in words, with what changed
@@ -242,10 +257,16 @@ export function organizationAct(
   metadata: Record<string, unknown> | null | undefined,
 ): string {
   if (!action) return '—';
-  const words = ORGANIZATION_ACT_WORDS[action] ?? platformActionWords(action);
+  const words = isKeyOf(ORGANIZATION_ACT_WORDS, action)
+    ? ORGANIZATION_ACT_WORDS[action]
+    : platformActionWords(action);
   if (action === 'PLATFORM_ORGANIZATION_STATUS_CHANGED') {
-    const from = STATUS_WORDS[metadata?.from as ConsoleStatus];
-    const to = STATUS_WORDS[metadata?.to as ConsoleStatus];
+    const from = isOrgStatus(metadata?.from)
+      ? STATUS_WORDS[metadata.from]
+      : undefined;
+    const to = isOrgStatus(metadata?.to)
+      ? STATUS_WORDS[metadata.to]
+      : undefined;
     if (from && to) return `${words}: ${from} → ${to}`;
   }
   if (
@@ -267,8 +288,8 @@ const FIELD_WORDS: Record<string, [string, (value: number) => string]> = {
   slug: ['address', String],
   domain: ['domain', String],
   maxAgentSeats: ['seats', String],
-  // Called, not referenced: the formatters are declared further down.
-  maxStorageBytes: ['storage', (bytes) => gbText(bytes)],
+  maxStorageBytes: ['storage', gb],
+  // Called, not referenced: `usd` is declared further down.
   monthlyAiTokenBudget: ['AI allowance', (micros) => usd(micros)],
 };
 
@@ -343,16 +364,14 @@ export function count(n: number, noun: string, plural = `${noun}s`): string {
   return `${n.toLocaleString('en-US')} ${n === 1 ? noun : plural}`;
 }
 
-const GIB = 1024 ** 3;
-const MIB = 1024 ** 2;
-const gbText = (bytes: number) => `${Number((bytes / GIB).toFixed(1))} GB`;
-const mbText = (bytes: number) => `${Number((bytes / MIB).toFixed(1))} MB`;
 const usd = (micros: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
     micros / 1_000_000,
   );
 const plain = (n: number) => n.toLocaleString('en-US');
-const TIER: Record<string, string> = { FAST: 'Fast', QUALITY: 'Quality' };
+/** A tier in words; an old audit value this build doesn't know reads as itself. */
+const tierText = (value: string) =>
+  isAiModelTier(value) ? TIER_WORDS[value] : value;
 
 /** Each grant an apply can change: its words and how its values read. */
 const GRANT_WORDS: Record<
@@ -360,10 +379,10 @@ const GRANT_WORDS: Record<
   [string, (value: number) => string, string?]
 > = {
   maxAgentSeats: ['Seats', plain],
-  maxStorageBytes: ['Storage', gbText],
+  maxStorageBytes: ['Storage', gb],
   monthlyAiTokenBudget: ['AI allowance', usd, ' a month'],
-  maxDocumentBytes: ['Largest document', mbText],
-  maxAttachmentBytes: ['Largest attachment', mbText],
+  maxDocumentBytes: ['Largest document', mb],
+  maxAttachmentBytes: ['Largest attachment', mb],
   maxDocumentUploads: ['Documents', plain],
   maxAnalyticsRangeDays: ['Analytics ranges', plain, ' days'],
 };
@@ -379,11 +398,11 @@ const PLAN_FIELD_WORDS: Record<string, [string, (value: unknown) => string]> = {
     (value) => (value ? text(value) : 'none'),
   ],
   maxAgentSeats: ['Seats', (value) => plain(Number(value))],
-  maxStorageBytes: ['Document storage', (value) => gbText(Number(value))],
+  maxStorageBytes: ['Document storage', (value) => gb(Number(value))],
   monthlyAiTokenBudget: ['AI allowance', (value) => usd(Number(value))],
-  aiModelTier: ['AI model', (value) => TIER[text(value)] ?? text(value)],
-  maxDocumentBytes: ['Largest document', (value) => mbText(Number(value))],
-  maxAttachmentBytes: ['Largest attachment', (value) => mbText(Number(value))],
+  aiModelTier: ['AI model', (value) => tierText(text(value))],
+  maxDocumentBytes: ['Largest document', (value) => mb(Number(value))],
+  maxAttachmentBytes: ['Largest attachment', (value) => mb(Number(value))],
   maxDocumentUploads: ['Documents', (value) => plain(Number(value))],
   maxAnalyticsRangeDays: [
     'Analytics ranges up to',
@@ -440,7 +459,7 @@ export function changeLines(
   return Object.entries(changes).map(([field, text]) => {
     const [before, after] = String(text).split(' -> ');
     if (field === 'aiModelTier') {
-      return `AI model ${TIER[before] ?? before} → ${TIER[after] ?? after}`;
+      return `AI model ${tierText(before)} → ${tierText(after)}`;
     }
     const words = GRANT_WORDS[field];
     if (!words) return `${field} ${before} → ${after}`;
@@ -452,12 +471,6 @@ export function changeLines(
   });
 }
 
-export type OverLimitItem = {
-  dimension: string;
-  inUse: number;
-  allowed: number;
-};
-
 /**
  * One limit a subscriber would break, in words.
  *
@@ -468,13 +481,13 @@ export function overLimitLine(item: OverLimitItem): string {
     case 'SEATS':
       return `Seats: ${plain(item.inUse)} in use, the plan grants ${plain(item.allowed)}`;
     case 'STORAGE':
-      return `Storage: ${gbText(item.inUse)} used, the plan grants ${gbText(item.allowed)}`;
+      return `Storage: ${gb(item.inUse)} used, the plan grants ${gb(item.allowed)}`;
     default:
       return `Documents: ${plain(item.inUse)} held, the plan grants ${plain(item.allowed)}`;
   }
 }
 
-const DIMENSION_WORDS: Record<string, string> = {
+const DIMENSION_WORDS: Record<OverLimitDimension, string> = {
   SEATS: 'seats',
   STORAGE: 'storage',
   DOCUMENTS: 'documents',
@@ -491,12 +504,9 @@ export function overLimitWarning(
 ): { title: string; description: string } {
   const named = over.map(
     ({ name, items }) =>
-      `${name} (${items.map((item) => DIMENSION_WORDS[item.dimension] ?? item.dimension.toLowerCase()).join(', ')})`,
+      `${name} (${items.map((item) => DIMENSION_WORDS[item.dimension]).join(', ')})`,
   );
-  const list =
-    named.length <= 1
-      ? named.join('')
-      : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`;
+  const list = andList(named);
   return {
     title: `${count(over.length, 'organization')} will be over a limit after this`,
     description: `${list} ${over.length === 1 ? 'uses' : 'use'} more than ${plan} grants. Applying still changes ${over.length === 1 ? 'it' : 'them'}: that’s your call to make here.`,
@@ -512,8 +522,8 @@ export type About = {
 };
 
 type Entry = {
-  action?: string | null;
-  resourceType?: string | null;
+  action?: `${AuditAction}` | null;
+  resourceType?: `${AuditResourceType}` | null;
   resourceId?: string | null;
   resourceName?: string | null;
   metadata?: Record<string, unknown> | null;

@@ -30,7 +30,7 @@ import { readRunState } from '../utils/run-state';
 
 /**
  * The parts of a GraphQL response these rows read. `data` is whatever tree the
- * row's own query asked for, so it is not modelled further.
+ * row's own query asked for, so it is not modeled further.
  */
 type GraphqlResponse = {
   data?: any;
@@ -266,7 +266,7 @@ describe('the GraphQL limits and guards', () => {
       // graphql-js's depth check is a validation RULE, so its "levels
       // deep" error lands in the same validation pass as the field's own
       // `FieldUndefined` and Apollo answers 400. Which of the two errors
-      // a refusal names is an artefact of the nonsense fields, so the
+      // a refusal names is an artifact of the nonsense fields, so the
       // only property this row can honestly test end to end is that the
       // query never reaches the peer.
       expect(peers.ticket.calls('TicketService/ListTickets')).toHaveLength(0);

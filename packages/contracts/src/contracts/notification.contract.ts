@@ -142,7 +142,7 @@ export type EmailContent =
       data: {
         fullName: string;
         /**
-         * One labelled link per tenant that holds this address.
+         * One labeled link per tenant that holds this address.
          *
          * A single-tenant user gets a one-element array.
          */
@@ -309,15 +309,31 @@ export const NOTIFICATION_TYPES = {
 export type NotificationType =
   (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
 
-/** Every type, for the preference catalogue and for validation. */
+/** Every type, for the preference catalog and for validation. */
 export const NOTIFICATION_TYPE_VALUES: NotificationType[] =
   Object.values(NOTIFICATION_TYPES);
+
+/**
+ * Whether a stored value is a notification type this build knows. A later
+ * build can retire one, so an unknown stored type is expected.
+ *
+ * @example isNotificationType('ticket.assigned') // true
+ */
+export function isNotificationType(value: unknown): value is NotificationType {
+  return (NOTIFICATION_TYPE_VALUES as unknown[]).includes(value);
+}
 
 /** The catch-all key in `notification_preferences` — RDM Table 25. */
 export const PREFERENCE_WILDCARD_TYPE = '*';
 
 /** A preference row's type: one notification type, or every one (`*`). */
 export type PreferenceType = NotificationType | typeof PREFERENCE_WILDCARD_TYPE;
+
+/** Every preference type, the wildcard first. */
+export const PREFERENCE_TYPE_VALUES: readonly PreferenceType[] = [
+  PREFERENCE_WILDCARD_TYPE,
+  ...NOTIFICATION_TYPE_VALUES,
+];
 
 export enum NotificationPriority {
   /**
@@ -575,7 +591,7 @@ export type CreateInAppNotificationCommand = {
  * Subjects the gateway subscribes to in order to push a notification down a
  * socket.
  *
- * The socket is a delivery optimisation, not a channel of record: write the row
+ * The socket is a delivery optimization, not a channel of record: write the row
  * first and emit fire-and-forget, so a disconnected user still finds the
  * notification on next load.
  */

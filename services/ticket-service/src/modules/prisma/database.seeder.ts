@@ -6,7 +6,7 @@ import { PrismaService } from './prisma.service';
  * Bootstrap DDL for ticket-service.
  *
  * Unlike auth-service's seeder, this one seeds no ROWS — Domain B has no
- * reference data, no system actor and no catalogue. What it does is apply the
+ * reference data, no system actor and no catalog. What it does is apply the
  * two constraints `schema.prisma` cannot express, and that is exactly why it
  * still has to exist and still has to run before the first request.
  *
@@ -137,7 +137,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
       -- The WebSocket idempotency guard.
       --
       -- A socket that reconnects holding an unacked message re-emits it. That
-      -- is correct client behaviour, and without this index it double-posts:
+      -- is correct client behavior, and without this index it double-posts:
       -- the service's own "have I seen this id?" read and the insert are two
       -- statements, so two concurrent re-emits both read "no" and both write.
       --
@@ -185,7 +185,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
    *
    * `DO $$` rather than `ADD CONSTRAINT IF NOT EXISTS`: Postgres has no
    * `IF NOT EXISTS` for constraints, so re-running would fail on the second
-   * boot without the catalogue check.
+   * boot without the catalog check.
    */
   private async applyCheckConstraints(): Promise<void> {
     await this.db.$executeRawUnsafe(`

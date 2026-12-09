@@ -253,11 +253,11 @@ describe('ingestion-jobs', () => {
   );
 
   rowFor('Ingestion Jobs')(
-    "**`cancel` returns 204 regardless of the peer's `cancelled` flag**",
+    "**`cancel` returns 204 regardless of the peer's `canceled` flag**",
     async () => {
       peers.ingestion
         .on('DocumentService/CancelIngestionJob')
-        .reply({ cancelled: false });
+        .reply({ canceled: false });
 
       const response = await new Session(gateway.baseUrl).request(
         'DELETE',

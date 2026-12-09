@@ -77,7 +77,7 @@ export enum AuditAction {
   /** AUDIT_ACTION_DATA_EXPORT_REQUESTED - Somebody asked for a copy of tenant data. Recorded at REQUEST time. */
   AUDIT_ACTION_DATA_EXPORT_REQUESTED = 38,
   /**
-   * AUDIT_ACTION_PLATFORM_PLAN_CREATED - The plan catalogue. These are NOT `billing_events`: that table is a Stripe
+   * AUDIT_ACTION_PLATFORM_PLAN_CREATED - The plan catalog. These are NOT `billing_events`: that table is a Stripe
    * webhook ledger keyed on a unique `evt_…` id, and a Super Admin edit has
    * none — writing a synthetic one would poison idempotency for real webhooks.
    */

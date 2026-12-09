@@ -12,7 +12,7 @@ import { wsRefusal } from './ws-refusal';
  *   1. **One error shape across transports.** The frame carries the same
  *      `ErrorResponse` a REST call would, so a client has one parser and one
  *      `success` field to branch on rather than two.
- *   2. **The socket survives.** Nest's default behaviour for an unhandled
+ *   2. **The socket survives.** Nest's default behavior for an unhandled
  *      gateway error is to emit a bare `exception` and, for a non-WsException,
  *      let it propagate — which in practice tears down a connection because one
  *      message had a bad id. Emitting and returning keeps the session alive,

@@ -19,6 +19,7 @@ import {
   type AiStreamErrorPayload,
   type MessageSendAckPayload,
   AnswerStatus,
+  type AiStreamCancelAckPayload,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -436,8 +437,8 @@ export function useLiveTicket(
       void socket
         .timeout(ACK_TIMEOUT_MS)
         .emitWithAck(CLIENT_EVENTS.aiStreamCancel, { streamId })
-        .then((ack: RealtimeFrame<{ cancelled: boolean }>) => {
-          if (ack.data?.cancelled) {
+        .then((ack: RealtimeFrame<AiStreamCancelAckPayload>) => {
+          if (ack.data?.canceled) {
             upsertAnswer(streamId, (answer) => ({
               ...answer,
               state: 'stopped',

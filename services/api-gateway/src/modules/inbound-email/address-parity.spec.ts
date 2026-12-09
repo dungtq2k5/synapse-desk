@@ -11,7 +11,7 @@ import {
  * Both are shared (`packages/contracts` and `packages/nest-common`), and notification-service writes the same format, so a
  * change to either is a change to what mail reaches a ticket — including the
  * lenient hex decode of the MAC, which accepts `<mac>zz`. The table is checked
- * against the real functions on every run, so a change in behaviour is a red row
+ * against the real functions on every run, so a change in behavior is a red row
  * and a deliberate one is an edit to the table.
  */
 describe('the inbound address parity table', () => {

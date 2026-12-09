@@ -171,3 +171,24 @@ export const ORG_STATUS_TRANSITIONS: Record<OrgStatus, readonly OrgStatus[]> = {
  * the slug out of the request still succeeds.
  */
 export const ORGANIZATION_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * The shape a domain must have: ASCII hostname labels, at least one dot.
+ *
+ * **A format rule, so emoji fall out as a side effect rather than as the
+ * target.** An emoji rule alone would be the same category error as putting one
+ * on `slug`: it refuses one bad class and leaves spaces, `@`, `/` and `..`
+ * accepted in a field compared against the domain half of an email address.
+ *
+ * The gateway's DTOs validate it, and auth-service checks it again on the
+ * writes no DTO reaches (it normalizes with `.trim().toLowerCase()` first), so
+ * `🎉.COM ` can't be tidied and stored.
+ *
+ * **ASCII only, which means punycode.** `münchen.de` is refused rather than
+ * accepted-and-mangled: nothing in the stack punycodes, so accepting the
+ * Unicode form would let one domain be stored two ways and match neither
+ * reliably. IDN needs the conversion to happen BEFORE the comparison, not a
+ * wider pattern here.
+ */
+export const ORGANIZATION_DOMAIN_PATTERN =
+  /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;

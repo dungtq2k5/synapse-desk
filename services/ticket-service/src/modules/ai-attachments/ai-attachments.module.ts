@@ -13,7 +13,7 @@ import { AiAttachmentService } from './ai-attachment.service';
  * escalation can trigger a summary. That is a cycle, and `ai.module.ts` already
  * carries a docblock explaining that it exists to avoid exactly this one.
  *
- * So the shared behaviour moves to a third module that depends on neither —
+ * So the shared behavior moves to a third module that depends on neither —
  * Prisma for the rows, storage for the bytes, and nothing else. Both callers
  * import this; nothing imports them back.
  */

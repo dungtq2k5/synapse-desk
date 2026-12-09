@@ -1,23 +1,8 @@
 import { CLIENT_EVENTS, type ClientEvent } from '@synapsedesk/contracts';
 
-/**
- * What a user's presence can be.
- *
- * Deliberately small: every state here must mean something a colleague would
- * act on differently. Custom statuses are a product decision with no backend
- * cost and no demand yet.
- *
- * **Here rather than in `presence.service.ts`, and not in `dto.config.ts`.**
- * `PresenceUpdateDto` validates against this list, and importing it from the
- * SERVICE made a DTO depend on the thing that consumes it. This file is where
- * every other constant two files in this module share already lives —
- * `TYPING_TTL_MS`, `WS_EVENT_LIMITS`. `dto.config.ts` is the
- * wrong home for the opposite reason: it holds bounds on request shapes
- * (lengths, batch caps), and this is a domain vocabulary.
- */
-export const PRESENCE_STATES = ['online', 'away', 'busy', 'offline'] as const;
-
-export type PresenceState = (typeof PRESENCE_STATES)[number];
+// The presence vocabulary is the clients' too, so it lives in the realtime
+// contract; re-exported so this module's imports stay local.
+export { PRESENCE_STATES, type PresenceState } from '@synapsedesk/contracts';
 
 /**
  * How long a `typing` frame is valid for, in ms.
@@ -52,7 +37,7 @@ export const TYPING_RELAY_INTERVAL_MS = 2_000;
  *   - `messageSend` matches its HTTP twin. A dropped message must be reported,
  *     never swallowed, or the user's text vanishes.
  *   - `typing` is generous and dropped SILENTLY. A client emitting per keystroke
- *     is normal behaviour; relaying per keystroke is a broadcast storm. The
+ *     is normal behavior; relaying per keystroke is a broadcast storm. The
  *     separate {@link TYPING_RELAY_INTERVAL_MS} throttle is a different limit
  *     with a different job — this one only stops abuse.
  *   - `ticketJoin` costs a gRPC round trip to ticket-service, so it is metered

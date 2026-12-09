@@ -12,7 +12,7 @@
  * BullModule.registerQueue({ name: SCHEDULER_QUEUE.auth });
  */
 // **Never share one queue between services.** BullMQ hands a job to whichever
-// worker claims it first and a worker cannot decline one it does not recognise,
+// worker claims it first and a worker cannot decline one it does not recognize,
 // so a shared name lets `ledger-hourly` arrive at ticket-service, hit its
 // unknown-job branch, return, and be recorded as a success. Replicas of ONE
 // service on one queue is the mechanism working as designed; two services on

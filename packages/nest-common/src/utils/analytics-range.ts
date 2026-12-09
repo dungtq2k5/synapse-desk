@@ -56,7 +56,7 @@ export function parseDay(value: string, field: string): Date {
 /**
  * The day a row is bucketed under, at the requested granularity.
  *
- * ISO weeks start Monday, and a week is labelled by its Monday rather than by a
+ * ISO weeks start Monday, and a week is labeled by its Monday rather than by a
  * week number — "2026-W14" is a label almost nobody can place on a calendar.
  */
 export function bucketKey(
@@ -77,11 +77,11 @@ export function bucketKey(
 
 /** An unrecognized granularity reads as DAY rather than failing the request. */
 export function granularityOf(value: string | undefined): AnalyticsGranularity {
-  const granularity = value as AnalyticsGranularity | undefined;
-
-  return granularity && ANALYTICS_GRANULARITIES.includes(granularity)
-    ? granularity
-    : AnalyticsGranularity.DAY;
+  return (
+    ANALYTICS_GRANULARITIES.find(
+      (granularity) => String(granularity) === value,
+    ) ?? AnalyticsGranularity.DAY
+  );
 }
 
 /**

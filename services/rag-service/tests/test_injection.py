@@ -1,4 +1,4 @@
-"""Prompt-injection defence
+"""Prompt-injection defense
 
 **The first test in this file is the one that matters**, and it is not about
 detection at all: it checks that every RPC reaching a model is classified as
@@ -6,7 +6,7 @@ guarded or deliberately unguarded, by comparing the servicer against the two
 sets rather than against a list written here. The defect this whole document
 exists to correct was a guard living somewhere only one of three surfaces
 passed through — so a fourth surface added later must fail a test, not quietly
-skip the defence.
+skip the defense.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ class RefusingGuard(InjectionGuard):
     """Refuses everything, via whichever layer the test names.
 
     Substituted rather than relying on the real patterns, because these tests
-    are about the WIRING — that each surface consults the guard and honours its
+    are about the WIRING — that each surface consults the guard and honors its
     answer. The tables below are what test the patterns.
     """
 
@@ -667,7 +667,7 @@ async def test_a_provider_failure_on_the_standalone_call_fails_open(
 
     Asserting the event and not merely the outcome, because a working
     classifier that answers SAFE produces the identical outcome. The event is
-    the only thing that distinguishes "no injection" from "the defence did not
+    the only thing that distinguishes "no injection" from "the defense did not
     run".
     """
     from rag_service.ledger.metered import MeteredGenerator
@@ -974,7 +974,7 @@ class WatchingClassifier:
 
     Substituted rather than run for real, because these tests are about WIRING:
     that the parts reach the only layer able to look at them, and that its
-    answer is honoured. Whether a model can spot an instruction painted into a
+    answer is honored. Whether a model can spot an instruction painted into a
     PNG is a question for a live call, not for a fake.
     """
 

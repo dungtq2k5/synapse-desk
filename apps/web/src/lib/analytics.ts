@@ -8,10 +8,17 @@
  */
 
 import { dayDate } from '@synapsedesk/client-logic';
+import {
+  type AnalyticsGranularity,
+  ANALYTICS_GRANULARITIES,
+  type AiGenerationPurpose,
+  isAiGenerationPurpose,
+} from '@synapsedesk/contracts';
 
-export type Granularity = 'DAY' | 'WEEK' | 'MONTH';
+/** The analytics API's granularity, as the string it travels as. */
+export type Granularity = `${AnalyticsGranularity}`;
 
-export const GRANULARITIES: readonly Granularity[] = ['DAY', 'WEEK', 'MONTH'];
+export const GRANULARITIES: readonly Granularity[] = ANALYTICS_GRANULARITIES;
 
 /** The filter bar's state, as the address keeps it. */
 export type Filters = {
@@ -24,9 +31,6 @@ export type Filters = {
 
 /** A range's length when the address names none. */
 export const DEFAULT_DAYS = 30;
-
-/** An export's longest range, whatever the plan. */
-export const MAX_EXPORT_DAYS = 92;
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -365,7 +369,7 @@ export function periodLabel(period: Period, by: Granularity): string {
 // ------------------------------------------------------------------ words
 
 /** What each AI purpose is, as the bar list and tables name it. */
-export const PURPOSE_WORDS: Record<string, string> = {
+export const PURPOSE_WORDS: Record<AiGenerationPurpose, string> = {
   CHAT_ANSWER: 'Answers in Ask and chat',
   DRAFT: 'Reply drafts for agents',
   REVIEW: 'Draft reviews',
@@ -379,21 +383,10 @@ export const PURPOSE_WORDS: Record<string, string> = {
   EMBEDDING: 'Search indexing (embeddings)',
 };
 
-export const STATUS_WORDS: Record<string, string> = {
-  NEW: 'New',
-  OPEN: 'Open',
-  PENDING_AGENT: 'Pending agent',
-  ESCALATED: 'Escalated',
-  RESOLVED: 'Resolved',
-  CLOSED: 'Closed',
-};
-
-export const PRIORITY_WORDS: Record<string, string> = {
-  LOW: 'Low',
-  MEDIUM: 'Medium',
-  HIGH: 'High',
-  URGENT: 'Urgent',
-};
+/** A purpose in words; one a newer server records shows as itself. */
+export function purposeWords(purpose: string): string {
+  return isAiGenerationPurpose(purpose) ? PURPOSE_WORDS[purpose] : purpose;
+}
 
 export const SOURCE_WORDS: Record<string, string> = {
   WEB: 'Web',

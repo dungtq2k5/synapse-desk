@@ -1,6 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
-import { cycleEpochSeconds, quotaCounterKey } from '@synapsedesk/contracts';
+import {
+  cycleEpochSeconds,
+  quotaCounterKey,
+  QUOTA_COUNTER_TTL_SECONDS,
+} from '@synapsedesk/contracts';
 import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 
 export const QUOTA_REDIS = Symbol('QUOTA_REDIS');
@@ -90,7 +94,7 @@ export class QuotaCounterService {
         // keys there.
         `quota-billed:${organizationId}:${cycleEpochSeconds(billingCycleStart)}:${billingKey}`,
         costMicros.toString(),
-        COUNTER_TTL_SECONDS,
+        QUOTA_COUNTER_TTL_SECONDS,
       )) as number | null;
 
       return BigInt(total ?? 0);
@@ -99,7 +103,7 @@ export class QuotaCounterService {
     const [incremented] = await this.redis
       .multi()
       .incrby(key, Number(costMicros))
-      .expire(key, COUNTER_TTL_SECONDS)
+      .expire(key, QUOTA_COUNTER_TTL_SECONDS)
       .exec()
       .then((results) => results ?? []);
 
@@ -122,7 +126,7 @@ export class QuotaCounterService {
       quotaCounterKey(organizationId, billingCycleStart),
       trueSpendMicros.toString(),
       'EX',
-      COUNTER_TTL_SECONDS,
+      QUOTA_COUNTER_TTL_SECONDS,
     );
   }
 
@@ -137,15 +141,6 @@ export class QuotaCounterService {
     }
   }
 }
-
-/**
- * 70 days.
- *
- * Comfortably longer than any monthly cycle, so the key cannot expire while it
- * is still the live counter — and short enough that keys for cycles nobody will
- * ever read again do not accumulate forever.
- */
-const COUNTER_TTL_SECONDS = 70 * 24 * 60 * 60;
 
 /**
  * Marks the unit (KEYS[2]) and increments the counter (KEYS[1]) by ARGV[1],

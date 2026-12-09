@@ -213,7 +213,7 @@ export class MessagesService {
       TICKET_MESSAGE_SORTABLE_FIELDS,
     );
 
-    // `?searchTerm=` was on this DTO and honoured by nobody — an agent
+    // `?searchTerm=` was on this DTO and honored by nobody — an agent
     // narrowing a long thread got the whole thread back and read it as "no
     // other matches" (known-gaps #6). `content` is the column, and
     // `toSearchFilter` returns `undefined` for blank input so an unfiltered
@@ -291,7 +291,7 @@ export class MessagesService {
     // **Idempotency, for the WebSocket path**.
     //
     // A socket that reconnects holding an unacked message re-emits it, which is
-    // correct client behaviour and double-posts. Returning the ORIGINAL rather
+    // correct client behavior and double-posts. Returning the ORIGINAL rather
     // than an error is deliberate: the client's intent was satisfied, and an
     // error would make it retry again.
     //
@@ -1025,7 +1025,7 @@ export class MessagesService {
       const history = await this.prisma.scoped(context).ticketMessage.findMany({
         // The same exclusion as the co-pilot's transcript. Two
         // Prisma readers, one clause each, and a refusal that reached only one
-        // of them would be a defence on one surface and a delay on the other.
+        // of them would be a defense on one surface and a delay on the other.
         where: { ticketId, excludedFromAiContext: false },
         // NEWEST first so `take` keeps the tail; reversed below into reading
         // order. `asc` here would take the first forty turns instead.

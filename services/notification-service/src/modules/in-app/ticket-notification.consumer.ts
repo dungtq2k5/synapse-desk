@@ -11,6 +11,7 @@ import {
   TERMINAL_TICKET_STATUSES,
   TicketStatus,
   type TicketPattern,
+  WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { InAppNotificationService } from './in-app-notification.service';
@@ -64,7 +65,7 @@ export class TicketNotificationConsumer {
       // still learns nothing about a ticket assigned to them"* — remain true
       // after the channel shipped.
       //
-      // The blast radius is exactly one behaviour: the push gate is the only
+      // The blast radius is exactly one behavior: the push gate is the only
       // thing in the tree that separates `HIGH` from `NORMAL`. Email tests
       // `CRITICAL` alone, the quiet-hours exemption is `CRITICAL` alone, and
       // the realtime publisher does not read priority at all.
@@ -336,7 +337,7 @@ function ticketTarget(ticketId: string, ticketNumber: number) {
   return {
     resourceType: NotificationResourceType.TICKET,
     resourceId: ticketId,
-    actionUrl: `/tickets/${ticketNumber}`,
+    actionUrl: WEB_ROUTES.ticket(ticketNumber),
     data: { ticketId, ticketNumber },
   };
 }

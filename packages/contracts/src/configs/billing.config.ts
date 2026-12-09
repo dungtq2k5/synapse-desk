@@ -165,12 +165,26 @@ export type PlanEntitlements = {
   displayName: string;
 };
 
+/** The grants a plan carries (every entitlement but its display name), in the plan form's order. */
+export const PLAN_GRANT_FIELDS = [
+  'maxAgentSeats',
+  'maxStorageBytes',
+  'monthlyAiTokenBudget',
+  'aiModelTier',
+  'maxDocumentBytes',
+  'maxAttachmentBytes',
+  'maxDocumentUploads',
+  'maxAnalyticsRangeDays',
+] as const satisfies readonly (keyof PlanEntitlements)[];
+
+export type PlanGrantField = (typeof PLAN_GRANT_FIELDS)[number];
+
 /**
  * What a workspace gets with no subscription.
  *
  * **The single definition of the free tier.** It used to be seven `@default()`s
  * on `organizations`, which put the product's free plan in a Prisma file where
- * nothing that reasons about plans could read it — including the catalogue,
+ * nothing that reasons about plans could read it — including the catalog,
  * which could not seed a Free row from a number it could not see.
  *
  * Four of those defaults were literal copies of platform constants. They are
@@ -181,7 +195,7 @@ export type PlanEntitlements = {
  * **The `satisfies` is why this lives beside `PlanEntitlements`.** The free tier
  * becomes a value of the same type a plan grants, so a field added there cannot
  * be forgotten on the free path — which is how the free tier fell out of the
- * catalogue to begin with.
+ * catalog to begin with.
  *
  * **Organization creates spread {@link FREE_TIER_ORGANIZATION_GRANTS}**, not
  * this — `displayName` is a plan's label and `organizations` has no column for
@@ -199,13 +213,13 @@ export const FREE_TIER_ENTITLEMENTS = {
   monthlyAiTokenBudget: 1_000_000n,
   aiModelTier: 'FAST',
 
-  // The ninth field of `PlanEntitlements`, and the one that lets the catalogue
+  // The ninth field of `PlanEntitlements`, and the one that lets the catalog
   // carry a Free row: `plan.name` is what it renders.
   displayName: 'Free',
 
   // **These four EQUAL the platform ceiling, and that is inherited rather than
   // chosen.** They were `@default()`s copied from the constants beside them, so
-  // naming the free tier changed no behaviour — which was the point of the
+  // naming the free tier changed no behavior — which was the point of the
   // change, and leaves the question it exposed still open: "the most the system
   // permits" and "what someone gets for free" are different numbers that
   // currently have the same value.
@@ -359,7 +373,7 @@ export enum BillingEventStatus {
   /**
    * Recorded and NOT applied — the tenant's entitlements are PINNED.
    *
-   * A Super Admin granted this workspace something off-catalogue, so the
+   * A Super Admin granted this workspace something off-catalog, so the
    * writer must not re-derive its columns from the price on the next routine
    * webhook. Distinct from `SKIPPED_STALE`: that one is an ordering fact about
    * the transport, this one is a deliberate policy about one tenant, and

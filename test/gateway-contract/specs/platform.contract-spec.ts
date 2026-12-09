@@ -1,6 +1,6 @@
 /**
  * @file `PlatformApi` — 20 Super Admin operations across organizations,
- * cross-tenant users/roles, metrics, finance, and the plan catalogue.
+ * cross-tenant users/roles, metrics, finance, and the plan catalog.
  * Super-admin only, no permission code, for the whole surface — the
  * same door `PlatformJobsApi`/`PlatformAuditLogsApi` already use.
  *
@@ -705,8 +705,8 @@ describe('platform', () => {
     );
   });
 
-  describe('the plan catalogue', () => {
-    rowFor('Platform')('**`listPlans` reads the catalogue**', async () => {
+  describe('the plan catalog', () => {
+    rowFor('Platform')('**`listPlans` reads the catalog**', async () => {
       peers.auth.on('PlatformService/ListPlans').reply({
         items: [wirePlan('plan-1')],
         meta: {

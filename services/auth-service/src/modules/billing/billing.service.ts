@@ -84,7 +84,7 @@ export class BillingService {
     // **The plan's OWN name, from the row it is on.**
     //
     // This used to reverse a label out of `aiModelTier` against the code
-    // catalogue, which was approximate by construction: two plans sharing a
+    // catalog, which was approximate by construction: two plans sharing a
     // tier collapsed into whichever the search found first, so tenants on
     // different plans could read the same label. Now that a plan is a row, the
     // exact answer costs nothing.

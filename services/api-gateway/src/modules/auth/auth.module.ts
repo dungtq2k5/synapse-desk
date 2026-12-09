@@ -22,8 +22,9 @@ import { Jwt2faStrategy } from '../../strategies/jwt-2fa.strategy';
 import { Jwt2faGuard } from '../../common/guards/jwt-2fa.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { GuestGuard } from '../../common/guards/guest.guard';
-import { TwoFactorEnrolmentGuard } from '../../common/guards/two-factor-enrolment.guard';
+import { TwoFactorEnrollmentGuard } from '../../common/guards/two-factor-enrollment.guard';
 import { RedisModule } from '../../common/redis/redis.module';
+import { JWT_ALGORITHM } from '@synapsedesk/contracts';
 
 @Module({
   imports: [
@@ -39,7 +40,7 @@ import { RedisModule } from '../../common/redis/redis.module';
         publicKey: readFileSync(
           config.getOrThrow<string>('JWT_ACCESS_PUBLIC_KEY_PATH'),
         ),
-        verifyOptions: { algorithms: ['RS256'] },
+        verifyOptions: { algorithms: [JWT_ALGORITHM] },
       }),
       inject: [ConfigService],
     }),
@@ -68,7 +69,7 @@ import { RedisModule } from '../../common/redis/redis.module';
     JwtAuthGuard,
     Jwt2faGuard,
     GuestGuard,
-    TwoFactorEnrolmentGuard,
+    TwoFactorEnrollmentGuard,
   ],
   // ClientsModule is re-exported so sibling modules (OtpModule, DepartmentsModule)
   // can inject the same AUTH_GRPC_CLIENT rather than opening a second connection

@@ -13,7 +13,7 @@ import { join } from 'node:path';
  * const isFounder = existingOrg === null;
  * ```
  *
- * — and inbound mail reaching it turns an email from an unrecognised domain,
+ * — and inbound mail reaching it turns an email from an unrecognized domain,
  * the case the policy calls a DROP, into a tenant owned by a stranger. No
  * runtime test finds that, because the code would have to be written first and
  * would then look reasonable in review: it is a call to an existing, correct,

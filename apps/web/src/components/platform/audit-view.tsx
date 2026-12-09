@@ -41,6 +41,8 @@ import {
 import { ConsolePage, Facts } from './console-page';
 import { When } from './organization-view';
 import { ChoiceFilter, Toolbar } from './toolbar';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
+import { isKeyOf } from '@/lib/utils';
 
 const PAGE_SIZE = 20;
 
@@ -81,7 +83,12 @@ export function PlatformAuditView() {
     query: { staleTime: 300_000 },
   });
   const organizations = usePlatformControllerListOrganizationsV1(
-    { limit: 100, sortBy: 'name', sortOrder: 'ASC', includeDeleted: true },
+    {
+      limit: DEFAULT_SEARCH.MAX_LIMIT,
+      sortBy: 'name',
+      sortOrder: 'ASC',
+      includeDeleted: true,
+    },
     { query: { staleTime: 60_000 } },
   );
   const list = usePlatformAuditLogsControllerListV1({
@@ -164,7 +171,10 @@ export function PlatformAuditView() {
           >
             <span className="truncate">
               {subject ??
-                PLATFORM_KIND_WORDS[filters.resourceType ?? ''] ??
+                (filters.resourceType &&
+                isKeyOf(PLATFORM_KIND_WORDS, filters.resourceType)
+                  ? PLATFORM_KIND_WORDS[filters.resourceType]
+                  : undefined) ??
                 'One item'}
             </span>
             <XIcon aria-hidden />

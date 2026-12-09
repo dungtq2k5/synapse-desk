@@ -362,7 +362,7 @@ export function toUpdatePlanRequest(
 export function toListPlansRequest(dto: ListPlansQueryDto): ListPlansRequest {
   return {
     // `toPageRequest` fills sort and search, which this endpoint does not
-    // expose: the catalogue is a short list read in creation order.
+    // expose: the catalog is a short list read in creation order.
     page: toPageRequest(dto),
     includeInactive: dto.includeInactive,
     includeDeleted: dto.includeDeleted,

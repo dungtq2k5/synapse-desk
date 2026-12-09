@@ -9,7 +9,7 @@ import { type AiModel } from '@synapsedesk/contracts';
  * and they still exercise the real batching, the real ledger writes and the
  * real Qdrant upserts.
  *
- * Any substitute must honour this contract completely: same return
+ * Any substitute must honor this contract completely: same return
  * shape, same failure mode, same relationship between input and output length.
  * A fake that returns fewer vectors than it was given texts, or that never
  * throws, makes the pipeline tests pass while the production path is broken in

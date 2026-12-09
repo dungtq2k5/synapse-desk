@@ -39,8 +39,8 @@ describe('QdrantService.ensureCollection (unit)', () => {
     const prisma = { unscoped: () => rows } as unknown as PrismaService;
     service = new QdrantService(
       {
-        getOrThrow: () => 'http://qdrant.test',
-        get: () => provider,
+        getOrThrow: (key: string) =>
+          key === 'AI_EMBEDDING_PROVIDER' ? provider : 'http://qdrant.test',
       } as unknown as ConfigService,
       prisma,
     );

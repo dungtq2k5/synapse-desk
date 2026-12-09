@@ -18,7 +18,7 @@ import { SessionsService } from '../../src/modules/sessions/sessions.service';
 /**
  * the soft-delete sweep.
  *
- * Soft deletion only works if EVERY list honours it. One endpoint that forgets
+ * Soft deletion only works if EVERY list honors it. One endpoint that forgets
  * the `deletedAt: null` filter puts a deactivated employee back on a directory
  * page, and the failure is invisible until someone notices a name that should
  * not be there — by which point nobody remembers which endpoint is new.
@@ -257,7 +257,7 @@ describe('soft-delete sweep (e2e)', () => {
   });
 
   describe('the escape hatch is gated at the GATEWAY, not here', () => {
-    it('the service honours includeDeleted for anyone who reaches it', async () => {
+    it('the service honors includeDeleted for anyone who reaches it', async () => {
       // Worth stating rather than leaving implicit. `includeDeleted` is a plain
       // request flag: the service applies it as asked, and the PERMISSION check
       // that decides who may ask lives on the route (`@RequirePermission`), not

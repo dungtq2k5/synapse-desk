@@ -60,7 +60,7 @@ describe('Schema objects are not seeding (e2e)', () => {
     await fx.close();
   });
 
-  it('**1. the hook does NOT apply the DDL — the relocation, behaviourally**', async () => {
+  it('**1. the hook does NOT apply the DDL — the relocation, behaviorally**', async () => {
     const seeder = fx.moduleRef.get(DatabaseSeeder);
 
     await dropIndexes(fx.prisma, INDEXES);

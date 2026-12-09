@@ -117,7 +117,7 @@ export const envValidationSchema = Joi.object({
 
   // --------------------------------------------------------- 9 DEVELOPMENT
 
-  // The SSRF escape hatch, for a developer's localhost receiver. Honoured ONLY
+  // The SSRF escape hatch, for a developer's localhost receiver. Honored ONLY
   // when NODE_ENV is development — see `privateTargetsAllowed` — so a copied
   // .env cannot carry it into production.
   //
@@ -134,14 +134,14 @@ export const envValidationSchema = Joi.object({
   // `otherwise` branch governs only a value that is present. Both properties
   // are pinned in `webhook-private-targets.spec.ts` — including the
   // unset-`NODE_ENV` row, because a rule keyed on an environment variable is
-  // only as good as its behaviour when that variable is missing.
+  // only as good as its behavior when that variable is missing.
   //
   // **`invalid('true')`, not `valid('false')`, and the difference is not
   // stylistic.** Joi CONCATENATES a `when` branch onto the base rather than
   // replacing it, so `valid('false')` unions with the base's
   // `valid('true','false')` and permits exactly what it looks like it forbids.
   // Measured: with that spelling every environment accepted `true`, and the
-  // behavioural rows are what caught it — the file read correctly either way.
+  // behavioral rows are what caught it — the file read correctly either way.
   WEBHOOK_ALLOW_PRIVATE_TARGETS: Joi.string()
     .valid('true', 'false')
     .optional()

@@ -215,7 +215,7 @@ describe('Attachments as model input (e2e)', () => {
   });
 
   it('**6c. an OVERLAPPING type is fed as TEXT, not as bytes**', async () => {
-    // The behaviour behind `mime.spec.ts`'s disjointness assertion, and it needs
+    // The behavior behind `mime.spec.ts`'s disjointness assertion, and it needs
     // the very thing that assertion forbids: a type in BOTH lists. So the
     // overlap is manufactured — `isEligible` is forced true for the `.docx`
     // row, which is exactly the state the two lists must never reach on their
@@ -268,7 +268,7 @@ describe('Attachments as model input (e2e)', () => {
     // an injection attempt just as much as one typed in the message.
     //
     // The mime type is the observable half of that decision on this side of the
-    // wire — a part labelled `...wordprocessingml.document` carrying markdown
+    // wire — a part labeled `...wordprocessingml.document` carrying markdown
     // would be the same mismatch that made office attachments unreadable to
     // begin with.
     const ticket = await createTicket(fx.prisma, tenant);

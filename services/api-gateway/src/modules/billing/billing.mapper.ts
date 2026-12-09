@@ -69,7 +69,7 @@ export function toInvoiceResponseDtos(
 }
 
 /**
- * The tenant catalogue, off the wire.
+ * The tenant catalog, off the wire.
  *
  * `bigint`-shaped grants arrive as `number` from the proto loader; they are
  * re-wrapped here rather than in the controller so the DTO is the only shape a

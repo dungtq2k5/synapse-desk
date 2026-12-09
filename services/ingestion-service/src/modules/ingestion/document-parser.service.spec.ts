@@ -6,6 +6,7 @@ import { OcrService } from './ocr.service';
 import { DocumentChunkerService } from './document-chunker.service';
 import { buildPdf } from '../../../test/utils/pdf-fixture';
 import { buildDocx } from '../../../test/utils/docx-fixture';
+import { type FileExtension } from '@synapsedesk/contracts';
 
 /**
  * The parser, on libraries rather than hand-written parsing.
@@ -20,7 +21,7 @@ describe('DocumentParserService (unit)', () => {
   const parser = new DocumentParserService(new OcrService());
   const chunker = new DocumentChunkerService();
 
-  const parse = async (bytes: Buffer, type: string) =>
+  const parse = async (bytes: Buffer, type: FileExtension) =>
     (await parser.parse(bytes, type)).pages;
 
   describe('DOCX — the main reason for the change', () => {

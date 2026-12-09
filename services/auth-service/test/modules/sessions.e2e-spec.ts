@@ -328,7 +328,7 @@ describe('Sessions (e2e)', () => {
     });
 
     it('5b. the un-trusted device is challenged again at the next login', async () => {
-      // The behavioural proof — deleting the row only matters if the login path
+      // The behavioral proof — deleting the row only matters if the login path
       // reads it.
       const t = await seedTenantWithUser(fx.prisma);
       const { session, deviceToken } = await createTrustedDeviceSession(

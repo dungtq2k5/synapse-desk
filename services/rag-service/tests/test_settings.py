@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from rag_service.enums import ALL_PURPOSES, ALL_STATUSES
+from rag_service.ledger.quota import COUNTER_TTL_SECONDS
 from rag_service.pricing import MODEL_PRICING
 from rag_service.settings import (
     AI_MODEL_TIERS,
@@ -260,6 +262,11 @@ class TestCrossLanguageContract:
         assert sorted(SETTING_NAMES.values()) == sorted(expected)
         for python_name, ts_name in SETTING_NAMES.items():
             assert RETRIEVAL_DEFAULTS[python_name] == expected[ts_name]
+
+    def test_the_quota_ttl_and_ledger_vocabularies_match_the_contract(self, contract):
+        assert COUNTER_TTL_SECONDS == contract["quotaCounterTtlSeconds"]
+        assert list(ALL_PURPOSES) == contract["aiGeneration"]["purposes"]
+        assert list(ALL_STATUSES) == contract["aiGeneration"]["statuses"]
 
     def test_the_clamps_match_the_contract(self, contract):
         expected = contract["clamps"]

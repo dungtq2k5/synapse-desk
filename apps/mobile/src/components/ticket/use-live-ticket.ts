@@ -15,6 +15,7 @@ import {
   type TicketDomainEvent,
   type TicketJoinedPayload,
   type TypingPayload,
+  type AiStreamCancelAckPayload,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
@@ -403,8 +404,8 @@ export function useLiveTicket(
       void socket
         .timeout(ACK_TIMEOUT_MS)
         .emitWithAck(CLIENT_EVENTS.aiStreamCancel, { streamId })
-        .then((ack: RealtimeFrame<{ cancelled: boolean }>) => {
-          if (ack.data?.cancelled) {
+        .then((ack: RealtimeFrame<AiStreamCancelAckPayload>) => {
+          if (ack.data?.canceled) {
             upsertAnswer(streamId, (answer) => ({
               ...answer,
               state: 'stopped',

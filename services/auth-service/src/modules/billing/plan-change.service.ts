@@ -40,7 +40,7 @@ const PLAN_PRICES = {
   prices: { orderBy: { interval: 'asc' } },
 } satisfies Prisma.SubscriptionPlanInclude;
 
-/** One catalogue row as the gRPC answer carries it. */
+/** One catalog row as the gRPC answer carries it. */
 function toTenantPlan(
   plan: Prisma.SubscriptionPlanGetPayload<{ include: typeof PLAN_PRICES }>,
 ): ListTenantPlansResponse['items'][number] {
@@ -65,7 +65,7 @@ function toTenantPlan(
 }
 
 /**
- * A tenant moving between catalogue plans.
+ * A tenant moving between catalog plans.
  *
  * **Split from `BillingService` deliberately**: that class answers "what am I
  * on" and hands out Stripe-hosted URLs, and this one is the only place in the
@@ -101,7 +101,7 @@ export class PlanChangeService {
    *
    * Filtered to `deletedAt: null` AND `isActive` — the same filter
    * {@link PlanChangeService.resolve} refuses on. **One definition of
-   * joinable**, or the catalogue offers a plan the endpoint rejects and the
+   * joinable**, or the catalog offers a plan the endpoint rejects and the
    * tenant reads a refusal as a bug.
    *
    * A retired plan stays readable for the tenants already on it (their
@@ -118,7 +118,7 @@ export class PlanChangeService {
       // The Free plan is seeded with `stripeProductId: null` and no prices at
       // all — it is assigned rather than sold. Listing it would offer a plan
       // the UI cannot put a price on and this endpoint must refuse, because
-      // `changePlan` resolves the target through a price. A catalogue that
+      // `changePlan` resolves the target through a price. A catalog that
       // shows a plan the endpoint rejects is worse than one that omits it.
       where: { deletedAt: null, isActive: true, prices: { some: {} } },
       include: PLAN_PRICES,
@@ -411,9 +411,9 @@ export class PlanChangeService {
       });
     }
 
-    // 2 — off-catalogue by deliberate policy. The webhook already refuses to
+    // 2 — off-catalog by deliberate policy. The webhook already refuses to
     // overwrite a pinned tenant (`SKIPPED_PINNED`); letting them self-serve
-    // onto a catalogue plan would discard the negotiated grant through the
+    // onto a catalog plan would discard the negotiated grant through the
     // front door while the back door is bolted.
     // A pin, or a negotiated plan the platform assigned: either way the
     // platform's to change, not the workspace's.

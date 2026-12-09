@@ -132,7 +132,7 @@ export const ROUTE_THROTTLE = {
   /** Interactive — a human clicks a few times, not two hundred. */
   aiDraft: { ttl: 60_000, limit: 10 },
   aiSuggestions: { ttl: 60_000, limit: 10 },
-  /** Re-summarising a ticket is rare; a loop doing it is a bug. */
+  /** Re-summarizing a ticket is rare; a loop doing it is a bug. */
   aiSummary: { ttl: 60_000, limit: 5 },
   aiClassify: { ttl: 60_000, limit: 10 },
   /** The most human-paced surface in the product — and still not 200/min. */

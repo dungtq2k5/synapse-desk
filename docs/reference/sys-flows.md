@@ -88,7 +88,7 @@ flowchart TD
 
 Five things this spine is load-bearing for:
 
-- **The cap is checked before anything else, and what happens at it differs per surface.** `Chat` **answers** with `ANSWER_STATUS_AT_CAP` — the caller escalates to a human, because a 402 mid-conversation is a dead end for a user who cannot buy anything. `Search` **degrades** to lexical-only retrieval and never calls the embedding client — "degraded" has to mean cheaper, not merely relabelled. `Suggest` **degrades the same way, halfway**: its next steps need the model and are refused, its articles are the same keyword retrieval `Search` runs and come back with `degraded = LEXICAL_ONLY`, and no ledger row is written. The other four abort with `PERMISSION_DENIED` / `AT_CAP_REFUSAL` and do no work first, `Summarize` excepted when in grace. `AT_CAP_POLICY` in `ai-pricing.config.ts` is the table, keyed by *surface* — what the caller does when there is no money — which is why `KNOWLEDGE_SEARCH` and `SUGGESTIONS` both read `DEGRADE` while `Suggest`'s generation half is still refused.
+- **The cap is checked before anything else, and what happens at it differs per surface.** `Chat` **answers** with `ANSWER_STATUS_AT_CAP` — the caller escalates to a human, because a 402 mid-conversation is a dead end for a user who cannot buy anything. `Search` **degrades** to lexical-only retrieval and never calls the embedding client — "degraded" has to mean cheaper, not merely relabeled. `Suggest` **degrades the same way, halfway**: its next steps need the model and are refused, its articles are the same keyword retrieval `Search` runs and come back with `degraded = LEXICAL_ONLY`, and no ledger row is written. The other four abort with `PERMISSION_DENIED` / `AT_CAP_REFUSAL` and do no work first, `Summarize` excepted when in grace. `AT_CAP_POLICY` in `ai-pricing.config.ts` is the table, keyed by *surface* — what the caller does when there is no money — which is why `KNOWLEDGE_SEARCH` and `SUGGESTIONS` both read `DEGRADE` while `Suggest`'s generation half is still refused.
 - **The grace branch exists once.** `Summarize` is the only surface that can proceed past a spent budget, and only when the caller sets `triggered_by_escalation` — the flag is not the authority, the escalation is.
 - **The guard is not on every surface**, and the reasons are recorded per RPC in the code rather than inferred — see §3 and [ADR 0015](../decisions/0015-prompt-injection-layers.md).
 - **Attachments reach retrieval, not only generation** — [ADR 0017](../decisions/0017-attachments-reach-retrieval.md). This is why `PARTS` sits before `PROMPT` and not inside it.
@@ -158,7 +158,7 @@ Of the **12 storable** MIME types, 9 are natively AI-eligible and 2 more are *pa
 
 The middle row removes a runtime dependency: those attachments stop being fetched from storage on every AI turn, so "the object is missing from Firebase" disappears for them rather than being handled. Extraction runs **once**, at `POST .../attachments/confirm`, into `message_attachments.extracted_text` (RDM Table 15) — a workbook's sheets live inside that markdown as `## Sheet: …` headings, so nothing downstream branches on format.
 
-**It is sent as a part, never concatenated into the message content**, and that is a security property rather than a style choice. Inlining would change what `MAX_MESSAGE_CONTENT_LENGTH` bounds, pollute the transcript later reformulations read, and — the one that matters — make the injection classifier see file content as *user-typed text*, losing the exact distinction the attachment note draws: an instruction written **inside** a file is an injection attempt just as much as one typed in the message. Kept as a part, the existing Layer A/B defence applies unchanged.
+**It is sent as a part, never concatenated into the message content**, and that is a security property rather than a style choice. Inlining would change what `MAX_MESSAGE_CONTENT_LENGTH` bounds, pollute the transcript later reformulations read, and — the one that matters — make the injection classifier see file content as *user-typed text*, losing the exact distinction the attachment note draws: an instruction written **inside** a file is an injection attempt just as much as one typed in the message. Kept as a part, the existing Layer A/B defense applies unchanged.
 
 Parsing does widen the attack surface: a `.docx` could not reach the model at all before, so a docx-borne injection had no path. Not a new class — PDF and txt already carry it — but a quieter carrier, in white footer text, a hidden column, a comment. Nobody glancing at the file sees it.
 
@@ -262,11 +262,11 @@ Four values can bound one upload, and the effective limit is the `min()` of all 
 | Layer | Where | Can it widen? |
 | :--- | :--- | :--- |
 | Platform ceiling (`MAX_DOCUMENT_BYTES`) | code constant | — it *is* the ceiling |
-| Plan grant (`subscription_plans`, Table 40) | catalogue row | **No** — a plan may only narrow |
+| Plan grant (`subscription_plans`, Table 40) | catalog row | **No** — a plan may only narrow |
 | Denormalized grant (`organizations.max_document_bytes`) | tenant row | copy of the above, read on the hot path |
 | Tenant override (`…_override`, Table 1) | tenant row | **No** — the edge *refuses* a value above the ceiling rather than clamping it |
 
-The grant is denormalized onto the tenant deliberately: enforcement reads **one row**, and a join to the catalogue on every presign would put the plan table in the hot path of the highest-volume route in the system. `entitlements_pinned` is what stops the next routine webhook — a renewal, a card update — re-deriving those columns from the price and silently reverting a negotiated seat count.
+The grant is denormalized onto the tenant deliberately: enforcement reads **one row**, and a join to the catalog on every presign would put the plan table in the hot path of the highest-volume route in the system. `entitlements_pinned` is what stops the next routine webhook — a renewal, a card update — re-deriving those columns from the price and silently reverting a negotiated seat count.
 
 ### The limit alarm, and why its counter is durable
 

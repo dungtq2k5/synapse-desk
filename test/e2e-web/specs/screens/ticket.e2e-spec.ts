@@ -220,8 +220,8 @@ test.describe('an answer from the AI, live', () => {
             `43/ws,${cancel[1]}${JSON.stringify([
               {
                 success: true,
-                message: 'Cancelled',
-                data: { cancelled: true },
+                message: 'Canceled',
+                data: { canceled: true },
               },
             ])}`,
           );

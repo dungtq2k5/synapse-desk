@@ -52,7 +52,7 @@ export enum AnswerStatus {
    * AI message and passes the label onward, so a refusal filed as a greeting
    * is wrong in the ticket thread, in the WebSocket frame and in anything
    * reading the trail afterwards. Handled like a greeting — the message is
-   * appended, nothing escalates — and labelled honestly.
+   * appended, nothing escalates — and labeled honestly.
    */
   ANSWER_STATUS_REFUSED = 5,
   UNRECOGNIZED = -1,

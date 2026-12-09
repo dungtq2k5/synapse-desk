@@ -332,7 +332,7 @@ type Query {
   notifications(cursor: String, first: Int! = 20): NotificationFeed!
 
   """
-  The full permission catalogue, including retired codes. Retired ones are still held by roles and can never be granted again (ADR 0038).
+  The full permission catalog, including retired codes. Retired ones are still held by roles and can never be granted again (ADR 0038).
   """
   permissions: [Permission!]!
 
@@ -404,7 +404,7 @@ type Role {
   permissionCodes: [String!]!
 
   """
-  This role’s permissions, resolved against the catalogue so a retired code can be told from a live one. `permissionCodes` is the same set, flat.
+  This role’s permissions, resolved against the catalog so a retired code can be told from a live one. `permissionCodes` is the same set, flat.
   """
   permissions: [Permission!]!
   updatedAt: DateTime!

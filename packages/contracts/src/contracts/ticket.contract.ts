@@ -171,7 +171,7 @@ export type TicketMessageCreatedEvent = TicketEventBase & {
  * internal note's new text to the requester.
  *
  * The new content rides along so a client re-renders without a fetch. That is
- * safe precisely because the room split is honoured — the frame never reaches a
+ * safe precisely because the room split is honored — the frame never reaches a
  * socket that could not already read the message.
  */
 export type TicketMessageUpdatedEvent = TicketEventBase & {

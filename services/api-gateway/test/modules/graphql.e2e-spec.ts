@@ -214,7 +214,7 @@ describe('The GraphQL surface (e2e)', () => {
     it('**two requests never share a loader instance**', async () => {
       // A singleton loader caches one tenant's row under a bare uuid
       // and serves it to whoever asks for that id next — a cross-tenant leak
-      // whose cause is a performance optimisation.
+      // whose cause is a performance optimization.
       //
       // Asserted by capturing the context factory's output across two requests.
       const seen: unknown[] = [];
@@ -547,7 +547,7 @@ describe('The GraphQL surface (e2e)', () => {
       //
       // Unbatched this is fifty concurrent calls into auth-service, which is
       // also serving every login in the system calls that an
-      // outage rather than a missed optimisation.
+      // outage rather than a missed optimization.
       const ids = Array.from({ length: 50 }, () => faker.string.uuid());
       const assignees = ids.map(() => faker.string.uuid());
 
@@ -709,7 +709,7 @@ describe('The GraphQL surface (e2e)', () => {
       // One unreachable service costs the assignee column,
       // not the dashboard — and that is only safe because every edge is
       // nullable, which is a decision made for availability rather than for
-      // modelling.
+      // modeling.
       fx.stubs.ticket.listTickets.mockReturnValue(
         of({
           items: [wireTicketWith(agentId, faker.string.uuid())],
@@ -1330,7 +1330,7 @@ describe('The GraphQL surface (e2e)', () => {
     });
   });
 
-  describe('The permission catalogue is cached, in its own shape', () => {
+  describe('The permission catalog is cached, in its own shape', () => {
     // This test was written to prove the two surfaces SHARE one Redis entry,
     // and it failed — which is the whole reason it was worth writing. The REST
     // route stores `{ success, statusCode, message, warning, data }`, because
@@ -1341,7 +1341,7 @@ describe('The GraphQL surface (e2e)', () => {
     // So the loader now has its own scope, and what is asserted is what is
     // actually true: the GraphQL read is cached, and it does not collide with
     // the REST entry.
-    const catalogue = [
+    const catalog = [
       {
         id: faker.string.uuid(),
         code: 'ticket.read',
@@ -1368,7 +1368,7 @@ describe('The GraphQL surface (e2e)', () => {
         CACHE_SCOPES.permissionsGraphql,
       );
 
-      fx.stubs.role.listPermissions.mockReturnValue(of({ items: catalogue }));
+      fx.stubs.role.listPermissions.mockReturnValue(of({ items: catalog }));
       await caller
         .post('/graphql')
         .send({ query: '{ permissions { code } }' })
@@ -1387,7 +1387,7 @@ describe('The GraphQL surface (e2e)', () => {
       expect(warmed).not.toBeNull();
 
       fx.stubs.role.listPermissions.mockImplementation(() => {
-        throw new Error('the catalogue must come from Redis, not from here');
+        throw new Error('the catalog must come from Redis, not from here');
       });
 
       const second = await caller
@@ -1411,7 +1411,7 @@ describe('The GraphQL surface (e2e)', () => {
       });
       const cache = fx.app.get(CacheService);
 
-      fx.stubs.role.listPermissions.mockReturnValue(of({ items: catalogue }));
+      fx.stubs.role.listPermissions.mockReturnValue(of({ items: catalog }));
       // `API`, not `GLOBAL_PREFIX`: the prefix alone carries neither the leading
       // slash nor the version.
       await caller.get(`${API}/permissions`).expect(200);
@@ -1537,7 +1537,7 @@ describe('The GraphQL surface (e2e)', () => {
     });
   });
 
-  describe('Roles resolve their permissions against the catalogue', () => {
+  describe('Roles resolve their permissions against the catalog', () => {
     const agent = () =>
       authenticatedAgent(fx.app, { permissionCodes: ['role.read'] });
 
@@ -1603,10 +1603,10 @@ describe('The GraphQL surface (e2e)', () => {
       ]);
     });
 
-    it('**2. a page of roles fetches the catalogue ONCE**', async () => {
+    it('**2. a page of roles fetches the catalog ONCE**', async () => {
       // `Role.permissions` looks like it can call the service per role, and
       // `resolvers.spec.ts` would permit it — a service is not a gRPC client.
-      // It would still be one catalogue fetch per row.
+      // It would still be one catalog fetch per row.
       //
       // The hour-long HTTP cache does NOT save it: `CacheableInterceptor` reads
       // `switchToHttp().getRequest()`, which is empty under GraphQL, so it
@@ -1653,8 +1653,8 @@ describe('The GraphQL surface (e2e)', () => {
 
     it('3. and `permissions` alongside `role` shares that one fetch', async () => {
       // The composition the doc justifies this resolver with: the editor needs
-      // the role AND the catalogue, and asking for both must not cost two
-      // catalogue reads.
+      // the role AND the catalog, and asking for both must not cost two
+      // catalog reads.
       const roleId = faker.string.uuid();
 
       fx.stubs.role.getRole.mockReturnValue(

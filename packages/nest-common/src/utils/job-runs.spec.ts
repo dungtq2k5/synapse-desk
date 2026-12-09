@@ -13,7 +13,7 @@ import {
  * **The point of the interface.** The shared recorder is exercised here with no
  * Prisma client, no database and no Nest module: the three services differ only
  * in which delegate they bind, and that binding is what their own e2e suites
- * check. This file checks the behaviour, once, where it now lives.
+ * check. This file checks the behavior, once, where it now lives.
  */
 class FakeJobRunStore implements JobRunStore {
   readonly rows = new Map<string, JobRunStatusRow>();

@@ -79,8 +79,9 @@ export class QdrantService implements OnApplicationBootstrap {
       url: this.configService.getOrThrow<string>('QDRANT_URL'),
       checkCompatibility: false,
     });
-    const provider =
-      this.configService.get<AiProvider>('AI_EMBEDDING_PROVIDER') ?? 'gemini';
+    const provider = this.configService.getOrThrow<AiProvider>(
+      'AI_EMBEDDING_PROVIDER',
+    );
     this.model = MODELS_BY_PROVIDER[provider].embeddingModel;
     this.collection = collectionAlias(this.model);
   }
@@ -291,7 +292,7 @@ export class QdrantService implements OnApplicationBootstrap {
           key: QDRANT_PAYLOAD_FIELDS.documentId,
           match: { value: documentId },
         },
-        // Defence in depth, NOT a second authorization: every caller has
+        // Defense in depth, NOT a second authorization: every caller has
         // already passed a tenant-scoped Postgres load, and `documentId` is an
         // unguessable primary key. Present because a wrong id is survivable on
         // two of these three and not on `setDocumentScope`, which would flip

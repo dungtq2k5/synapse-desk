@@ -118,5 +118,23 @@
     "finalContextK": { "min": 1, "max": 20 },
     "escalationThreshold": { "min": 0, "max": 1 },
     "coRagMaxRetries": { "min": 0, "max": 3 }
+  },
+  "quotaCounterTtlSeconds": 6048000,
+  "aiGeneration": {
+    "$comment": "What rag-service may send the ledger as a generation's purpose and status: ingestion-service refuses an unknown status and records an unknown purpose with an error log.",
+    "purposes": [
+      "CHAT_ANSWER",
+      "DRAFT",
+      "SUMMARY",
+      "CLASSIFY",
+      "SUGGESTIONS",
+      "GREETING_CLASSIFY",
+      "REFORMULATION",
+      "EMBEDDING",
+      "REVIEW",
+      "INJECTION_CLASSIFY",
+      "CONFLICT_CHECK"
+    ],
+    "statuses": ["SUCCESS", "FAILED", "CANCELLED"]
   }
 }

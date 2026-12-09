@@ -1,5 +1,4 @@
 import { Field, ID, Int, ObjectType } from '@nestjs/graphql';
-import { PermissionCode } from '@synapsedesk/contracts';
 import { PageMetaResponseGqlDto } from '../../../../common/dto/graphql/page-meta-response.gql-dto';
 
 /**
@@ -7,7 +6,7 @@ import { PageMetaResponseGqlDto } from '../../../../common/dto/graphql/page-meta
  *
  * The `permissions` edge is why this type is on the schema: `permissionCodes`
  * is a list of codes and nothing else, so a role editor cannot tell a live code
- * from a retired one without fetching the catalogue and joining client-side.
+ * from a retired one without fetching the catalog and joining client-side.
  */
 @ObjectType('Role')
 export class RoleResponseGqlDto {
@@ -45,7 +44,7 @@ export class RoleResponseGqlDto {
    * returns.
    */
   @Field(() => [String])
-  permissionCodes!: PermissionCode[];
+  permissionCodes!: string[];
 
   @Field(() => Date)
   createdAt!: Date;
@@ -54,14 +53,15 @@ export class RoleResponseGqlDto {
   updatedAt!: Date;
 }
 
-/** One entry in the permission catalogue. */
+/** One entry in the permission catalog. */
 @ObjectType('Permission')
 export class PermissionResponseGqlDto {
   @Field(() => ID)
   id!: string;
 
+  /** A string: the catalog lists retired codes too, with `isRetired` (ADR 0038). */
   @Field(() => String)
-  code!: PermissionCode;
+  code!: string;
 
   @Field(() => String)
   name!: string;

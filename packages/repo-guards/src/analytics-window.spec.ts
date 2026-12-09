@@ -90,7 +90,7 @@ describe('The analytics window resolves identically in both services', () => {
     }
   });
 
-  it('3b. **the shared parser actually BOUNDS** — behaviour, not a substring', () => {
+  it('3b. **the shared parser actually BOUNDS** — behavior, not a substring', () => {
     // Test 3 proves both services call one function; it cannot prove that
     // function does anything. And a scan cannot either: measured,
     // `if (false && days > maxRangeDays)` still contains the pattern a source
@@ -120,7 +120,7 @@ describe('The analytics window resolves identically in both services', () => {
   });
 
   it('4. the shared composition narrows, bounds, and refuses', () => {
-    // The behaviour both services inherit, stated once.
+    // The behavior both services inherit, stated once.
     expect(resolveAnalyticsRangeDays(30)).toBe(30);
     expect(resolveAnalyticsRangeDays(MAX_ANALYTICS_RANGE_DAYS * 20)).toBe(
       MAX_ANALYTICS_RANGE_DAYS,

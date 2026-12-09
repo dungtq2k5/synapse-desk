@@ -13,6 +13,7 @@ import {
   OCR_LANGUAGES,
   type AllowedDocumentMimeType,
   type OcrLanguage,
+  isOcrLanguage,
 } from '@synapsedesk/contracts';
 import {
   CircleAlertIcon,
@@ -47,6 +48,7 @@ import {
   checkFile,
   fileTypeLabel,
   ocrLanguageAllowed,
+  DOCUMENT_ACCEPT,
 } from '@/lib/documents';
 import { fileSize } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
@@ -372,7 +374,7 @@ function UploadForm({ onClose }: { onClose: () => void }) {
             type="file"
             multiple
             hidden
-            accept=".pdf,.docx,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"
+            accept={DOCUMENT_ACCEPT}
             onChange={(event) => {
               add([...(event.target.files ?? [])]);
               event.target.value = '';
@@ -494,12 +496,13 @@ export function OcrLanguagesField({
           label: OCR_LANGUAGE_LABEL[language],
         }))}
         value={value}
-        onChange={(next) => onChange(next as OcrLanguage[])}
+        onChange={(next) => onChange(next.filter(isOcrLanguage))}
         max={MAX_OCR_LANGUAGES}
         disabled={disabled}
         describedBy={`${id}-help`}
         allowed={(option, chosen) =>
-          ocrLanguageAllowed(option as OcrLanguage, chosen as OcrLanguage[])
+          isOcrLanguage(option) &&
+          ocrLanguageAllowed(option, chosen.filter(isOcrLanguage))
         }
       />
       <p id={`${id}-help`} className="text-sm text-muted-foreground">

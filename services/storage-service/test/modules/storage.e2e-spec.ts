@@ -40,7 +40,7 @@ import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 /**
  * Presign, Confirm and batched read URLs.
  *
- * **The emulator does not honour signed URLs** (it answers 501 — pinned in
+ * **The emulator does not honor signed URLs** (it answers 501 — pinned in
  * `bootstrap.e2e-spec.ts`), so against it presign returns the emulator's own
  * upload endpoint (presign row 1c sends bytes through it). Most rows still
  * write the bytes through the Admin SDK rather than the returned `uploadUrl`. That is a real gap
@@ -902,7 +902,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
     });
 
     it('6. signs with an EXPIRY', async () => {
-      // The emulator will not honour a signed URL at all (501), so "it 403s
+      // The emulator will not honor a signed URL at all (501), so "it 403s
       // after the TTL" cannot be observed here. What IS observable is that the
       // URL carries a bounded expiry rather than none — a URL signed without
       // one would be permanent, which is the failure that actually matters.

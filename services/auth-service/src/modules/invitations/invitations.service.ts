@@ -39,6 +39,8 @@ import {
   RequestOrigin,
   WEB_ROUTES,
   systemContext,
+  RESTRICTING_ORG_STATUSES,
+  asMember,
 } from '@synapsedesk/contracts';
 import {
   isUniqueConstraintViolation,
@@ -71,15 +73,17 @@ import {
 import { Prisma, UserInvitation } from '../../generated/prisma/client';
 
 /**
- * Tenant states in which joining is permitted.
+ * Tenant states in which joining is permitted: every status but the
+ * restricting ones (`RESTRICTING_ORG_STATUSES`).
  *
  * A Set, not an array: membership is the only question ever asked of it, and
  * `has()` says that at the call site where `includes()` reads as a scan.
  */
-const JOINABLE_ORG_STATUSES: ReadonlySet<string> = new Set([
-  OrgStatus.ACTIVE,
-  OrgStatus.PENDING_ONBOARDING,
-]);
+const JOINABLE_ORG_STATUSES: ReadonlySet<OrgStatus> = new Set(
+  Object.values(OrgStatus).filter(
+    (orgStatus) => !RESTRICTING_ORG_STATUSES.includes(orgStatus),
+  ),
+);
 
 /**
  * Tokenized offers of tenant membership.
@@ -577,7 +581,15 @@ export class InvitationsService {
 
           // The tenant lifecycle gate permits auth-only traffic on a FROZEN
           // tenant, and joining one is not auth.
-          if (!JOINABLE_ORG_STATUSES.has(invitation.organization.status)) {
+          if (
+            !JOINABLE_ORG_STATUSES.has(
+              asMember(
+                Object.values(OrgStatus),
+                invitation.organization.status,
+                'organization status',
+              ),
+            )
+          ) {
             throw new RpcException({
               code: status.PERMISSION_DENIED,
               message: 'This workspace is not accepting new members',
@@ -650,7 +662,7 @@ export class InvitationsService {
               fullName: request.fullName,
               passwordHash,
               // Delivery to the address IS the ownership proof — the same one
-              // `otps` provides. A second challenge would be theatre.
+              // `otps` provides. A second challenge would be theater.
               isEmailVerified: true,
             },
             select: { id: true },

@@ -1,4 +1,4 @@
-import { Controller } from '@nestjs/common';
+import { Controller, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
@@ -24,9 +24,9 @@ import {
   unpackCallerContext,
 } from '@synapsedesk/grpc-proto';
 import {
-  AiGenerationPurpose,
-  AiGenerationStatus,
   SCHEDULED_JOBS,
+  isAiGenerationPurpose,
+  isAiGenerationStatus,
 } from '@synapsedesk/contracts';
 import {
   AuditPublisher,
@@ -55,6 +55,8 @@ import { LedgerDailySequence } from '../scheduler/ledger-daily.sequence';
 @Controller()
 @AiLedgerServiceControllerMethods()
 export class AiLedgerGrpcController implements AiLedgerServiceController {
+  private readonly logger = new Logger(AiLedgerGrpcController.name);
+
   constructor(
     private readonly ledger: AiLedgerService,
     private readonly analytics: AiAnalyticsService,
@@ -80,16 +82,30 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
     metadata?: Metadata,
   ): RecordGenerationResponse {
     requireSystem(unpackCallerContext(metadata));
+    // The status decides billing, so an unknown one is refused. An unknown
+    // purpose is recorded as sent: the money is already spent, and the column
+    // is a VARCHAR whose readers already meet retired purposes.
+    if (!isAiGenerationStatus(request.status)) {
+      throw new RpcException({
+        code: status.INVALID_ARGUMENT,
+        message: `Unknown generation status '${request.status}' in field 'status'`,
+      });
+    }
+    if (!isAiGenerationPurpose(request.purpose)) {
+      this.logger.error(
+        `Unknown generation purpose '${request.purpose}' for ${request.organizationId}; recorded as sent`,
+      );
+    }
     const generationId = this.ledger.record({
       organizationId: request.organizationId,
       userId: request.userId ?? null,
       ticketId: request.ticketId ?? null,
-      purpose: request.purpose as AiGenerationPurpose,
+      purpose: request.purpose,
       modelName: request.modelName,
       promptTokens: request.promptTokens,
       completionTokens: request.completionTokens,
       latencyMs: request.latencyMs,
-      status: request.status as AiGenerationStatus,
+      status: request.status,
       content: request.content ?? null,
       retrievedChunkIds: request.retrievedChunkIds,
       citedChunkIds: request.citedChunkIds,
@@ -202,7 +218,7 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
   ): Promise<RunAiRollupResponse> {
     if (request.from && request.to) {
       // A backfill is the rollup's alone: the projection ADDS and can't
-      // recompute a range, and flags are a judgement on today's counters.
+      // recompute a range, and flags are a judgment on today's counters.
       const outcome = await this.rollup.backfill(
         new Date(`${request.from}T00:00:00.000Z`),
         new Date(`${request.to}T00:00:00.000Z`),

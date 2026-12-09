@@ -78,6 +78,11 @@ export const AVATAR_MIME_TYPES = [
 ] as const satisfies readonly MimeType[];
 export type AvatarMimeType = (typeof AVATAR_MIME_TYPES)[number];
 
+/** Whether a file's type is one an avatar may have. */
+export function isAvatarMimeType(type: string): type is AvatarMimeType {
+  return AVATAR_MIME_TYPES.some((allowed) => allowed === type);
+}
+
 /**
  * The largest an avatar may be.
  *

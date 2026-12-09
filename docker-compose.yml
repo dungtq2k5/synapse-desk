@@ -211,7 +211,7 @@ services:
     # A node image with neither curl nor wget, so `node -e` is the probe it
     # has. Healthy only once BOTH emulators answer: they start one after the
     # other, so either alone would report a half-ready container. More retries
-    # than its neighbours because the emulator suite is the slowest thing here
+    # than its neighbors because the emulator suite is the slowest thing here
     # to become ready — measured cold-start below the 50s ceiling this allows
     # (10 x 5s).
     healthcheck:

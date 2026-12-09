@@ -296,7 +296,7 @@ describe('toMappedInboundEmail', () => {
     });
 
     describe('the pre-filters, each a rule that would otherwise drop the WHOLE mail', () => {
-      it('**a parameterised `content_type` is normalised and kept**', () => {
+      it('**a parameterised `content_type` is normalized and kept**', () => {
         const fields = split(file({ content_type: 'Image/PNG; name="a.png"' }));
 
         expect(fields.remoteAttachments.map((a) => a.mimeType)).toEqual([

@@ -66,7 +66,7 @@ export function toKnowledgeSearchResponseDto(
  * `history` and `ticketId` are BOTH omitted, and both matter: no history is
  * what keeps this one-shot, and no ticket id is what makes the ledger row come
  * out as `CHAT_ANSWER` with `ticket_id = NULL` — the attribution that
- * distinguishes help-centre spend from ticket spend.
+ * distinguishes help-center spend from ticket spend.
  */
 export function toChatRequest(dto: KnowledgeAskDto): ChatRequest {
   // `attachments` is empty and cannot be otherwise: an ask has no ticket and no
@@ -102,9 +102,8 @@ export function toKnowledgeAskResponseDto(
  * own rule, never something a client should be shown.
  */
 function askStatus(status: AnswerStatus): KnowledgeAskStatus {
-  if ((KNOWLEDGE_ASK_STATUSES as readonly AnswerStatus[]).includes(status)) {
-    return status as KnowledgeAskStatus;
-  }
+  const allowed = KNOWLEDGE_ASK_STATUSES.find((ask) => ask === status);
+  if (allowed) return allowed;
   logger.error(`rag-service answered an ask with ${status}`);
   throw new BadGatewayException(`rag-service answered an ask with ${status}`);
 }

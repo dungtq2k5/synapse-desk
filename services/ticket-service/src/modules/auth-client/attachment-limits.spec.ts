@@ -76,7 +76,7 @@ describe('The attachment limit cache (unit)', () => {
     // touched, so "unreachable" would be unobservable and the test would pass
     // without entering the `catch` at all.
     //
-    // **Serving the stale value is the tempting behaviour and is wrong.** The
+    // **Serving the stale value is the tempting behavior and is wrong.** The
     // cached number is precisely the WIDER limit a tenant has just narrowed, so
     // degrading to it during an outage hands them back the allowance they
     // revoked — at the one moment nothing can check.

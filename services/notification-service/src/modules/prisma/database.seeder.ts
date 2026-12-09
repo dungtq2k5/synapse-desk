@@ -19,7 +19,7 @@ export const OPEN_GROUP_KEY = 'notifications_open_group_key';
  * when a user changes something, and its absence is a permissive default.
  *
  * It applies the four PARTIAL indexes `schema.prisma` cannot express, one of
- * which is not an optimisation: `notifications_event_key` is the NATS
+ * which is not an optimization: `notifications_event_key` is the NATS
  * redelivery guard the in-app consumer relies on. It is PARTIAL
  * (`WHERE event_id IS NOT NULL`) rather than a plain `@@unique` because most
  * rows have no event id, which keeps the index small and the intent readable.
@@ -160,7 +160,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
         WHERE "read_at" IS NULL AND "archived_at" IS NULL;
     `);
 
-    // NATS redelivery idempotency — the one that is not an optimisation.
+    // NATS redelivery idempotency — the one that is not an optimization.
     //
     // `in-app-notification.service.ts` catches the duplicate-key violation and
     // treats it as SUCCESS, so this index is the mechanism rather than a

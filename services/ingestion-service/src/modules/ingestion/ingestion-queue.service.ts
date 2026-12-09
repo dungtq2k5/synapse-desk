@@ -122,7 +122,7 @@ export class IngestionQueueService {
    *
    * A cycle-roll hook remains a reasonable addition — it would drain within
    * seconds of a payment rather than within ten minutes — but it is an
-   * optimisation on top of the sweep rather than a replacement for it.
+   * optimization on top of the sweep rather than a replacement for it.
    */
   async drainDeferred(data: IngestionJobData[]): Promise<number> {
     for (const job of data) {
