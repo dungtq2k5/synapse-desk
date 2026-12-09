@@ -136,7 +136,8 @@ describe('byDay', () => {
 
 describe('NotificationFeed', () => {
   it('shows the count and the notifications under their days', async () => {
-    const reply = note();
+    // Now, not an hour ago: in the first hour after midnight that's yesterday.
+    const reply = note({ createdAt: NOW.toISOString() });
     const old = note({
       readAt: NOW.toISOString(),
       createdAt: new Date(NOW.getTime() - 30 * 24 * HOUR).toISOString(),
