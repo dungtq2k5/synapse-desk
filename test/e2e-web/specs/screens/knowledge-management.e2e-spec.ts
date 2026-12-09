@@ -957,7 +957,7 @@ test.describe('one document', () => {
       jobs: paged([
         job({
           status: 'CANCELLED',
-          errorLog: 'Cancelled',
+          errorLog: 'Canceled',
           processedAt: ago(1),
           createdAt: ago(2),
         }),

@@ -326,10 +326,10 @@ describe('Ingestion jobs at the HTTP boundary (e2e)', () => {
 
   describe('DELETE /ingestion-jobs/:id', () => {
     it('13. **answers 204 with no body at all**', async () => {
-      // The wire's `cancelled` flag is the transport's stand-in for void; a
+      // The wire's `canceled` flag is the transport's stand-in for void; a
       // client that received it would have a field that is always true.
       fx.stubs.document.cancelIngestionJob.mockReturnValue(
-        of({ cancelled: true }),
+        of({ canceled: true }),
       );
 
       const res = await authenticatedAgent(fx.app, {

@@ -602,7 +602,7 @@ class ExtractAttachmentTextResponse(_message.Message):
     def __init__(self, markdown: _Optional[str] = ..., truncated: _Optional[bool] = ...) -> None: ...
 
 class CancelIngestionJobResponse(_message.Message):
-    __slots__ = ("cancelled",)
-    CANCELLED_FIELD_NUMBER: _ClassVar[int]
-    cancelled: bool
-    def __init__(self, cancelled: _Optional[bool] = ...) -> None: ...
+    __slots__ = ("canceled",)
+    CANCELED_FIELD_NUMBER: _ClassVar[int]
+    canceled: bool
+    def __init__(self, canceled: _Optional[bool] = ...) -> None: ...

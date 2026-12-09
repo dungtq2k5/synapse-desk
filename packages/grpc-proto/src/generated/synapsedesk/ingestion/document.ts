@@ -660,7 +660,7 @@ export interface ExtractAttachmentTextResponse {
 }
 
 export interface CancelIngestionJobResponse {
-  cancelled: boolean;
+  canceled: boolean;
 }
 
 export interface DocumentServiceClient {

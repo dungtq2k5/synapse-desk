@@ -4040,7 +4040,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseResendWebhookAcknowledgementResponseDto"
+                  "$ref": "#/components/schemas/ApiResponseResendWebhookAcknowledgmentResponseDto"
                 }
               }
             }
@@ -62400,7 +62400,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseStripeWebhookAcknowledgementResponseDto"
+                  "$ref": "#/components/schemas/ApiResponseStripeWebhookAcknowledgmentResponseDto"
                 }
               }
             }
@@ -63235,7 +63235,7 @@
         },
         "required": ["remaining", "used", "expiresAt"]
       },
-      "ResendWebhookAcknowledgementResponseDto": {
+      "ResendWebhookAcknowledgmentResponseDto": {
         "type": "object",
         "properties": {
           "outcome": {
@@ -70489,7 +70489,7 @@
         },
         "required": ["planId", "priceId"]
       },
-      "StripeWebhookAcknowledgementResponseDto": {
+      "StripeWebhookAcknowledgmentResponseDto": {
         "type": "object",
         "properties": {
           "status": {
@@ -70914,7 +70914,7 @@
           }
         }
       },
-      "ApiResponseResendWebhookAcknowledgementResponseDto": {
+      "ApiResponseResendWebhookAcknowledgmentResponseDto": {
         "type": "object",
         "required": ["success", "statusCode", "message", "data"],
         "properties": {
@@ -70936,7 +70936,7 @@
             "description": "A non-fatal advisory about a request that otherwise succeeded — a degraded search, a partially-applied bulk operation. Null when there is nothing to say."
           },
           "data": {
-            "$ref": "#/components/schemas/ResendWebhookAcknowledgementResponseDto"
+            "$ref": "#/components/schemas/ResendWebhookAcknowledgmentResponseDto"
           }
         }
       },
@@ -74337,7 +74337,7 @@
           }
         }
       },
-      "ApiResponseStripeWebhookAcknowledgementResponseDto": {
+      "ApiResponseStripeWebhookAcknowledgmentResponseDto": {
         "type": "object",
         "required": ["success", "statusCode", "message", "data"],
         "properties": {
@@ -74359,7 +74359,7 @@
             "description": "A non-fatal advisory about a request that otherwise succeeded — a degraded search, a partially-applied bulk operation. Null when there is nothing to say."
           },
           "data": {
-            "$ref": "#/components/schemas/StripeWebhookAcknowledgementResponseDto"
+            "$ref": "#/components/schemas/StripeWebhookAcknowledgmentResponseDto"
           }
         }
       },

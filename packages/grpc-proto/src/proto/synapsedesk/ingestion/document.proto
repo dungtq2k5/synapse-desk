@@ -561,7 +561,7 @@ message ExtractAttachmentTextResponse {
   bool truncated = 2;
 }
 
-message CancelIngestionJobResponse { bool cancelled = 1; }
+message CancelIngestionJobResponse { bool canceled = 1; }
 
 service DocumentService {
   rpc ListDocumentsByIds(ListDocumentsByIdsRequest) returns (ListDocumentsByIdsResponse);

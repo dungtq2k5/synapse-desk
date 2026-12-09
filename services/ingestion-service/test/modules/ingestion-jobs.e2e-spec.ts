@@ -486,7 +486,7 @@ describe('Ingestion jobs (e2e)', () => {
         fx.prisma,
         tenant,
         document.id,
-        { status: IngestionJobStatus.CANCELLED, errorLog: 'Cancelled' },
+        { status: IngestionJobStatus.CANCELLED, errorLog: 'Canceled' },
       );
 
       const retry = await jobs.retryIngestionJob(
@@ -498,7 +498,7 @@ describe('Ingestion jobs (e2e)', () => {
       const source = await fx.prisma.ingestionJob.findUniqueOrThrow({
         where: { id: cancelled.id },
       });
-      expect(source.errorLog).toBe('Cancelled');
+      expect(source.errorLog).toBe('Canceled');
       expect(source.status).toBe(IngestionJobStatus.CANCELLED);
       expect(source.supersededById).toBe(retry.id);
     });
@@ -638,7 +638,7 @@ describe('Ingestion jobs (e2e)', () => {
         caller(),
       );
 
-      expect(result.cancelled).toBe(true);
+      expect(result.canceled).toBe(true);
       expect(await queue.getJob(waiting.id)).toBeUndefined();
       const row = await fx.prisma.ingestionJob.findUniqueOrThrow({
         where: { id: waiting.id },
@@ -657,7 +657,7 @@ describe('Ingestion jobs (e2e)', () => {
         caller(),
       );
 
-      expect(result.cancelled).toBe(true);
+      expect(result.canceled).toBe(true);
       const row = await fx.prisma.ingestionJob.findUniqueOrThrow({
         where: { id: stranded.id },
       });

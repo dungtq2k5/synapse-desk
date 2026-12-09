@@ -17,7 +17,7 @@ import {
   RESEND_SIGNATURE_HEADERS,
   ResendInboundService,
 } from './resend-inbound.service';
-import { ResendWebhookAcknowledgementResponseDto } from './dto/rest/inbound-email-response.dto';
+import { ResendWebhookAcknowledgmentResponseDto } from './dto/rest/inbound-email-response.dto';
 
 /**
  * `POST /webhooks/email/resend` — Resend's `email.received` webhook, the one
@@ -66,7 +66,7 @@ export class InboundEmailController {
       'answered only when fetching the mail failed in a way a retry can fix.',
     security: [],
   })
-  @ApiWrappedResponse(ResendWebhookAcknowledgementResponseDto, {
+  @ApiWrappedResponse(ResendWebhookAcknowledgmentResponseDto, {
     description:
       'Accepted, or deliberately dropped. The body carries an acknowledgement ' +
       'and the outcome, never the message.',
@@ -81,7 +81,7 @@ export class InboundEmailController {
   @HttpCode(HttpStatus.OK)
   resend(
     @Req() request: RawBodyRequest<Request>,
-  ): Promise<ResendWebhookAcknowledgementResponseDto> {
+  ): Promise<ResendWebhookAcknowledgmentResponseDto> {
     return this.resendInbound.handle({
       rawBody: request.rawBody,
       header: (name) => request.header(name),

@@ -314,7 +314,7 @@ export class IngestionJobsService {
         },
         data: {
           status: IngestionJobStatus.CANCELLED,
-          errorLog: 'Cancelled',
+          errorLog: 'Canceled',
           waitingReason: null,
           processedAt: new Date(),
         },
@@ -337,7 +337,7 @@ export class IngestionJobsService {
     // left to remove and is cancelled all the same.
     await this.queue.discard(job.id);
 
-    return { cancelled: true };
+    return { canceled: true };
   }
 
   /**

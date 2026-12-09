@@ -141,7 +141,7 @@ export class PlanChangeResponseDto {
 }
 
 /** What a Stripe webhook delivery is answered with: an acknowledgement only. */
-export class StripeWebhookAcknowledgementResponseDto {
+export class StripeWebhookAcknowledgmentResponseDto {
   readonly received!: boolean;
   /** What became of the event, for Stripe's delivery log; `''` for an ignored type. */
   @ApiProperty({ enum: ['', ...Object.values(BillingEventStatus)] })
