@@ -5,7 +5,7 @@
 # **One parameterized file rather than six near-identical ones.** The six differ
 # only in which workspace they build, and six copies of the same five-stage
 # build is six places for a fix to be applied five times. The same reasoning
-# `packages/` applies to shared behaviour, applied to the build:
+# `packages/` applies to shared behavior, applied to the build:
 #
 #     docker build -f docker/node-service.Dockerfile \
 #       --build-arg SERVICE=api-gateway \
@@ -326,7 +326,7 @@ CMD ["sh", "-c", "exec node \"$ENTRY\""]
 # -t synapsedesk/ingestion-service.
 #
 # **A second target rather than a bigger base.** Installing these in `runtime`
-# would put a rasteriser and an OCR engine into api-gateway, auth-service,
+# would put a rasterizer and an OCR engine into api-gateway, auth-service,
 # ticket-service, notification-service and storage-service, none of which will
 # ever spawn them — the cost of one service's feature, paid by six images.
 #
@@ -480,7 +480,7 @@ CMD ["sh", "-c", "node dist/src/database-check.js && npx prisma migrate deploy &
 # `docker build` with no `--target` builds the FINAL stage. Without this, that
 # would be whatever stage happens to be last — `runtime-ocr` when this was
 # written, `migrate` after it — so every service built with the documented command
-# above would carry a rasteriser and an OCR engine, silently undoing the one
+# above would carry a rasterizer and an OCR engine, silently undoing the one
 # reason `runtime-ocr` is a separate target. The first build of it proved
 # exactly that: `runtime` and `runtime-ocr` came out byte-identical, both with
 # `/usr/bin/tesseract`.

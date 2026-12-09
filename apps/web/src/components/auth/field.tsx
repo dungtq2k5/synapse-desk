@@ -4,7 +4,7 @@ import { CharacterCount } from '@/components/ui/character-count';
 import { Label } from '@/components/ui/label';
 
 /**
- * A labelled control with its help and its error. The control gets
+ * A labeled control with its help and its error. The control gets
  * `aria-describedby` and `aria-invalid` from the ids this hands it.
  *
  * @example

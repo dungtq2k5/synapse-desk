@@ -520,7 +520,7 @@ jobs:
       - run: npm run build:libs
 
       # **The OCR binaries, because two suites here SPAWN them.** `ocr.spec.ts`
-      # rasterises its fixtures with poppler's `pdftoppm` and reads them with
+      # rasterizes its fixtures with poppler's `pdftoppm` and reads them with
       # tesseract, and `test/utils/ocr-binaries.ts` skips what it can when they
       # are absent — a gate that exists so a developer without them sees skips
       # rather than a red suite, not so CI can go without. Skipped here is

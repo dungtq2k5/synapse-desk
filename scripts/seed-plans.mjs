@@ -2,7 +2,7 @@
  * @file Seeds `subscription_plans` from the Products this environment's Stripe
  * account actually holds.
  *
- * The catalogue is a TABLE, and its Stripe ids differ per environment: the test
+ * The catalog is a TABLE, and its Stripe ids differ per environment: the test
  * account's `price_1Ox…` is not the live one's. So the ids are READ from Stripe
  * rather than written down here, and only the GRANTS live in this file.
  *
@@ -160,7 +160,7 @@ await client.connect();
 //
 // The loop writes a plan and THEN its prices. Interrupted between the two — a
 // dropped connection, a Ctrl-C, a Stripe call that throws on the next product —
-// it leaves a plan row with no price: a catalogue entry nothing can subscribe
+// it leaves a plan row with no price: a catalog entry nothing can subscribe
 // to, and the idempotent re-run FINDS it by `stripe_product_id` and updates it
 // in place, so the missing prices are never noticed. That is the one state a
 // re-run cannot repair, which is what makes the transaction worth the two lines.
@@ -266,7 +266,7 @@ try {
 
   if (apply) {
     console.log(
-      '\nSeeded. Existing subscribers are UNCHANGED: a catalogue write is not\n' +
+      '\nSeeded. Existing subscribers are UNCHANGED: a catalog write is not\n' +
         'an apply. Use POST /platform/plans/:id/apply?dryRun=true to see the\n' +
         'blast radius, then apply it.',
     );
@@ -274,7 +274,7 @@ try {
     console.log('\nNothing written. Re-run with --apply.');
   }
 } catch (error) {
-  // Nothing half-written survives. A partial catalogue is worse than none: the
+  // Nothing half-written survives. A partial catalog is worse than none: the
   // re-run would treat it as already seeded.
   await client.query('ROLLBACK');
   throw error;

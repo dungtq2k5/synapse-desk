@@ -70,7 +70,7 @@ export function niceScale(
 }
 
 /** Which periods carry an axis label: about five, a week apart on a daily month. */
-function labelled(
+function labeled(
   count: number,
   daily: boolean,
   room: number,
@@ -266,7 +266,7 @@ export function TimeChart({
               </g>
             );
           })}
-          {labelled(
+          {labeled(
             count,
             periods[0]?.to === periods[0]?.from,
             plotWidth,

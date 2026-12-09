@@ -11,7 +11,7 @@
 // construction, and a signal-to-noise ratio of 1-in-155 is not a lint run
 // anybody reads.
 //
-// The 14 that were left are what this exists to keep at zero: 8 unlabelled code
+// The 14 that were left are what this exists to keep at zero: 8 unlabeled code
 // fences (fixed — they were ASCII diagrams and state machines, now `text`), 4
 // on the generated ERDs (exempted below, next to the files), and 2 deliberate
 // `<br>` tags.

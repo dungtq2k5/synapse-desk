@@ -9,7 +9,7 @@ const ITEM = 'flex-1 data-[state=on]:bg-background data-[state=on]:shadow-sm';
 
 /**
  * Monthly or Yearly, for a plan list: Billing's and the landing page's
- * pricing. Labelled "Billing interval", and a change is announced.
+ * pricing. Labeled "Billing interval", and a change is announced.
  *
  * @example <IntervalSwitch value={interval} onValueChange={setInterval} />
  */

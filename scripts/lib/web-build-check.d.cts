@@ -1,4 +1,4 @@
-/** Types for `web-build-check.cjs`; the behaviour and its reasons are documented there. */
+/** Types for `web-build-check.cjs`; the behavior and its reasons are documented there. */
 
 export type RouteStats = {
   route: string;

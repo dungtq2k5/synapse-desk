@@ -65,7 +65,7 @@ async function account(name: string): Promise<Account> {
   const session = new Session();
   expectOk(
     await session.post('/auth/login', { email, password: PASSWORD }),
-    `${name} signs in to enrol`,
+    `${name} signs in to enroll`,
   );
   const setup = expectOk(
     await session.post<{ otpauthUri: string }>('/auth/2fa/setup'),

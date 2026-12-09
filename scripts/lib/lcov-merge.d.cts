@@ -1,4 +1,4 @@
-/** Types for `lcov-merge.cjs`; the behaviour and its reasons are documented there. */
+/** Types for `lcov-merge.cjs`; the behavior and its reasons are documented there. */
 
 export type LcovFile = {
   lines: Map<number, number>;

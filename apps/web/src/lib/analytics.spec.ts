@@ -144,7 +144,7 @@ describe('periods', () => {
     ).toBe(true);
   });
 
-  it('months are keyed on the 1st and labelled with the year', () => {
+  it('months are keyed on the 1st and labeled with the year', () => {
     const months = periods('2026-08-15', TODAY, 'MONTH', TODAY);
     expect(months.map((month) => [month.key, month.partial])).toEqual([
       ['2026-08-01', true],

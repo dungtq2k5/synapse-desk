@@ -47,7 +47,7 @@ export type Profile = {
  * The three shapes, and what each is for.
  *
  * `small` is "can I click through it", `demo` is the one to screenshot, and
- * `large` exists to make pagination and index behaviour visible — it is the
+ * `large` exists to make pagination and index behavior visible — it is the
  * only one that will exceed Prisma's default transaction timeout, which is why
  * the writes are batched per tenant.
  */

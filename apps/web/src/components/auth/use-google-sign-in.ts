@@ -3,7 +3,7 @@
 import { authControllerGoogleSignInV1 } from '@synapsedesk/api-client';
 import { useState } from 'react';
 import type { FirebaseWebConfig } from '@/lib/firebase-config';
-import { cancelledPopup, googleIdToken } from '@/lib/google-sign-in';
+import { canceledPopup, googleIdToken } from '@/lib/google-sign-in';
 import {
   deviceName,
   signInStep,
@@ -38,7 +38,7 @@ export function useGoogleSignIn(
       onAnswer(signInStep(answer.data));
     } catch (error) {
       setBusy(false);
-      if (!cancelledPopup(error)) setFailed(true);
+      if (!canceledPopup(error)) setFailed(true);
     }
   };
 

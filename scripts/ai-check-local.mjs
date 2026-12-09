@@ -24,7 +24,7 @@ import { homedir } from 'node:os';
 const ROOT = join(import.meta.dirname, '..');
 const GiB = 1024 ** 3;
 
-/** The services' models per provider. Read from the compiled catalogue. */
+/** The services' models per provider. Read from the compiled catalog. */
 const { MODELS_BY_PROVIDER, OLLAMA_MODEL_DIGESTS } = await import(
   join(ROOT, 'packages/contracts/dist/index.js')
 );

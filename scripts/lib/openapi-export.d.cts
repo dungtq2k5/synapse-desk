@@ -1,4 +1,4 @@
-/** Types for `openapi-export.cjs`; the behaviour and its reasons are documented there. */
+/** Types for `openapi-export.cjs`; the behavior and its reasons are documented there. */
 
 export declare const OPENAPI_OUTPUT: 'docs/reference/openapi.json';
 export declare const EXPORT_COMMAND: 'npm run openapi:export';
