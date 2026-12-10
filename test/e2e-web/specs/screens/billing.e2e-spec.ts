@@ -207,6 +207,9 @@ test.describe('changing plan', () => {
   });
 
   test('switch to yearly: the confirmation', async ({ page }) => {
+    // Its renewal is a year from today: frozen, so the sentence (and where
+    // its lines break) is the same on every run, rather than masked.
+    await page.clock.setFixedTime(new Date('2026-10-19T09:00:00Z'));
     await open(page);
     await page.getByRole('radio', { name: 'Yearly' }).click();
     const dialog = await ask(
@@ -217,10 +220,8 @@ test.describe('changing plan', () => {
     await expect(
       dialog.getByText('What Pro includes stays the same.'),
     ).toBeVisible();
-    // Its renewal is a year from today.
-    await look(page, 'plan-interval', {
-      mask: [dialog.getByText(/renews on/)],
-    });
+    await expect(dialog.getByText(/renews on Oct 19, 2027\./)).toBeVisible();
+    await look(page, 'plan-interval');
   });
 
   test('too small: said in the card before confirming', async ({ page }) => {
