@@ -284,3 +284,24 @@ describe('the at-cap policy table (unit)', () => {
     );
   });
 });
+
+describe('The two alert mechanisms', () => {
+  it('3. **The AI budget still deduplicates by CYCLE, untouched**', () => {
+    // Behavior, not a source check: the budget's id must change when the
+    // cycle rolls and must not otherwise. Routing it through the level alarm
+    // would give it a generation that only moves on recovery — and a budget
+    // never "recovers", it resets.
+    const january = new Date('2026-01-01T00:00:00.000Z');
+    const february = new Date('2026-02-01T00:00:00.000Z');
+
+    expect(quotaThresholdEventId('org-1', january, 80)).toBe(
+      quotaThresholdEventId('org-1', january, 80),
+    );
+    expect(quotaThresholdEventId('org-1', january, 80)).not.toBe(
+      quotaThresholdEventId('org-1', february, 80),
+    );
+    // And it carries no generation — the two id shapes are distinguishable on
+    // sight, which is what stops a reader assuming one mechanism.
+    expect(quotaThresholdEventId('org-1', january, 80)).not.toContain('limit:');
+  });
+});

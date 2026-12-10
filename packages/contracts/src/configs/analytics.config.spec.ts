@@ -13,6 +13,10 @@ import {
   rateOf,
   resolutionSeconds,
 } from './analytics.config';
+import {
+  MAX_ANALYTICS_RANGE_DAYS,
+  resolveAnalyticsRangeDays,
+} from './analytics.config';
 
 /**
  * The DEFINITIONS.
@@ -255,5 +259,21 @@ describe('the analytics definitions', () => {
 
       expect(resolutionSeconds(stats)).toEqual({ mean: 43_200, count: 2 });
     });
+  });
+});
+
+describe('The analytics window', () => {
+  it('4. the shared composition narrows, bounds, and refuses', () => {
+    // The behavior both services inherit, stated once.
+    expect(resolveAnalyticsRangeDays(30)).toBe(30);
+    expect(resolveAnalyticsRangeDays(MAX_ANALYTICS_RANGE_DAYS * 20)).toBe(
+      MAX_ANALYTICS_RANGE_DAYS,
+    );
+    expect(resolveAnalyticsRangeDays(MAX_ANALYTICS_RANGE_DAYS)).toBe(
+      MAX_ANALYTICS_RANGE_DAYS,
+    );
+    // **A lost wire field refuses every range rather than widening it** — the
+    // same asymmetry the byte grants carry, and the loud direction.
+    expect(resolveAnalyticsRangeDays(undefined)).toBe(0);
   });
 });

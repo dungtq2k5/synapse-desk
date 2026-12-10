@@ -9,6 +9,7 @@ import {
   limitThresholdEventId,
 } from './limit-alerts.config';
 import { PLAN_LIMIT_DIMENSIONS } from './billing.config';
+import { quotaThresholdEventId } from './ai-pricing.config';
 
 /**
  * The hysteresis rule, which is the whole of this phase's real decision.
@@ -192,5 +193,19 @@ describe('The level alarm', () => {
     expect([...LIMIT_ALERT_DIMENSIONS].sort()).toEqual(
       [...PLAN_LIMIT_DIMENSIONS].sort(),
     );
+  });
+});
+
+describe('The two alert mechanisms', () => {
+  it('**…and the two id shapes never collide**', () => {
+    // They land in one column, `notifications.event_id`, under one unique
+    // index. A shared shape would let a budget alert suppress a storage alert.
+    const ids = new Set([
+      quotaThresholdEventId('org-1', new Date('2026-01-01T00:00:00.000Z'), 80),
+      limitThresholdEventId('org-1', 'storage', 80, 0),
+      limitThresholdEventId('org-1', 'seats', 80, 0),
+    ]);
+
+    expect(ids.size).toBe(3);
   });
 });

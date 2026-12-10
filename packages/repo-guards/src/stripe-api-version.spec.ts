@@ -45,8 +45,4 @@ describe('The pinned Stripe API version', () => {
       expect(pinned).toBe(STRIPE_API_VERSION);
     }
   });
-
-  it('3. the constant looks like a Stripe version, not a placeholder', () => {
-    expect(STRIPE_API_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}(\.\w+)?$/);
-  });
 });

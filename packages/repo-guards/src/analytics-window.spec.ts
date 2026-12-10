@@ -1,9 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  MAX_ANALYTICS_RANGE_DAYS,
-  resolveAnalyticsRangeDays,
-} from '@synapsedesk/contracts';
 import { parseAnalyticsRange } from '@synapsedesk/nest-common';
 
 /**
@@ -117,19 +113,5 @@ describe('The analytics window resolves identically in both services', () => {
     expect(() => parseAnalyticsRange('01/02/2026', '2026-01-02', 400)).toThrow(
       /`from`/,
     );
-  });
-
-  it('4. the shared composition narrows, bounds, and refuses', () => {
-    // The behavior both services inherit, stated once.
-    expect(resolveAnalyticsRangeDays(30)).toBe(30);
-    expect(resolveAnalyticsRangeDays(MAX_ANALYTICS_RANGE_DAYS * 20)).toBe(
-      MAX_ANALYTICS_RANGE_DAYS,
-    );
-    expect(resolveAnalyticsRangeDays(MAX_ANALYTICS_RANGE_DAYS)).toBe(
-      MAX_ANALYTICS_RANGE_DAYS,
-    );
-    // **A lost wire field refuses every range rather than widening it** — the
-    // same asymmetry the byte grants carry, and the loud direction.
-    expect(resolveAnalyticsRangeDays(undefined)).toBe(0);
   });
 });
