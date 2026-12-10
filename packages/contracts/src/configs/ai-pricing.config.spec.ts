@@ -4,12 +4,15 @@ import {
   AtCapAction,
   assertPricingTableCovers,
   estimateCostMicros,
+  LOCAL_ENERGY_PRICE_MICROS_PER_KWH,
+  LOCAL_MODEL_CPU,
   MODEL_PRICING,
   pricingFor,
   QUOTA_ALERT_THRESHOLDS,
   quotaCounterKey,
   quotaThresholdEventId,
 } from './ai-pricing.config';
+import { AI_MODELS, type AiModel } from './ai-models.config';
 import {
   EMBEDDING_MODEL,
   GENERATION_MODEL_BY_TIER,
@@ -27,6 +30,30 @@ import {
  *     implementation in Python and the two must agree byte for byte.
  */
 describe('the model pricing table (unit)', () => {
+  it('prices each local model by the energy its CPU burns, as the formula says', () => {
+    const micros = (tokensPerSecond: number): number =>
+      Math.ceil(
+        (((LOCAL_MODEL_CPU.watts / 1000) * (1_000_000 / tokensPerSecond)) /
+          3600) *
+          LOCAL_ENERGY_PRICE_MICROS_PER_KWH,
+      );
+    const speeds: Partial<
+      Record<AiModel, { prompt: number; completion?: number }>
+    > = LOCAL_MODEL_CPU.tokensPerSecond;
+    let local = 0;
+    for (const model of AI_MODELS) {
+      const speed = speeds[model];
+      if (!speed) continue;
+      local += 1;
+      expect(MODEL_PRICING[model]).toEqual({
+        promptMicrosPerMillion: micros(speed.prompt),
+        completionMicrosPerMillion:
+          speed.completion === undefined ? 0 : micros(speed.completion),
+      });
+    }
+    expect(local).toBe(3);
+  });
+
   it('fails at STARTUP for an unpriced model', () => {
     // Not at first use, when it would meter as free and report a tenant
     // comfortably under budget while they spent freely.

@@ -77,21 +77,18 @@ export const MODEL_PRICING: Record<AiModel, ModelPricing> = {
   //     7B     prompt 579.7 tok/s at 96.8 W    completion 43.9 tok/s at 98.2 W
   //     3B     prompt 840.6 tok/s at 73.7 W    completion 86.8 tok/s at 94.8 W
   //     nomic         6,897 tok/s at 52.4 W
-  //   CPU (i5-12400F), at its RATED 65 W base power, not a measurement
-  //   (package power isn't readable without root):
-  //     7B     prompt  60.4 tok/s              completion  7.5 tok/s
-  //     3B     prompt 129.0 tok/s              completion 16.9 tok/s
-  //     nomic         1,549.7 tok/s
+  //   CPU (i5-12400F): `LOCAL_MODEL_CPU` below, its rated watts and each
+  //   model's tokens per second on it.
   //
   // So every row is the CPU's. That also keeps the 7B (QUALITY) above the 3B
   // (FAST), the order `ai-tier.spec.ts` holds every provider to.
   'qwen2.5:7b-instruct-q4_K_M': {
-    promptMicrosPerMillion: 47_962,
-    completionMicrosPerMillion: 385_581,
+    promptMicrosPerMillion: 47_978,
+    completionMicrosPerMillion: 386_377,
   },
   'qwen2.5:3b-instruct-q4_K_M': {
-    promptMicrosPerMillion: 22_472,
-    completionMicrosPerMillion: 171_200,
+    promptMicrosPerMillion: 22_464,
+    completionMicrosPerMillion: 171_470,
   },
   'nomic-embed-text:v1.5': {
     promptMicrosPerMillion: 1_870,
@@ -114,6 +111,28 @@ export const VND_PER_USD = 25_870;
 export const LOCAL_ENERGY_PRICE_MICROS_PER_KWH = Math.ceil(
   (LOCAL_ENERGY_PRICE_VND_PER_KWH / VND_PER_USD) * 1_000_000,
 );
+
+/**
+ * The CPU (i5-12400F) the local rows are priced on, measured 2026-11-12 as the
+ * comment above them says: its RATED 65 W base power, not a measurement
+ * (package power isn't readable without root), and each model's tokens per
+ * second on it. Each local row is `watts / 1000 × (1,000,000 / tokens per
+ * second) / 3600 × LOCAL_ENERGY_PRICE_MICROS_PER_KWH`, rounded up; an embedding
+ * model has no completion.
+ */
+export const LOCAL_MODEL_CPU = {
+  watts: 65,
+  tokensPerSecond: {
+    'qwen2.5:7b-instruct-q4_K_M': { prompt: 60.4, completion: 7.5 },
+    'qwen2.5:3b-instruct-q4_K_M': { prompt: 129.0, completion: 16.9 },
+    'nomic-embed-text:v1.5': { prompt: 1_549.7 },
+  },
+} as const satisfies {
+  watts: number;
+  tokensPerSecond: Partial<
+    Record<AiModel, { prompt: number; completion?: number }>
+  >;
+};
 
 /** The pricing entry, or a thrown error naming the model. Never a silent zero. */
 export function pricingFor(modelName: string): ModelPricing {
