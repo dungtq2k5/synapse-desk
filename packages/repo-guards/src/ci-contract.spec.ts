@@ -553,4 +553,86 @@ describe('the CI contract', () => {
       expect(scoped).toEqual([ERD_CONFIG]);
     });
   });
+
+  /**
+   * What a workflow runs is what the repository pins. `npx` resolves a
+   * package outside the lockfile when its binary is missing (SonarCloud
+   * S6505/S8543), so a workflow runs the lockfile's binaries by path
+   * (`./node_modules/.bin/turbo`). A third-party action runs whatever its tag
+   * points at today (S7637), so every `uses:` outside GitHub's own
+   * `actions/*` and the repository's `./` is pinned by a 40-character commit
+   * SHA, its version in a trailing comment for Dependabot.
+   */
+  describe('workflows run only what is pinned', () => {
+    /** A line as run, comments and the text after `#` set aside. */
+    const codeOf = (line: string): string =>
+      line.trimStart().startsWith('#') ? '' : line.replace(/\s+#.*$/, '');
+
+    const npxIn = (text: string): number[] =>
+      text
+        .split('\n')
+        .flatMap((line, index) =>
+          /(?<![\w./-])npx\b/.test(codeOf(line)) ? [index + 1] : [],
+        );
+
+    const unpinnedIn = (text: string): string[] =>
+      [...text.matchAll(/^\s*-?\s*uses:\s*(\S+)(.*)$/gm)]
+        .filter(([, action]) => !/^(?:actions\/|\.\/)/.test(action))
+        .filter(
+          ([, action, rest]) =>
+            !/@[0-9a-f]{40}$/.test(action) || !/^\s+#\s*v\d/.test(rest),
+        )
+        .map(([, action]) => action);
+
+    it('**no workflow line runs `npx`**', () => {
+      expect(
+        workflows().flatMap(({ path, text }) =>
+          npxIn(text).map((line) => `${path}:${line}`),
+        ),
+      ).toEqual([]);
+    });
+
+    it('**every third-party action is pinned by commit SHA, its version beside it**', () => {
+      expect(
+        workflows().flatMap(({ path, text }) =>
+          unpinnedIn(text).map((action) => `${path}: ${action}`),
+        ),
+      ).toEqual([]);
+    });
+
+    it('the scan sees `npx` and an unpinned action, and spares comments, paths and GitHub’s own', () => {
+      const sample = [
+        '      - run: npx turbo run build',
+        '          (cd x && npx prisma migrate diff) || exit 1',
+        '      # The lockfile’s Playwright, never `npx`',
+        '      - run: ./node_modules/.bin/turbo run build',
+        '      - run: node_modules/.bin/npx-free-tool',
+        '      - uses: docker/setup-buildx-action@v4',
+        '      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069',
+        '      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0',
+        '      - uses: actions/checkout@v6',
+        '        uses: ./.github/actions/setup',
+      ].join('\n');
+
+      expect(npxIn(sample)).toEqual([1, 2]);
+      expect(unpinnedIn(sample)).toEqual([
+        'docker/setup-buildx-action@v4',
+        'docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069',
+      ]);
+    });
+
+    it('the workflows use third-party actions at all — the floor', () => {
+      // A pattern that stopped matching `uses:` would pass the pin row on
+      // nothing.
+      const thirdParty = workflows().flatMap(({ text }) =>
+        [...text.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)]
+          .map(([, action]) => action)
+          .filter((action) => !/^(?:actions\/|\.\/)/.test(action)),
+      );
+      expect(thirdParty.length).toBeGreaterThanOrEqual(5);
+      expect(workflows().map(({ path }) => path)).toContain(
+        '.github/workflows/ci.yml',
+      );
+    });
+  });
 });

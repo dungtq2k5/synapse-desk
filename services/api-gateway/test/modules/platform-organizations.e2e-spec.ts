@@ -227,8 +227,12 @@ describe('Platform organizations (e2e)', () => {
       ),
     );
 
-    await superAdmin()
-      .get(`${API}/platform/organizations/${organizationId}`)
-      .expect(404);
+    const response = await superAdmin().get(
+      `${API}/platform/organizations/${organizationId}`,
+    );
+
+    // The service's sentence, through the gateway's "!".
+    expect(response.status).toBe(404);
+    expect(response.body.error).toBe('No workspace with that id!');
   });
 });
