@@ -179,7 +179,12 @@ describe('Platform job health (e2e)', () => {
         permissionCodes: ['organization.read'],
       });
 
-      await tenantAdmin.get(`${API}/platform/jobs`).expect(403);
+      const response = await tenantAdmin.get(`${API}/platform/jobs`);
+
+      expect(response.status).toBe(403);
+      expect(response.body.error).toBe(
+        'Platform administration access required!',
+      );
     });
   });
 
@@ -375,10 +380,15 @@ describe('Platform job health (e2e)', () => {
       // A typo that returned 200 with zeros is indistinguishable from a job
       // that ran and found nothing — the confusion this whole surface exists to
       // remove.
-      await superAdmin()
+      const response = await superAdmin()
         .post(`${API}/platform/jobs/not-a-job/run`)
-        .send({ reason: 'Try' })
-        .expect(400);
+        .send({ reason: 'Try' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe(
+        "'not-a-job' is not a job that can be triggered by hand!",
+      );
+      expect(fx.stubs.analytics.runRollup).not.toHaveBeenCalled();
     });
 
     it('9b. **a run REQUIRES a reason**, and nothing is run without one', async () => {
@@ -393,10 +403,13 @@ describe('Platform job health (e2e)', () => {
     it('10. **a backfill REQUIRES a reason**', async () => {
       // It rewrites numbers somebody may already have acted on, and "why" is
       // the only part a reader cannot reconstruct from the rows afterwards.
-      await superAdmin()
+      const response = await superAdmin()
         .post(`${API}/platform/jobs/${SCHEDULED_JOBS.ANALYTICS_DAILY}/backfill`)
-        .send({ from: '2026-01-01', to: '2026-01-31' })
-        .expect(400);
+        .send({ from: '2026-01-01', to: '2026-01-31' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toContain('a backfill must say why');
+      expect(fx.stubs.analytics.runRollup).not.toHaveBeenCalled();
     });
 
     it('11. a backfill passes the RANGE through to the owning service', async () => {
@@ -487,10 +500,15 @@ describe('Platform job health (e2e)', () => {
         permissionCodes: ['organization.update'],
       });
 
-      await tenantAdmin
+      const response = await tenantAdmin
         .post(`${API}/platform/jobs/${SCHEDULED_JOBS.ANALYTICS_DAILY}/run`)
-        .send({ reason: 'Try' })
-        .expect(403);
+        .send({ reason: 'Try' });
+
+      expect(response.status).toBe(403);
+      expect(response.body.error).toBe(
+        'Platform administration access required!',
+      );
+      expect(fx.stubs.analytics.runRollup).not.toHaveBeenCalled();
     });
   });
 });

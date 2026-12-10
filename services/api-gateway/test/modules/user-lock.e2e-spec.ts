@@ -85,10 +85,13 @@ describe('Locking with an expiry, at the HTTP boundary (e2e)', () => {
   });
 
   it('5. the reason is still required alongside an expiry', async () => {
-    await admin()
+    const response = await admin()
       .post(`${API}/users/${targetId}/lock`)
-      .send({ lockedUntil: inHours(4) })
-      .expect(400);
+      .send({ lockedUntil: inHours(4) });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toContain('reason should not be empty');
+    expect(fx.stubs.user.lockUser).not.toHaveBeenCalled();
   });
 
   it('6. locking still needs `user.lock`', async () => {
@@ -96,9 +99,12 @@ describe('Locking with an expiry, at the HTTP boundary (e2e)', () => {
       permissionCodes: ['user.read'],
     });
 
-    await reader
+    const response = await reader
       .post(`${API}/users/${targetId}/lock`)
-      .send({ reason: 'x', lockedUntil: inHours(4) })
-      .expect(403);
+      .send({ reason: 'x', lockedUntil: inHours(4) });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error).toBe('Requires one of: user.lock!');
+    expect(fx.stubs.user.lockUser).not.toHaveBeenCalled();
   });
 });

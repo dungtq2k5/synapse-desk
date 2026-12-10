@@ -179,7 +179,10 @@ describe('The inbound email webhook (e2e)', () => {
           Object.entries(headers).filter(([header]) => header !== name),
         );
 
-        await post(body, rest).expect(401);
+        const response = await post(body, rest);
+
+        expect(response.status).toBe(401);
+        expect(response.body.error).toBe('Signature could not be verified!');
       },
     );
 
@@ -189,10 +192,13 @@ describe('The inbound email webhook (e2e)', () => {
       const { body } = deliver();
       const tenMinutesAgo = Math.floor(Date.now() / 1000) - 600;
 
-      await post(
+      const response = await post(
         body,
         signStandardWebhook(body, webhookSecret, tenMinutesAgo),
-      ).expect(401);
+      );
+
+      expect(response.status).toBe(401);
+      expect(response.body.error).toBe('Signature could not be verified!');
     });
 
     it('3b. **a bad signature makes NO Resend call and NO gRPC call**', async () => {
