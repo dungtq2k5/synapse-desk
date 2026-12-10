@@ -137,7 +137,7 @@ describe('KnowledgeView', () => {
     await fireEvent.press(screen.getByText('Next'));
     expect(list.mock.calls.at(-1)?.[0]).toMatchObject({ page: 2 });
     await fireEvent.press(
-      screen.getByLabelText('Article 1, updated 2 Oct 2026'),
+      screen.getByLabelText('Article 1, updated Oct 2, 2026'),
     );
     expect(router.push).toHaveBeenCalledWith({
       pathname: '/knowledge/[articleId]',

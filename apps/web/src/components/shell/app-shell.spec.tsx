@@ -9,7 +9,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { leaveFor } from '@/lib/leave';
 import { keepTwoStepWarning, readTwoStepWarning } from '@/lib/two-step-warning';
 import { fail, ok, stubApi, type Reply } from '@/test/api';
-import { AppHeader } from './app-header';
+import { AppHeader, crumbOnPhone } from './app-header';
 import { AppShell } from './app-shell';
 
 const push = jest.fn();
@@ -268,6 +268,57 @@ describe('the page header', () => {
     expect(
       screen.getByRole('button', { name: 'Toggle sidebar' }),
     ).toBeInTheDocument();
+  });
+
+  it('on a phone, a long trail shows the parent and the page; a screen reader still hears every crumb', () => {
+    stubApi({});
+    wrap(
+      <SidebarProvider>
+        <AppHeader
+          crumbs={[
+            { label: 'Platform', href: '/platform' },
+            { label: 'Organizations', href: '/platform/organizations' },
+            { label: 'Northwind Health', href: '/platform/organizations/o1' },
+            { label: 'Edit' },
+          ]}
+        />
+      </SidebarProvider>,
+    );
+
+    // Every crumb is still in the navigation's list, in order.
+    const list = within(screen.getByRole('navigation')).getByRole('list');
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Platform', 'Organizations', 'Northwind Health', 'Edit']);
+    // At the phone width the ones before the parent are visually hidden, the
+    // parent is capped, and only the separator before the page shows.
+    const item = (name: string) =>
+      within(list).getByText(name).closest('[data-slot="breadcrumb-item"]');
+    expect(item('Platform')).toHaveClass('max-md:sr-only');
+    expect(item('Organizations')).toHaveClass('max-md:sr-only');
+    expect(item('Northwind Health')).toHaveClass('max-md:max-w-[120px]');
+    expect(item('Northwind Health')).not.toHaveClass('max-md:sr-only');
+    expect(item('Edit')).not.toHaveClass('max-md:sr-only');
+    const separators = list.querySelectorAll(
+      '[data-slot="breadcrumb-separator"]',
+    );
+    expect(
+      [...separators].map((separator) =>
+        separator.classList.contains('max-md:hidden'),
+      ),
+    ).toEqual([true, true, false]);
+
+    expect([0, 1, 2].map((index) => crumbOnPhone(index, 3))).toEqual([
+      'hidden',
+      'parent',
+      'shown',
+    ]);
+    expect([0, 1].map((index) => crumbOnPhone(index, 2))).toEqual([
+      'shown',
+      'shown',
+    ]);
   });
 
   it('calls the trigger a menu on a phone', () => {

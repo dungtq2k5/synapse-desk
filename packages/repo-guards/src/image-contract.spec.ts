@@ -115,13 +115,13 @@ describe('the image contract (static half)', () => {
       for (const pattern of IMPORT_PATTERNS) {
         for (const match of stripped.matchAll(pattern)) {
           const spec = match[1];
-          // `@/` is a client app's own `src/`, by its tsconfig `paths`.
-          if (
-            spec.startsWith('.') ||
-            spec.startsWith('@/') ||
-            spec.startsWith('@synapsedesk/')
-          )
-            continue;
+          // `@/` is a client app's own `src/`, by its tsconfig `paths`. A
+          // workspace package (`@synapsedesk/…`) is checked like any other:
+          // `turbo prune` keeps only the ones a manifest declares, so an
+          // undeclared one is absent from the image's build (the web's
+          // `@synapsedesk/testing/upload`, mapped by a tsconfig path, failed
+          // CI exactly so).
+          if (spec.startsWith('.') || spec.startsWith('@/')) continue;
 
           const pkg = packageOf(spec);
           if (!BUILTIN.has(pkg) && !BUILTIN.has(spec)) found.add(pkg);
@@ -129,6 +129,17 @@ describe('the image contract (static half)', () => {
       }
 
       return found;
+    };
+
+    /**
+     * Files a workspace's image build does not compile, by its build
+     * tsconfig: the web's `next build` reads `tsconfig.build.json`, which
+     * leaves out the specs and their helpers (row "the web's image build
+     * compiles no spec" holds that), so their test-only imports never reach
+     * the pruned image.
+     */
+    const NOT_BUILT: Readonly<Record<string, RegExp>> = {
+      'apps/web': /^apps\/web\/src\/(?:.*\.spec\.tsx?|test\/.*)$/,
     };
 
     /**
@@ -171,6 +182,7 @@ describe('the image contract (static half)', () => {
 
     it.each(workspaces())('%s', (workspace) => {
       const manifest = JSON.parse(read(`${workspace}/package.json`)) as {
+        name?: string;
         dependencies?: Record<string, string>;
         devDependencies?: Record<string, string>;
         peerDependencies?: Record<string, string>;
@@ -179,6 +191,7 @@ describe('the image contract (static half)', () => {
         ...Object.keys(manifest.dependencies ?? {}),
         ...Object.keys(manifest.devDependencies ?? {}),
         ...Object.keys(manifest.peerDependencies ?? {}),
+        ...(manifest.name ? [manifest.name] : []),
       ]);
 
       // DIRECTORY pathspecs, filtered in JS. The exact rule, measured: in a
@@ -195,7 +208,9 @@ describe('the image contract (static half)', () => {
       const sources = [
         ...repoFiles(`${workspace}/src`),
         ...repoFiles(`${workspace}/test`),
-      ].filter((file) => /\.tsx?$/.test(file));
+      ].filter(
+        (file) => /\.tsx?$/.test(file) && !NOT_BUILT[workspace]?.test(file),
+      );
 
       const used = new Map<string, string>();
       for (const { path: file, text } of readListed(sources)) {
@@ -208,11 +223,14 @@ describe('the image contract (static half)', () => {
       // imports means the import regex broke, not that the package is
       // self-sufficient — every server workspace imports at least Nest.
       if (IMPORTS_NOTHING_EXTERNAL.has(workspace)) {
-        expect([...used.keys()]).toEqual([]);
-        return;
+        // Nothing from outside the repository; its workspace packages are
+        // still declared (checked below).
+        expect(
+          [...used.keys()].filter((pkg) => !pkg.startsWith('@synapsedesk/')),
+        ).toEqual([]);
+      } else {
+        expect(used.size).toBeGreaterThanOrEqual(1);
       }
-      expect(used.size).toBeGreaterThanOrEqual(1);
-
       const phantom = [...used.entries()]
         .filter(([pkg]) => !declared.has(pkg))
         .map(([pkg, file]) => `${pkg} (first: ${file})`);
@@ -220,6 +238,32 @@ describe('the image contract (static half)', () => {
       expect(phantom).toEqual([]);
     });
   });
+
+  it("**the web's image build compiles no spec**, so a test-only import never reaches it", () => {
+    // `next build` names its tsconfig; what that program holds is asked of
+    // `tsc` itself, not read off the config's text.
+    expect(read('apps/web/next.config.ts')).toMatch(
+      /typescript:\s*\{\s*tsconfigPath:\s*'tsconfig\.build\.json'\s*\}/,
+    );
+    const program = execFileSync(
+      join(REPO_ROOT, 'node_modules/.bin/tsc'),
+      ['-p', 'apps/web/tsconfig.build.json', '--listFilesOnly'],
+      { cwd: REPO_ROOT, encoding: 'utf8' },
+    )
+      .split('\n')
+      .filter(Boolean);
+
+    expect(program.some((file) => file.includes('/apps/web/src/app/'))).toBe(
+      true,
+    );
+    expect(
+      program.filter((file) =>
+        /\/apps\/web\/src\/(?:.*\.spec\.tsx?|test\/)|\/packages\/testing\//.test(
+          file,
+        ),
+      ),
+    ).toEqual([]);
+  }, 120_000);
 
   // ------------------------------------------------- types are dev-only
 

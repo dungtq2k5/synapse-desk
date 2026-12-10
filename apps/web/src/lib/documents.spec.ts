@@ -149,7 +149,9 @@ describe('document wording', () => {
     const now = new Date('2026-10-17T12:00:00Z');
     expect(updatedLabel('2026-10-17T11:59:30Z', now, 'UTC')).toBe('Just now');
     expect(updatedLabel('2026-10-17T08:00:00Z', now, 'UTC')).toBe('Today');
-    expect(updatedLabel('2026-10-02T08:00:00Z', now, 'UTC')).toBe('2 Oct 2026');
+    expect(updatedLabel('2026-10-02T08:00:00Z', now, 'UTC')).toBe(
+      'Oct 2, 2026',
+    );
   });
 });
 

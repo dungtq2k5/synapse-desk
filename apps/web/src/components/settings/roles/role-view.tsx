@@ -480,10 +480,8 @@ function Permission({
       />
       <div className="flex flex-col gap-0.5">
         <label htmlFor={id} className="text-sm leading-tight">
+          {/* A retired one sits in the Retired group, which says so once. */}
           {permissionWords(item.code)}
-          {item.isRetired && (
-            <span className="ml-2 text-xs text-muted-foreground">Retired</span>
-          )}
         </label>
         <code className="font-mono text-xs text-muted-foreground">
           {item.code}

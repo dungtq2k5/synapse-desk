@@ -50,7 +50,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { calendarDate } from '@synapsedesk/client-logic';
+import { dayDate } from '@synapsedesk/client-logic';
 import { SectionCard } from './section-card';
 
 /** What the server's refusal says, for a dialog's alert. */
@@ -205,7 +205,7 @@ function BackupCodesRow({
         counts
           ? `${counts.remaining} of ${counts.remaining + counts.used} left${
               counts.expiresAt
-                ? ` · They expire on ${calendarDate(counts.expiresAt)}.`
+                ? ` · They expire on ${dayDate(counts.expiresAt)}.`
                 : '.'
             }`
           : '…'

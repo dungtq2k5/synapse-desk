@@ -55,7 +55,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useViewer } from '@/hooks/use-viewer';
-import { calendarDate, relativeTime } from '@synapsedesk/client-logic';
+import { dayDate, relativeTime } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { PersonStatus, TwoStep } from '../badges';
 import { ConfirmDialog, useMenuHandoff } from '../confirm-dialog';
@@ -283,14 +283,14 @@ function Status({ item }: { item: UserSummaryResponseDto }) {
       deleted={item.deletedAt !== null}
       locked={item.user.isLocked}
       lockedUntil={
-        item.user.lockedUntil ? calendarDate(item.user.lockedUntil) : null
+        item.user.lockedUntil ? dayDate(item.user.lockedUntil) : null
       }
     />
   );
 }
 
 function lastSignIn(item: UserSummaryResponseDto): string {
-  if (item.deletedAt) return calendarDate(item.deletedAt);
+  if (item.deletedAt) return dayDate(item.deletedAt);
   return item.user.lastLoginAt ? relativeTime(item.user.lastLoginAt) : '—';
 }
 

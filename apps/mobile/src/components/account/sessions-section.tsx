@@ -6,11 +6,7 @@ import {
   useSessionsControllerListV1,
   type SessionResponseDto,
 } from '@synapsedesk/api-client';
-import {
-  calendarDate,
-  calendarTime,
-  deviceName,
-} from '@synapsedesk/client-logic';
+import { dayDate, absoluteTime, deviceName } from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   LaptopIcon,
@@ -148,11 +144,11 @@ export function SessionsSection() {
                         as={ShieldCheckIcon}
                         className="size-3 text-accent-foreground"
                       />
-                      <Text>{`Trusted until ${calendarDate(session.trustedUntil)}`}</Text>
+                      <Text>{`Trusted until ${dayDate(session.trustedUntil)}`}</Text>
                     </Badge>
                   )}
                   <Text className="text-sm text-muted-foreground">
-                    {`${session.ipAddress} · Signed in ${calendarTime(session.createdAt)} · Expires ${calendarDate(session.expiresAt)}`}
+                    {`${session.ipAddress} · Signed in ${absoluteTime(session.createdAt)} · Expires ${dayDate(session.expiresAt)}`}
                   </Text>
                 </View>
                 {(session.isTrusted || !session.current) && (

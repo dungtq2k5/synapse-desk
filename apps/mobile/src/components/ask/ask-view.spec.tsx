@@ -268,7 +268,7 @@ describe('AskView', () => {
     });
     expect(screen.getByText('From the knowledge base')).toBeOnTheScreen();
     await fireEvent.press(
-      screen.getByLabelText('Expenses FAQ, updated 28 Sept 2026'),
+      screen.getByLabelText('Expenses FAQ, updated Sep 28, 2026'),
     );
     expect(router.push).toHaveBeenCalledWith({
       pathname: '/knowledge/[articleId]',

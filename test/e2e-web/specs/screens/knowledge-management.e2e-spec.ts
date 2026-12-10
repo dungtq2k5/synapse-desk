@@ -803,7 +803,7 @@ test.describe('one document', () => {
 
   test('indexed', async ({ page }) => {
     await open(page);
-    await expect(page.getByText(/^Indexed on 2 Oct 2026 at/)).toBeVisible();
+    await expect(page.getByText(/^Indexed on Oct 2, 2026 at/)).toBeVisible();
     await expect(
       page.getByText('Passage 1 · Page 1 · 212 tokens'),
     ).toBeVisible();
@@ -1077,7 +1077,7 @@ test.describe('one document', () => {
       ),
     });
     await expect(
-      page.getByText('This document was deleted on 3 Oct 2026'),
+      page.getByText('This document was deleted on Oct 3, 2026'),
     ).toBeVisible();
     await look(page, 'document-deleted');
   });
@@ -1251,7 +1251,7 @@ test.describe('quality flags', () => {
     });
     await page.getByRole('switch', { name: 'Show resolved' }).click();
     await expect(
-      page.getByText('Resolved when the file was replaced, 8 Oct 2026.'),
+      page.getByText('Resolved when the file was replaced, Oct 8, 2026.'),
     ).toBeVisible();
     await look(page, 'flags-resolved');
   });

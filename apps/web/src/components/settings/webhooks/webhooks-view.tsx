@@ -49,11 +49,12 @@ import { refusalText } from '../people/person-dialogs';
 import { useOrganizationName } from '../people/shared';
 import { LoadError, PageHeading, SettingsFrame } from '../settings-frame';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
+import { NOTIFICATION_TYPE_VALUES } from '@synapsedesk/contracts';
 
 const URL_MAX = 2000;
 const DESCRIPTION_MAX = 500;
-/** Every event an endpoint can take, the catalog's order. */
-export const EVENT_TYPES = Object.keys(EVENT_TYPE_WORDS) as EventType[];
+/** Every event an endpoint can take, in the order a person reads them. */
+export const EVENT_TYPES: readonly EventType[] = NOTIFICATION_TYPE_VALUES;
 
 /** Refetches every webhook view after a change. */
 export function useWebhookCache() {

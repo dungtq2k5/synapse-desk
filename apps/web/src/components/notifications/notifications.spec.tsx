@@ -41,7 +41,8 @@ const notification = (
   groupCount: 1,
   readAt: null,
   archivedAt: null,
-  createdAt: new Date(NOW - 5 * 60_000).toISOString(),
+  // Now, not minutes ago: just after midnight that's yesterday, not Today.
+  createdAt: new Date(NOW).toISOString(),
   ...over,
 });
 

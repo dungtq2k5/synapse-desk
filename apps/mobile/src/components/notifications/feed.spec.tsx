@@ -129,7 +129,7 @@ describe('byDay', () => {
     ).toEqual([
       ['Today', [a.id, b.id]],
       ['Yesterday', [c.id]],
-      ['1 Dec', [d.id]],
+      ['Dec 1', [d.id]],
     ]);
   });
 });

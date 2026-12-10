@@ -13,7 +13,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   andList,
-  calendarDate,
+  dayDate,
   passwordNeeds,
   deviceName,
   signInStep,
@@ -259,7 +259,7 @@ function JoinForm({
       </form>
       {expiresAt && (
         <p className="text-sm text-muted-foreground">
-          This invitation expires on {calendarDate(expiresAt)}.
+          This invitation expires on {dayDate(expiresAt)}.
         </p>
       )}
     </AuthCard>

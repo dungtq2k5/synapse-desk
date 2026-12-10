@@ -13,6 +13,10 @@ import {
   ANALYTICS_GRANULARITIES,
   type AiGenerationPurpose,
   isAiGenerationPurpose,
+  shortDayText,
+  monthYearText,
+  dateRangeText,
+  dayRangeText,
 } from '@synapsedesk/contracts';
 
 /** The analytics API's granularity, as the string it travels as. */
@@ -154,43 +158,35 @@ export function presets(today: string, limit: number): Preset[] {
   });
 }
 
-/** A day without its year, as the axes write one. @example shortDay('2026-09-20') // '20 Sept' */
+/** A day without its year, as the axes write one. @example shortDay('2026-09-20') // 'Sep 20' */
 export function shortDay(day: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  }).format(parse(day));
+  return shortDayText(parse(day), 'UTC');
 }
 
-/** A whole day, as the rest of the product writes one: '19 Oct 2026'. */
+/** A whole day, as the rest of the product writes one: 'Oct 19, 2026'. */
 export function longDay(day: string): string {
   return dayDate(parse(day), 'UTC');
 }
 
-/** @example rangeWords('2026-09-20', '2026-10-19') // '20 Sept – 19 Oct 2026' */
+/** @example rangeWords('2026-09-20', '2026-10-19') // 'Sep 20 – Oct 19, 2026' */
 export function rangeWords(from: string, to: string): string {
-  const start =
-    from.slice(0, 4) === to.slice(0, 4) ? shortDay(from) : longDay(from);
-  return `${start} – ${longDay(to)}`;
+  return dateRangeText(parse(from), parse(to), 'UTC');
 }
 
-/** @example rangeText('2026-09-20', '2026-10-19') // '20 Sept – 19 Oct 2026 · 30 days' */
+/** @example rangeText('2026-09-20', '2026-10-19') // 'Sep 20 – Oct 19, 2026 · 30 days' */
 export function rangeText(from: string, to: string): string {
   const days = spanDays(from, to);
   return `${rangeWords(from, to)} · ${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
-/** A list of days in words: "8 Oct", "8–9 Oct", "8 Oct and 10 Oct". */
+/** A list of days in words: "Oct 8", "Oct 8 – 9", "Oct 8 and Oct 10". */
 export function daysText(days: string[]): string {
   if (days.length === 0) return '';
   const first = days[0];
   const last = days.at(-1) ?? first;
   if (days.length === 1) return shortDay(first);
   if (spanDays(first, last) === days.length) {
-    return first.slice(0, 7) === last.slice(0, 7)
-      ? `${Number(first.slice(8))}–${shortDay(last)}`
-      : `${shortDay(first)} – ${shortDay(last)}`;
+    return dayRangeText(parse(first), parse(last), 'UTC');
   }
   return `${days.slice(0, -1).map(shortDay).join(', ')} and ${shortDay(last)}`;
 }
@@ -354,11 +350,7 @@ export function periods(
 /** A period's label on an axis or a table row. */
 export function periodLabel(period: Period, by: Granularity): string {
   if (by === 'MONTH') {
-    return new Intl.DateTimeFormat('en-GB', {
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(parse(period.key));
+    return monthYearText(parse(period.key), 'short', 'UTC');
   }
   const label = shortDay(period.from);
   return period.partial && by === 'WEEK'
@@ -437,11 +429,7 @@ export function valuesFor<T extends { day: string }>(
 export function periodTitle(period: Period, by: Granularity): string {
   if (by === 'DAY') return longDay(period.from);
   if (by === 'WEEK') return `Week of ${longDay(period.key)}`;
-  return new Intl.DateTimeFormat('en-GB', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(parse(period.key));
+  return monthYearText(parse(period.key), 'long', 'UTC');
 }
 
 /** The table's first column: Day, Week of or Month. */

@@ -179,6 +179,14 @@ describe('a role', () => {
       }),
     ).toBeChecked();
     expect(within(groups.at(-1)!).queryByText(/\d of \d/)).toBeNull();
+    // The group's name says it once; the row carries no marker of its own,
+    // so a screen reader hears "Retired, group" then "ticket.teleport".
+    expect(
+      within(groups.at(-1)!).getByRole('checkbox', {
+        name: /ticket\.teleport/,
+      }),
+    ).toHaveAccessibleName('ticket.teleport');
+    expect(within(groups.at(-1)!).getAllByText(RETIRED_GROUP)).toHaveLength(2);
     expect(screen.getByText('1 of 44 permissions.')).toBeInTheDocument();
     const sentence =
       'This role holds a retired permission (ticket.teleport). Untick it to save; it can’t be granted again.';

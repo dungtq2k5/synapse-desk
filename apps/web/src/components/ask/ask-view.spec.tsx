@@ -242,7 +242,7 @@ describe('Ask', () => {
     expect(
       await screen.findByRole('link', { name: 'Remote Work Policy.pdf' }),
     ).toHaveAttribute('href', '/knowledge/articles/d1');
-    expect(screen.getByText('2 Oct 2026')).toBeInTheDocument();
+    expect(screen.getByText('Oct 2, 2026')).toBeInTheDocument();
   });
 
   it('the first time, and with no documents yet', async () => {

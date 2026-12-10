@@ -34,7 +34,7 @@ import {
  * Analytics (design 10): every state of the matrix, each checked by what it
  * says, axe and a baseline. The analytics calls are answered here, so the
  * handoff's sample is on every run; the viewer is real. The clock stands at
- * 19 Oct 2026, the sample's last day, as the handoff draws it.
+ * Oct 19, 2026, the sample's last day, as the handoff draws it.
  */
 
 const granularity = (route: Route) =>
@@ -125,12 +125,12 @@ async function open(
 }
 
 const pickerButton = (page: Page) =>
-  page.getByRole('button', { name: /20 Sept – 19 Oct 2026 · 30 days/ });
+  page.getByRole('button', { name: /Sep 20\s–\sOct 19, 2026 · 30 days/ });
 
 test.describe('Overview', () => {
   test('a busy organization, last 30 days, by day', async ({ page }) => {
     await open(page, '/analytics', 'Overview');
-    await expect(page.getByText('Data through 19 Oct 2026')).toBeVisible();
+    await expect(page.getByText('Data through Oct 19, 2026')).toBeVisible();
     await expect(page.getByText('+6% vs the previous 30 days')).toBeVisible();
     await expect(
       page.getByText(
@@ -154,7 +154,7 @@ test.describe('Overview', () => {
       'IT support',
     );
     await expect(
-      page.getByText(/The last week holds only 19 Oct, so it’s dashed\./),
+      page.getByText(/The last week holds only Oct 19, so it’s dashed\./),
     ).toBeVisible();
     await look(page, 'analytics-overview-week');
   });
@@ -166,7 +166,7 @@ test.describe('Overview', () => {
     for (let step = 0; step < 17; step++) {
       await page.keyboard.press('ArrowRight');
     }
-    await expect(plot.getByText('6 Oct 2026')).toBeVisible();
+    await expect(plot.getByText('Oct 6, 2026')).toBeVisible();
     await look(page, 'analytics-overview-tooltip', { viewportOnly: true });
   });
 
@@ -177,7 +177,7 @@ test.describe('Overview', () => {
       .getByRole('radio', { name: 'Table' })
       .click();
     const table = page.getByRole('region', { name: 'Volume as a table' });
-    await expect(table.getByRole('row').nth(1)).toContainText('19 Oct 2026');
+    await expect(table.getByRole('row').nth(1)).toContainText('Oct 19, 2026');
     await look(page, 'analytics-overview-table');
   });
 
@@ -186,7 +186,7 @@ test.describe('Overview', () => {
   }) => {
     await open(page, '/analytics', 'Overview', through('2026-10-15'));
     await expect(
-      page.getByText('No data for 16–19 Oct', { exact: true }),
+      page.getByText('No data for Oct 16 – 19', { exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText('In the 26 days with data').first(),

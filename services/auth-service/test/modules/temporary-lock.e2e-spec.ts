@@ -434,9 +434,12 @@ describe('Temporary locks (e2e)', () => {
         { data: { detail: string } },
       ];
       expect(command.data.detail).toContain('unlock automatically');
-      // The zone is named, always — an unlabeled time is what generates the
-      // ticket this sentence exists to prevent.
-      expect(command.data.detail).toMatch(/GMT|UTC/);
+      // Written as a person reads it, the zone named, always — an unlabeled
+      // time is what generates the ticket this sentence exists to prevent.
+      expect(command.data.detail).toMatch(
+        /unlock automatically at [A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}, \d{4} at \d{1,2}:\d{2} (AM|PM) (GMT[+-]?\d*|UTC)\.$/,
+      );
+      expect(command.data.detail).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
     });
 
     it('15. an INDEFINITE lock’s email promises no unlock time', async () => {

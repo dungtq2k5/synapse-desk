@@ -103,7 +103,7 @@ export function PersonStatus({
 }: {
   deleted: boolean;
   locked: boolean;
-  /** "21 Oct", when the lock ends on its own. */
+  /** "Oct 21", when the lock ends on its own. */
   lockedUntil: string | null;
 }) {
   if (deleted) {

@@ -105,13 +105,13 @@ describe('days', () => {
 
   it('writes ranges and lists of days as the deck does', () => {
     expect(rangeText('2026-09-20', TODAY)).toBe(
-      '20 Sept – 19 Oct 2026 · 30 days',
+      'Sep 20\u2009–\u2009Oct 19, 2026 · 30 days',
     );
     expect(rangeText('2025-12-20', '2026-01-18')).toBe(
-      '20 Dec 2025 – 18 Jan 2026 · 30 days',
+      'Dec 20, 2025\u2009–\u2009Jan 18, 2026 · 30 days',
     );
-    expect(daysText(['2026-10-08', '2026-10-09'])).toBe('8–9 Oct');
-    expect(daysText(['2026-10-08', '2026-10-10'])).toBe('8 Oct and 10 Oct');
+    expect(daysText(['2026-10-08', '2026-10-09'])).toBe('Oct 8\u2009–\u20099');
+    expect(daysText(['2026-10-08', '2026-10-10'])).toBe('Oct 8 and Oct 10');
   });
 });
 
@@ -126,8 +126,8 @@ describe('periods', () => {
       ['2026-10-12', 7, false],
       ['2026-10-19', 1, true],
     ]);
-    expect(periodLabel(weeks[0], 'WEEK')).toBe('20 Sept (1 day)');
-    expect(periodLabel(weeks[1], 'WEEK')).toBe('21 Sept');
+    expect(periodLabel(weeks[0], 'WEEK')).toBe('Sep 20 (1 day)');
+    expect(periodLabel(weeks[1], 'WEEK')).toBe('Sep 21');
   });
 
   it('days after dataThrough are no data; with no run, every day is', () => {
@@ -151,7 +151,7 @@ describe('periods', () => {
       ['2026-09-01', false],
       ['2026-10-01', true],
     ]);
-    expect(periodLabel(months[1], 'MONTH')).toBe('Sept 2026');
+    expect(periodLabel(months[1], 'MONTH')).toBe('Sep 2026');
   });
 });
 

@@ -126,7 +126,7 @@ describe('ArticleReader', () => {
       { limit: 20, passage: 'c21' },
       expect.anything(),
     );
-    expect(screen.getByText('Updated 2 Oct 2026')).toBeOnTheScreen();
+    expect(screen.getByText('Updated Oct 2, 2026')).toBeOnTheScreen();
     expect(screen.getByText('Page 3')).toBeOnTheScreen();
     // One marker for page 4, though two blocks are on it.
     expect(screen.getAllByText('Page 4')).toHaveLength(1);

@@ -77,7 +77,7 @@ describe('the article reader', () => {
     expect(
       screen.getByRole('heading', { name: 'Remote Work Policy.pdf' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('2 Oct 2026')).toBeInTheDocument();
+    expect(screen.getByText('Oct 2, 2026')).toBeInTheDocument();
     expect(screen.getByText('Page 4')).toBeInTheDocument();
     expect(screen.getByText('Some pages couldn’t be read')).toBeInTheDocument();
 

@@ -24,6 +24,25 @@ import { useSignOut } from './user-menu';
 import { VerifyEmailBanner } from './verify-email-banner';
 
 /**
+ * How a crumb shows at the phone width, in a trail of three or more: the
+ * crumbs before the parent are visually hidden (a screen reader still reads
+ * them, with the rest of the trail), the parent is shown whole up to 120 px,
+ * and the current page takes the rest of the row. One or two crumbs show as
+ * on a desktop.
+ *
+ * @example crumbOnPhone(0, 3) // 'hidden'
+ * @example crumbOnPhone(1, 3) // 'parent'
+ */
+export function crumbOnPhone(
+  index: number,
+  length: number,
+): 'hidden' | 'parent' | 'shown' {
+  if (length < 3) return 'shown';
+  if (index < length - 2) return 'hidden';
+  return index === length - 2 ? 'parent' : 'shown';
+}
+
+/**
  * The bar above a page: the sidebar's trigger, then where the user is. The
  * last crumb is the current page; the others link back. The verify-email
  * banner sits above it, or under it on phones, where the bar comes first.
@@ -61,13 +80,28 @@ export function AppHeader({
           <BreadcrumbList className="flex-nowrap">
             {trail.map((crumb, index) => (
               <Fragment key={crumb.label}>
-                {index > 0 && <BreadcrumbSeparator className="shrink-0" />}
+                {index > 0 && (
+                  <BreadcrumbSeparator
+                    className={cn(
+                      'shrink-0',
+                      // On a phone, only the one between the parent and the
+                      // current page.
+                      crumbOnPhone(index, trail.length) !== 'shown' &&
+                        'max-md:hidden',
+                    )}
+                  />
+                )}
                 {/* The page's own crumb gives way first, so the parents keep
                     their words unless there's no room even for them. */}
                 <BreadcrumbItem
                   className={cn(
                     'min-w-0',
                     index === trail.length - 1 && 'shrink-[100]',
+                    {
+                      hidden: 'max-md:sr-only',
+                      parent: 'max-md:max-w-[120px] max-md:shrink-0',
+                      shown: '',
+                    }[crumbOnPhone(index, trail.length)],
                   )}
                 >
                   {crumb.href ? (

@@ -26,6 +26,7 @@ import {
 import { useIsMobile } from '@/hooks/use-mobile';
 import { addDays, presets, rangeText, spanDays } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
+import { monthYearText, longDateText } from '@synapsedesk/contracts';
 
 type Range = { from: string; to: string };
 
@@ -40,11 +41,7 @@ function monthGrid(month: string): string[] {
 }
 
 const monthTitle = (month: string) =>
-  new Intl.DateTimeFormat('en-US', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${month}-01T00:00:00.000Z`));
+  monthYearText(`${month}-01T00:00:00.000Z`, 'long', 'UTC');
 
 const shiftMonth = (month: string, by: number) => {
   const date = new Date(`${month}-01T00:00:00.000Z`);
@@ -351,12 +348,7 @@ function Month({
               tabIndex={day === focusable ? 0 : -1}
               aria-pressed={isEnd || inRange}
               aria-disabled={off || undefined}
-              aria-label={new Intl.DateTimeFormat('en-GB', {
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-                timeZone: 'UTC',
-              }).format(new Date(`${day}T00:00:00.000Z`))}
+              aria-label={longDateText(`${day}T00:00:00.000Z`, 'UTC')}
               onClick={() => {
                 setFocus(day);
                 if (!off) onPick(day);

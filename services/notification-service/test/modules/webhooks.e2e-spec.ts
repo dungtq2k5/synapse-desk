@@ -13,6 +13,7 @@ import {
   AuditAction,
   AuditResourceType,
   NOTIFICATION_TYPES,
+  NOTIFICATION_TYPE_VALUES,
   type NotificationType,
   NotificationPriority,
   type CallerContext,
@@ -817,6 +818,12 @@ describe('Outbound webhooks (e2e)', () => {
       type: NOTIFICATION_TYPES.ticketAssigned,
       data: { test: true },
     });
+  });
+
+  it('8h. **the catalog lists the types in the order a person reads them, not by code**', () => {
+    expect(admin.listEventTypes().types).toEqual(
+      NOTIFICATION_TYPE_VALUES.map(toProtoNotificationType),
+    );
   });
 
   it('8g. **a test send with no type this build knows is refused, readably**', async () => {

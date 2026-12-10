@@ -22,7 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { absoluteTime, calendarDate } from '@synapsedesk/client-logic';
+import { absoluteTime, dayDate } from '@synapsedesk/client-logic';
 import { ConsolePage } from './console-page';
 import { ChoiceFilter, SearchBox, SwitchFilter, Toolbar } from './toolbar';
 import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
@@ -237,7 +237,7 @@ function Badges({ row }: { row: PlatformUserResponseDto }) {
         deleted={row.deletedAt !== null}
         locked={row.user.isLocked}
         lockedUntil={
-          row.user.lockedUntil ? calendarDate(row.user.lockedUntil) : null
+          row.user.lockedUntil ? dayDate(row.user.lockedUntil) : null
         }
       />
       {row.user.isTwoFactorEnabled && <TwoStep on />}

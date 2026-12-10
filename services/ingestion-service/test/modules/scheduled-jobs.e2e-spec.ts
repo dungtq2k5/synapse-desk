@@ -1152,7 +1152,7 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
         {
           documentId: old.id,
           detail:
-            'Its file hasn’t changed since September 12, 2025. Check it’s still current; dismiss to mark it reviewed for another year.',
+            'Its file hasn’t changed since Sep 12, 2025. Check it’s still current; dismiss to mark it reviewed for another year.',
         },
       ]);
     });

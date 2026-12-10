@@ -449,10 +449,10 @@ const endpoint = (
   updatedAt: '2026-10-01T09:00:00.000Z',
 });
 
-/** Every type, in the order production lists them (`GET …/webhook-endpoints/types`). */
+/** Every type, in the order production lists them (`GET …/webhook-endpoints/event-types`). */
 export const EVENT_TYPES: WebhookEndpointResponseDto['eventTypes'] = [
   ...NOTIFICATION_TYPE_VALUES,
-].sort(); // NOSONAR: plain code-point order, as the gateway sorts them
+];
 
 export const ENDPOINTS: WebhookEndpointResponseDto[] = [
   endpoint(
@@ -575,10 +575,11 @@ export function auditEntries(viewer: string): AuditLogResponseDto[] {
       'u-alex',
       '2026-10-18T14:20:07.000Z',
       {
-        before: { locked: false, until: null, reason: null },
+        before: { locked: false, lockedUntil: null, reason: null },
         after: {
           locked: true,
-          until: '21 Oct 2026, 09:00',
+          // As auth records it: the moment, which the page writes.
+          lockedUntil: '2026-10-21T09:00:00.000Z',
           reason: 'Laptop reported stolen; waiting for IT to reissue.',
         },
       },

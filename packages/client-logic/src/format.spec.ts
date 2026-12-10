@@ -19,16 +19,16 @@ describe('format', () => {
     ['2026-10-11T20:00:00Z', 'Yesterday'],
     ['2026-10-09T08:00:00Z', '3 days ago'],
     ['2026-10-03T08:00:00Z', 'Last week'],
-    ['2026-09-20T08:00:00Z', '20 Sept'],
+    ['2026-09-20T08:00:00Z', 'Sep 20'],
   ])('relativeTime(%s) is %s', (at, expected) => {
     expect(relativeTime(at, now, 'UTC')).toBe(expected);
   });
 
   it('formats absolute times, clock times, sizes and names', () => {
     expect(absoluteTime('2026-10-10T09:12:00Z', 'UTC')).toBe(
-      '10 Oct 2026, 09:12',
+      'Oct 10, 2026, 9:12 AM',
     );
-    expect(clockTime('2026-10-10T09:12:00Z', 'UTC')).toBe('09:12');
+    expect(clockTime('2026-10-10T09:12:00Z', 'UTC')).toBe('9:12 AM');
     expect(fileSize(217_088)).toBe('212 KB');
     expect(fileSize(5 * 1024 ** 3)).toBe('5 GB');
     expect(fileSize(4.2 * 1024 ** 3)).toBe('4.2 GB');

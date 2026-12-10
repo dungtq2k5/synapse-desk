@@ -354,7 +354,8 @@ describe('the platform’s audit log', () => {
 
     expect(
       await screen.findAllByText(
-        'Job · 1 Oct 2026 – 3 Oct 2026, Northwind Health · 1 organization, 42 rows',
+        // getByText normalizes the page's thin spaces to plain ones.
+        'Job · Oct 1 – 3, 2026, Northwind Health · 1 organization, 42 rows',
       ),
     ).not.toHaveLength(0);
     await user.click(
