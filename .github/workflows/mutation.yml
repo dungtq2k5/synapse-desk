@@ -1,0 +1,55 @@
+# Mutation testing, weekly: StrykerJS against each package's own Jest suite
+# (`stryker.config.mjs`), one job per package, forced, no incremental file.
+#
+# Not a gate on pull requests and not a required check: a full run takes
+# minutes per package, and its question ("do the rows notice a changed
+# line?") changes slowly. A run fails when a package's score falls under its
+# floor (`thresholds.break` in the config); the report is uploaded either way.
+#
+# Four workers: a public repository's `ubuntu-latest` runner has 4 CPUs and
+# 16 GB, and a worker restarted every 50 mutants peaks at about 1.7 GB.
+name: mutation
+
+on:
+  schedule:
+    # Mondays 03:17 UTC: off the hour, when scheduled runs queue least.
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: mutation (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [contracts, client-logic]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+
+      # The unit job's reason, narrowed: client-logic's suite imports the
+      # generated API client, which resolves to its built `dist`.
+      - run: npm run build:libs
+
+      # One step per package, each naming its script, as the unit job does:
+      # `ci-contract.spec.ts` checks every script a workflow names exists.
+      - if: matrix.package == 'contracts'
+        run: npm run mutation:contracts -- --force --concurrency 4
+      - if: matrix.package == 'client-logic'
+        run: npm run mutation:client-logic -- --force --concurrency 4
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mutation-${{ matrix.package }}
+          path: reports/mutation/${{ matrix.package }}/
+          if-no-files-found: error

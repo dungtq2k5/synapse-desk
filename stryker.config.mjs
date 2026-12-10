@@ -13,10 +13,16 @@ import { join } from 'node:path';
  *
  * @example MUTATION_PACKAGE=contracts npx stryker run
  */
+/**
+ * Each package: what its suite reads outside its own directory (the sandbox
+ * allowlist), and its floor, the score under which a run fails (Stryker's
+ * `thresholds.break`). A floor sits just under the last measured score and
+ * only ever goes up.
+ */
 const PACKAGES = {
-  contracts: [],
+  contracts: { reads: [], floor: 85 },
   // Its password-rules spec reads the gateway's published schema.
-  'client-logic': ['/docs/reference/openapi.json'],
+  'client-logic': { reads: ['/docs/reference/openapi.json'], floor: 80 },
 };
 
 const name = process.env.MUTATION_PACKAGE;
@@ -35,7 +41,7 @@ const keep = [
   `/packages/${name}`,
   // Every package's own suite maps `@synapsedesk/contracts` to its source.
   '/packages/contracts/src',
-  ...PACKAGES[name],
+  ...PACKAGES[name].reads,
 ];
 
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
@@ -77,6 +83,7 @@ export default {
   tempDirName: join(homedir(), '.cache', 'synapsedesk-stryker'),
   incremental: true,
   incrementalFile: `${reports}/incremental.json`,
+  thresholds: { break: PACKAGES[name].floor },
   reporters: ['html', 'json', 'clear-text', 'progress'],
   htmlReporter: { fileName: `${reports}/index.html` },
   jsonReporter: { fileName: `${reports}/mutation.json` },
