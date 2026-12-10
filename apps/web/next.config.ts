@@ -56,6 +56,10 @@ const nextConfig: NextConfig = {
   // The image's server: only the files it reaches, traced from the repository
   // root so the workspace packages it imports come along.
   output: 'standalone',
+  // The build typechecks the app, not its tests: specs and their helpers
+  // import test-only packages the pruned image doesn't hold. `check`
+  // typechecks them with the full tsconfig.json.
+  typescript: { tsconfigPath: 'tsconfig.build.json' },
   outputFileTracingRoot: join(import.meta.dirname, '../..'),
   poweredByHeader: false,
   // `next dev` would otherwise write AGENTS.md into the app.
