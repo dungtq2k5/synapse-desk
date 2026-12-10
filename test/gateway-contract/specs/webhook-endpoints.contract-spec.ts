@@ -5,8 +5,11 @@
  */
 
 import { sign } from 'jsonwebtoken';
-import { OrgStatus } from '@synapsedesk/contracts';
-import { toProtoOrgStatus } from '@synapsedesk/grpc-proto';
+import { NOTIFICATION_TYPE_VALUES, OrgStatus } from '@synapsedesk/contracts';
+import {
+  toProtoNotificationType,
+  toProtoOrgStatus,
+} from '@synapsedesk/grpc-proto';
 import { API, Session } from '../utils/client';
 import { type Gateway, GATEWAY_ENV, startGateway } from '../utils/gateway';
 import { type Peers, startPeers, TEST_KEYS } from '../utils/peers';
@@ -85,6 +88,25 @@ describe('webhook-endpoints', () => {
     expect(response.body).toMatchObject({ data: { items: [{ id: 'ep-1' }] } });
     expect(response.text).not.toContain('secret');
   });
+
+  rowFor('Webhook endpoints')(
+    '**`event-types` keeps the order notification-service gives, never re-sorted**',
+    async () => {
+      peers.notification.on('NotificationService/ListWebhookEventTypes').reply({
+        types: NOTIFICATION_TYPE_VALUES.map(toProtoNotificationType),
+      });
+
+      const response = await new Session(gateway.baseUrl).get(
+        `${API}/webhook-endpoints/event-types`,
+        headers(['organization.read']),
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        data: { types: NOTIFICATION_TYPE_VALUES },
+      });
+    },
+  );
 
   rowFor('Webhook endpoints')(
     '**`event-types` is never swallowed as an `:id` — declared first**',

@@ -449,10 +449,10 @@ const endpoint = (
   updatedAt: '2026-10-01T09:00:00.000Z',
 });
 
-/** Every type, in the order production lists them (`GET …/webhook-endpoints/types`). */
+/** Every type, in the order production lists them (`GET …/webhook-endpoints/event-types`). */
 export const EVENT_TYPES: WebhookEndpointResponseDto['eventTypes'] = [
   ...NOTIFICATION_TYPE_VALUES,
-].sort(); // NOSONAR: plain code-point order, as the gateway sorts them
+];
 
 export const ENDPOINTS: WebhookEndpointResponseDto[] = [
   endpoint(

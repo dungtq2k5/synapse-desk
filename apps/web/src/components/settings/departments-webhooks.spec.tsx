@@ -328,6 +328,38 @@ describe('webhooks', () => {
     ).toBeInTheDocument();
   });
 
+  it('lists an endpoint’s events in the order a person reads them, whatever order they were stored in', async () => {
+    endpoint(
+      {},
+      {
+        eventTypes: [
+          'billing.plan_changed',
+          'not.a.type',
+          'ticket.status_changed',
+          'ticket.assigned',
+        ],
+      },
+    );
+    await screen.findByText('Ticket assigned');
+    const chips = screen
+      .getAllByRole('listitem')
+      .map((item) => item.textContent)
+      .filter((text) =>
+        [
+          'Ticket assigned',
+          'Ticket status changed',
+          'Plan changed',
+          'not.a.type',
+        ].includes(text ?? ''),
+      );
+    expect(chips).toEqual([
+      'Ticket assigned',
+      'Ticket status changed',
+      'Plan changed',
+      'not.a.type',
+    ]);
+  });
+
   it('names an unknown event as itself', async () => {
     endpoint();
     expect(await screen.findByText('not.a.type')).toBeInTheDocument();

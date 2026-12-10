@@ -311,11 +311,8 @@ export class WebhookAdminService {
    * this time).
    */
   listEventTypes(): ListWebhookEventTypesResponse {
-    // Sorted on the DOMAIN value, so the catalog keeps reading alphabetically
-    // by name rather than by whatever order the enum numbers happen to be in.
-    return {
-      types: [...NOTIFICATION_TYPE_VALUES].sort().map(toProtoNotificationType), // NOSONAR
-    };
+    // The order a person reads them in (contracts), never the enum's numbers.
+    return { types: NOTIFICATION_TYPE_VALUES.map(toProtoNotificationType) };
   }
 
   // ---------------------------------------------------------------- Internals

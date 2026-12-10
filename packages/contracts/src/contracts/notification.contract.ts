@@ -279,8 +279,8 @@ export const NOTIFICATION_TYPES = {
   ticketAssigned: 'ticket.assigned',
   ticketReassigned: 'ticket.reassigned',
   ticketEscalated: 'ticket.escalated',
-  ticketMessageCreated: 'ticket.message_created',
   ticketStatusChanged: 'ticket.status_changed',
+  ticketMessageCreated: 'ticket.message_created',
   quotaThreshold: 'quota.threshold',
   /**
    * A LEVEL crossing — seats, storage or document count.
@@ -309,7 +309,12 @@ export const NOTIFICATION_TYPES = {
 export type NotificationType =
   (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
 
-/** Every type, for the preference catalog and for validation. */
+/**
+ * Every type, in the order a person reads them: by subject (tickets, then AI
+ * and plan limits, then billing, then webhooks), as `NOTIFICATION_TYPES`
+ * declares them. Every list a person sees keeps this order; a type added to
+ * `NOTIFICATION_TYPES` takes its place here by where it is declared.
+ */
 export const NOTIFICATION_TYPE_VALUES: NotificationType[] =
   Object.values(NOTIFICATION_TYPES);
 

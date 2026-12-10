@@ -5,6 +5,8 @@ import {
   type PermissionCode,
   SystemRoleName,
   isPermissionCode,
+  NOTIFICATION_TYPE_VALUES,
+  isNotificationType,
 } from '@synapsedesk/contracts';
 import { isKeyOf } from './utils';
 import { andList } from '@synapsedesk/client-logic';
@@ -298,4 +300,20 @@ export const RETIRED_GROUP = 'Retired';
  */
 export function currentCodeCount(codes: readonly string[]): number {
   return codes.filter(isPermissionCode).length;
+}
+
+/**
+ * Event types in the order a person reads them, whatever order they were
+ * stored in; one this build doesn't know keeps its place after them.
+ *
+ * @example inReadingOrder(['billing.plan_changed', 'ticket.assigned']) // ['ticket.assigned', 'billing.plan_changed']
+ */
+export function inReadingOrder<T extends string>(
+  types: readonly T[],
+): (NotificationType | T)[] {
+  const stored = new Set<string>(types);
+  return [
+    ...NOTIFICATION_TYPE_VALUES.filter((type) => stored.has(type)),
+    ...types.filter((type) => !isNotificationType(type)),
+  ];
 }

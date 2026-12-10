@@ -58,7 +58,6 @@ describe('no cast to a vocabulary type', () => {
   const ALLOWED = new Set([
     'packages/contracts/src/configs/billing.config.ts: dimension.toUpperCase() as OverLimitDimension',
     'apps/web/src/lib/platform.ts: Object.keys(JOB_SERVICE) as ScheduledJobName[]',
-    'packages/client-logic/src/notifications.ts: Object.keys(NOTIFICATION_TYPE_DISPLAY) as NotificationType[]',
   ]);
 
   /** A line that is a comment or an import/export specifier, never a cast. */

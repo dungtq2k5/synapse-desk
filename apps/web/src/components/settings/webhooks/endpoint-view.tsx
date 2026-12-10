@@ -43,7 +43,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useViewer } from '@/hooks/use-viewer';
-import { EVENT_TYPE_WORDS } from '@/lib/administration';
+import { EVENT_TYPE_WORDS, inReadingOrder } from '@/lib/administration';
 import {
   clockTime,
   dayDate,
@@ -297,7 +297,7 @@ function Endpoint({ endpoint }: { endpoint: WebhookEndpointResponseDto }) {
         }
       >
         <ul className="flex flex-wrap gap-2">
-          {endpoint.eventTypes.map((type) => (
+          {inReadingOrder(endpoint.eventTypes).map((type) => (
             <li
               key={type}
               className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground"
