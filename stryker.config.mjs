@@ -16,14 +16,24 @@ import { join } from 'node:path';
 
 /**
  * Each package: what its suite reads outside its own directory (the sandbox
- * allowlist), and its floor, the score under which a run fails (Stryker's
+ * allowlist), what it does not mutate beyond specs and barrels, with the
+ * reason beside it, and its floor, the score under which a run fails (Stryker's
  * `thresholds.break`). A floor sits just under the last measured score and
  * only ever goes up.
  */
 const PACKAGES = {
   contracts: { reads: [], floor: 85 },
   // Its password-rules spec reads the gateway's published schema.
-  'client-logic': { reads: ['/docs/reference/openapi.json'], floor: 80 },
+  'client-logic': {
+    reads: ['/docs/reference/openapi.json'],
+    skip: [
+      // A table of footer copy with no logic: every mutant is a copy change.
+      // Each sentence is asserted where it is rendered, in the web's
+      // ticket-view spec.
+      'answer-footer.ts',
+    ],
+    floor: 80,
+  },
   // No floor until its first scores are final.
   core: { reads: [], floor: null },
 };
@@ -67,10 +77,9 @@ export default {
     `packages/${name}/src/**/*.ts`,
     `!packages/${name}/src/**/*.spec.ts`,
     `!packages/${name}/src/**/index.ts`,
-    // A table of footer copy with no logic: every mutant is a copy change.
-    // Each sentence is asserted where it is rendered, in the web's
-    // ticket-view spec.
-    '!packages/client-logic/src/answer-footer.ts',
+    ...(PACKAGES[name].skip ?? []).map(
+      (file) => `!packages/${name}/src/${file}`,
+    ),
   ],
   // Everything is ignored, then the paths in `keep` are let back in (Stryker
   // re-includes their parent directories by itself).
