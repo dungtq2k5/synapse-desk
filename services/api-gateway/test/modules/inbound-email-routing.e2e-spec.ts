@@ -212,6 +212,48 @@ describe('Inbound email routing (e2e)', () => {
     });
   });
 
+  describe('the sender is the mailbox, never a name it wrote', () => {
+    it('**an address hidden in the display name is not who the mail is from**', async () => {
+      // `From: "Victim <victim@acme.test>" <attacker@evil.example>`: the
+      // first bracketed run used to be read as the sender.
+      resolvable();
+      fx.stubs.ticket.createTicket.mockReturnValue(
+        of({ ticket: wireTicket(), skippedAttachments: [] }),
+      );
+
+      await post(
+        plainEmail({
+          to: buildInboundAddress(INBOUND_DOMAIN, tenantToken),
+          from: '"Victim <victim@acme.test>" <attacker@evil.example>',
+        }),
+      ).expect(200);
+
+      const [[sent]] = fx.stubs.user.resolveInboundSender.mock.calls;
+      expect(sent.email).toBe('attacker@evil.example');
+    });
+
+    it.each([
+      ['two bracketed addresses', '<victim@acme.test> <attacker@evil.example>'],
+      ['an address list', 'victim@acme.test, attacker@evil.example'],
+    ])(
+      '**%s name no sender: dropped, and nothing reaches auth or tickets**',
+      async (_shape, from) => {
+        resolvable();
+
+        const response = await post(
+          plainEmail({
+            to: buildInboundAddress(INBOUND_DOMAIN, tenantToken),
+            from,
+          }),
+        ).expect(200);
+
+        expect(response.body.data.outcome).toBe('invalid_payload');
+        expect(fx.stubs.user.resolveInboundSender).not.toHaveBeenCalled();
+        expect(fx.stubs.ticket.createTicket).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   // ---------------------------------------------------------------- thread
 
   describe('threading', () => {

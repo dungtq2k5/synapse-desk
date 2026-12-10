@@ -47,9 +47,10 @@ const TRUNCATION_MARK = '…';
  *   list still routes, where the `To:` header would name somebody else. None on
  *   the domain yields `''`, which `parseInboundAddress` refuses, so the mail is
  *   `UNROUTABLE` rather than routed by a local part on a foreign domain.
- * - **`from`** is the bare address and **`fromName`** the display name before
- *   `<…>`, because Resend reports `Name <addr>` and the DTO's `@PublishedEmail()`
- *   refuses that form.
+ * - **`from`** is the one address `extractEmailAddress` finds in Resend's
+ *   `Name <addr>` header, or `''` when it names none or more than one, which
+ *   the DTO's `@PublishedEmail()` refuses; **`fromName`** is the display name
+ *   before `<…>`.
  * - **`messageId`** is `message_id` as given; empty becomes absent, so the DTO's
  *   own synthesis applies.
  * - **`inReplyTo`**, **`references`** (split on whitespace) and **`date`** come
@@ -73,8 +74,11 @@ export function toMappedInboundEmail(
 ): MappedInboundEmail {
   const domain = inboundDomain.toLowerCase();
   const recipients = (email.received_for ?? event.data.received_for ?? [])
-    .map(extractEmailAddress)
-    .filter((address) => extractEmailDomain(address) === domain);
+    .map((recipient) => extractEmailAddress(recipient))
+    .filter(
+      (address): address is string =>
+        address !== null && extractEmailDomain(address) === domain,
+    );
 
   const header = headerReader(email.headers);
   const loopHeaders = Object.fromEntries(
@@ -92,7 +96,9 @@ export function toMappedInboundEmail(
     tenantRecipientCount: recipients.length,
     fields: {
       to: recipients[0] ?? '',
-      from: extractEmailAddress(email.from),
+      // No single plain sender is no sender: '' fails the DTO's
+      // `@PublishedEmail()`, which drops the mail as `invalid_payload`.
+      from: extractEmailAddress(email.from) ?? '',
       ...(fromName ? { fromName } : {}),
       subject: email.subject ?? '',
       text: text.value,

@@ -121,6 +121,23 @@ describe('inbound email loop guards', () => {
       ).resolves.toBe(InboundOutcome.SELF_LOOP);
     });
 
+    it.each([
+      [
+        'in a quoted display name',
+        `"x <${EMAIL_SENDER}>" <stranger@evil.example>`,
+      ],
+      [
+        'in a trailing comment',
+        `<stranger@evil.example> (x <${EMAIL_SENDER}>)`,
+      ],
+    ])('**is not claimed by our address hidden %s**', async (_where, from) => {
+      // The mailbox is the stranger's; only the bracketed address outside
+      // quotes and comments is the sender.
+      await expect(service.accept(payload({ from }))).resolves.not.toBe(
+        InboundOutcome.SELF_LOOP,
+      );
+    });
+
     it('and is case-insensitive, as addresses are', async () => {
       await expect(
         service.accept(payload({ from: EMAIL_SENDER.toUpperCase() })),

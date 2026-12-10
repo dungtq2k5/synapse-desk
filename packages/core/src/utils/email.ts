@@ -44,22 +44,41 @@ export function extractEmailLocalPart(email: string): string | null {
 }
 
 /**
- * The bare address out of a `From` header — `"Support" <a@b>` becomes `a@b`.
+ * The one address in a `From` header, lower-cased, or `null` when the header
+ * does not name exactly one plain address.
  *
- * One of the family with {@link extractEmailDomain} and
- * {@link extractEmailLocalPart}: pull one part out of an address a human typed.
+ * **The sender is who the mail is attributed to**, so nothing the sender
+ * controls may stand in for it. Quoted strings (a display name, with its
+ * backslash escapes) and parenthesized comments (nested) are removed first,
+ * because either can hold a bracketed address that is not the mailbox:
+ * `"Victim <victim@acme.com>" <attacker@evil.example>` and
+ * `Real <attacker@evil.example> (x <victim@acme.com>)`. Then exactly one
+ * `<…>` run is the address, or with none the remaining text is; more than
+ * one run, or a `,` or `;` (an address list or a group), names no single
+ * sender. What remains must be a plain address ({@link isPlainAddress}) with
+ * no whitespace; the inbound path then holds it to `@PublishedEmail()`.
  *
- * **Lower-cased, because comparison is the point.** A display name is
- * decoration the sender controls, so a guard comparing whole headers would miss
- * `"SynapseDesk Support" <support@…>` and fail OPEN into the self-loop it
- * exists to stop.
+ * **Lower-cased, because comparison is the point**: the self-loop guard
+ * compares two of these.
  *
- * Unanchored deliberately: a `From` may carry a comment or an encoded word
- * before the angle brackets, and the first bracketed run is the address in
- * every form of the header that reaches us.
+ * @example extractEmailAddress('"Support" <A@B.example>') // 'a@b.example'
+ * @example extractEmailAddress('a@b.example, c@d.example') // null
  */
-export function extractEmailAddress(value: string): string {
-  const angled = /<([^>]+)>/.exec(value); // NOSONAR
+export function extractEmailAddress(header: string): string | null {
+  let rest = header.replace(/"(?:\\.|[^"\\])*"/g, ' ');
+  // Innermost comment first, until none is left: comments nest.
+  for (let before = ''; before !== rest;) {
+    before = rest;
+    rest = rest.replace(/\([^()]*\)/g, ' ');
+  }
+  if (/[,;"()]/.test(rest)) return null;
 
-  return normalizeEmail(angled?.[1] ?? value);
+  const runs = [...rest.matchAll(/<([^<>]*)>/g)];
+  if (runs.length > 1) return null;
+  const candidate = (runs.length === 1 ? runs[0][1] : rest).trim();
+  if (/[\s<>]/.test(candidate) || !isPlainAddress(candidate)) return null;
+
+  const address = normalizeEmail(candidate);
+  const at = address.indexOf('@');
+  return at > 0 && at < address.length - 1 ? address : null;
 }
