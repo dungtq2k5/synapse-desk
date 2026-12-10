@@ -84,6 +84,40 @@ describe('Roles & Permissions (e2e)', () => {
       ).toContain('department.read');
     });
 
+    it("**1c. a system role's holder count is the tenant's own, never the platform's**", async () => {
+      // The seeded system roles are shared rows, so their stored counter
+      // moves with every tenant's grants. A tenant reading it would learn how
+      // many people hold the role across every other tenant.
+      const a = await seedTenantWithUser(fx.prisma);
+      const b = await seedForeignTenant(fx.prisma);
+      await addMember(fx.prisma, a.org.id, {
+        grantSystemRole: SystemRoleName.SUPPORT_AGENT,
+      });
+      for (let i = 0; i < 3; i++) {
+        await addMember(fx.prisma, b.org.id, {
+          grantSystemRole: SystemRoleName.SUPPORT_AGENT,
+        });
+      }
+      const agent = await findSystemRole(
+        fx.prisma,
+        SystemRoleName.SUPPORT_AGENT,
+      );
+
+      const list = await roles.listRoles(
+        { page: pageRequest(), includeSystem: true },
+        superuser(a),
+      );
+      expect(
+        list.items.find((role) => role.id === agent.id)?.userAssigned,
+      ).toBe(1);
+      expect(
+        (await roles.getRole({ id: agent.id }, superuser(a))).userAssigned,
+      ).toBe(1);
+      expect(
+        (await roles.getRole({ id: agent.id }, superuser(b))).userAssigned,
+      ).toBe(3);
+    });
+
     it("1b. includeSystem=false narrows it to the tenant's own roles", async () => {
       const t = await seedTenantWithUser(fx.prisma);
 

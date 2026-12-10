@@ -34,7 +34,12 @@ import {
   toSearchFilter,
 } from '@synapsedesk/grpc-proto';
 import { type AnyTransaction, PrismaService } from '../prisma/prisma.service';
-import { ROLE_INCLUDE, RoleRow, toRoleResponse } from './role.mapper';
+import {
+  ROLE_INCLUDE,
+  RoleRow,
+  tenantRoleInclude,
+  toRoleResponse,
+} from './role.mapper';
 import { Prisma } from '../../generated/prisma/client';
 
 /**
@@ -149,7 +154,7 @@ export class RolesService {
     const [items, totalItems] = await Promise.all([
       this.prisma.scoped(context).role.findMany({
         where,
-        include: ROLE_INCLUDE,
+        include: tenantRoleInclude(organizationId),
         orderBy,
         skip,
         take,
@@ -828,7 +833,7 @@ export class RolesService {
         id,
         OR: [{ organizationId }, { organizationId: null, isSystemRole: true }],
       },
-      include: ROLE_INCLUDE,
+      include: tenantRoleInclude(organizationId),
     });
     if (!role) {
       throw new RpcException({
