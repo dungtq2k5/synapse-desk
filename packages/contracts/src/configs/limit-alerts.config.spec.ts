@@ -92,6 +92,27 @@ describe('The level alarm', () => {
     expect(evaluateLimitAlert(80, recovered.state).alerts).toEqual([80]);
   });
 
+  it('4b. A partial recovery re-arms only the threshold it fell clear of', () => {
+    // From 100% down to 89%: clear of 100 (by the band), still inside the band
+    // of 95 and 80. One new generation; 95 and 80 stay raised, so climbing back
+    // alerts for 100 alone.
+    const full = evaluateLimitAlert(100, INITIAL_LIMIT_ALERT_STATE);
+    const dipped = evaluateLimitAlert(89, full.state);
+
+    expect(dipped).toEqual({ alerts: [], state: { level: 95, generation: 1 } });
+    expect(evaluateLimitAlert(100, dipped.state).alerts).toEqual([100]);
+  });
+
+  it("4c. Keeps each tenant's and each dimension's state apart", () => {
+    const keys = new Set([
+      limitAlertStateKey('org-1', 'seats'),
+      limitAlertStateKey('org-1', 'storage'),
+      limitAlertStateKey('org-2', 'seats'),
+    ]);
+
+    expect(keys.size).toBe(3);
+  });
+
   it('5. **Every dimension derives its id the same way**', () => {
     // The durable guard has nothing to match on unless the id is derived, and
     // a dimension that generated one would look identical while landing

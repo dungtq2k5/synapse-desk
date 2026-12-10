@@ -9,6 +9,8 @@ import {
   DEFAULT_AI_MODEL_TIER,
   EMBEDDING_MODEL,
   GENERATION_MODEL_BY_TIER,
+  isAiModelTier,
+  MODELS_BY_PROVIDER,
   resolveAiSettings,
 } from './ai-settings.config';
 
@@ -124,9 +126,29 @@ describe('B AI settings (unit)', () => {
       expect(ALL_CONFIGURED_MODELS).toContain(CHEAP_MODEL);
       expect(ALL_CONFIGURED_MODELS).toContain(EMBEDDING_MODEL);
     });
+
+    it("puts each provider's decision model, where it has one, under the boot check", () => {
+      const decisionModels = Object.values(MODELS_BY_PROVIDER).flatMap(
+        ({ decisionModel }) => (decisionModel ? [decisionModel] : []),
+      );
+
+      expect(decisionModels).toEqual([MODELS_BY_PROVIDER.gemini.decisionModel]);
+      for (const model of decisionModels) {
+        expect(ALL_CONFIGURED_MODELS).toContain(model);
+        expect(MODEL_PRICING[model]).toBeDefined();
+      }
+    });
   });
 
   describe('tier narrowing', () => {
+    it('recognizes a stored tier only when it is one this build knows', () => {
+      expect(isAiModelTier('FAST')).toBe(true);
+      expect(isAiModelTier('QUALITY')).toBe(true);
+      expect(isAiModelTier('fast')).toBe(false);
+      expect(isAiModelTier('PREMIUM')).toBe(false);
+      expect(isAiModelTier(undefined)).toBe(false);
+    });
+
     it('10. Maps EVERY tier to a model, so no tier resolves to undefined', () => {
       for (const tier of AI_MODEL_TIERS) {
         expect(typeof GENERATION_MODEL_BY_TIER[tier]).toBe('string');

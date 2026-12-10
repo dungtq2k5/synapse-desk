@@ -6,7 +6,12 @@ import {
 } from './ticket.config';
 import { ALLOWED_DOCUMENT_MIME_TYPES } from './document.config';
 import { EXPORT_MIME_TYPES } from './export.config';
-import { EXTENSION_BY_MIME, MIME_TYPES, type MimeType } from './mime.config';
+import {
+  EXTENSION_BY_MIME,
+  extensionFor,
+  MIME_TYPES,
+  type MimeType,
+} from './mime.config';
 
 describe('the MIME lists agree with each other', () => {
   /**
@@ -116,5 +121,15 @@ describe('the MIME lists agree with each other', () => {
     expect(DOCUMENT_FILE_TYPES as readonly string[]).not.toContain('doc');
     // The mapping itself STAYS — an attachment still needs its extension.
     expect(EXTENSION_BY_MIME[DOC]).toBe('doc');
+  });
+});
+
+describe('extensionFor', () => {
+  it('files a known type under its extension and anything else as bin', () => {
+    for (const [mime, extension] of Object.entries(EXTENSION_BY_MIME)) {
+      expect(extensionFor(mime)).toBe(extension);
+    }
+    expect(extensionFor('application/x-unknown')).toBe('bin');
+    expect(extensionFor('')).toBe('bin');
   });
 });

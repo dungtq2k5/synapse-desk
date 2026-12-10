@@ -1,5 +1,11 @@
 import {
+  AI_ELIGIBLE_MIME_TYPES,
   canTransition,
+  isAiEligibleMimeType,
+  isParseEligibleMimeType,
+  PARSE_ELIGIBLE_MIME_TYPES,
+  rowTruncationMarker,
+  sectionTruncationMarker,
   TERMINAL_TICKET_STATUSES,
   TICKET_STATUS_TRANSITIONS,
   TicketStatus,
@@ -151,6 +157,35 @@ describe('transcriptRole', () => {
     );
     expect(transcriptRole({ isAiGenerated: false, senderId: null })).toBe(
       'assistant',
+    );
+  });
+});
+
+describe('attachment eligibility', () => {
+  it('feeds the model only the listed types as bytes, and parses only the listed types', () => {
+    for (const type of AI_ELIGIBLE_MIME_TYPES) {
+      expect(isAiEligibleMimeType(type)).toBe(true);
+    }
+    for (const type of PARSE_ELIGIBLE_MIME_TYPES) {
+      expect(isParseEligibleMimeType(type)).toBe(true);
+    }
+    for (const other of ['application/x-msdownload', '']) {
+      expect(isAiEligibleMimeType(other)).toBe(false);
+      expect(isParseEligibleMimeType(other)).toBe(false);
+    }
+  });
+});
+
+describe('truncation markers', () => {
+  it('tells the model how many rows a capped sheet kept, with grouped numbers', () => {
+    expect(rowTruncationMarker(500, 12_431)).toBe(
+      '> [Truncated: 500 of 12,431 rows shown]',
+    );
+  });
+
+  it('tells the model how many sections fitted, on its own paragraph', () => {
+    expect(sectionTruncationMarker(3, 10)).toBe(
+      '\n\n> [Truncated: 3 of 10 sections shown — size limit reached]',
     );
   });
 });

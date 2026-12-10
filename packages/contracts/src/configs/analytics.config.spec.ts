@@ -1,5 +1,10 @@
 import {
+  addAiStats,
   addTicketStats,
+  attachmentGroundedRate,
+  failureRate,
+  ISO_DATE_PATTERN,
+  meanLatencyMs,
   citationAccuracy,
   csat,
   deflectionRate,
@@ -214,6 +219,28 @@ describe('the analytics definitions', () => {
         denominator: 100,
       });
     });
+
+    it('leaves answers grounded in an attachment out of both sides', () => {
+      // An answer given a user's file retrieved nothing from the corpus on
+      // purpose; counted, it would read as a gap in the documents.
+      const stats = aiStats({
+        generations: 10,
+        attachmentGenerations: 4,
+        emptyRetrievals: 3,
+        attachmentEmptyRetrievals: 1,
+      });
+
+      expect(emptyRetrievalRate(stats)).toEqual({
+        rate: 2 / 6,
+        numerator: 2,
+        denominator: 6,
+      });
+      expect(attachmentGroundedRate(stats)).toEqual({
+        rate: 0.4,
+        numerator: 4,
+        denominator: 10,
+      });
+    });
   });
 
   describe('adding rows', () => {
@@ -240,10 +267,49 @@ describe('the analytics definitions', () => {
       expect(deflectionRate(week).rate).not.toBeCloseTo(averageOfRates, 2);
     });
 
+    it('adds every ticket and AI counter to its own total', () => {
+      // Each field gets its own values, so a field added to the wrong total,
+      // or subtracted, shows.
+      const pair = <T extends Record<string, number>>(empty: T) => {
+        const keys = Object.keys(empty) as (keyof T)[];
+        const row = (scale: number) =>
+          Object.fromEntries(keys.map((key, i) => [key, (i + 1) * scale])) as T;
+        const total = Object.fromEntries(
+          keys.map((key, i) => [key, (i + 1) * 101]),
+        ) as T;
+        return { left: row(1), right: row(100), total };
+      };
+
+      const tickets = pair(EMPTY_TICKET_STATS);
+      expect(addTicketStats(tickets.left, tickets.right)).toEqual(
+        tickets.total,
+      );
+      const ai = pair(EMPTY_AI_STATS);
+      expect(addAiStats(ai.left, ai.right)).toEqual(ai.total);
+    });
+
     it('is identity over the empty stats', () => {
       const stats = ticketStats({ ticketsCreated: 5 });
 
       expect(addTicketStats(EMPTY_TICKET_STATS, stats)).toEqual(stats);
+    });
+  });
+
+  describe('AI failures and latency', () => {
+    it('is the share of generations that failed, and the mean latency over timed ones', () => {
+      const stats = aiStats({
+        generations: 20,
+        failures: 5,
+        latencyMsSum: 9_000,
+        latencyCount: 15,
+      });
+
+      expect(failureRate(stats)).toEqual({
+        rate: 0.25,
+        numerator: 5,
+        denominator: 20,
+      });
+      expect(meanLatencyMs(stats)).toEqual({ mean: 600, count: 15 });
     });
   });
 
@@ -263,6 +329,22 @@ describe('the analytics definitions', () => {
 });
 
 describe('The analytics window', () => {
+  it('takes a calendar date and nothing else as a range bound', () => {
+    expect(ISO_DATE_PATTERN.test('2026-10-21')).toBe(true);
+    for (const refused of [
+      '2026-10-21T00:00:00Z',
+      'x2026-10-21',
+      '2026-1-21',
+      '2026-10-1',
+      '26-10-21',
+      'abcd-10-21',
+      '2026-ab-21',
+      '2026-10-ab',
+    ]) {
+      expect(ISO_DATE_PATTERN.test(refused)).toBe(false);
+    }
+  });
+
   it('4. the shared composition narrows, bounds, and refuses', () => {
     // The behavior both services inherit, stated once.
     expect(resolveAnalyticsRangeDays(30)).toBe(30);

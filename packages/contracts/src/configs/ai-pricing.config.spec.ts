@@ -145,6 +145,22 @@ describe('the model pricing table (unit)', () => {
     expect(estimateCostMicros(GENERATION_MODEL_BY_TIER.FAST, 1, 0)).toBe(1n);
   });
 
+  it('charges exactly the per-million rates for a million tokens each way', () => {
+    const model = GENERATION_MODEL_BY_TIER.QUALITY;
+    const { promptMicrosPerMillion, completionMicrosPerMillion } =
+      pricingFor(model);
+
+    expect(estimateCostMicros(model, 1_000_000, 0)).toBe(
+      BigInt(promptMicrosPerMillion),
+    );
+    expect(estimateCostMicros(model, 0, 1_000_000)).toBe(
+      BigInt(completionMicrosPerMillion),
+    );
+    expect(estimateCostMicros(model, 2_000_000, 3_000_000)).toBe(
+      BigInt(2 * promptMicrosPerMillion + 3 * completionMicrosPerMillion),
+    );
+  });
+
   it('charges nothing for a zero-token call', () => {
     expect(estimateCostMicros(GENERATION_MODEL_BY_TIER.FAST, 0, 0)).toBe(0n);
   });

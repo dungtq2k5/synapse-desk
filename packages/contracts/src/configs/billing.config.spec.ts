@@ -1,8 +1,10 @@
 import { MAX_ANALYTICS_RANGE_DAYS } from './analytics.config';
 import {
+  BillingEventStatus,
   FREE_PLAN_SEED,
   FREE_TIER_ENTITLEMENTS,
   FREE_TIER_ORGANIZATION_GRANTS,
+  isBillingEventStatus,
   STRIPE_API_VERSION,
 } from './billing.config';
 import {
@@ -103,5 +105,15 @@ describe('The free tier', () => {
 describe('The pinned Stripe API version', () => {
   it('3. the constant looks like a Stripe version, not a placeholder', () => {
     expect(STRIPE_API_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}(\.\w+)?$/);
+  });
+});
+
+describe('billing event statuses', () => {
+  it('reads back a status this build knows, and refuses any other spelling', () => {
+    for (const status of Object.values(BillingEventStatus)) {
+      expect(isBillingEventStatus(status)).toBe(true);
+    }
+    expect(isBillingEventStatus('processed')).toBe(false);
+    expect(isBillingEventStatus('APPLIED')).toBe(false);
   });
 });

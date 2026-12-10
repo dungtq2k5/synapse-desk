@@ -1,6 +1,9 @@
 import {
   holdsAgentPermission,
   isPermissionCode,
+  PERMISSION_CODES,
+  PERMISSION_NAMES,
+  SYSTEM_ROLE_DESCRIPTIONS,
   SYSTEM_ROLE_PERMISSIONS,
   SystemRoleName,
 } from './rbac.config';
@@ -48,5 +51,28 @@ describe('holdsAgentPermission', () => {
     expect(holdsAgentPermission(['ticket.read.all'])).toBe(true);
     expect(holdsAgentPermission(['ticket.message.moderate'])).toBe(true);
     expect(holdsAgentPermission(['ticket.create'])).toBe(false);
+  });
+});
+
+describe('what the role editor shows', () => {
+  it('labels every permission, each with its own name', () => {
+    const names = PERMISSION_CODES.map((code) => PERMISSION_NAMES[code]);
+
+    for (const name of names) expect(name.trim()).not.toBe('');
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('describes every system role', () => {
+    for (const role of Object.values(SystemRoleName)) {
+      expect(SYSTEM_ROLE_DESCRIPTIONS[role].trim()).not.toBe('');
+    }
+  });
+
+  it('grants every system role real permissions, and at least one', () => {
+    for (const role of Object.values(SystemRoleName)) {
+      const codes = SYSTEM_ROLE_PERMISSIONS[role];
+      expect(codes.length).toBeGreaterThan(0);
+      for (const code of codes) expect(isPermissionCode(code)).toBe(true);
+    }
   });
 });
