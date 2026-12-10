@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [contracts, client-logic, core]
+        package: [contracts, client-logic, core, nest-common]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -48,6 +48,8 @@ jobs:
         run: npm run mutation:client-logic -- --force --concurrency 4
       - if: matrix.package == 'core'
         run: npm run mutation:core -- --force --concurrency 4
+      - if: matrix.package == 'nest-common'
+        run: npm run mutation:nest-common -- --force --concurrency 4
 
       - uses: actions/upload-artifact@v7
         if: always()

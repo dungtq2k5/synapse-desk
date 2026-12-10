@@ -36,7 +36,6 @@ const PACKAGES = {
   },
   core: { reads: [], floor: 90 },
   // Its source imports `@synapsedesk/core`, which its suite maps to source.
-  // No floor until its first scores are final.
   'nest-common': {
     reads: ['/packages/core/src'],
     // Each works only against live infrastructure, so a unit row would mock
@@ -63,7 +62,9 @@ const PACKAGES = {
       // fails when its alert condition is flipped (checked by hand).
       'utils/limit-alert-publisher.ts',
     ],
-    floor: null,
+    // 83.5% at its first full run; what survives is mostly the database and
+    // gRPC health probes, which only a service e2e exercises.
+    floor: 80,
   },
 };
 
