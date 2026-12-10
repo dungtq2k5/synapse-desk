@@ -63,6 +63,14 @@ describe('format at its boundaries', () => {
     [1024, '1 KB'],
     [1024 * 1024, '1.0 MB'],
     [1024 ** 3, '1 GB'],
+    // A size that would round to 1024 of a unit reads as 1 of the next.
+    [1_048_063, '1023 KB'],
+    [1_048_064, '1.0 MB'],
+    [1_048_575, '1.0 MB'],
+    [1_048_576, '1.0 MB'],
+    [1_073_689_395, '1023.9 MB'],
+    [1_073_689_396, '1 GB'],
+    [1_073_741_823, '1 GB'],
   ])('fileSize(%d) is %s', (bytes, expected) => {
     expect(fileSize(bytes)).toBe(expected);
   });
