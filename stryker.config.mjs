@@ -59,8 +59,8 @@ export default {
     `!packages/${name}/src/**/*.spec.ts`,
     `!packages/${name}/src/**/index.ts`,
     // A table of footer copy with no logic: every mutant is a copy change.
-    // Where a sentence is asserted, it is in the specs that render it (the
-    // web's and the app's ticket-view specs).
+    // Each sentence is asserted where it is rendered, in the web's
+    // ticket-view spec.
     '!packages/client-logic/src/answer-footer.ts',
   ],
   // Everything is ignored, then the paths in `keep` are let back in (Stryker
