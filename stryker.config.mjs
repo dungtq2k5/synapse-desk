@@ -53,6 +53,10 @@ export default {
     `packages/${name}/src/**/*.ts`,
     `!packages/${name}/src/**/*.spec.ts`,
     `!packages/${name}/src/**/index.ts`,
+    // A table of footer copy with no logic: every mutant is a copy change.
+    // Where a sentence is asserted, it is in the specs that render it (the
+    // web's and the app's ticket-view specs).
+    '!packages/client-logic/src/answer-footer.ts',
   ],
   // Everything is ignored, then the paths in `keep` are let back in (Stryker
   // re-includes their parent directories by itself).
