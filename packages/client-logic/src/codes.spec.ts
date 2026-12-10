@@ -31,6 +31,12 @@ describe('codes', () => {
   });
 });
 
+describe('masking at the edges', () => {
+  it('shows the first and the LAST letter of a longer name', () => {
+    expect(maskEmail('mark@acme.example')).toBe('m***k@acme.example');
+  });
+});
+
 describe('passwordNeeds', () => {
   it('names the unmet rules in a sentence, or nothing when all are met', () => {
     expect(passwordNeeds('Correct-Horse1')).toBeNull();
@@ -38,6 +44,7 @@ describe('passwordNeeds', () => {
       'Your password needs an uppercase letter and a symbol.',
     );
     expect(passwordNeeds('Abcdefgh!')).toBe('Your password needs a number.');
+    expect(passwordNeeds('ABCDEFGh1!')).toBeNull();
     expect(passwordNeeds('')).toBe(
       'Your password needs at least 8 characters, a lowercase letter, an uppercase letter, a number and a symbol.',
     );

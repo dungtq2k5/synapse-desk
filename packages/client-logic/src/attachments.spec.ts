@@ -1,10 +1,12 @@
 import {
+  ALLOWED_ATTACHMENT_MIME_TYPES,
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_FILE_NAME_LENGTH,
   MAX_ATTACHMENTS_PER_MESSAGE,
 } from '@synapsedesk/contracts';
 import {
   attachmentRoom,
+  isAttachmentMimeType,
   MAX_EXTENSION_LENGTH,
   refusal,
   storedName,
@@ -46,6 +48,9 @@ describe('attachments', () => {
       spaced.slice(0, MAX_ATTACHMENT_FILE_NAME_LENGTH),
     );
 
+    const noDotDistinctEnd = `${'a'.repeat(299)}b`;
+    expect(storedName(noDotDistinctEnd)).toBe('a'.repeat(255));
+
     const noDot = 'z'.repeat(MAX_ATTACHMENT_FILE_NAME_LENGTH + 40);
     expect(storedName(noDot)).toBe('z'.repeat(MAX_ATTACHMENT_FILE_NAME_LENGTH));
   });
@@ -58,6 +63,14 @@ describe('attachments', () => {
 
     const atLimit = `${'x'.repeat(MAX_ATTACHMENT_FILE_NAME_LENGTH - 4)}.pdf`;
     expect(storedName(atLimit)).toBe(atLimit);
+  });
+
+  it('accepts every allowed type and nothing else', () => {
+    for (const type of ALLOWED_ATTACHMENT_MIME_TYPES) {
+      expect(isAttachmentMimeType(type)).toBe(true);
+    }
+    expect(isAttachmentMimeType('application/x-msdownload')).toBe(false);
+    expect(isAttachmentMimeType('')).toBe(false);
   });
 
   it('leaves room up to the per-message cap, and none past it', () => {

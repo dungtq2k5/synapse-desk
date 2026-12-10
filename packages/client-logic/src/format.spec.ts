@@ -1,11 +1,15 @@
 import {
   absoluteTime,
+  andList,
   calendarDay,
   clockTime,
   fileSize,
   firstName,
   initials,
+  isoDate,
+  logTime,
   relativeTime,
+  usDate,
 } from './format';
 
 describe('format', () => {
@@ -38,6 +42,80 @@ describe('format', () => {
     expect(initials('Priya Anand Shah')).toBe('PS');
     expect(initials('Cher')).toBe('C');
     expect(firstName('Priya Shah')).toBe('Priya');
+  });
+});
+
+describe('format at its boundaries', () => {
+  const now = new Date('2026-10-12T12:00:00Z');
+  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+
+  it.each([
+    [ago(60_000), '1 min ago'],
+    [ago(60 * 60_000), '1 hr ago'],
+    ['2026-10-05T12:00:00Z', 'Last week'],
+    ['2026-09-28T12:00:00Z', 'Sep 28'],
+  ])('relativeTime(%s) is %s', (at, expected) => {
+    expect(relativeTime(at, now, 'UTC')).toBe(expected);
+  });
+
+  it.each([
+    [1023, '1023 B'],
+    [1024, '1 KB'],
+    [1024 * 1024, '1.0 MB'],
+    [1024 ** 3, '1 GB'],
+  ])('fileSize(%d) is %s', (bytes, expected) => {
+    expect(fileSize(bytes)).toBe(expected);
+  });
+
+  it('takes the first name after leading spaces', () => {
+    expect(firstName('  Priya Shah')).toBe('Priya');
+  });
+});
+
+describe('logTime', () => {
+  const now = new Date('2026-10-16T12:00:00Z');
+  it.each([
+    ['2026-10-16T09:12:00Z', 'Today, 9:12 AM'],
+    ['2026-10-15T18:02:00Z', 'Yesterday, 6:02 PM'],
+    ['2026-10-14T09:12:00Z', 'Oct 14, 9:12 AM'],
+  ])('%s is %s', (at, expected) => {
+    expect(logTime(at, now, 'UTC')).toBe(expected);
+  });
+});
+
+describe('andList', () => {
+  it.each([
+    [[], ''],
+    [['Agent'], 'Agent'],
+    [['Agent', 'Knowledge manager'], 'Agent and Knowledge manager'],
+    [['A', 'B', 'C'], 'A, B and C'],
+  ])('%j is %j', (items, expected) => {
+    expect(andList(items)).toBe(expected);
+  });
+});
+
+describe('dates of birth', () => {
+  const today = new Date('2026-12-10T12:00:00Z');
+
+  it('shows an ISO date as MM/DD/YYYY', () => {
+    expect(usDate('1990-03-14')).toBe('03/14/1990');
+  });
+
+  it('reads a typed date, trimmed, as the ISO date the API takes', () => {
+    expect(isoDate(' 3/4/1990 ', today)).toBe('1990-03-04');
+    expect(isoDate('12/10/2026', today)).toBe('2026-12-10');
+  });
+
+  it.each([
+    '02/30/1990',
+    '13/01/1990',
+    '00/10/1990',
+    '03/14/199',
+    'a3/14/1990',
+    '03/14/1990x',
+    '12/11/2026',
+  ])('refuses %j', (typed) => {
+    expect(isoDate(typed, today)).toBeNull();
   });
 });
 
