@@ -300,9 +300,12 @@ npm test                 # unit, every workspace, in three halves: the web, the 
 npm run test:py          # pytest, rag-service
 npm run test:e2e:mobile  # the app's Maestro flows, on the one device adb sees
 npm run check            # lint, lint:py, format:check, typecheck, typecheck:py
+npm run mutation:core    # mutation testing of one package (also :contracts, :client-logic, :nest-common)
 ```
 
 Tests print their results, not the services' logs. When a failure needs the logs, `TEST_LOGS=1 npm test` brings them back.
+
+`mutation:<package>` runs StrykerJS against one package's own Jest suite: it changes the source one small edit at a time and reports every edit no test noticed, in `reports/mutation/<package>/index.html`. It isn't part of `npm test` or `check`, and it is heavy (about 1.7 GB per worker), so run it alone. A weekly workflow (`mutation.yml`) runs each package in full and fails one that falls under its floor in `stryker.config.mjs`.
 
 `test:e2e:mobile` starts nothing: the dev stack, Metro and the installed app come first, and it isn't part of CI (it needs an emulator). [`apps/mobile/README.md`](apps/mobile/README.md) says how to run it.
 
