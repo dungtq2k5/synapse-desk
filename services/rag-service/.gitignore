@@ -12,3 +12,6 @@ __pycache__/
 
 # Environment configurations / secrets
 .env
+
+# Eval results (`--out`): written under the working directory, kept out of git.
+eval/results/

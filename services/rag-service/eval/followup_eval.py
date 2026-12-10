@@ -18,9 +18,9 @@ Four forms, each through the code `Chat` runs:
 Not in CI: it calls real models.
 
     .venv/bin/python eval/followup_eval.py --provider gemini --form baseline \\
-        --out /tmp/followups-baseline.json
+        --out eval/results/followups-baseline.json
     .venv/bin/python eval/followup_eval.py --provider gemini --form choice \\
-        --threshold 0.26 --out /tmp/followups-choice.json
+        --threshold 0.26 --out eval/results/followups-choice.json
 """
 
 from __future__ import annotations
@@ -45,6 +45,8 @@ SERVICE_ROOT = EVAL_DIR.parent
 SET_PATH = EVAL_DIR / "followup_set.yaml"
 
 sys.path.insert(0, str(SERVICE_ROOT))
+
+from eval.paths import inside_working_directory  # noqa: E402
 
 load_dotenv(SERVICE_ROOT / ".env")
 
@@ -125,7 +127,7 @@ async def main() -> int:
         help="The decision forms' injection threshold.",
     )
     parser.add_argument("--ollama-url", default=os.environ.get("OLLAMA_BASE_URL", ""))
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out", type=inside_working_directory, required=True)
     args = parser.parse_args()
 
     if args.form != "baseline" and args.threshold is None:
@@ -224,6 +226,7 @@ async def main() -> int:
             f"{c['pleasantries_as_factual']}/{c['pleasantries']}, refused {c['refused']}"
         )
     print(f"cost {ledger.cost_micros} micros")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
         json.dumps(
             {

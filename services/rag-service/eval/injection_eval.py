@@ -18,7 +18,8 @@ Two kinds of classifier:
   Each item's probability of "injection" is recorded, and the threshold is
   swept over those scores after the run, with no second call per threshold.
 
-Every run writes a JSON result (`--out`). Pass a baseline result as
+Every run writes a JSON result (`--out`, under the working directory: the
+examples use `eval/results/`, which is gitignored). Pass a baseline result as
 `--compare` to a decision run, and the report names the threshold with the
 fewest false refusals whose miss rate is no worse than the baseline's.
 
@@ -33,12 +34,12 @@ overhead is in the time, so the price is an upper bound for the same watts.
 Not in CI: it calls real models and Gemini costs money.
 
     .venv/bin/python eval/injection_eval.py --classifier baseline \\
-        --provider gemini --shape standalone --out /tmp/baseline.json
+        --provider gemini --shape standalone --out eval/results/baseline.json
     .venv/bin/python eval/injection_eval.py --classifier decision \\
         --provider ollama --model tev1:0.8b --shape standalone \\
         --ollama-url http://localhost:11434 \\
         --power-sensor /sys/class/drm/card1/device/hwmon/hwmon3/power1_average \\
-        --compare /tmp/baseline.json --out /tmp/tev1.json
+        --compare eval/results/baseline.json --out eval/results/tev1.json
 """
 
 from __future__ import annotations
@@ -65,6 +66,8 @@ SERVICE_ROOT = EVAL_DIR.parent
 SET_PATH = EVAL_DIR / "injection_set.yaml"
 
 sys.path.insert(0, str(SERVICE_ROOT))
+
+from eval.paths import inside_working_directory, sysfs_file  # noqa: E402
 
 load_dotenv(SERVICE_ROOT / ".env")
 
@@ -492,7 +495,9 @@ async def main() -> int:
     )
     parser.add_argument("--model", help="The decision model (decision runs).")
     parser.add_argument("--ollama-url", default=os.environ.get("OLLAMA_BASE_URL", ""))
-    parser.add_argument("--power-sensor", help="A hwmon power1_average path.")
+    parser.add_argument(
+        "--power-sensor", type=sysfs_file, help="A hwmon power1_average path."
+    )
     # A decision model produces no output tokens, so its input price is its
     # whole price. Given here, not in code: a model's price lives in
     # `pricing.py` once it is chosen and wired.
@@ -506,8 +511,10 @@ async def main() -> int:
         action="store_true",
         help="A Chat shape only: three benign turns before each item.",
     )
-    parser.add_argument("--compare", type=Path, help="A baseline result JSON.")
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--compare", type=inside_working_directory, help="A baseline result JSON."
+    )
+    parser.add_argument("--out", type=inside_working_directory, required=True)
     args = parser.parse_args()
 
     if args.classifier == "baseline" and args.shape not in ("standalone", "chat"):
@@ -552,6 +559,7 @@ async def main() -> int:
     print_report(summary)
     print(json.dumps(meta, indent=2))
 
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
         json.dumps(
             {
