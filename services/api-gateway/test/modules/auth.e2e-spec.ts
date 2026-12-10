@@ -202,6 +202,24 @@ describe('auth at the HTTP boundary (e2e)', () => {
     });
   });
 
+  describe('POST /auth/register', () => {
+    it('**an address whose quoted local part names another domain is 400, and never reaches the service**', async () => {
+      // `isEmail` takes it; it is an evil.example mailbox that a domain split
+      // read as acme.test, the domain a tenant's sign-ups join.
+      const res = await anonymousAgent(fx.app)
+        .post(`${API}/auth/register`)
+        .send({
+          email: '"x@acme.test@"@evil.example',
+          password: 'Correct-Horse1',
+          fullName: 'Not Acme',
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('email must be an email!');
+      expect(fx.stubs.auth.register).not.toHaveBeenCalled();
+    });
+  });
+
   describe('POST /auth/google', () => {
     it('login/tenant relays the cookie verbatim — the gateway never verifies it', async () => {
       // The tenant-selection token is opaque here by design: auth-service signed

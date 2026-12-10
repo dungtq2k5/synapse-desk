@@ -62778,13 +62778,13 @@
       "RegisterDto": {
         "type": "object",
         "properties": {
-          "password": {
-            "type": "string",
-            "pattern": "^(?=[\\s\\S]*[a-z])(?=[\\s\\S]*[A-Z])(?=[\\s\\S]*[0-9])(?=[\\s\\S]*[\\-#!$@£%^&*()_+|~=`{}\\[\\]:\";'<>?,./\\\\ ])[\\s\\S]{8,}$"
-          },
           "email": {
             "type": "string",
             "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "pattern": "^(?=[\\s\\S]*[a-z])(?=[\\s\\S]*[A-Z])(?=[\\s\\S]*[0-9])(?=[\\s\\S]*[\\-#!$@£%^&*()_+|~=`{}\\[\\]:\";'<>?,./\\\\ ])[\\s\\S]{8,}$"
           },
           "fullName": {
             "type": "string",
@@ -62792,7 +62792,7 @@
             "maxLength": 150
           }
         },
-        "required": ["password", "email", "fullName"]
+        "required": ["email", "password", "fullName"]
       },
       "UserResponseDto": {
         "type": "object",
@@ -62949,13 +62949,13 @@
       "LoginDto": {
         "type": "object",
         "properties": {
-          "password": {
-            "type": "string",
-            "minLength": 1
-          },
           "email": {
             "type": "string",
             "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1
           },
           "deviceName": {
             "type": "string",
@@ -62963,7 +62963,7 @@
             "maxLength": 100
           }
         },
-        "required": ["password", "email"]
+        "required": ["email", "password"]
       },
       "LoginWithTenantDto": {
         "type": "object",
@@ -63362,6 +63362,10 @@
       "InviteUserDto": {
         "type": "object",
         "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
           "roleIds": {
             "description": "PROPOSALS, resolved at redemption rather than now. A role deleted during\nthe 7-day window is skipped and reported, never fatal.",
             "default": [],
@@ -63378,10 +63382,6 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          "email": {
-            "type": "string",
-            "format": "email"
           },
           "primaryDepartmentId": {
             "type": "string",
@@ -63928,6 +63928,10 @@
       "CreateUserDto": {
         "type": "object",
         "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
           "roleIds": {
             "default": [],
             "type": "array",
@@ -63943,10 +63947,6 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          "email": {
-            "type": "string",
-            "format": "email"
           },
           "fullName": {
             "type": "string",
@@ -65478,6 +65478,10 @@
               "type": "string"
             }
           },
+          "adminEmail": {
+            "type": "string",
+            "format": "email"
+          },
           "name": {
             "type": "string",
             "minLength": 2,
@@ -65486,10 +65490,6 @@
           "domain": {
             "type": "string",
             "maxLength": 255
-          },
-          "adminEmail": {
-            "type": "string",
-            "format": "email"
           },
           "adminFullName": {
             "type": "string",
@@ -65510,7 +65510,7 @@
             "minimum": 0
           }
         },
-        "required": ["slug", "name", "adminEmail", "adminFullName"]
+        "required": ["slug", "adminEmail", "name", "adminFullName"]
       },
       "PlatformOrganizationUsageResponseDto": {
         "type": "object",

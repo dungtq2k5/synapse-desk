@@ -30,7 +30,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
-  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -67,7 +66,10 @@ import { lowerIfString, trimIfString } from '@synapsedesk/core';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
-import { PublishedMatches } from '../../../../common/decorators/published-validators.decorator';
+import {
+  PublishedEmail,
+  PublishedMatches,
+} from '../../../../common/decorators/published-validators.decorator';
 import { PaginationDto } from '../../../../common/dto/rest/pagination.dto';
 
 export class ListPlatformOrganizationsQueryDto extends OmitType(
@@ -172,7 +174,7 @@ export class CreatePlatformOrganizationDto {
   @ApiPropertyOptional()
   readonly allowedEmailDomains: string[] = [];
 
-  @IsEmail()
+  @PublishedEmail()
   readonly adminEmail!: string;
 
   @IsString()

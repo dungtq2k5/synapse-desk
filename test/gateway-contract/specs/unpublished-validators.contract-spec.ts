@@ -18,7 +18,7 @@
  * - **a check that the document publishes it.**
  *
  * The publishing decorators (`StrongPassword`, `PublishedMatches`, `PublishedISO8601`,
- * `PublishedNumberString`) are read as the validators they apply.
+ * `PublishedNumberString`, `PublishedEmail`) are read as the validators they apply.
  *
  * **A stated limit.** A row pins the FIELD, not the validator: it requires the refusal to
  * name the field, and each invalid sample is chosen to break only the validator under
@@ -113,6 +113,7 @@ const ALIASES: Record<string, string> = {
   PublishedMatches: 'Matches',
   PublishedISO8601: 'IsISO8601',
   PublishedNumberString: 'IsNumberString',
+  PublishedEmail: 'IsEmail',
 };
 const kindOf = (decorator: string) => ALIASES[decorator] ?? decorator;
 

@@ -1,6 +1,6 @@
-import { IsEmail } from 'class-validator';
+import { PublishedEmail } from '../../../../common/decorators/published-validators.decorator';
 
 export class ForgotPasswordDto {
-  @IsEmail()
+  @PublishedEmail()
   readonly email!: string;
 }

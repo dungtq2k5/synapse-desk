@@ -3,17 +3,14 @@ import {
   MAX_FULL_NAME_LENGTH,
   MIN_FULL_NAME_LENGTH,
 } from '../../../../common/config/dto.config';
+import { IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
 import {
-  IsEmail,
-  IsNotEmpty,
-  IsString,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
-import { StrongPassword } from '../../../../common/decorators/published-validators.decorator';
+  PublishedEmail,
+  StrongPassword,
+} from '../../../../common/decorators/published-validators.decorator';
 
 export class RegisterDto {
-  @IsEmail()
+  @PublishedEmail()
   readonly email!: string;
 
   @StrongPassword()

@@ -48,7 +48,7 @@ const TRUNCATION_MARK = '…';
  *   the domain yields `''`, which `parseInboundAddress` refuses, so the mail is
  *   `UNROUTABLE` rather than routed by a local part on a foreign domain.
  * - **`from`** is the bare address and **`fromName`** the display name before
- *   `<…>`, because Resend reports `Name <addr>` and the DTO's `@IsEmail()`
+ *   `<…>`, because Resend reports `Name <addr>` and the DTO's `@PublishedEmail()`
  *   refuses that form.
  * - **`messageId`** is `message_id` as given; empty becomes absent, so the DTO's
  *   own synthesis applies.

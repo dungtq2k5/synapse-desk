@@ -5,7 +5,6 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
-  IsEmail,
   IsIn,
   IsString,
   IsUUID,
@@ -27,10 +26,13 @@ import {
   MAX_PREVIEW_ID_LENGTH,
 } from '../../../../common/config/dto.config';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
-import { StrongPassword } from '../../../../common/decorators/published-validators.decorator';
+import {
+  PublishedEmail,
+  StrongPassword,
+} from '../../../../common/decorators/published-validators.decorator';
 
 export class InviteUserDto {
-  @IsEmail()
+  @PublishedEmail()
   readonly email!: string;
 
   /**
@@ -126,8 +128,8 @@ export class AcceptInvitationDto {
 /**
  * A row in a DRY RUN. Deliberately looser than `InviteUserDto`.
  *
- * `@IsEmail()` and `@IsUUID()` are absent ON PURPOSE. Inheriting them (as this
- * class first did) makes the endpoint reject the whole batch at the edge the
+ * `@PublishedEmail()` and `@IsUUID()` are absent ON PURPOSE. Inheriting them
+ * (as this class first did) makes the endpoint reject the whole batch at the edge the
  * moment one row has a typo — which is precisely the batch a user reaches for
  * the preview to inspect. The service classifies each row instead, so a
  * malformed address comes back as `ok: false, reason: 'Not a valid email

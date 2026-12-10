@@ -142,7 +142,7 @@ describe('the real DTO sources', () => {
     'IsFutureDate',
     'PublishedISO8601',
     'PublishedMatches',
-    'IsEmail',
+    'PublishedEmail',
     'IsUUID',
   ])('still finds %s somewhere', (decorator) => {
     expect(properties.flatMap((p) => p.decorators)).toContain(decorator);

@@ -1,10 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { PASSWORD_POLICY } from '@synapsedesk/contracts';
-import { isNumberString, isStrongPassword } from 'class-validator';
+import {
+  isNumberString,
+  isStrongPassword,
+  validateSync,
+} from 'class-validator';
 import {
   ISO8601_PATTERN,
   NUMBER_STRING_PATTERN,
   PASSWORD_PATTERN,
+  PublishedEmail,
 } from './published-validators.decorator';
 
 /** Each published pattern answers as the validator it publishes. */
@@ -59,6 +64,36 @@ describe('the published patterns', () => {
         sample,
         isNumberString(sample),
       ]);
+    }
+  });
+});
+
+describe('@PublishedEmail()', () => {
+  class Body {
+    @PublishedEmail()
+    email!: unknown;
+  }
+  const messages = (email: unknown) =>
+    validateSync(Object.assign(new Body(), { email })).flatMap((error) =>
+      Object.values(error.constraints ?? {}),
+    );
+
+  it('**takes a plain address, internationalized and in any case**', () => {
+    for (const email of ['maya@acme.com', 'Maya@Acme.COM', 'nguyễn@ví-dụ.vn']) {
+      expect(messages(email)).toEqual([]);
+    }
+  });
+
+  it('**refuses a quoted local part that `@IsEmail()` alone takes, with its message**', () => {
+    // An evil.example mailbox that a domain split reads as acme.com.
+    for (const email of ['"x@acme.com@"@evil.example', '"maya"@acme.com']) {
+      expect(messages(email)).toEqual(['email must be an email']);
+    }
+  });
+
+  it('**says it once for anything else that is not an address**', () => {
+    for (const email of ['a@b@acme.com', 'nope', 42]) {
+      expect(messages(email)).toEqual(['email must be an email']);
     }
   });
 });

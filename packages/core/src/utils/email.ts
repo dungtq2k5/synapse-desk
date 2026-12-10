@@ -1,14 +1,22 @@
 /** @file Email normalization and the parts an address is read apart into. */
 
-import { normalizeEmail } from '@synapsedesk/contracts';
+import { isPlainAddress, normalizeEmail } from '@synapsedesk/contracts';
 
 /** Declared in contracts so the web and the app share it; re-exported for Node callers. */
 export { normalizeEmail };
 
+/**
+ * The part after the `@`, or `null` for anything that is not a plain address
+ * ({@link isPlainAddress}): no `@`, more than one, or a double quote.
+ *
+ * **The domain decides tenants** (sign-up, the inbound sender, the allowlist),
+ * so an address whose quoted local part holds another `@` is refused here
+ * rather than split: `"x@acme.com@"@evil.example` is evil.example's mailbox.
+ */
 export function extractEmailDomain(email: string): string | null {
-  if (!email) return null;
+  if (!isPlainAddress(email)) return null;
 
-  const domain = email.split('@')[1];
+  const domain = email.slice(email.lastIndexOf('@') + 1);
   return domain || null;
 }
 
@@ -22,15 +30,16 @@ export function extractEmailDomain(email: string): string | null {
  * WHOLE string for a malformed address — so a value that is not an address at
  * all becomes somebody's name rather than being caught.
  *
- * Returns `null` for anything without a usable local part, mirroring
+ * Returns `null` for anything without a usable local part, or that is not a
+ * plain address, mirroring
  * {@link extractEmailDomain}'s shape — the two are siblings and a caller that
  * has both in view should not have to remember which one can surprise it. Both
  * call sites end in `?? email`, because the column still has to be filled.
  */
 export function extractEmailLocalPart(email: string): string | null {
-  if (!email.includes('@')) return null;
+  if (!isPlainAddress(email)) return null;
 
-  const local = email.split('@')[0];
+  const local = email.slice(0, email.lastIndexOf('@'));
   return local || null;
 }
 
