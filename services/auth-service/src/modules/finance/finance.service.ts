@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { parseDay } from '@synapsedesk/nest-common';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
 import {
@@ -330,15 +331,9 @@ export class FinanceService {
    * would silently drop the last day of every range anybody types.
    */
   private range(request: ListBillingEventsRequest): { from: Date; to: Date } {
-    const from = new Date(`${request.from}T00:00:00.000Z`);
-    const to = new Date(`${request.to}T00:00:00.000Z`);
-
-    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
-      throw new RpcException({
-        code: status.INVALID_ARGUMENT,
-        message: 'from and to must be ISO dates (YYYY-MM-DD)',
-      });
-    }
+    // UTC midnight of each day, and a day the calendar lacks is refused.
+    const from = parseDay(request.from, 'from');
+    const to = parseDay(request.to, 'to');
 
     if (to < from) {
       throw new RpcException({
