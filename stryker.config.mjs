@@ -1,0 +1,74 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+/**
+ * StrykerJS mutation testing for ONE package's Jest suite, named by
+ * `MUTATION_PACKAGE` (the `mutation:<package>` scripts set it).
+ *
+ * Stryker runs from the repository root because the package's Jest config
+ * reaches up to `jest.config.base.ts` and `packages/testing`; `ignorePatterns`
+ * copies only what the suite reads into the sandbox. The sandbox lives outside
+ * the checkout, in `~/.cache/synapsedesk-stryker`, so Syncthing never sees the
+ * copies. Reports, and the incremental file, go to `reports/mutation/<package>/`.
+ *
+ * @example MUTATION_PACKAGE=contracts npx stryker run
+ */
+const PACKAGES = {
+  contracts: [],
+  // Its password-rules spec reads the gateway's published schema.
+  'client-logic': ['/docs/reference/openapi.json'],
+};
+
+const name = process.env.MUTATION_PACKAGE;
+if (!(name in PACKAGES)) {
+  throw new Error(
+    `MUTATION_PACKAGE must be one of ${Object.keys(PACKAGES).join(', ')}, not "${name}"`,
+  );
+}
+const reports = `reports/mutation/${name}`;
+const keep = [
+  '/package.json',
+  '/tsconfig.json',
+  '/jest.config.base.ts',
+  '/jest.vm-modules.ts',
+  '/packages/testing/src',
+  `/packages/${name}`,
+  // Every package's own suite maps `@synapsedesk/contracts` to its source.
+  '/packages/contracts/src',
+  ...PACKAGES[name],
+];
+
+/** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
+export default {
+  testRunner: 'jest',
+  jest: {
+    projectType: 'custom',
+    configFile: `packages/${name}/jest.config.ts`,
+  },
+  // `jest.vm-modules.ts` refuses to start Jest without it.
+  testRunnerNodeArgs: ['--experimental-vm-modules'],
+  coverageAnalysis: 'perTest',
+  concurrency: 2,
+  mutate: [
+    `packages/${name}/src/**/*.ts`,
+    `!packages/${name}/src/**/*.spec.ts`,
+    `!packages/${name}/src/**/index.ts`,
+  ],
+  // Everything is ignored, then the paths in `keep` are let back in (Stryker
+  // re-includes their parent directories by itself).
+  ignorePatterns: [
+    '/*',
+    '/packages/*',
+    '/packages/testing/*',
+    '/docs/*',
+    '/docs/reference/*',
+    ...keep.map((path) => `!${path}`),
+    'dist',
+  ],
+  tempDirName: join(homedir(), '.cache', 'synapsedesk-stryker'),
+  incremental: true,
+  incrementalFile: `${reports}/incremental.json`,
+  reporters: ['html', 'json', 'clear-text', 'progress'],
+  htmlReporter: { fileName: `${reports}/index.html` },
+  jsonReporter: { fileName: `${reports}/mutation.json` },
+};

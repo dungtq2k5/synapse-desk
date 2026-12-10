@@ -1,6 +1,3 @@
-/**
- * @jest-environment node
- */
 import { countdown, maskEmail, maskedLabel, wrongCode } from './codes';
 import { passwordNeeds } from './password-rules';
 

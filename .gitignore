@@ -118,3 +118,7 @@ test/e2e-web/results.xml
 test/load/.seed/
 test/load/results/
 coverage-e2e/
+
+# StrykerJS: the mutation reports, and the sandbox if a run is ever pointed back inside the checkout.
+reports/mutation/
+.stryker-tmp/
