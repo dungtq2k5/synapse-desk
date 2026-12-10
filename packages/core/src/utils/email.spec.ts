@@ -91,6 +91,8 @@ describe('the sender in a From header', () => {
     ['a quoted local part', '"x@acme.test@"@evil.example'],
     ['no address', 'Support'],
     ['empty brackets', '<>'],
+    ['brackets with no local part', 'Maya <@acme.test>'],
+    ['brackets with no domain', 'Maya <maya@>'],
     ['nothing', ''],
   ])('names no sender for %s', (_shape, header) => {
     expect(extractEmailAddress(header)).toBeNull();
