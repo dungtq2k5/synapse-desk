@@ -24,7 +24,7 @@ ARG NODE_VERSION=24.22.1-alpine3.24
 # First, depending on nothing, so a missing arg fails in seconds:
 # `node-service.Dockerfile` explains why an image that can't say what it is
 # must not build.
-FROM busybox:1.37 AS build-args
+FROM busybox:1.38 AS build-args
 ARG GIT_SHA
 ARG BUILD_TIME
 RUN test -n "$GIT_SHA" \
