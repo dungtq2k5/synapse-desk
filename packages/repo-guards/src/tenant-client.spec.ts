@@ -109,6 +109,8 @@ const RAW_SQL: Record<Service, readonly string[]> = {
   auth: [
     'prisma/database.seeder.ts',
     'finance/finance.service.ts',
+    // A tenant's roles ordered by its own holders, which Prisma can't express.
+    'roles/roles.service.ts',
     // The address's advisory lock, which Prisma has no call for. Outside
     // `src/modules/`, so named by its full path.
     'services/auth-service/src/common/utils/account-cap.ts',

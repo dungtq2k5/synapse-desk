@@ -151,14 +151,23 @@ export class RolesService {
       ...(search ? { name: search } : {}),
     };
 
+    const byHolders = 'userAssigned' in orderBy;
     const [items, totalItems] = await Promise.all([
-      this.prisma.scoped(context).role.findMany({
-        where,
-        include: tenantRoleInclude(organizationId),
-        orderBy,
-        skip,
-        take,
-      }),
+      byHolders
+        ? this.rolesByTenantHolders(context, {
+            includeSystem: request.includeSystem,
+            term: page.searchTerm.trim(),
+            descending: orderBy.userAssigned === 'desc',
+            skip,
+            take,
+          })
+        : this.prisma.scoped(context).role.findMany({
+            where,
+            include: tenantRoleInclude(organizationId),
+            orderBy,
+            skip,
+            take,
+          }),
       this.prisma.scoped(context).role.count({ where }),
     ]);
 
@@ -166,6 +175,57 @@ export class RolesService {
       items: items.map(toRoleResponse),
       meta: toPageMeta(page, totalItems, items.length),
     };
+  }
+
+  /**
+   * One page of a tenant's roles ordered by ITS OWN holders, the number the
+   * response shows.
+   *
+   * The stored `user_assigned` of a system role counts every tenant's
+   * holders, so ordering by it would leak their relative sizes; Prisma cannot
+   * order by a filtered relation count, hence the raw query. Nothing caps a
+   * tenant's custom roles, so the page is cut in SQL rather than in memory.
+   * Ties fall back to the id, so paging is stable.
+   */
+  private async rolesByTenantHolders(
+    context: CallerContext,
+    page: {
+      includeSystem: boolean;
+      term: string;
+      descending: boolean;
+      skip: number;
+      take: number;
+    },
+  ): Promise<RoleRow[]> {
+    const organizationId = requireTenant(context);
+    const direction = Prisma.raw(page.descending ? 'DESC' : 'ASC');
+    const system = page.includeSystem
+      ? Prisma.sql`OR (r.organization_id IS NULL AND r.is_system_role)`
+      : Prisma.empty;
+    const search = page.term
+      ? Prisma.sql`AND strpos(lower(r.name), lower(${page.term})) > 0`
+      : Prisma.empty;
+
+    // Raw SQL is outside the tenant extension: the tenant is in both filters.
+    const ids = await this.prisma.scoped(context).$queryRaw<{ id: string }[]>`
+      SELECT r.id
+      FROM roles r
+      WHERE (r.organization_id = ${organizationId}::uuid ${system}) ${search}
+      ORDER BY (
+        SELECT count(*)
+        FROM "_user_roles" held
+        JOIN users u ON u.id = held."B"
+        WHERE held."A" = r.id AND u.organization_id = ${organizationId}::uuid
+      ) ${direction}, r.id ${direction}
+      OFFSET ${page.skip} LIMIT ${page.take}
+    `;
+
+    const rows = await this.prisma.scoped(context).role.findMany({
+      where: { id: { in: ids.map((row) => row.id) } },
+      include: tenantRoleInclude(organizationId),
+    });
+    const at = new Map(ids.map((row, index) => [row.id, index]));
+    return rows.sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
   }
 
   async getRole(

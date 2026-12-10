@@ -7,6 +7,7 @@ import {
   SystemRoleName,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
+import { SortOrder } from '@synapsedesk/grpc-proto';
 import {
   E2eFixture,
   bootstrapE2eTest,
@@ -116,6 +117,104 @@ describe('Roles & Permissions (e2e)', () => {
       expect(
         (await roles.getRole({ id: agent.id }, superuser(b))).userAssigned,
       ).toBe(3);
+    });
+
+    it("**1d. sorting by holders follows the tenant's own count, both directions and across pages**", async () => {
+      // The stored counters of the shared system rows are set to an order the
+      // tenant's own counts contradict, so ordering by the column shows here.
+      const platformWide: Record<SystemRoleName, number> = {
+        [SystemRoleName.SUPPORT_AGENT]: 100,
+        [SystemRoleName.END_USER]: 75,
+        [SystemRoleName.ORG_ADMIN]: 50,
+        [SystemRoleName.KNOWLEDGE_MANAGER]: 0,
+      };
+      for (const [name, count] of Object.entries(platformWide)) {
+        await fx.prisma.role.updateMany({
+          where: { name, organizationId: null, isSystemRole: true },
+          data: { userAssigned: count },
+        });
+      }
+      const a = await seedTenantWithUser(fx.prisma);
+      for (const grant of [
+        SystemRoleName.KNOWLEDGE_MANAGER,
+        SystemRoleName.KNOWLEDGE_MANAGER,
+        SystemRoleName.SUPPORT_AGENT,
+      ]) {
+        await addMember(fx.prisma, a.org.id, { grantSystemRole: grant });
+      }
+      // A deactivated user still holding a role, which no product path leaves
+      // (deleteUser releases roles first): counted alike by the number shown
+      // and by the order, so the two can't disagree.
+      await addMember(fx.prisma, a.org.id, {
+        grantSystemRole: SystemRoleName.END_USER,
+        user: { deletedAt: new Date() },
+      });
+
+      const sorted = async (
+        sortOrder: SortOrder,
+        paging: { page: number; limit: number } = { page: 1, limit: 50 },
+      ) =>
+        (
+          await roles.listRoles(
+            {
+              page: pageRequest({
+                sortBy: 'userAssigned',
+                sortOrder,
+                ...paging,
+              }),
+              includeSystem: true,
+            },
+            superuser(a),
+          )
+        ).items;
+      const byCount =
+        (sign: number) =>
+        (x: { userAssigned: number; id: string }, y: typeof x) =>
+          sign * (x.userAssigned - y.userAssigned) ||
+          sign * (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+
+      const desc = await sorted(SortOrder.SORT_ORDER_DESC);
+      expect(desc.map((r) => r.userAssigned)).toEqual([2, 1, 1, 1, 0]);
+      expect(desc.map((r) => r.id)).toEqual(
+        [...desc].sort(byCount(-1)).map((r) => r.id),
+      );
+      // Knowledge Manager first: the tenant's most-held, the platform's least.
+      expect(desc[0].name).toBe(SystemRoleName.KNOWLEDGE_MANAGER);
+
+      const asc = await sorted(SortOrder.SORT_ORDER_ASC);
+      expect(asc.map((r) => r.id)).toEqual(
+        [...asc].sort(byCount(1)).map((r) => r.id),
+      );
+      expect(asc.at(-1)?.name).toBe(SystemRoleName.KNOWLEDGE_MANAGER);
+
+      // The sorted path selects exactly what the default path and its total
+      // select, with and without a search term.
+      for (const searchTerm of ['', 'agent']) {
+        const [bySort, byDefault] = await Promise.all(
+          ['userAssigned', ''].map((sortBy) =>
+            roles.listRoles(
+              {
+                page: pageRequest({ sortBy, searchTerm }),
+                includeSystem: true,
+              },
+              superuser(a),
+            ),
+          ),
+        );
+        expect(bySort.items.map((r) => r.id).sort()).toEqual(
+          byDefault.items.map((r) => r.id).sort(),
+        );
+        expect(bySort.meta?.totalItems).toBe(bySort.items.length);
+      }
+
+      // Pages of two, across both tie boundaries, read as the one list.
+      const paged: { id: string }[] = [];
+      for (const page of [1, 2, 3]) {
+        paged.push(
+          ...(await sorted(SortOrder.SORT_ORDER_DESC, { page, limit: 2 })),
+        );
+      }
+      expect(paged.map((r) => r.id)).toEqual(desc.map((r) => r.id));
     });
 
     it("1b. includeSystem=false narrows it to the tenant's own roles", async () => {
