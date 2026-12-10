@@ -35,6 +35,36 @@ const PACKAGES = {
     floor: 80,
   },
   core: { reads: [], floor: 90 },
+  // Its source imports `@synapsedesk/core`, which its suite maps to source.
+  // No floor until its first scores are final.
+  'nest-common': {
+    reads: ['/packages/core/src'],
+    // Each works only against live infrastructure, so a unit row would mock
+    // the thing it tests; the e2e beside it is what exercises it.
+    skip: [
+      // A pull-consumer loop on live JetStream: ticket's audit-consumer and
+      // notification's jetstream-bootstrap e2e.
+      'jetstream/jetstream-consumer.ts',
+      // Creates and updates streams on live NATS: the same two e2e.
+      'jetstream/jetstream-bootstrap.ts',
+      // Nest module wiring over a NATS connection: every service's boot.
+      'jetstream/jetstream.module.ts',
+      // Discovery and BullMQ close on destroy: ticket's lifecycle e2e, a real
+      // shutdown.
+      'shutdown/shutdown.module.ts',
+      // Boots an app context and runs the schema step: `db:apply` in every
+      // e2e setup.
+      'utils/schema-apply.ts',
+      // BullMQ repeatable jobs on Redis: the auth, ingestion and ticket
+      // scheduler e2e.
+      'scheduler/scheduler.registrar.ts',
+      // A Redis generation store and a JetStream publish around contracts'
+      // unit-tested evaluateLimitAlert: ingestion's limit-alert-redis e2e
+      // fails when its alert condition is flipped (checked by hand).
+      'utils/limit-alert-publisher.ts',
+    ],
+    floor: null,
+  },
 };
 
 const name = process.env.MUTATION_PACKAGE;
