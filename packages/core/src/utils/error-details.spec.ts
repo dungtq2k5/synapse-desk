@@ -47,3 +47,17 @@ describe('error details across the wire (unit)', () => {
     }
   });
 });
+
+describe('error details that are not an object (unit)', () => {
+  it.each([null, 42, 'text'])(
+    'leaves a marker carrying %j as text, with no details',
+    (payload) => {
+      const encoded = Buffer.from(JSON.stringify(payload)).toString(
+        'base64url',
+      );
+      const message = `[details:${encoded}] Refused`;
+
+      expect(readErrorDetails(message)).toEqual({ details: null, message });
+    },
+  );
+});
