@@ -103,6 +103,18 @@ describe('The level alarm', () => {
     expect(evaluateLimitAlert(100, dipped.state).alerts).toEqual([100]);
   });
 
+  it('4b2. A partial recovery counts AT the band edge, as a full one does', () => {
+    // 100 clears at exactly 100 - band (90), not only below it: the reading of
+    // 90 re-arms 100 while 95 and 80 stay raised.
+    const full = evaluateLimitAlert(100, INITIAL_LIMIT_ALERT_STATE);
+    const atEdge = evaluateLimitAlert(
+      100 - LIMIT_ALERT_HYSTERESIS_BAND,
+      full.state,
+    );
+
+    expect(atEdge).toEqual({ alerts: [], state: { level: 95, generation: 1 } });
+  });
+
   it("4c. Keeps each tenant's and each dimension's state apart", () => {
     const keys = new Set([
       limitAlertStateKey('org-1', 'seats'),

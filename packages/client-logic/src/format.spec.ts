@@ -122,6 +122,8 @@ describe('dates of birth', () => {
     'a3/14/1990',
     '03/14/1990x',
     '12/11/2026',
+    // A year below 100: Date.UTC would read it as 19xx.
+    '01/01/0050',
   ])('refuses %j', (typed) => {
     expect(isoDate(typed, today)).toBeNull();
   });
