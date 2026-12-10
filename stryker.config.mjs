@@ -48,6 +48,11 @@ export default {
   // `jest.vm-modules.ts` refuses to start Jest without it.
   testRunnerNodeArgs: ['--experimental-vm-modules'],
   coverageAnalysis: 'perTest',
+  // A fresh worker every 50 mutants. With perTest coverage the Jest runner
+  // keeps each test file's realm alive after it finishes (stryker-js#6253), so
+  // one worker grew past 4 GB over a run; restarting it bounds that growth
+  // (at 100, two workers still reached 2 GB each).
+  maxTestRunnerReuse: 50,
   concurrency: 2,
   mutate: [
     `packages/${name}/src/**/*.ts`,
