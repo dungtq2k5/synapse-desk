@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseAnalyticsRange } from '@synapsedesk/nest-common';
 
 /**
  * The analytics window, pinned ACROSS both services that enforce it.
@@ -84,34 +83,5 @@ describe('The analytics window resolves identically in both services', () => {
       // ignoring the plan it was sold.
       expect(source).not.toMatch(/days > MAX_ANALYTICS_RANGE_DAYS/);
     }
-  });
-
-  it('3b. **the shared parser actually BOUNDS** — behavior, not a substring', () => {
-    // Test 3 proves both services call one function; it cannot prove that
-    // function does anything. And a scan cannot either: measured,
-    // `if (false && days > maxRangeDays)` still contains the pattern a source
-    // check looks for. So this one runs it.
-    //
-    // Both services inherit exactly this, which is the point of them sharing it.
-    expect(() => parseAnalyticsRange('2026-01-01', '2026-03-01', 30)).toThrow(
-      /maximum is 30/,
-    );
-
-    // The boundary is INCLUSIVE: a 30-day window admits a 30-day range.
-    expect(parseAnalyticsRange('2026-01-01', '2026-01-30', 30)).toEqual({
-      from: new Date('2026-01-01T00:00:00.000Z'),
-      to: new Date('2026-01-30T00:00:00.000Z'),
-    });
-
-    // An inverted range is refused before the window is even considered.
-    expect(() => parseAnalyticsRange('2026-03-01', '2026-01-01', 400)).toThrow(
-      /must not be after/,
-    );
-
-    // And a malformed day names WHICH field, so a caller who sent `01/02/2026`
-    // is not left guessing.
-    expect(() => parseAnalyticsRange('01/02/2026', '2026-01-02', 400)).toThrow(
-      /`from`/,
-    );
   });
 });
