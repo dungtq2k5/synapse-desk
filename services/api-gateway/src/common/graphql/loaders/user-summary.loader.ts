@@ -19,7 +19,7 @@ import { ENTITY_TTL_SECONDS, entityScope } from '../../config/cache.config';
  * **50 tickets asking for `assignee { fullName }` becomes ONE gRPC call.**
  * Unbatched it is fifty concurrent calls into auth-service, which is also
  * serving every login in the system calls that an outage rather
- * than a missed optimisation, and it is triggered by a query string.
+ * than a missed optimization, and it is triggered by a query string.
  *
  * **And now Redis in front of that**. A `UserSummary` is the ideal
  * thing to cache and that is not a coincidence: it is small, read on nearly

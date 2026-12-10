@@ -1,6 +1,7 @@
 # Development Conventions
 
 **Audience:** every developer writing code in this repository.
+
 **Scope:** rules and examples only. Current state lives in [`reference/`](./reference/), reasoning lives in [`decisions/`](./decisions/). See [README.md](./README.md).
 
 Read §1 and §2 before your first commit. Use §14 as a pre-PR checklist.
@@ -159,7 +160,7 @@ Four things can bound one operation: a **platform ceiling** (a code constant), t
 - **A plan may only narrow.** The platform ceiling protects a parser or a transport, and is not sellable — so a plan column is an argument to `min()`, never a replacement for it. Selling more than the platform admits must stay unexpressible.
 - **An override above the ceiling is REFUSED, not clamped.** Clamping accepts a request that asked for a self-service entitlement grant and silently gives less; the edge must 400.
 - **A plan grant is `NOT NULL`; a tenant override is nullable.** A subscription always grants a value, so a blank grant is a bug. `NULL` on an override means "the tenant configured nothing", which is the normal state — the two nullabilities carry different meanings and must not be unified.
-- **Denormalize the grant onto the tenant row.** Enforcement paths read one row; joining the catalogue on every presign puts it in the hot path of the highest-volume route in the system.
+- **Denormalize the grant onto the tenant row.** Enforcement paths read one row; joining the catalog on every presign puts it in the hot path of the highest-volume route in the system.
 - **The direction of dial-out is fixed: `ingestion-service` calls `auth-service`, never the reverse.** Auth owns the limits, ingestion owns storage and document counts, and neither can produce a whole verdict — the **gateway** composes the legs and reports **which dimensions each run actually covered**. An unevaluated dimension and an evaluated-and-clear one are different answers; collapsing them lets a downgrade through on a timeout.
 - **Adding a dimension is five edits, not one:** the plan column, the denormalized tenant column, the `min()` at every read, the composer's coverage list, and [rdm-spec.md](./rdm-spec.md). A dimension added to only the first two enforces nothing.
 
@@ -231,7 +232,7 @@ Order matters — Nest runs guards left to right.
 
 - **Unverified is not unauthenticated.** An unverified user has a real session and a real identity; they are *limited*. That limit belongs on the routes below, not on the verification endpoints.
 - **`EmailVerifiedGuard` guards OUTBOUND MAIL, not spend.** This row used to read *"anything spending quota or sending mail"*, and five controllers disagreed with it in silence — tickets, documents, chat, and both `/knowledge` AI routes all spend and none carries the guard. The narrow rule is the one the code already argues: `departments.controller.ts` says it is ungated because *"unlike invitations, nothing here sends mail on the tenant's behalf"*, and `otp.controller.ts` says the guard would deadlock the account. Spend is bounded by the AI cap per tenant and by `ROUTE_THROTTLE` per user; verification adds nothing those two do not already enforce, and it would lock a brand-new user out of the self-service path before they ever open a ticket.
-- **The help centre is explicitly ungated.** `GET /knowledge/articles*` spends nothing and is what someone reads *instead of* raising a ticket. Gating deflection behind a verification mail is the wrong end of the funnel.
+- **The help center is explicitly ungated.** `GET /knowledge/articles*` spends nothing and is what someone reads *instead of* raising a ticket. Gating deflection behind a verification mail is the wrong end of the funnel.
 - `GuestGuard` checks **only the access token**, on purpose. It is a UX guard, not a security control — failing open is correct.
 
 ### 5.4 Permissions
@@ -377,7 +378,7 @@ Soft-deletable: `organizations`, `departments`, `users`, `documents`, `tickets`.
 
 Same trap, opposite conclusions. Ask whether anything un-deletes the row before choosing: a partial index on a restorable row is a restore that fails later, and a full `@unique` on a non-restorable one is a name burned forever.
 
-**Adding a NOT NULL column to a SEEDED table is a backfill in its migration.** A grant column carries no `@default()` by design (every create answers "what does this get" at compile time), and a required column with no default can't be added to a table that already has rows. The catalogue tables are seeded, so **every grant added from now on has this shape in its migration**: add the column with a temporary default, backfill the existing rows, then `DROP DEFAULT` so the column matches the schema. Every database runs the same migration, so it lands in all of them or fails in CI.
+**Adding a NOT NULL column to a SEEDED table is a backfill in its migration.** A grant column carries no `@default()` by design (every create answers "what does this get" at compile time), and a required column with no default can't be added to a table that already has rows. The catalog tables are seeded, so **every grant added from now on has this shape in its migration**: add the column with a temporary default, backfill the existing rows, then `DROP DEFAULT` so the column matches the schema. Every database runs the same migration, so it lands in all of them or fails in CI.
 
 ### 7.3 No enums in `schema.prisma` — ever
 
@@ -444,9 +445,9 @@ export type CacheScope = (typeof CACHE_SCOPES)[keyof typeof CACHE_SCOPES];
 
 | Value | Hash | Column | Why |
 | :--- | :--- | :--- | :--- |
-| `users.password_hash` | **Argon2 / bcrypt** | VarChar(255) | Low-entropy human secret; slowness is the defence |
+| `users.password_hash` | **Argon2 / bcrypt** | VarChar(255) | Low-entropy human secret; slowness is the defense |
 | `device_sessions.refresh_token_hash` | **SHA-256 hex** | VarChar(64) | `@unique`, looked up **by value** |
-| `device_sessions.device_token_hash` | **SHA-256 hex** | VarChar(64) | same |
+| `trusted_devices.token_hash` | **SHA-256 hex** | VarChar(64) | same |
 | `password_reset_tokens.token_hash` | **SHA-256 hex** | VarChar(64) | same |
 | `otps.code_hash` | **scrypt, salted** | VarChar(255) | Found via `(user_id, purpose)` index, **not** by value |
 | `two_factor_backup_codes.code_hash` | **scrypt, salted** | VarChar(255) | Found via `user_id`, not by value |
@@ -686,7 +687,7 @@ export const MAX_UPLOAD_FILE_NAME_LENGTH = 255;
 
 ### 13.1 Naming
 
-- **Files.** `*.spec.ts` (unit), `*.e2e-spec.ts` (either e2e flavour — the directory says which).
+- **Files.** `*.spec.ts` (unit), `*.e2e-spec.ts` (either e2e flavor — the directory says which).
 - **Jest configs.** `jest.config.ts` (unit) and `jest.e2e.config.ts` (e2e), per service. Same filename in both services on purpose; `displayName` (`'auth-service:e2e'`) disambiguates in output.
 - **npm scripts.** Split per service — each needs different setup that can't share one `dotenv -e` invocation.
 - **Bootstrap symbols.** `bootstrapE2eTest()` returning an `E2eFixture`, in each service's `test/utils/bootstrap.ts`.
@@ -839,68 +840,33 @@ expect(cookies.some((c) => c.startsWith(`${twoFaCookieName}=`))).toBe(false);
 
 ### 13.4b The contract harness — the gateway as a process
 
-`test/gateway-contract/` starts the **built** gateway as a separate process,
-puts real gRPC servers behind it (generated from the same `.proto` files it
-loads) and asserts only what a client can see: status, envelope, headers,
-cookies, socket frames, published NATS messages, the metrics port.
+`test/gateway-contract/` starts the **built** gateway as a separate process, puts real gRPC servers behind it (generated from the same `.proto` files it loads) and asserts only what a client can see: status, envelope, headers, cookies, socket frames, published NATS messages, the metrics port.
 
-**Which suite a behaviour belongs in:**
+**Which suite a behavior belongs in:**
 
-| The behaviour is about | Suite |
+| The behavior is about | Suite |
 | :--- | :--- |
 | a wire fact — a header, a cookie flag, an envelope field, a frame, a metric name | `test/gateway-contract/` |
 | routing, guards composing, DI wiring, a mapper's shape | `services/api-gateway/test/` (13.4) |
 | several real services together | `test/system/` |
 
-Two things follow from "as a process". It boots the build, so
-`npm run test:contract` builds first — a source edit tested against the
-previous build passes for the wrong reason. And it has no handle inside the
-gateway: a peer is programmed by answering its RPC, never by
-`overrideProvider`, and an assertion about an outgoing call reads the peer's
-**recording** of the request and its metadata.
+Two things follow from "as a process". It boots the build, so `npm run test:contract` builds first — a source edit tested against the previous build passes for the wrong reason. And it has no handle inside the gateway: a peer is programmed by answering its RPC, never by `overrideProvider`, and an assertion about an outgoing call reads the peer's **recording** of the request and its metadata.
 
-**A cookie is asserted as an attribute set, never as a header string.**
-`parseSetCookie` in `client.ts` is what a cookie row reads: the name, the
-value and the attributes a value we authored — `Max-Age`, `Path`, `HttpOnly`,
-`Secure` — exactly, `SameSite`'s casing loosely, and attribute order and the
-`Expires` date not at all. Those three are the serializer's to choose, so a
-row that pins them pins the library rather than the contract. A clear is the semantic
-form: empty value **and** (`Max-Age=0` **or** a past `Expires`) **and** the
-`Path`, `HttpOnly` and `SameSite` it was set with, since a browser only
-replaces a cookie whose path matches.
+**A cookie is asserted as an attribute set, never as a header string.** `parseSetCookie` in `client.ts` is what a cookie row reads: the name, the value and the attributes a value we authored — `Max-Age`, `Path`, `HttpOnly`, `Secure` — exactly, `SameSite`'s casing loosely, and attribute order and the `Expires` date not at all. Those three are the serializer's to choose, so a row that pins them pins the library rather than the contract. A clear is the semantic form: empty value **and** (`Max-Age=0` **or** a past `Expires`) **and** the `Path`, `HttpOnly` and `SameSite` it was set with, since a browser only replaces a cookie whose path matches.
 
 **A cached lookup hides its own absence from any row that does not use a cold
-key.** The lifecycle gate's status read is cached in Redis for 30 seconds, so a
-row reusing an organization id another suite has already touched cannot tell
-whether the gateway asked at all: a gateway with no gate would pass every such
-row that programs the peer's answer. A row that means to prove a lookup happens needs an id nothing else has
-warmed, and an assertion that the peer was called.
+key.** The lifecycle gate's status read is cached in Redis for 30 seconds, so a row reusing an organization id another suite has already touched cannot tell whether the gateway asked at all: a gateway with no gate would pass every such row that programs the peer's answer. A row that means to prove a lookup happens needs an id nothing else has warmed, and an assertion that the peer was called.
 
-**A row that sends a valid request cannot see a guard that runs late.** Every
-contract row sends an otherwise-valid call, so an ordering defect — a body
-validated before the session is checked, a permission refused after the body is
-read — is invisible to all of them. The complement is a sweep: **send an invalid
+**A row that sends a valid request cannot see a guard that runs late.** Every contract row sends an otherwise-valid call, so an ordering defect — a body validated before the session is checked, a permission refused after the body is read — is invisible to all of them. The complement is a sweep: **send an invalid
 request as the weakest caller a route allows, to every route, and require the
-refusal to be the guard's** — the 401 or 403, never the body's 400. Run it with a fresh subject and a fresh tenant per call — a cached
-tenant status or a spent quota decides the answer otherwise, and the sweep
-measures the cache instead of the route.
+refusal to be the guard's** — the 401 or 403, never the body's 400. Run it with a fresh subject and a fresh tenant per call — a cached tenant status or a spent quota decides the answer otherwise, and the sweep measures the cache instead of the route.
 
 **State a row writes is shared by every suite that reads it — and so is state
-it spends.** Not just cache keys but the values in them, and not just values
-but quota. A row that writes `FROZEN` into the shared status cache changes what
-later suites see; two rows sharing a fixture id share its cached entity; and a
-row acting as a user that other suites also act as spends that user's rate
-limit, so a full run fails where a subset passes. **A fresh subject per row**
-is the fix for all three. Where a limit is keyed by address rather than
-subject, a row cannot vary it — say so in the spec's header rather than
-leaving the dependence unstated.
+it spends.** Not just cache keys but the values in them, and not just values but quota. A row that writes `FROZEN` into the shared status cache changes what later suites see; two rows sharing a fixture id share its cached entity; and a row acting as a user that other suites also act as spends that user's rate limit, so a full run fails where a subset passes. **A fresh subject per row** is the fix for all three. Where a limit is keyed by address rather than subject, a row cannot vary it — say so in the spec's header rather than leaving the dependence unstated.
 
-**A row declares the API tag it exercises**, and
-`declared-tags.contract-spec.ts` proves every published API has one.
+**A row declares the API tag it exercises**, and `declared-tags.contract-spec.ts` proves every published API has one.
 
-**A wire behaviour belongs in a row here**, not only in the in-process e2e
-suite: this suite reads the gateway the way a client does, from outside the
-process.
+**A wire behavior belongs in a row here**, not only in the in-process e2e suite: this suite reads the gateway the way a client does, from outside the process.
 
 ### 13.5 What never gets mocked, and what always does
 
@@ -934,12 +900,11 @@ Before writing one, ask **what the property actually is**:
 | Has no runtime expression at all | **The scan is the only guard.** |
 | Has a runtime expression; the scan stands in for a test | **Incomplete — write the test and drop the scan.** |
 
-**The first row is the common case here, and the one where the proxy creeps in:** it is easy to pick the instance, write a scan for it, and end up with neither guard. `limit-comparison.spec.ts` is the clean example — *"this site refuses a `NaN` limit"* is testable at any one of seven call sites, while *"every site, including the one added next year"* is not testable at all. Write
-both; they guard different things.
+**The first row is the common case here, and the one where the proxy creeps in:** it is easy to pick the instance, write a scan for it, and end up with neither guard. `limit-comparison.spec.ts` is the clean example — *"this site refuses a `NaN` limit"* is testable at any one of seven call sites, while *"every site, including the one added next year"* is not testable at all. Write both; they guard different things.
 
 **The second row is why scans exist.** `FREE_TIER_ENTITLEMENTS` referencing `MAX_DOCUMENTS_PER_TENANT` rather than the literal `100_000` has **no runtime expression** — measured, the two are indistinguishable until the constant moves, which is the moment nobody is looking. Same for *"the mapper branch was deleted"*: both arrangements put identical bytes on the wire. No test can be written that fails today, so the scan is not scaffolding — it is the guard.
 
-**The third row is the ceiling.** Measured: `if (false && days > maxRangeDays)` still matches a source pattern looking for that comparison. A scan cannot see that the text does not run, so a behavioural property guarded only by a scan is guarded only in appearance. `analytics-window.spec.ts` moved OUT of this row when the two windows were unified: sharing `parseAnalyticsRange` made *"both windows resolve identically"* true by construction, and what was left to guard — *"neither service has grown a local copy back"* — has no runtime expression. The replacement is better because the property changed underneath it.
+**The third row is the ceiling.** Measured: `if (false && days > maxRangeDays)` still matches a source pattern looking for that comparison. A scan cannot see that the text does not run, so a behavioral property guarded only by a scan is guarded only in appearance. `analytics-window.spec.ts` moved OUT of this row when the two windows were unified: sharing `parseAnalyticsRange` made *"both windows resolve identically"* true by construction, and what was left to guard — *"neither service has grown a local copy back"* — has no runtime expression. The replacement is better because the property changed underneath it.
 
 **Every scan MUST carry its own vacuity guards**, because the failure mode of a scan is silence:
 
@@ -948,13 +913,13 @@ both; they guard different things.
 
 ---
 
-### 13.9 Verify a mechanism at the mechanism, not at its neighbour
+### 13.9 Verify a mechanism at the mechanism, not at its neighbor
 
-A comment describes **its own half of a boundary** and is silent about the half that produces the behaviour. That is not carelessness — it follows from the architecture — which is why reading one side carefully still gets the mechanism wrong. Four examples, all found by review rather than by tests:
+A comment describes **its own half of a boundary** and is silent about the half that produces the behavior. That is not carelessness — it follows from the architecture — which is why reading one side carefully still gets the mechanism wrong. Four examples, all found by review rather than by tests:
 
 | Claim, read from one side | What the other side did |
 | :--- | :--- |
-| a lazy initializer is memoised | it assigns **only on success**, so a failed load retries every call |
+| a lazy initializer is memoized | it assigns **only on success**, so a failed load retries every call |
 | the inbound-mail relay "reports rather than retries" a 401 | it `throw`s, and throwing is what made its host retry |
 | the at-cap path skips fusion | `reciprocal_rank_fusion` is called on **both** branches |
 | a page that parsed is a page that indexed | the chunker drops it again at a **second, smaller** bar |
@@ -962,7 +927,7 @@ A comment describes **its own half of a boundary** and is silent about the half 
 Two rules follow, and they are cheap:
 
 - **Read the component you are not currently thinking about.** The mechanism usually lives at the boundary between two of them.
-- **Follow the failing path, not the happy one.** A lazy initializer *looks* memoised because on success it is; a boot-time check *looks* once-per-process because on success it is; an error branch is unreachable when nothing is wrong. The failing path is also where the reader ends up — nobody consults a flow document or a docblock when things are working.
+- **Follow the failing path, not the happy one.** A lazy initializer *looks* memoized because on success it is; a boot-time check *looks* once-per-process because on success it is; an error branch is unreachable when nothing is wrong. The failing path is also where the reader ends up — nobody consults a flow document or a docblock when things are working.
 
 **This is a different failure from the counting rule** (strip comments before counting anything over source, §13.8). That one catches a miscount; this one catches a correct count of the wrong thing.
 
@@ -989,11 +954,7 @@ npm run test:e2e         # the suites for the services you touched
 
 `npm run check` runs `lint`, `lint:py`, `format:check`, `typecheck` and `typecheck:py` in one command — convenient, but in a different order and without the tests, so it does not replace the list above.
 
-`openapi:check` runs the turbo build itself: the export reads the BUILT
-gateway and the libraries' own `dist/`, and a stale build cannot be told from
-a fresh one by mtime, so the build is part of the command rather than a step
-to remember. When it reports drift, `npm run openapi:export` is the fix and
-the resulting diff belongs in the PR.
+`openapi:check` runs the turbo build itself: the export reads the BUILT gateway and the libraries' own `dist/`, and a stale build cannot be told from a fresh one by mtime, so the build is part of the command rather than a step to remember. When it reports drift, `npm run openapi:export` is the fix and the resulting diff belongs in the PR.
 
 Two failure modes this ordering exists to prevent:
 
@@ -1047,13 +1008,13 @@ Two failure modes this ordering exists to prevent:
 - [ ] Handler returns raw data; message via `@ResponseMessage` or `res.locals`.
 - [ ] DTOs cover every accepted field (`forbidNonWhitelisted` 400s otherwise).
 - [ ] Request DTOs live in `<entity>.dto.ts`, response DTOs in `<entity>-response.dto.ts`, and every response class ends `ResponseDto` (§12.1).
-- [ ] A `?` dropped in favour of a default carries `@ApiPropertyOptional()`, the default satisfies the field's own validators, and the proto field it feeds is **not** `optional` (§5.2).
+- [ ] A `?` dropped in favor of a default carries `@ApiPropertyOptional()`, the default satisfies the field's own validators, and the proto field it feeds is **not** `optional` (§5.2).
 - [ ] List endpoint extends `SearchPaginationDto` and returns `PaginationResponseDto<T>`.
 - [ ] New env var added to the Joi schema **and** `env.example`.
 - [ ] New permission code added to `PERMISSION_CODES` + `PERMISSION_NAMES` + role grants + [api-endpoints-plan.md §9](./api-endpoints-plan.md).
 - [ ] Route, DTO or Swagger decorator changed → `npm run openapi:export`, and the diff on `docs/reference/openapi.json` is in the PR. CI's `build` job runs `openapi:check` and fails on drift.
 - [ ] Endpoint documented in [api-endpoints-plan.md](./api-endpoints-plan.md); schema change reflected in [rdm-spec.md](./rdm-spec.md) — **columns, types, nullability, defaults and the enum's full value list.** A widened enum whose doc still lists the old members is the most common drift and the least visible.
-- [ ] New cross-service behaviour — an ordering constraint, a dial-out direction, a consistency sweep — recorded in [reference/sys-flows.md](./reference/sys-flows.md). Anything visible inside one service does **not** go there.
+- [ ] New cross-service behavior — an ordering constraint, a dial-out direction, a consistency sweep — recorded in [reference/sys-flows.md](./reference/sys-flows.md). Anything visible inside one service does **not** go there.
 - [ ] `npm run lint` clean.
 
 ### Docs & comments

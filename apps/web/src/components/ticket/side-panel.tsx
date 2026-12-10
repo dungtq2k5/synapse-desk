@@ -22,7 +22,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useViewer } from '@/hooks/use-viewer';
-import { absoluteTime } from '@/lib/format';
+import { absoluteTime } from '@synapsedesk/client-logic';
 import { historyTimeline, type HistoryEvent } from '@/lib/history';
 import { AiPanel } from './ai-panel';
 import { Failed } from './panel-failed';

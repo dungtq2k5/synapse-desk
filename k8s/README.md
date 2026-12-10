@@ -119,7 +119,7 @@ npx prisma migrate resolve --rolled-back 0_init
 npx prisma migrate resolve --applied 0_init
 ```
 
-Getting this backwards is how a schema and its history stop agreeing — and nothing detects that afterwards, because both halves individually look fine. If the migration is not obviously all-or-nothing, read its SQL against the live catalogue before choosing.
+Getting this backwards is how a schema and its history stop agreeing — and nothing detects that afterwards, because both halves individually look fine. If the migration is not obviously all-or-nothing, read its SQL against the live catalog before choosing.
 
 **3. Rolling back is a code rollback, and only a code rollback.** Prisma generates no down-migrations. `kubectl rollout undo` restores a pod spec — which restores a real image because the tag is a commit sha rather than `:latest` — and the schema stays where it is. That is safe only while every previous image's expectations are a subset of the current schema, which is what [ADR 0044](../docs/decisions/0044-expand-and-contract-never-in-one-release.md) requires of every migration. Undoing a schema change is a new forward migration, written by hand.
 

@@ -48,13 +48,13 @@ A Turborepo monorepo in three parts: `apps/` holds the clients, `services/` hold
 | [`storage-service`](services/storage-service/) | `50253` | gRPC | Presigned upload/download against Firebase Storage |
 | [`ingestion-service`](services/ingestion-service/) | `5004` | gRPC | Documents, parsing, OCR, chunking, embedding, quotas |
 | [`notification-service`](services/notification-service/) | `5005` | gRPC | Email, SMS, push, in-app, webhooks |
-| [`rag-service`](services/rag-service/) | `50255` | gRPC | Python. Retrieval, reranking, generation, injection defence |
+| [`rag-service`](services/rag-service/) | `50255` | gRPC | Python. Retrieval, reranking, generation, injection defense |
 
 | Also | What it is |
 | :--- | :--- |
 | [`packages/api-client`](packages/api-client/) | Browser-safe: the web's REST client, **generated** from `docs/reference/openapi.json` by Orval, and its fetcher |
 | [`packages/contracts`](packages/contracts/) | Browser-safe: event names and shapes, enum values, limits, permission codes |
-| [`packages/core`](packages/core/) | Browser-safe pure functions: email normalisation, masking, limit comparison, job staleness |
+| [`packages/core`](packages/core/) | Browser-safe pure functions: email normalization, masking, limit comparison, job staleness |
 | [`packages/nest-common`](packages/nest-common/) | Server code the Node services share: NATS and JetStream, publishers, tenant scope, the SSRF guard |
 | [`packages/grpc-proto`](packages/grpc-proto/) | The `.proto` files and their generated types |
 | [`packages/testing`](packages/testing/) | Helpers the test suites share; never shipped |
@@ -248,7 +248,7 @@ On first boot auth-service seeds itself (`SEED_ON_BOOTSTRAP = true`): permission
 | Liveness / readiness / version | `/health`, `/health/ready`, `/version` — outside the prefix, because an orchestrator cannot negotiate an API version |
 | Prometheus metrics | `http://127.0.0.1:9464/metrics` |
 
-### 9. Optional: billing catalogue and demo data
+### 9. Optional: billing catalog and demo data
 
 Both are dry-run by default and print exactly what they would write.
 
@@ -270,7 +270,7 @@ Two things only `--apply` does, and the portal depends on the first: it creates 
 `apps/web` is a **renderer, not a backend** ([ADR 0047](docs/decisions/0047-the-web-server-is-a-renderer.md)). Its server renders pages by forwarding the browser's own cookies to the gateway's public API, with `cache: 'no-store'` on every call. It never refreshes a token, never calls a service directly, and never decides who may see what. When the gateway answers 401 during server rendering, the page renders without its data, and the browser fetches, refreshes once and retries.
 
 - **REST by default.** The client is generated: `npm run generate` writes `packages/api-client/src/generated/` from the committed `docs/reference/openapi.json`, so a breaking change to the document fails the web's typecheck. GraphQL is used only where REST can't serve a screen, and no screen needs it yet.
-- **Design tokens** come from Figma as W3C design-token JSON, committed under `apps/web/design-tokens/`. Style Dictionary turns them into CSS variables (`npm run tokens -w @synapsedesk/web`, run by `dev`, `build` and `typecheck`). Components use semantic tokens only. A guard fails on a colour literal or a Tailwind palette class.
+- **Design tokens** come from Figma as W3C design-token JSON, committed in `packages/design-tokens/` (`@synapsedesk/design-tokens`), shared by the web and the mobile app. Style Dictionary turns them into CSS variables (`npm run tokens -w @synapsedesk/web`, run by `dev`, `build` and `typecheck`). Components use semantic tokens only. A guard fails on a color literal or a Tailwind palette class.
 - **Components** are shadcn/ui, copied into `apps/web/src/components/ui/` and ours to change.
 - **Realtime:** one Socket.IO client per tab, on the gateway's `/ws` namespace, through `/socket.io`.
 - **Security headers:** `src/proxy.ts` sets a per-request nonce and the Content-Security-Policy. It does nothing else, and in particular nothing about who is signed in.
@@ -280,7 +280,7 @@ In the cluster the Ingress sends `/api`, `/graphql` and `/socket.io` to the gate
 ## Running the tests
 
 ```sh
-npm test                 # unit, every workspace, in two halves: the web, then the rest
+npm test                 # unit, every workspace, in three halves: the web, the mobile app, then the rest
 npm run test:py          # pytest, rag-service
 npm run check            # lint, lint:py, format:check, typecheck, typecheck:py
 ```

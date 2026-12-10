@@ -220,7 +220,7 @@ export interface ListUsersRequest {
   isLocked?:
     | boolean
     | undefined;
-  /** Honoured only when the caller holds user.delete -- checked at the gateway. */
+  /** Honored only when the caller holds user.delete -- checked at the gateway. */
   includeDeleted: boolean;
 }
 
@@ -289,7 +289,7 @@ export interface LockUserRequest {
    */
   reason: string;
   /**
-   * *Absent means INDEFINITE** -- the existing behaviour, unchanged. Supplied, it must be in the FUTURE: a past value would lock and
+   * *Absent means INDEFINITE** -- the existing behavior, unchanged. Supplied, it must be in the FUTURE: a past value would lock and
    * instantly unlock, which the database accepts and nobody understands. The
    * gateway rejects that; this service re-checks, because the gateway is not
    * the only possible caller.
@@ -342,6 +342,13 @@ export interface PresignAvatarUploadResponse {
     | undefined;
   /** storage-service's PresignUploadResponse.upload_method, relayed. */
   uploadMethod: string;
+  /** storage-service's PresignUploadResponse.upload_headers, relayed. */
+  uploadHeaders: { [key: string]: string };
+}
+
+export interface PresignAvatarUploadResponse_UploadHeadersEntry {
+  key: string;
+  value: string;
 }
 
 export interface ConfirmAvatarUploadRequest {

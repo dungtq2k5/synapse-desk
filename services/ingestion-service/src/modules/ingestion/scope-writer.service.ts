@@ -148,7 +148,7 @@ export class ScopeWriterService {
   /**
    * Chunk rows whose scope disagrees with their parent `documents` row.
    *
-   * Denormalisation's own failure mode: the fan-out missed a row and retrieval
+   * Denormalization's own failure mode: the fan-out missed a row and retrieval
    * is now serving a stale boundary. Nothing errors — the query simply returns
    * different results from the list view, and only a comparison finds it.
    */

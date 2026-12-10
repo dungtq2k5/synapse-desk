@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
-import { CallerContext, NotificationReadPayload } from '@synapsedesk/contracts';
+import {
+  CallerContext,
+  NotificationReadPayload,
+  NotificationStateChange,
+} from '@synapsedesk/contracts';
 import { requireActor, requireTenant } from '@synapsedesk/nest-common';
 import {
   ListNotificationsRequest,
@@ -165,7 +169,7 @@ export class FeedService {
    * The resource form is what makes this feature usable rather than annoying:
    * opening ticket #1042 clears all twelve of its notifications in one call
    * instead of leaving the user to dismiss them one at a time, which is the
-   * behaviour that trains people to ignore the badge entirely.
+   * behavior that trains people to ignore the badge entirely.
    */
   async markManyRead(
     request: MarkReadRequest,
@@ -235,7 +239,7 @@ export class FeedService {
   private async applyState(
     id: string,
     context: CallerContext,
-    change: 'read' | 'archived',
+    change: NotificationStateChange,
   ): Promise<MarkReadResponse> {
     const recipientId = requireActor(context);
 
@@ -270,7 +274,7 @@ export class FeedService {
     recipientId: string,
     updated: number,
     notificationIds: string[],
-    change: 'read' | 'archived',
+    change: NotificationStateChange,
   ): Promise<MarkReadResponse> {
     const { count: unreadCount, countedAt } = await this.countUnread(context);
 

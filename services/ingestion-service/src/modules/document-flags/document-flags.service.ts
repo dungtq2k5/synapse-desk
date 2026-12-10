@@ -112,7 +112,7 @@ export class DocumentFlagsService {
   /**
    * Removes a flag row outright.
    *
-   * **For a row that should not exist** — a bad detector run, a test artefact.
+   * **For a row that should not exist** — a bad detector run, a test artifact.
    * It is not how a finding is made to go away: deleting the row also deletes
    * the exclusion `raise()` reads, so for a SWEPT type (`UNRETRIEVED`,
    * `UNCITED`) the next detection cycle raises it again. `PAGES_NOT_INDEXED`

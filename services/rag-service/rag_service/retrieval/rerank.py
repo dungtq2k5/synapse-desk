@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 class Reranker(Protocol):
     """The capability, as a protocol so tests can substitute it.
 
-    A substitute must honour the contract completely: return the SAME chunks,
+    A substitute must honor the contract completely: return the SAME chunks,
     reordered, never a subset. A reranker that dropped candidates would silently
     change what "nothing above threshold" means, and that phrase is the
     difference between an answer and an escalation.
@@ -115,7 +115,7 @@ def apply_rerank(
 
     Per `reranking.md`: reordering five candidates when five are being kept
     changes nothing about which chunks reach the prompt, so the cross-encoder
-    pass is pure cost. The skip is not an optimisation detail — for a
+    pass is pure cost. The skip is not an optimization detail — for a
     narrow-department user, whose pool is legitimately small, it is the common
     case rather than the edge one.
     """

@@ -4,6 +4,9 @@ import type {
   TenantPlanPriceResponseDto,
   TenantPlanResponseDto,
 } from '@synapsedesk/api-client';
+import { type AiModelTier } from '@synapsedesk/contracts';
+import { TIER_WORDS, tierOf, tierWords } from './tier';
+import { GIB, gb, mb } from './bytes';
 
 /**
  * Billing's words and numbers (design 09): prices in the reader's locale, a
@@ -13,16 +16,13 @@ import type {
 
 export type Interval = 'month' | 'year';
 
-const GIB = 1024 ** 3;
-const MIB = 1024 ** 2;
-
 /** A plan's grants, as Free has them too (four) or a sold plan does (seven). */
 export type Grants = {
   name: string;
   maxAgentSeats: number;
   maxStorageBytes: number;
   monthlyAiTokenBudget: number;
-  aiModelTier: string | null;
+  aiModelTier: AiModelTier | null;
   /** Absent on Free: it isn't sold, so its document limits aren't drawn. */
   maxDocumentBytes?: number;
   maxAttachmentBytes?: number;
@@ -57,8 +57,6 @@ export function aiMoney(micros: number, locale?: string): string {
 }
 
 const count = (n: number, locale?: string) => n.toLocaleString(locale);
-const gb = (bytes: number) => `${Number((bytes / GIB).toFixed(1))} GB`;
-const mb = (bytes: number) => `${Number((bytes / MIB).toFixed(1))} MB`;
 
 /** "per month" / "per year". */
 export function per(interval: string): string {
@@ -91,7 +89,7 @@ export function grantLines(grants: Grants, locale?: string): string[] {
     `${count(grants.maxAgentSeats, locale)} seats`,
     `${gb(grants.maxStorageBytes)} of document storage`,
     `${aiMoney(grants.monthlyAiTokenBudget, locale)} of AI use a month`,
-    grants.aiModelTier === 'QUALITY' ? 'Quality AI model' : 'Fast AI model',
+    `${tierWords(grants.aiModelTier)} AI model`,
   ];
   if (
     grants.maxDocumentBytes === undefined ||
@@ -112,7 +110,7 @@ export function grantLines(grants: Grants, locale?: string): string[] {
 /** Which way a grant moves against the plan held now. */
 export type Direction = 'more' | 'less' | 'same';
 
-const MODEL_RANK: Record<string, number> = { FAST: 0, QUALITY: 1 };
+const MODEL_RANK: Record<AiModelTier, number> = { FAST: 0, QUALITY: 1 };
 
 /**
  * Each grant's direction against the current plan, line for line with
@@ -131,8 +129,8 @@ export function directions(plan: Grants, current: Grants): Direction[] {
     compare(plan.maxStorageBytes, current.maxStorageBytes),
     compare(plan.monthlyAiTokenBudget, current.monthlyAiTokenBudget),
     compare(
-      MODEL_RANK[plan.aiModelTier ?? 'FAST'],
-      MODEL_RANK[current.aiModelTier ?? 'FAST'],
+      MODEL_RANK[tierOf(plan.aiModelTier)],
+      MODEL_RANK[tierOf(current.aiModelTier)],
     ),
   ];
   if (plan.maxDocumentBytes === undefined) return lines;
@@ -208,9 +206,9 @@ export function comparison(
   );
   add(
     'AI model',
-    MODEL_RANK[from.aiModelTier ?? 'FAST'],
-    MODEL_RANK[to.aiModelTier ?? 'FAST'],
-    (n) => (n === 1 ? 'Quality' : 'Fast'),
+    MODEL_RANK[tierOf(from.aiModelTier)],
+    MODEL_RANK[tierOf(to.aiModelTier)],
+    (n) => (n === MODEL_RANK.QUALITY ? TIER_WORDS.QUALITY : TIER_WORDS.FAST),
   );
   add('Largest document', from.maxDocumentBytes, to.maxDocumentBytes, mb);
   add('Documents', from.maxDocumentUploads, to.maxDocumentUploads, (n) =>

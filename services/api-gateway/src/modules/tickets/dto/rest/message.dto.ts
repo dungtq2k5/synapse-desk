@@ -1,5 +1,5 @@
 import { MARKDOWN_FIELD_CONTRACT } from '../../../../common/config/markdown-contract.config';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -23,12 +23,25 @@ import {
   MAX_MESSAGE_CONTENT_LENGTH,
   MAX_OBJECT_PATH_LENGTH,
   type AllowedAttachmentMimeType,
+  TICKET_MESSAGE_SORTABLE_FIELDS,
+  type TicketMessageSortableField,
+  DEFAULT_SEARCH,
 } from '@synapsedesk/contracts';
 import { trimIfString } from '@synapsedesk/core';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
 
-export class ListMessagesQueryDto extends SearchPaginationDto {}
+export class ListMessagesQueryDto extends OmitType(SearchPaginationDto, [
+  'sortBy',
+] as const) {
+  @OptionalNonNull()
+  @IsString()
+  @IsIn(TICKET_MESSAGE_SORTABLE_FIELDS)
+  // The plugin derives `required` from TypeScript optionality, so a defaulted
+  // field needs this to be documented as optional.
+  @ApiPropertyOptional()
+  readonly sortBy: TicketMessageSortableField = DEFAULT_SEARCH.SORT_BY;
+}
 
 export class CreateMessageDto {
   @IsString()
@@ -53,7 +66,7 @@ export class CreateMessageDto {
    *
    * Two writes, never one: the draft can fail without losing what the human
    * typed. Today it always fails — `rag-service` does not exist — and the
-   * caller's own message still commits, which is exactly the behaviour that
+   * caller's own message still commits, which is exactly the behavior that
    * has to survive Domain C shipping.
    */
   @OptionalNonNull()
@@ -171,10 +184,12 @@ export class UploadAttachmentDto {
   readonly mimeType!: AllowedAttachmentMimeType;
 
   /**
-   * Declared by the client and therefore not trustworthy on its own — the real
-   * enforcement is the signed URL's own size constraint. Checking it here still
-   * earns its place: it turns "upload 2 GB, then be refused" into an immediate
-   * refusal, and it documents the cap in the API contract.
+   * Declared by the client, and held to twice downstream: a real bucket's
+   * signed URL carries it as `x-goog-content-length-range`, so Google refuses
+   * a larger body before storing it, and storage-service's confirm deletes
+   * and refuses an object larger than declared (the emulator's path too).
+   * Checking it here turns "upload 2 GB, then be refused" into an immediate
+   * refusal, and documents the cap in the API contract.
    */
   @IsInt()
   @Min(1)

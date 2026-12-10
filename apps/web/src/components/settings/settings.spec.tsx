@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { roleDescription } from '@/lib/administration';
-import { logTime } from '@/lib/format';
+import { logTime, absoluteTime } from '@synapsedesk/client-logic';
 import { fail, ok, stubApi } from '@/test/api';
 import { changes, rangeBounds, rangeLabel } from './audit/audit-view';
 import { DepartmentView } from './departments/department-view';
@@ -129,11 +129,11 @@ describe('the words', () => {
 
   it('writes a log time by day', () => {
     const now = new Date('2026-10-18T15:00:00Z');
-    expect(logTime('2026-10-18T14:20:00Z', now, 'UTC')).toBe('Today, 14:20');
+    expect(logTime('2026-10-18T14:20:00Z', now, 'UTC')).toBe('Today, 2:20 PM');
     expect(logTime('2026-10-17T18:02:00Z', now, 'UTC')).toBe(
-      'Yesterday, 18:02',
+      'Yesterday, 6:02 PM',
     );
-    expect(logTime('2026-10-15T08:40:00Z', now, 'UTC')).toBe('15 Oct, 08:40');
+    expect(logTime('2026-10-15T08:40:00Z', now, 'UTC')).toBe('Oct 15, 8:40 AM');
   });
 
   it('turns a preset into its first and last moment', () => {
@@ -142,8 +142,15 @@ describe('the words', () => {
     expect(rangeBounds('week', now).from).toEqual(new Date(2026, 9, 12));
     expect(rangeBounds('month', now).from).toEqual(new Date(2026, 8, 19));
     expect(rangeBounds('year', now).from).toEqual(new Date(2026, 0, 1));
+    // The platform's range format: shared parts once, thin spaces at the dash.
     expect(rangeLabel(new Date(2026, 9, 1), new Date(2026, 9, 18))).toBe(
-      '1 Oct – 18 Oct 2026',
+      'Oct 1\u2009–\u200918, 2026',
+    );
+    expect(rangeLabel(new Date(2026, 8, 28), new Date(2026, 9, 4))).toBe(
+      'Sep 28\u2009–\u2009Oct 4, 2026',
+    );
+    expect(rangeLabel(new Date(2025, 11, 20), new Date(2026, 0, 4))).toBe(
+      'Dec 20, 2025\u2009–\u2009Jan 4, 2026',
     );
   });
 
@@ -151,13 +158,37 @@ describe('the words', () => {
     expect(
       changes({
         before: { locked: false },
-        after: { locked: true, lockedUntil: '21 Oct' },
+        after: { locked: true, lockedUntil: 'Oct 21' },
         reason: 'Stolen',
       }),
     ).toEqual([
       { field: 'Locked', before: 'No', after: 'Yes' },
-      { field: 'Locked until', before: '—', after: '21 Oct' },
+      { field: 'Locked until', before: '—', after: 'Oct 21' },
       { field: 'Reason', before: '—', after: 'Stolen' },
+    ]);
+    // A moment the service recorded is written as a person reads one.
+    expect(
+      changes({
+        before: { lockedUntil: null },
+        after: { lockedUntil: '2026-10-21T09:00:00.000Z' },
+      }),
+    ).toEqual([
+      {
+        field: 'Locked until',
+        before: '—',
+        after: absoluteTime('2026-10-21T09:00:00.000Z'),
+      },
+    ]);
+    // Only an ISO instant under a key that names a moment: a word under such a
+    // key, or an ISO-looking string under another key, is left as written.
+    expect(
+      changes({
+        before: { expiresAt: null, note: null },
+        after: { expiresAt: 'never', note: '2026-10-21T09:00:00.000Z' },
+      }),
+    ).toEqual([
+      { field: 'Expires at', before: '—', after: 'never' },
+      { field: 'Note', before: '—', after: '2026-10-21T09:00:00.000Z' },
     ]);
     expect(changes(null)).toEqual([]);
   });

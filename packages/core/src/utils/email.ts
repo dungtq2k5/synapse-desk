@@ -1,18 +1,9 @@
 /** @file Email normalization and the parts an address is read apart into. */
 
-/**
- * The single normalization applied to every address before it is stored or
- * compared (RDM).
- *
- * Shared rather than per-service because the partial unique index
- * `users_org_email_key` is byte-exact: if register lower-cases and invite does
- * not, `John@acme.com` and `john@acme.com` become two accounts in one tenant
- * and the index never notices. Apply at EVERY entry point — register, login,
- * invite, forgot-password, OAuth, seed.
- */
-export function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
+import { normalizeEmail } from '@synapsedesk/contracts';
+
+/** Declared in contracts so the web and the app share it; re-exported for Node callers. */
+export { normalizeEmail };
 
 export function extractEmailDomain(email: string): string | null {
   if (!email) return null;
@@ -61,5 +52,5 @@ export function extractEmailLocalPart(email: string): string | null {
 export function extractEmailAddress(value: string): string {
   const angled = /<([^>]+)>/.exec(value); // NOSONAR
 
-  return (angled?.[1] ?? value).trim().toLowerCase();
+  return normalizeEmail(angled?.[1] ?? value);
 }

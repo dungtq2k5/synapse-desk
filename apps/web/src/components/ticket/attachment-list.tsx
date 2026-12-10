@@ -9,7 +9,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useState, type DragEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { fileSize } from '@/lib/format';
+import { fileSize } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import type { Attachment } from './use-attachments';
 

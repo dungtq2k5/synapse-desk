@@ -17,7 +17,7 @@ import {
   UserSummary,
   UserSummaryResponse,
 } from '@synapsedesk/grpc-proto';
-import { PermissionCode } from '@synapsedesk/contracts';
+import { isPermissionCode } from '@synapsedesk/contracts';
 import { PaginationResponseDto } from '../../common/dto/rest/pagination-response.dto';
 import { toPaginationMetaDataResponseDto } from '../../common/mappers/pagination.mapper';
 import { PresignAvatarResponseDto } from './dto/rest/avatar-response.dto';
@@ -185,7 +185,7 @@ export function toLockUserRequest(
  * Converts a `GetCurrentUserResponse` off the wire into its REST DTO.
  *
  * `permissionCodes` is narrowed here: the proto declares `repeated string`, and
- * the codes come from our own seeded catalogue rather than from user input.
+ * the codes come from our own seeded catalog rather than from user input.
  *
  * @throws Error if the response carries no user, which the proto requires.
  */
@@ -194,7 +194,7 @@ export function toCurrentUserResponseDto(
 ): CurrentUserResponseDto {
   return {
     user: toUserResponseDto(requireField(response.user, 'user')),
-    permissionCodes: response.permissionCodes as PermissionCode[],
+    permissionCodes: response.permissionCodes.filter(isPermissionCode),
     departmentIds: response.departmentIds,
     hasPassword: response.hasPassword,
     organizationStatus: fromProtoOrgStatus(response.organizationStatus),
@@ -224,6 +224,7 @@ export function toPresignAvatarResponseDto(
   return {
     uploadUrl: response.uploadUrl,
     uploadMethod: uploadMethodOf(response.uploadMethod),
+    uploadHeaders: response.uploadHeaders,
     objectPath: response.objectPath,
     expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
   };

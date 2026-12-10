@@ -303,7 +303,7 @@ class TestVerdictParsing:
         assert "Missing the carryover limit." in prompt
         # The sources are REPEATED. Each pass is an independent call with no
         # shared state, so a refine prompt without them asks the model to
-        # improve a text from general knowledge — the behaviour the grounding rule forbids,
+        # improve a text from general knowledge — the behavior the grounding rule forbids,
         # arriving through the quality mechanism.
         assert "Policy text number 1." in prompt
 

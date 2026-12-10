@@ -28,13 +28,19 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { absoluteTime, andList, clockTime, fileSize } from '@/lib/format';
-import type { LiveAnswer, Notice, PendingSend } from '@/lib/thread';
+import {
+  absoluteTime,
+  andList,
+  clockTime,
+  fileSize,
+  type LiveAnswer,
+  type Notice,
+  type PendingSend,
+  ANSWER_FOOTER,
+  type Perspective,
+} from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-
-/** Who is reading: decides each footer's wording and the "Ask a person" offer. */
-export type Perspective = 'agent' | 'requester' | 'requester-escalated';
 
 /** Left for everyone else, right for mine; capped at a readable width. */
 function Side({ mine, children }: { mine: boolean; children: ReactNode }) {
@@ -330,38 +336,6 @@ function AiFrame({
   );
 }
 
-/** The footer copy per status and perspective. */
-const FOOTER: Record<
-  'DOC_MISSING' | 'REFUSED' | 'failed' | 'stopped',
-  Record<Perspective, string>
-> = {
-  DOC_MISSING: {
-    requester:
-      'Not what you needed? A person from the support team can take over.',
-    'requester-escalated':
-      'The support team has your question and will reply here.',
-    agent: 'No answer in the documents.',
-  },
-  REFUSED: {
-    requester: 'You can rephrase your message, or ask a person to take over.',
-    'requester-escalated':
-      'You can rephrase your message. The support team will reply here too.',
-    agent: 'Not answered: refused as written.',
-  },
-  failed: {
-    requester:
-      'The answer stopped before it finished. Ask again, or ask a person to take over.',
-    'requester-escalated':
-      'The answer stopped before it finished. The support team will reply here.',
-    agent: 'The answer stopped before it finished.',
-  },
-  stopped: {
-    requester: 'Answer stopped. Ask again, or ask a person to take over.',
-    'requester-escalated': 'Answer stopped. The support team will reply here.',
-    agent: 'Stopped by the requester.',
-  },
-};
-
 function Footer({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <p className="flex items-start gap-2 text-xs [&_svg]:mt-0.5 [&_svg]:size-3.5 [&_svg]:shrink-0">
@@ -414,12 +388,12 @@ export function AiMessage({
       {!message.redactedAt && feedback}
       {status === 'DOC_MISSING' && (
         <Footer icon={<SearchXIcon aria-hidden />}>
-          {FOOTER.DOC_MISSING[perspective]}
+          {ANSWER_FOOTER.DOC_MISSING[perspective]}
         </Footer>
       )}
       {status === 'REFUSED' && (
         <Footer icon={<CircleAlertIcon aria-hidden />}>
-          {FOOTER.REFUSED[perspective]}
+          {ANSWER_FOOTER.REFUSED[perspective]}
         </Footer>
       )}
       {askAPerson}
@@ -460,12 +434,12 @@ export function LiveAnswerEntry({
       )}
       {answer.state === 'failed' && (
         <Footer icon={<CircleAlertIcon aria-hidden />}>
-          {FOOTER.failed[perspective]}
+          {ANSWER_FOOTER.failed[perspective]}
         </Footer>
       )}
       {answer.state === 'stopped' && (
         <Footer icon={<SquareIcon aria-hidden />}>
-          {FOOTER.stopped[perspective]}
+          {ANSWER_FOOTER.stopped[perspective]}
         </Footer>
       )}
       {askAPerson}

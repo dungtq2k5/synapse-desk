@@ -103,12 +103,8 @@ describe('mapper round-trip sweep (unit)', () => {
       expect(fromProtoGender(999 as ProtoGender)).toBe(Gender.UNSPECIFIED);
     });
 
-    it('maps a value outside the enum to UNSPECIFIED, never to MALE', () => {
-      // The failure worth naming: a `?? PROTO_GENDER_BY_NAME[0]`-style fallback
-      // would silently assign everyone the first member.
-      expect(toProtoGender('not-a-gender')).toBe(
-        ProtoGender.GENDER_UNSPECIFIED,
-      );
+    it('**refuses a value outside the enum**, naming it, rather than storing UNSPECIFIED', () => {
+      expect(() => toProtoGender('not-a-gender')).toThrow('"not-a-gender"');
     });
   });
 
@@ -181,7 +177,7 @@ describe('mapper round-trip sweep (unit)', () => {
 
     it('throws on an unknown string, never maps it to ACTIVE', () => {
       // `to*` takes a bare string because it usually receives a Prisma VarChar.
-      // A column holding something unrecognised must fail loudly rather than
+      // A column holding something unrecognized must fail loudly rather than
       // read as full access.
       expect(() => toProtoOrgStatus('NOT_A_STATUS')).toThrow(
         '"NOT_A_STATUS" is not one of',
@@ -215,7 +211,7 @@ describe('mapper round-trip sweep (unit)', () => {
 
     it('throws on an unknown string, never maps it to the first member', () => {
       // The specific bug worth naming: a lookup falling back to index 0 would
-      // put every unrecognised tenant on FAST — a downgrade that reads as a
+      // put every unrecognized tenant on FAST — a downgrade that reads as a
       // model quality complaint rather than as a mapping bug.
       expect(() => toProtoAiModelTier('PREMIUM')).toThrow(
         '"PREMIUM" is not one of',
@@ -272,7 +268,7 @@ describe('mapper round-trip sweep (unit)', () => {
 
     it('throws on an unknown string, never maps it to a level', () => {
       // `notifications.priority` is a VarChar defaulting to "NORMAL", so
-      // this receives whatever is in the column. An unrecognised value must
+      // this receives whatever is in the column. An unrecognized value must
       // fail loudly rather than read as a plausible-looking level.
       expect(() => toProtoNotificationPriority('URGENT')).toThrow(
         '"URGENT" is not one of',
@@ -305,7 +301,7 @@ describe('mapper round-trip sweep (unit)', () => {
 
     it('throws on an unknown string, never maps it to a channel', () => {
       // The `to*` direction takes a bare string because it usually receives a
-      // Prisma VarChar. A column holding something unrecognised must fail
+      // Prisma VarChar. A column holding something unrecognized must fail
       // loudly rather than read as a plausible-looking EMAIL.
       expect(() => toProtoNotificationChannel('CARRIER_PIGEON')).toThrow(
         '"CARRIER_PIGEON" is not one of',
@@ -457,7 +453,7 @@ describe('mapper round-trip sweep (unit)', () => {
 
   describe('toPageRequest', () => {
     it('collapses an absent searchTerm to the empty string, not undefined', () => {
-      // proto3 scalars have no null, and `defaults: true` would materialise an
+      // proto3 scalars have no null, and `defaults: true` would materialize an
       // omitted field as '' on the receiving side anyway. Doing it here makes
       // the two ends agree explicitly instead of by accident.
       const request = toPageRequest({

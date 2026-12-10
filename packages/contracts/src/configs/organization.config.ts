@@ -1,3 +1,5 @@
+import { asMember } from '../vocabulary';
+
 /**
  * @file The tenant lifecycle: what each `organizations.status` permits, and which
  * transitions between them are legal.
@@ -22,6 +24,35 @@ export enum OrgStatus {
   ACTIVE = 'ACTIVE',
   SUSPENDED_PAST_DUE = 'SUSPENDED_PAST_DUE',
   FROZEN = 'FROZEN',
+}
+
+/**
+ * Whether a value read back from storage (a cache entry, a JSON column) is a
+ * status this build knows.
+ *
+ * @example isOrgStatus('ACTIVE') // true
+ */
+export function isOrgStatus(value: unknown): value is OrgStatus {
+  return (Object.values(OrgStatus) as unknown[]).includes(value);
+}
+
+/** Organizations counted by status, keyed only by statuses this build knows. */
+export type OrgStatusCounts = Partial<Record<OrgStatus, number>>;
+
+/**
+ * Counts off the wire keyed by status, or an error naming a status this build
+ * doesn't know.
+ *
+ * @example toOrgStatusCounts({ ACTIVE: 3 }) // { ACTIVE: 3 }
+ */
+export function toOrgStatusCounts(
+  counts: Record<string, number>,
+): OrgStatusCounts {
+  for (const status of Object.keys(counts)) {
+    asMember(Object.values(OrgStatus), status, 'organization status');
+  }
+
+  return counts;
 }
 
 /**
@@ -117,7 +148,9 @@ export const ORG_STATUS_TRANSITIONS: Record<OrgStatus, readonly OrgStatus[]> = {
 };
 
 /**
- * The shape a slug must have: lowercase alphanumerics and hyphens.
+ * The shape a slug must have: lowercase alphanumeric words joined by single
+ * hyphens, with no hyphen at either end (`northwind-health`, not `-a`, `a-` or
+ * `a--b`).
  *
  * **A cross-service CONTRACT, which is why it lives here.** auth-service's
  * `generateUniqueOrganizationSlug` PRODUCES slugs at registration (no DTO in
@@ -132,11 +165,30 @@ export const ORG_STATUS_TRANSITIONS: Record<OrgStatus, readonly OrgStatus[]> = {
  * length bound, so a space, a `/`, an `@` or an emoji all passed — in a field
  * that is `@unique` and reads like a URL segment.
  *
- * **Strict lowercase is safe because BOTH producers already lowercase.** The
- * generator takes whatever `extractEmailDomain` returns and does no
- * lowercasing of its own — but every caller normalizes first (`normalizeEmail`
- * in `auth.service.register`, `.toLowerCase()` in
- * `firebase.service.verifyGoogleIdToken`). That safety lives in the CALL
- * SITES, which is the thing to know before adding a third one.
+ * The generator lowercases the domain and joins its alphanumeric runs with
+ * single hyphens, so a punycode label (`xn--…`) cannot emit a doubled one.
+ * A slug already stored before this rule is not migrated: an edit that leaves
+ * the slug out of the request still succeeds.
  */
-export const ORGANIZATION_SLUG_PATTERN = /^[a-z0-9-]+$/;
+export const ORGANIZATION_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * The shape a domain must have: ASCII hostname labels, at least one dot.
+ *
+ * **A format rule, so emoji fall out as a side effect rather than as the
+ * target.** An emoji rule alone would be the same category error as putting one
+ * on `slug`: it refuses one bad class and leaves spaces, `@`, `/` and `..`
+ * accepted in a field compared against the domain half of an email address.
+ *
+ * The gateway's DTOs validate it, and auth-service checks it again on the
+ * writes no DTO reaches (it normalizes with `.trim().toLowerCase()` first), so
+ * `🎉.COM ` can't be tidied and stored.
+ *
+ * **ASCII only, which means punycode.** `münchen.de` is refused rather than
+ * accepted-and-mangled: nothing in the stack punycodes, so accepting the
+ * Unicode form would let one domain be stored two ways and match neither
+ * reliably. IDN needs the conversion to happen BEFORE the comparison, not a
+ * wider pattern here.
+ */
+export const ORGANIZATION_DOMAIN_PATTERN =
+  /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;

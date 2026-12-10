@@ -378,7 +378,7 @@ describe('Inbound email attachments (e2e)', () => {
       expect(fx.stubs.message.ingestAttachment).not.toHaveBeenCalled();
     });
 
-    it('**5c. the per-message COUNT override is honoured on this path too**', async () => {
+    it('**5c. the per-message COUNT override is honored on this path too**', async () => {
       threaded();
       resolvable({ maxAttachmentsPerMessageOverride: 1 });
 

@@ -299,7 +299,7 @@ export interface BillingServiceClient {
   listInvoices(request: ListInvoicesRequest, metadata?: Metadata): Observable<ListInvoicesResponse>;
 
   /**
-   * The catalogue a tenant may join. Filtered to `deleted_at IS NULL` AND
+   * The catalog a tenant may join. Filtered to `deleted_at IS NULL` AND
    * `is_active` — the same filter `ChangePlan` refuses on, because a list that
    * offers a plan the endpoint rejects is worse than no list.
    */
@@ -318,7 +318,7 @@ export interface BillingServiceClient {
    * *Two calls, and the split is the privilege boundary.** `PreviewPlanChange`
    * is everything auth can decide alone; the gateway then reads ingestion's
    * TENANT-SCOPED usage for whichever dimensions narrowed and refuses there.
-   * Folding both into one call would mean either auth dialling ingestion (a
+   * Folding both into one call would mean either auth dialing ingestion (a
    * cycle on the identity leaf) or the gateway passing usage numbers auth would
    * have to trust.
    */
@@ -371,7 +371,7 @@ export interface BillingServiceController {
   ): Promise<ListInvoicesResponse> | Observable<ListInvoicesResponse> | ListInvoicesResponse;
 
   /**
-   * The catalogue a tenant may join. Filtered to `deleted_at IS NULL` AND
+   * The catalog a tenant may join. Filtered to `deleted_at IS NULL` AND
    * `is_active` — the same filter `ChangePlan` refuses on, because a list that
    * offers a plan the endpoint rejects is worse than no list.
    */
@@ -396,7 +396,7 @@ export interface BillingServiceController {
    * *Two calls, and the split is the privilege boundary.** `PreviewPlanChange`
    * is everything auth can decide alone; the gateway then reads ingestion's
    * TENANT-SCOPED usage for whichever dimensions narrowed and refuses there.
-   * Folding both into one call would mean either auth dialling ingestion (a
+   * Folding both into one call would mean either auth dialing ingestion (a
    * cycle on the identity leaf) or the gateway passing usage numbers auth would
    * have to trust.
    */

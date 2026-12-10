@@ -22,14 +22,16 @@ import { useViewer } from '@/hooks/use-viewer';
 import { useSupportEmail } from '@/lib/support';
 import { announce, quietScreenErrors } from '@/lib/toast';
 import { useSignOut } from './user-menu';
+import { OrgStatus, isOrgStatus } from '@synapsedesk/contracts';
 
 /**
  * The organization's status, from `/users/me`, which answers in every status.
  * The past-due banner and the frozen page both read it, and nothing else.
  */
-export function useOrganizationStatus(): string | null {
+export function useOrganizationStatus(): OrgStatus | null {
   const { query } = useViewer();
-  return query.data?.data?.organizationStatus ?? null;
+  const status = query.data?.data?.organizationStatus;
+  return isOrgStatus(status) ? status : null;
 }
 
 /**
@@ -55,11 +57,14 @@ export function useOrganizationStatusRefusals(): void {
 
   useEffect(() => {
     const onRefusal = (event: Event) => {
-      const status = (event as CustomEvent<string>).detail;
+      // The browser fetcher names the status; one this build doesn't know
+      // still re-reads `/users/me`, and says nothing.
+      const { detail } = event as CustomEvent<unknown>;
+      const status = isOrgStatus(detail) ? detail : null;
       void queryClient.invalidateQueries({
         queryKey: getUsersControllerGetCurrentUserV1QueryKey(),
       });
-      if (status !== 'SUSPENDED_PAST_DUE') return;
+      if (status !== OrgStatus.SUSPENDED_PAST_DUE) return;
       quietScreenErrors();
       const { name, admin, open } = latest.current;
       const title = `${name} is read-only`;
@@ -115,7 +120,7 @@ export function PastDueBanner() {
   // Claimed when the banner first shows on this mount, not at mount: the
   // status can arrive after it.
   const [announces, setAnnounces] = useState<boolean | null>(null);
-  if (status !== 'SUSPENDED_PAST_DUE') return null;
+  if (status !== OrgStatus.SUSPENDED_PAST_DUE) return null;
   if (announces === null) setAnnounces(claimAnnouncement());
 
   const name = organizationName ?? 'Your organization';

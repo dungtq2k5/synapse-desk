@@ -56,7 +56,7 @@ model Document {
   /// A replace's new file, until its version is swapped in. The four `file_*`
   /// columns above always describe the version that answers (Download,
   /// citations); these hold the file being processed, and the swap moves them
-  /// across together. Null when no update is pending. A failed or cancelled
+  /// across together. Null when no update is pending. A failed or canceled
   /// update keeps its file here, so Retry processes it again; a later replace
   /// supersedes it.
   pendingFileUrl       String? @map("pending_file_url") @db.Text
@@ -525,7 +525,7 @@ model AiGenerationDailyStat {
 /// holding different rows is not duplication of facts; no single fact is stored
 /// twice.
 ///
-/// The *behaviour* lives once, in `JobRunRecorder` (`packages/nest-common`), over a
+/// The *behavior* lives once, in `JobRunRecorder` (`packages/nest-common`), over a
 /// hand-written `JobRunStore` that each service binds to its own delegate.
 /// `job-run-schema.spec.ts` asserts these four blocks stay identical — they
 /// had already begun to drift in comments before it existed.

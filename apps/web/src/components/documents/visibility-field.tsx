@@ -7,12 +7,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
 import { MultiSelect } from './multi-select';
-
-/** "A", "A and B", "A, B and C". */
-export function andList(names: readonly string[]): string {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
+import { andList } from '@synapsedesk/client-logic';
 
 /**
  * "Who can see them": everyone in the organization, or only some

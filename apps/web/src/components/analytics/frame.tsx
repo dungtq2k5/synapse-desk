@@ -25,8 +25,9 @@ import {
   readFilters,
   todayIso,
   writeFilters,
+  GRANULARITIES,
 } from '@/lib/analytics';
-import { clockTime } from '@/lib/format';
+import { clockTime } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { ExportButton, ExportStatus } from './export';
 import { RangePicker } from './range-picker';
@@ -327,7 +328,7 @@ function FilterBar({
             }}
             className="rounded-lg bg-muted p-1"
           >
-            {(['DAY', 'WEEK', 'MONTH'] as const).map((by) => (
+            {GRANULARITIES.map((by) => (
               <ToggleGroupItem
                 key={by}
                 value={by}

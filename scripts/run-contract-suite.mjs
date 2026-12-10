@@ -18,7 +18,7 @@
  * built for.
  *
  * **Separate in data, concurrent in time.** A shard keeps its files in the serial
- * order and has its own Redis and NATS, so no row gains a neighbour in the DATA it
+ * order and has its own Redis and NATS, so no row gains a neighbor in the DATA it
  * did not have before; one can lose one (a row that passed only because its polluter
  * ran first now passes for another reason). But the shards run at the same MOMENT on
  * everything they still share: the host's ports, CPU timing, the built gateway, the

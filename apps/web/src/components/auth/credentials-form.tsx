@@ -6,7 +6,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { FirebaseWebConfig } from '@/lib/firebase-config';
-import { deviceName, EMAIL, signInStep, type SignInStep } from '@/lib/sign-in';
 import { AuthCard } from './auth-card';
 import { Field } from './field';
 import { GoogleButton } from './google-button';
@@ -15,6 +14,12 @@ import { PasswordInput } from './password-input';
 import { RetryAlert } from './retry-alert';
 import type { SignInNotice } from './sign-in-flow';
 import { useGoogleSignIn } from './use-google-sign-in';
+import {
+  deviceName,
+  EMAIL,
+  signInStep,
+  type SignInStep,
+} from '@synapsedesk/client-logic';
 
 type Failure =
   | { kind: 'credentials' }

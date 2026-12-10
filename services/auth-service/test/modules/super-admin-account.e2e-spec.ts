@@ -1,4 +1,3 @@
-import { avatarObjectPath } from '@synapsedesk/contracts';
 import * as bcrypt from 'bcrypt';
 import { E2eFixture, bootstrapE2eTest, superAdminContext } from '../utils';
 import {
@@ -96,7 +95,7 @@ describe('a Super Admin’s own account (e2e)', () => {
     const row = await fx.prisma.deviceSession.findUniqueOrThrow({
       where: { id: session.id },
     });
-    expect(row.isTrusted).toBe(false);
+    expect(row.trustedDeviceId).toBeNull();
   });
 
   it('drops trust on every device', async () => {
@@ -116,7 +115,8 @@ describe('a Super Admin’s own account (e2e)', () => {
     expect((await ownRow()).fullName).toBe('Platform Owner');
   });
 
-  const avatar = () => avatarObjectPath('platform', superAdminId, 'face.png');
+  const avatar = () =>
+    `organizations/platform/avatars/${superAdminId}/face.png`;
 
   it('sets their avatar', async () => {
     await users.confirmAvatarUpload({ objectPath: avatar() }, asSuperAdmin());

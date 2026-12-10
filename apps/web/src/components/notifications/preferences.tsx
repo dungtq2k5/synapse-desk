@@ -32,12 +32,13 @@ import { Switch } from '@/components/ui/switch';
 import { useViewer } from '@/hooks/use-viewer';
 import {
   NOTIFICATION_GROUPS,
-  NOTIFICATION_TYPES,
+  NOTIFICATION_TYPE_DISPLAY,
   typesFor,
-  type NotificationType,
-} from '@/lib/notifications';
+} from '@synapsedesk/client-logic';
+import type { NotificationType } from '@synapsedesk/contracts';
 import { toastError } from '@/lib/toast';
-import { cn } from '@/lib/utils';
+import { cn, isKeyOf } from '@/lib/utils';
+import { type PreferenceSource } from '@synapsedesk/contracts';
 
 /** The channels shown. Push is out of scope, whatever the server lists. */
 const CHANNELS = [
@@ -53,16 +54,15 @@ type Channel = (typeof CHANNELS)[number]['channel'];
 type Row = NotificationType | '*';
 
 const DIGESTS = { IMMEDIATE: 'Right away', HOURLY: 'Hourly', DAILY: 'Daily' };
-type Digest = keyof typeof DIGESTS;
 
-const SOURCE: Record<string, string> = {
+const SOURCE: Record<`${PreferenceSource}`, string> = {
   EXPLICIT: 'Set by you',
   WILDCARD: 'From “All types”',
   DEFAULT: 'Default',
 };
 
 const label = (row: Row) =>
-  row === '*' ? 'All types' : NOTIFICATION_TYPES[row].label;
+  row === '*' ? 'All types' : NOTIFICATION_TYPE_DISPLAY[row].label;
 
 /**
  * How someone hears about each type, per channel: a switch (and for email,
@@ -135,7 +135,7 @@ export function NotificationPreferences() {
     ...NOTIFICATION_GROUPS.map((group) => ({
       group,
       types: typesFor(administrator).filter(
-        (type) => NOTIFICATION_TYPES[type].group === group,
+        (type) => NOTIFICATION_TYPE_DISPLAY[type].group === group,
       ),
     })).filter(({ types }) => types.length > 0),
   ];
@@ -143,7 +143,7 @@ export function NotificationPreferences() {
   const description = (row: Row) =>
     row === '*'
       ? 'Sets every type on a channel at once. A type you set yourself keeps its own setting.'
-      : NOTIFICATION_TYPES[row].description;
+      : NOTIFICATION_TYPE_DISPLAY[row].description;
 
   return (
     <div className="flex flex-col gap-5 p-4 md:p-6">
@@ -395,7 +395,9 @@ function PreferenceCell({
           <Select
             value={value.digest in DIGESTS ? value.digest : 'IMMEDIATE'}
             disabled={!value.isEnabled}
-            onValueChange={(digest) => onSave({ digest: digest as Digest })}
+            onValueChange={(digest) => {
+              if (isKeyOf(DIGESTS, digest)) onSave({ digest });
+            }}
           >
             <SelectTrigger
               size="sm"

@@ -4,13 +4,13 @@ import { Queue } from 'bullmq';
 import {
   type CreateInAppNotificationCommand,
   systemContext,
+  WebhookDeliveryStatus,
 } from '@synapsedesk/contracts';
 import { isUniqueConstraintViolation } from '@synapsedesk/core';
 import {
   WEBHOOK_BACKOFF_MS,
   WEBHOOK_MAX_ATTEMPTS,
   WEBHOOK_QUEUE,
-  WebhookDeliveryStatus,
   formatErrorMsg,
   type WebhookEventPayload,
 } from '@synapsedesk/nest-common';

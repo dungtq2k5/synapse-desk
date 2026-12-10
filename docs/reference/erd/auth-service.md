@@ -116,15 +116,24 @@ erDiagram
     String refresh_token_hash
     String family_id
     DateTime rotated_at "❓"
-    String device_token_hash "❓"
-    DateTime trusted_until "❓"
+    String trusted_device_id "❓"
     String device_name "❓"
     String ip_address
     String user_agent
-    Boolean is_trusted
     DateTime expires_at
     DateTime created_at
     DateTime updated_at
+    }
+
+
+  "trusted_devices" {
+    String id "🗝️"
+    String user_id
+    String token_hash
+    String device_name "❓"
+    DateTime trusted_until
+    DateTime last_used_at "❓"
+    DateTime created_at
     }
 
 
@@ -266,6 +275,8 @@ erDiagram
     "roles" }o--|| users : "createdBy"
     "roles" o{--}o "permissions" : ""
     "device_sessions" }o--|| users : "user"
+    "device_sessions" }o--|o trusted_devices : "trustedDevice"
+    "trusted_devices" }o--|| users : "user"
     "two_factor_backup_codes" }o--|| users : "user"
     "otps" }o--|| users : "user"
     "password_reset_tokens" }o--|| users : "user"

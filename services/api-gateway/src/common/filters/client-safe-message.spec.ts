@@ -31,7 +31,7 @@ describe('clientSafeError', () => {
     [
       status.CANCELLED,
       408,
-      'The request was cancelled before a service answered. Try again!',
+      'The request was canceled before a service answered. Try again!',
     ],
   ])(
     '**unmarked transport code %s → %s and the fixed message, never the details**',

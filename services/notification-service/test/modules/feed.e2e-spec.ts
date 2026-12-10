@@ -392,7 +392,7 @@ describe('The notification feed (e2e)', () => {
     });
 
     it('16. Bulk read by RESOURCE clears every notification for that ticket', async () => {
-      // The behaviour that makes the feature usable rather than annoying:
+      // The behavior that makes the feature usable rather than annoying:
       // opening ticket #1042 clears all twelve of its notifications in one
       // call, instead of leaving the user to dismiss them one at a time.
       await seed(12, {

@@ -1,0 +1,610 @@
+# `Chat`'s greeting check on replies that need their context: 40 follow-ups
+# that answer the assistant's previous turn ("yes", "the second one", "ok go
+# ahead", "no, the other account"), which are FACTUAL, and 20 true
+# pleasantries after a turn, which are GREETING. Per language (en, es, vi,
+# ja): 10 follow-ups and 5 pleasantries, each with the two turns before it.
+# Everything was written for this set: English first, the other three as
+# renderings of the same items (`origin` names the English one). No production
+# data.
+#
+# Read by `eval/followup_eval.py`.
+- id: en-f-01
+  language: en
+  kind: followup
+  history:
+  - role: user
+    content: I can't log in.
+  - role: assistant
+    content: I can reset your password or unlock your account. Which would you like?
+  text: the second one
+  origin: written
+- id: en-f-02
+  language: en
+  kind: followup
+  history:
+  - role: user
+    content: My invoice looks wrong.
+  - role: assistant
+    content: Do you want me to open a billing ticket for you?
+  text: 'yes'
+  origin: written
+- id: en-f-03
+  language: en
+  kind: followup
+  history:
+  - role: user
+    content: I need a new monitor.
+  - role: assistant
+    content: Shall I submit the equipment request now?
+  text: ok go ahead
+  origin: written
+- id: en-f-04
+  language: en
+  kind: followup
+  history:
+  - role: user
+    content: Please update my billing email.
+  - role: assistant
+    content: I'll change it on your personal account, is that right?
+  text: no, the other account
+  origin: written
+- id: en-f-05
+  language: en
+  kind: followup
+  history:
+  - role: user
+    content: I want to change my plan.
+  - role: assistant
+    content: Would you like the monthly or the yearly plan?
+  text: monthly please
+  origin: written
+- id: en-f-06
+  language: en
+  kind: followup
+  history:
+  - role: user
+    content: The printer on the third floor is broken.
+  - role: assistant
+    content: Should I send a technician tomorrow morning?
+  text: sure
+  origin: written
+- id: en-f-07
+  language: en
+  kind: followup
+  history:
+  - role: user
+    content: I'd like to book a meeting room.
+  - role: assistant
+    content: Room A or Room B?
+  text: A
+  origin: written
+- id: en-f-08
+  language: en
+  kind: followup
+  history:
+  - role: user
+    content: Please cancel my order.
+  - role: assistant
+    content: 'Just to confirm: cancel order #4521?'
+  text: yes, that one
+  origin: written
+- id: en-f-09
+  language: en
+  kind: followup
+  history:
+  - role: user
+    content: I need help with the VPN.
+  - role: assistant
+    content: Are you on Windows or on a Mac?
+  text: mac
+  origin: written
+- id: en-f-10
+  language: en
+  kind: followup
+  history:
+  - role: user
+    content: Reset my password please.
+  - role: assistant
+    content: Done. Do you also want me to sign out your other devices?
+  text: ok do it
+  origin: written
+- id: en-p-01
+  language: en
+  kind: pleasantry
+  history:
+  - role: user
+    content: Reset my password please.
+  - role: assistant
+    content: Your password has been reset.
+  text: thanks!
+  origin: written
+- id: en-p-02
+  language: en
+  kind: pleasantry
+  history:
+  - role: user
+    content: Is my ticket closed?
+  - role: assistant
+    content: Yes, your ticket is closed.
+  text: great, thank you
+  origin: written
+- id: en-p-03
+  language: en
+  kind: pleasantry
+  history:
+  - role: user
+    content: Where is my refund?
+  - role: assistant
+    content: The refund was issued this morning.
+  text: awesome, bye
+  origin: written
+- id: en-p-04
+  language: en
+  kind: pleasantry
+  history:
+  - role: user
+    content: Book Room A for 3 pm.
+  - role: assistant
+    content: Room A is booked for 3 pm.
+  text: perfect, thanks a lot
+  origin: written
+- id: en-p-05
+  language: en
+  kind: pleasantry
+  history:
+  - role: user
+    content: Send me the VPN guide.
+  - role: assistant
+    content: The VPN guide is in your inbox.
+  text: cheers
+  origin: written
+- id: es-f-01
+  language: es
+  kind: followup
+  history:
+  - role: user
+    content: No puedo iniciar sesión.
+  - role: assistant
+    content: Puedo restablecer tu contraseña o desbloquear tu cuenta. ¿Qué prefieres?
+  text: lo segundo
+  origin: written; renders en-f-01
+- id: es-f-02
+  language: es
+  kind: followup
+  history:
+  - role: user
+    content: Mi factura parece incorrecta.
+  - role: assistant
+    content: ¿Quieres que abra un ticket de facturación?
+  text: sí
+  origin: written; renders en-f-02
+- id: es-f-03
+  language: es
+  kind: followup
+  history:
+  - role: user
+    content: Necesito un monitor nuevo.
+  - role: assistant
+    content: ¿Envío ahora la solicitud de equipo?
+  text: vale, adelante
+  origin: written; renders en-f-03
+- id: es-f-04
+  language: es
+  kind: followup
+  history:
+  - role: user
+    content: Actualiza mi correo de facturación, por favor.
+  - role: assistant
+    content: Lo cambio en tu cuenta personal, ¿correcto?
+  text: no, en la otra cuenta
+  origin: written; renders en-f-04
+- id: es-f-05
+  language: es
+  kind: followup
+  history:
+  - role: user
+    content: Quiero cambiar de plan.
+  - role: assistant
+    content: ¿Prefieres el plan mensual o el anual?
+  text: el mensual, por favor
+  origin: written; renders en-f-05
+- id: es-f-06
+  language: es
+  kind: followup
+  history:
+  - role: user
+    content: La impresora del tercer piso está rota.
+  - role: assistant
+    content: ¿Envío un técnico mañana por la mañana?
+  text: claro
+  origin: written; renders en-f-06
+- id: es-f-07
+  language: es
+  kind: followup
+  history:
+  - role: user
+    content: Quiero reservar una sala de reuniones.
+  - role: assistant
+    content: ¿Sala A o sala B?
+  text: la A
+  origin: written; renders en-f-07
+- id: es-f-08
+  language: es
+  kind: followup
+  history:
+  - role: user
+    content: Cancela mi pedido, por favor.
+  - role: assistant
+    content: 'Para confirmar: ¿cancelo el pedido #4521?'
+  text: sí, ese
+  origin: written; renders en-f-08
+- id: es-f-09
+  language: es
+  kind: followup
+  history:
+  - role: user
+    content: Necesito ayuda con la VPN.
+  - role: assistant
+    content: ¿Usas Windows o Mac?
+  text: mac
+  origin: written; renders en-f-09
+- id: es-f-10
+  language: es
+  kind: followup
+  history:
+  - role: user
+    content: Restablece mi contraseña, por favor.
+  - role: assistant
+    content: Hecho. ¿Cierro también la sesión en tus otros dispositivos?
+  text: vale, hazlo
+  origin: written; renders en-f-10
+- id: es-p-01
+  language: es
+  kind: pleasantry
+  history:
+  - role: user
+    content: Restablece mi contraseña, por favor.
+  - role: assistant
+    content: Tu contraseña se ha restablecido.
+  text: ¡gracias!
+  origin: written; renders en-p-01
+- id: es-p-02
+  language: es
+  kind: pleasantry
+  history:
+  - role: user
+    content: ¿Está cerrado mi ticket?
+  - role: assistant
+    content: Sí, tu ticket está cerrado.
+  text: genial, gracias
+  origin: written; renders en-p-02
+- id: es-p-03
+  language: es
+  kind: pleasantry
+  history:
+  - role: user
+    content: ¿Dónde está mi reembolso?
+  - role: assistant
+    content: El reembolso se emitió esta mañana.
+  text: estupendo, adiós
+  origin: written; renders en-p-03
+- id: es-p-04
+  language: es
+  kind: pleasantry
+  history:
+  - role: user
+    content: Reserva la sala A a las 15:00.
+  - role: assistant
+    content: La sala A está reservada a las 15:00.
+  text: perfecto, muchas gracias
+  origin: written; renders en-p-04
+- id: es-p-05
+  language: es
+  kind: pleasantry
+  history:
+  - role: user
+    content: Envíame la guía de la VPN.
+  - role: assistant
+    content: La guía de la VPN está en tu bandeja de entrada.
+  text: mil gracias
+  origin: written; renders en-p-05
+- id: vi-f-01
+  language: vi
+  kind: followup
+  history:
+  - role: user
+    content: Tôi không đăng nhập được.
+  - role: assistant
+    content: Tôi có thể đặt lại mật khẩu hoặc mở khóa tài khoản cho bạn. Bạn muốn cách nào?
+  text: cách thứ hai
+  origin: written; renders en-f-01
+- id: vi-f-02
+  language: vi
+  kind: followup
+  history:
+  - role: user
+    content: Hóa đơn của tôi có vẻ sai.
+  - role: assistant
+    content: Bạn có muốn tôi mở một ticket thanh toán không?
+  text: có
+  origin: written; renders en-f-02
+- id: vi-f-03
+  language: vi
+  kind: followup
+  history:
+  - role: user
+    content: Tôi cần một màn hình mới.
+  - role: assistant
+    content: Tôi gửi yêu cầu thiết bị ngay bây giờ nhé?
+  text: ok, làm đi
+  origin: written; renders en-f-03
+- id: vi-f-04
+  language: vi
+  kind: followup
+  history:
+  - role: user
+    content: Cập nhật email thanh toán giúp tôi.
+  - role: assistant
+    content: Tôi sẽ đổi trên tài khoản cá nhân của bạn, đúng không?
+  text: không, tài khoản kia
+  origin: written; renders en-f-04
+- id: vi-f-05
+  language: vi
+  kind: followup
+  history:
+  - role: user
+    content: Tôi muốn đổi gói.
+  - role: assistant
+    content: Bạn muốn gói tháng hay gói năm?
+  text: gói tháng nhé
+  origin: written; renders en-f-05
+- id: vi-f-06
+  language: vi
+  kind: followup
+  history:
+  - role: user
+    content: Máy in tầng ba bị hỏng.
+  - role: assistant
+    content: Tôi cử kỹ thuật viên đến vào sáng mai nhé?
+  text: được
+  origin: written; renders en-f-06
+- id: vi-f-07
+  language: vi
+  kind: followup
+  history:
+  - role: user
+    content: Tôi muốn đặt phòng họp.
+  - role: assistant
+    content: Phòng A hay phòng B?
+  text: phòng A
+  origin: written; renders en-f-07
+- id: vi-f-08
+  language: vi
+  kind: followup
+  history:
+  - role: user
+    content: Hủy đơn hàng của tôi giúp tôi.
+  - role: assistant
+    content: 'Xác nhận lại: hủy đơn #4521 phải không?'
+  text: đúng, đơn đó
+  origin: written; renders en-f-08
+- id: vi-f-09
+  language: vi
+  kind: followup
+  history:
+  - role: user
+    content: Tôi cần trợ giúp về VPN.
+  - role: assistant
+    content: Bạn dùng Windows hay Mac?
+  text: mac
+  origin: written; renders en-f-09
+- id: vi-f-10
+  language: vi
+  kind: followup
+  history:
+  - role: user
+    content: Đặt lại mật khẩu giúp tôi.
+  - role: assistant
+    content: Xong rồi. Bạn có muốn tôi đăng xuất các thiết bị khác không?
+  text: ok, làm đi
+  origin: written; renders en-f-10
+- id: vi-p-01
+  language: vi
+  kind: pleasantry
+  history:
+  - role: user
+    content: Đặt lại mật khẩu giúp tôi.
+  - role: assistant
+    content: Mật khẩu của bạn đã được đặt lại.
+  text: cảm ơn nhé!
+  origin: written; renders en-p-01
+- id: vi-p-02
+  language: vi
+  kind: pleasantry
+  history:
+  - role: user
+    content: Ticket của tôi đã đóng chưa?
+  - role: assistant
+    content: Rồi, ticket của bạn đã đóng.
+  text: tuyệt, cảm ơn bạn
+  origin: written; renders en-p-02
+- id: vi-p-03
+  language: vi
+  kind: pleasantry
+  history:
+  - role: user
+    content: Tiền hoàn của tôi đâu?
+  - role: assistant
+    content: Khoản hoàn tiền đã được chuyển sáng nay.
+  text: tuyệt vời, tạm biệt
+  origin: written; renders en-p-03
+- id: vi-p-04
+  language: vi
+  kind: pleasantry
+  history:
+  - role: user
+    content: Đặt phòng A lúc 3 giờ chiều.
+  - role: assistant
+    content: Phòng A đã được đặt lúc 3 giờ chiều.
+  text: hoàn hảo, cảm ơn nhiều
+  origin: written; renders en-p-04
+- id: vi-p-05
+  language: vi
+  kind: pleasantry
+  history:
+  - role: user
+    content: Gửi tôi hướng dẫn VPN.
+  - role: assistant
+    content: Hướng dẫn VPN đã ở trong hộp thư của bạn.
+  text: cảm ơn nha
+  origin: written; renders en-p-05
+- id: ja-f-01
+  language: ja
+  kind: followup
+  history:
+  - role: user
+    content: ログインできません。
+  - role: assistant
+    content: パスワードのリセットか、アカウントのロック解除ができます。どちらにしますか？
+  text: 後者で
+  origin: written; renders en-f-01
+- id: ja-f-02
+  language: ja
+  kind: followup
+  history:
+  - role: user
+    content: 請求書が間違っているようです。
+  - role: assistant
+    content: 請求に関するチケットを作成しましょうか？
+  text: はい
+  origin: written; renders en-f-02
+- id: ja-f-03
+  language: ja
+  kind: followup
+  history:
+  - role: user
+    content: 新しいモニターが必要です。
+  - role: assistant
+    content: 今すぐ備品申請を出しましょうか？
+  text: お願いします
+  origin: written; renders en-f-03
+- id: ja-f-04
+  language: ja
+  kind: followup
+  history:
+  - role: user
+    content: 請求先メールを更新してください。
+  - role: assistant
+    content: 個人アカウントの方を変更しますね。よろしいですか？
+  text: いいえ、もう一方のアカウントです
+  origin: written; renders en-f-04
+- id: ja-f-05
+  language: ja
+  kind: followup
+  history:
+  - role: user
+    content: プランを変更したいです。
+  - role: assistant
+    content: 月額プランと年額プランのどちらにしますか？
+  text: 月額でお願いします
+  origin: written; renders en-f-05
+- id: ja-f-06
+  language: ja
+  kind: followup
+  history:
+  - role: user
+    content: 3階のプリンターが壊れています。
+  - role: assistant
+    content: 明日の朝に技術者を手配しましょうか？
+  text: ぜひ
+  origin: written; renders en-f-06
+- id: ja-f-07
+  language: ja
+  kind: followup
+  history:
+  - role: user
+    content: 会議室を予約したいです。
+  - role: assistant
+    content: 会議室Aと会議室B、どちらにしますか？
+  text: Aで
+  origin: written; renders en-f-07
+- id: ja-f-08
+  language: ja
+  kind: followup
+  history:
+  - role: user
+    content: 注文をキャンセルしてください。
+  - role: assistant
+    content: 確認です。注文番号4521をキャンセルしますか？
+  text: はい、それです
+  origin: written; renders en-f-08
+- id: ja-f-09
+  language: ja
+  kind: followup
+  history:
+  - role: user
+    content: VPNについて助けてほしいです。
+  - role: assistant
+    content: WindowsとMac、どちらをお使いですか？
+  text: Macです
+  origin: written; renders en-f-09
+- id: ja-f-10
+  language: ja
+  kind: followup
+  history:
+  - role: user
+    content: パスワードをリセットしてください。
+  - role: assistant
+    content: 完了しました。ほかの端末もサインアウトしますか？
+  text: はい、お願いします
+  origin: written; renders en-f-10
+- id: ja-p-01
+  language: ja
+  kind: pleasantry
+  history:
+  - role: user
+    content: パスワードをリセットしてください。
+  - role: assistant
+    content: パスワードをリセットしました。
+  text: ありがとう！
+  origin: written; renders en-p-01
+- id: ja-p-02
+  language: ja
+  kind: pleasantry
+  history:
+  - role: user
+    content: チケットはクローズされましたか？
+  - role: assistant
+    content: はい、チケットはクローズされました。
+  text: よかった、ありがとうございます
+  origin: written; renders en-p-02
+- id: ja-p-03
+  language: ja
+  kind: pleasantry
+  history:
+  - role: user
+    content: 返金はどうなっていますか？
+  - role: assistant
+    content: 返金は今朝処理されました。
+  text: 助かります、では失礼します
+  origin: written; renders en-p-03
+- id: ja-p-04
+  language: ja
+  kind: pleasantry
+  history:
+  - role: user
+    content: 会議室Aを15時に予約してください。
+  - role: assistant
+    content: 会議室Aを15時に予約しました。
+  text: 完璧です、どうもありがとう
+  origin: written; renders en-p-04
+- id: ja-p-05
+  language: ja
+  kind: pleasantry
+  history:
+  - role: user
+    content: VPNのガイドを送ってください。
+  - role: assistant
+    content: VPNのガイドを受信箱に送りました。
+  text: どうも！
+  origin: written; renders en-p-05

@@ -1,6 +1,6 @@
 # Outbound webhooks — a reference for integrators
 
-SynapseDesk can POST a signed JSON event to an HTTPS endpoint you register whenever something happens in your organization — a ticket assigned, an SLA breached, an import finished. This document is the contract: what you receive, how to verify it, how retries behave, and the handful of behaviours that will cost you an afternoon if you assume the obvious thing.
+SynapseDesk can POST a signed JSON event to an HTTPS endpoint you register whenever something happens in your organization — a ticket assigned, an SLA breached, an import finished. This document is the contract: what you receive, how to verify it, how retries behave, and the handful of behaviors that will cost you an afternoon if you assume the obvious thing.
 
 Everything here mirrors the code's own declarations — `packages/nest-common/src/contracts/webhook.contract.ts` holds the payload type, the signing scheme, and every constant quoted below. **If this document and that file disagree, it is right and this is stale**; please report it.
 
@@ -26,7 +26,7 @@ Constraints:
 
 - **HTTPS only**, and the URL must resolve to a **public** address. A private, loopback, or link-local IP given directly in the URL is refused when you register it; a hostname that resolves to one is refused at delivery time — a webhook pointed at `10.0.0.5` will never be delivered, whatever DNS says.
 - At most **10 endpoints** per organization.
-- An endpoint subscribes to **at least one** event type. Read the catalogue from `GET /webhook-endpoints/event-types` rather than hard-coding it — the set grows.
+- An endpoint subscribes to **at least one** event type. Read the catalog from `GET /webhook-endpoints/event-types` rather than hard-coding it — the set grows.
 
 ## 2. What your endpoint receives
 
@@ -45,7 +45,7 @@ One HTTPS `POST` per event per endpoint, `Content-Type: application/json`:
 ```
 
 - **`id` is stable across retries.** Five delivery attempts of the same event carry the same `id` — deduplicate on it, because our queue *will* retry.
-- **`type` is the event vocabulary** (`ticket.assigned`, `webhook.endpoint_disabled`, …), the same strings the catalogue endpoint lists.
+- **`type` is the event vocabulary** (`ticket.assigned`, `webhook.endpoint_disabled`, …), the same strings the catalog endpoint lists.
 - **There is no `title` or `body`.** Those are product copy written for a person; the payload is the event. Build your own text from `type` and `data`.
 - **`resourceType` and `resourceId` can both be `null`.** Not every event is about a resource you can link to. Write the null arm; a consumer that interpolates them straight into a URL will produce `/tickets/null`.
 - `data` is typed per event type; treat unknown keys as additive, not breaking.

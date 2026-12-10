@@ -1,5 +1,13 @@
 /** @file What the two `/platform/finance` routes return. */
 
+import {
+  RevenueUnavailableReason,
+  type RevenueExclusion,
+  type OrgStatusCounts,
+} from '@synapsedesk/contracts';
+import { ApiProperty } from '@nestjs/swagger';
+import { ORG_STATUS_COUNTS_SCHEMA } from '../../../../common/config/dto.config';
+
 export class FinanceTenantCountsResponseDto {
   readonly total!: number;
   /**
@@ -10,7 +18,8 @@ export class FinanceTenantCountsResponseDto {
    * `status: 'active'` subscriptions only. Two populations, one adjective —
    * subtracting one from the other produces a number that means nothing.
    */
-  readonly byStatus!: Record<string, number>;
+  @ApiProperty(ORG_STATUS_COUNTS_SCHEMA)
+  readonly byStatus!: OrgStatusCounts;
 }
 
 export class FinancePlanMixResponseDto {
@@ -56,7 +65,7 @@ export class FinanceDunningResponseDto {
 export class FinanceRevenueResponseDto {
   readonly available!: boolean;
   /** Present exactly when `available` is false. */
-  readonly unavailableReason!: string | null;
+  readonly unavailableReason!: RevenueUnavailableReason | null;
   /** Smallest currency unit. Annual prices divided by twelve. */
   readonly estimatedMrr!: number | null;
   /** NULL when there are no active subscriptions to take one from. */
@@ -71,7 +80,7 @@ export class FinanceRevenueResponseDto {
    * and a caveat that lives in a document nobody opens beside the chart is not
    * a caveat. Present on every response, including the ones with no number.
    */
-  readonly excludes!: string[];
+  readonly excludes!: RevenueExclusion[];
 }
 
 export class FinanceSnapshotResponseDto {

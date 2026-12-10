@@ -105,7 +105,7 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
     audit.record.mockClear();
     armAttachmentLimits();
     // TRUNCATE, unlike auth-service's careful DELETE-with-predicate, because
-    // Domain B seeds no ROWS at all: there is no permission catalogue, no system
+    // Domain B seeds no ROWS at all: there is no permission catalog, no system
     // actor and no global role to preserve. Every row in this database belongs
     // to a test, so emptying all of them is exactly right.
     //

@@ -1,9 +1,8 @@
 import { STORED_BYTES_SUM, storedBytes } from './stored-bytes';
-import { ConfigService } from '@nestjs/config';
 import { Injectable, Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   ListDocumentChunksByIdsRequest,
   ListDocumentChunksByIdsResponse,
@@ -42,7 +41,6 @@ import {
   BATCH_ID_LIMIT,
   normalizeBatchIds,
   ALLOWED_DOCUMENT_MIME_TYPES,
-  type AllowedDocumentMimeType,
   DOCUMENT_CHUNK_SORTABLE_FIELDS,
   DOCUMENT_PATTERNS,
   DOCUMENT_SORTABLE_FIELDS,
@@ -55,6 +53,8 @@ import {
   MAX_DOCUMENT_BYTES,
   MAX_DOCUMENT_TITLE_LENGTH,
   systemContext,
+  asDocumentFileType,
+  asMember,
 } from '@synapsedesk/contracts';
 import {
   exceedsLimit,
@@ -68,6 +68,7 @@ import {
   restoreData,
   softDeleteData,
   LimitAlertPublisher,
+  sha256Hex,
 } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
@@ -118,15 +119,6 @@ export const DOCUMENT_LIMIT_MESSAGE =
 export class DocumentsService {
   private readonly logger = new Logger(DocumentsService.name);
 
-  /**
-   * How long a download URL is ADVERTISED as valid.
-   *
-   * Deliberately shorter than the real lifetime storage-service signs it for —
-   * see DOWNLOAD_URL_TTL_SECONDS in env.validation.ts for the constraint and
-   * why the margin points this way.
-   */
-  private readonly downloadUrlTtlMs: number;
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly authReference: AuthReferenceService,
@@ -136,11 +128,7 @@ export class DocumentsService {
     private readonly scopeWriter: ScopeWriterService,
     private readonly fanoutQueue: ScopeFanoutQueueService,
     private readonly ingestionQueue: IngestionQueueService,
-    configService: ConfigService,
-  ) {
-    this.downloadUrlTtlMs =
-      configService.getOrThrow<number>('DOWNLOAD_URL_TTL_SECONDS') * 1000;
-  }
+  ) {}
 
   // ---------------------------------------------------------------- Upload — presign, then confirm
 
@@ -279,6 +267,7 @@ export class DocumentsService {
     return {
       uploadUrl: presigned.uploadUrl,
       uploadMethod: presigned.uploadMethod,
+      uploadHeaders: presigned.uploadHeaders,
       objectPath: presigned.objectPath,
       expiresAt: toProtoTimestamp(presigned.expiresAt),
     };
@@ -339,9 +328,7 @@ export class DocumentsService {
     // this dedups REPEATED CONFIRMS of one upload, not two uploads of the same
     // file. True content dedup needs the worker to hash while it parses, and
     // that is where it belongs — it is already reading the bytes.
-    const fileHash = createHash('sha256')
-      .update(request.objectPath)
-      .digest('hex');
+    const fileHash = sha256Hex(request.objectPath);
 
     // Narrowed BEFORE the transaction, and reused by the event below. The
     // parse has to happen somewhere, and the publish is the wrong somewhere:
@@ -406,7 +393,7 @@ export class DocumentsService {
         occurredAt: new Date().toISOString(),
         ingestionJobId: document.job.id,
         objectPath: request.objectPath,
-        fileType: document.created.fileType,
+        fileType: asDocumentFileType(document.created.fileType),
         // On the EVENT rather than read from the row by the worker
         // The processor's only document read happens after the parse, so
         // carrying this here is what keeps the "no lookup to start" property
@@ -525,13 +512,9 @@ export class DocumentsService {
   ): Promise<DownloadDocumentResponse> {
     const document = await this.load(request.id, context);
 
-    const urls = await this.storage.resolveReadUrls(
-      [document.fileUrl],
-      context,
-    );
-    const downloadUrl = urls[document.fileUrl];
+    const signed = await this.storage.resolveReadUrl(document.fileUrl, context);
 
-    if (!downloadUrl) {
+    if (!signed) {
       throw new RpcException({
         code: status.NOT_FOUND,
         message: 'That file is no longer available',
@@ -539,8 +522,8 @@ export class DocumentsService {
     }
 
     return {
-      downloadUrl,
-      expiresAt: toProtoTimestamp(new Date(Date.now() + this.downloadUrlTtlMs)),
+      downloadUrl: signed.url,
+      expiresAt: toProtoTimestamp(signed.expiresAt),
     };
   }
 
@@ -981,8 +964,13 @@ export class DocumentsService {
     const document = await this.load(request.id, context);
 
     // `documents.status` is a `VarChar` rather than a Postgres enum
-    // (conventions §7.3), so Prisma types it `string` and nothing narrows it.
-    const documentStatus = document.status as DocumentStatus;
+    // (conventions §7.3), so Prisma types it `string`; one this build doesn't
+    // know is an error.
+    const documentStatus = asMember(
+      Object.values(DocumentStatus),
+      document.status,
+      'document status',
+    );
 
     if (documentStatus !== DocumentStatus.INDEXED) {
       throw new RpcException({
@@ -1048,7 +1036,7 @@ export class DocumentsService {
       documentId: document.id,
       ingestionJobId: job.id,
       objectPath: document.fileUrl,
-      fileType: document.fileType,
+      fileType: asDocumentFileType(document.fileType),
       ocrLanguages: document.ocrLanguages,
     });
 
@@ -1113,9 +1101,7 @@ export class DocumentsService {
     // `ReplaceDocumentRequest` carries no type or size for exactly this reason.
     this.assertUploadable(confirmed.contentType, confirmed.sizeBytes);
 
-    const fileHash = createHash('sha256')
-      .update(request.objectPath)
-      .digest('hex');
+    const fileHash = sha256Hex(request.objectPath);
 
     try {
       const replaced = await this.prisma
@@ -1178,7 +1164,7 @@ export class DocumentsService {
         documentId: document.id,
         ingestionJobId: replaced.job.id,
         objectPath: request.objectPath,
-        fileType: extensionFor(confirmed.contentType),
+        fileType: asDocumentFileType(extensionFor(confirmed.contentType)),
         ocrLanguages: replaced.updated.ocrLanguages,
       });
 
@@ -1371,14 +1357,7 @@ export class DocumentsService {
   }
 
   private assertUploadable(contentType: string, sizeBytes: number): void {
-    if (
-      // `AllowedDocumentMimeType` is the exported name for exactly this
-      // indexed access — spelling it out inline meant the cast did not move
-      // when the list did.
-      !ALLOWED_DOCUMENT_MIME_TYPES.includes(
-        contentType as AllowedDocumentMimeType,
-      )
-    ) {
+    if (!ALLOWED_DOCUMENT_MIME_TYPES.some((type) => type === contentType)) {
       throw new RpcException({
         code: status.INVALID_ARGUMENT,
         message: `'${contentType}' is not a supported document type`,

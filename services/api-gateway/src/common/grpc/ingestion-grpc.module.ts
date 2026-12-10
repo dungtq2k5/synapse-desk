@@ -1,12 +1,11 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule } from '@nestjs/microservices';
 import {
-  GRPC_CHANNEL_OPTIONS,
-  GRPC_LOADER_OPTIONS,
   INGESTION_GRPC_CLIENT,
   INGESTION_PACKAGE_NAME,
   INGESTION_PROTO_PATHS,
+  grpcClientOptions,
 } from '@synapsedesk/grpc-proto';
 
 /**
@@ -24,16 +23,12 @@ import {
     ClientsModule.registerAsync([
       {
         name: INGESTION_GRPC_CLIENT,
-        useFactory: (configService: ConfigService) => ({
-          transport: Transport.GRPC,
-          options: {
-            package: INGESTION_PACKAGE_NAME,
-            protoPath: INGESTION_PROTO_PATHS,
-            url: configService.getOrThrow<string>('INGESTION_SERVICE_URL'),
-            ...GRPC_CHANNEL_OPTIONS,
-            loader: GRPC_LOADER_OPTIONS,
-          },
-        }),
+        useFactory: (configService: ConfigService) =>
+          grpcClientOptions(
+            INGESTION_PACKAGE_NAME,
+            INGESTION_PROTO_PATHS,
+            configService.getOrThrow<string>('INGESTION_SERVICE_URL'),
+          ),
         inject: [ConfigService],
       },
     ]),

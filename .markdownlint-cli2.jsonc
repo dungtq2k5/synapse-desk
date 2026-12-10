@@ -11,7 +11,7 @@
 // construction, and a signal-to-noise ratio of 1-in-155 is not a lint run
 // anybody reads.
 //
-// The 14 that were left are what this exists to keep at zero: 8 unlabelled code
+// The 14 that were left are what this exists to keep at zero: 8 unlabeled code
 // fences (fixed — they were ASCII diagrams and state machines, now `text`), 4
 // on the generated ERDs (exempted below, next to the files), and 2 deliberate
 // `<br>` tags.
@@ -33,8 +33,20 @@
   // second `ignores` array that would drift from it.
   "gitignore": true,
   "globs": ["**/*.md"],
-  // Delimiter cells are `:---` or `:---:` — see the rule's own header.
-  "customRules": ["./scripts/markdownlint-table-delimiter.mjs"],
+  // Documents the system ingests, not documentation: the eval corpus
+  // (`services/rag-service/eval/run.py`) and the demo seed's fixture. Their
+  // line breaks reach the chunker, so they keep the breaks they were written
+  // with, and no rule here may ask for a change to their text.
+  "ignores": [
+    "services/rag-service/eval/corpus/*.md",
+    "scripts/seed-demo/fixtures/expenses-faq.md",
+  ],
+  // Delimiter cells are `:---` or `:---:`; a paragraph or list item is one
+  // line. See each rule's own header.
+  "customRules": [
+    "./scripts/markdownlint-table-delimiter.mjs",
+    "./scripts/markdownlint-no-hard-wrap.mjs",
+  ],
   "config": {
     // **Off, not widened.** A larger limit would still be arbitrary and would
     // still fail every table, because a cell holding a sentence cannot wrap —

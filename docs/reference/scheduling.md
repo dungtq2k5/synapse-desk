@@ -11,7 +11,7 @@ The decision behind the mechanism is [ADR 0003](../decisions/0003-bullmq-over-ne
 | Job | Cron | Service | Steps, in order |
 | :--- | :--- | :--- | :--- |
 | `LEDGER_HOURLY` | `0 * * * *` | ingestion | `discarded-draft-sweep`, `quota-reconcile` |
-| `LEDGER_DAILY` | `0 2 * * *` | ingestion | `chunk-usage-projection`, `ai-generation-rollup`, `document-flags` |
+| `LEDGER_DAILY` | `0 2 * * *` | ingestion | `chunk-usage-projection`, `ai-generation-rollup`, `document-flags`, `conflict-sweep` |
 | `ANALYTICS_DAILY` | `0 2 * * *` | ticket | `ticket-rollup` |
 | `AUTH_HOURLY` | `0 * * * *` | auth | `invitations-expiry` |
 | `AUTH_DAILY` | `0 3 * * *` | auth | `expired-records` |
@@ -24,8 +24,7 @@ The decision behind the mechanism is [ADR 0003](../decisions/0003-bullmq-over-ne
 
 **`LEDGER_HOURLY` writes no rollup.** It sweeps discarded drafts and reconciles the quota counter. The `ai-generation-rollup` is a `LEDGER_DAILY` step — reading "hourly ledger" as "spend figures refresh hourly" is the mistake this table exists to prevent.
 
-**`LEDGER_DAILY` and `ANALYTICS_DAILY` run at the same minute**, in different services. A divergence between the two legs of an analytics figure is therefore
-one of them *failing*, not one of them lagging.
+**`LEDGER_DAILY` and `ANALYTICS_DAILY` run at the same minute**, in different services. A divergence between the two legs of an analytics figure is therefore one of them *failing*, not one of them lagging.
 
 ---
 
@@ -45,8 +44,7 @@ Which is why the sequence carries an instruction for a job that does not exist y
 
 `ai-generation-rollup` deletes and re-inserts its interval, so recomputing a day it already had is free — which is why it runs over a deliberately wide `trailingWindow(now, ROLLUP_TRAILING_DAYS)` and a missed night self-heals.
 
-`chunk-usage-projection` **adds** to `document_chunks.retrieval_count` / `citation_count`, so it cannot recompute; it takes a **cursor** instead.
-`project(until)` reads `projection_cursors` for its lower bound and writes the new bound last, inside the same transaction as the counters, so every generation is counted by exactly one run. `until` lags `now` by `PROJECTION_LAG_MS` so a row committed a moment after the statement began is picked up next night rather than skipped forever — the one subtlety a cursor has that a window did not.
+`chunk-usage-projection` **adds** to `document_chunks.retrieval_count` / `citation_count`, so it cannot recompute; it takes a **cursor** instead. `project(until)` reads `projection_cursors` for its lower bound and writes the new bound last, inside the same transaction as the counters, so every generation is counted by exactly one run. `until` lags `now` by `PROJECTION_LAG_MS` so a row committed a moment after the statement began is picked up next night rather than skipped forever — the one subtlety a cursor has that a window did not.
 
 **It refuses to run without a cursor.** Seeding one means resetting every chunk counter, and that `UPDATE` row-locks the table every upload writes to, which is not something the 02:00 job should do to a live system. The step fails with `ProjectionCursorMissingError` until the operator runs, once per database:
 
@@ -56,9 +54,7 @@ npm run projection:backfill -w @synapsedesk/ingestion-service
 
 It resets in `PROJECTION_RESET_BATCH` batches, projects in `PROJECTION_BACKFILL_WINDOW_DAYS` windows from the oldest generation, and commits a cursor per window — interrupted, it resumes; complete, it is a no-op.
 
-The read side (`ai-analytics.service.ts`) has no date predicate: the counters are a lifetime total **since the document's last reindex**, because
-a new version's swap deletes the live chunk rows and old generations then name
-ids that no longer exist.
+The read side (`ai-analytics.service.ts`) has no date predicate: the counters are a lifetime total **since the document's last reindex**, because a new version's swap deletes the live chunk rows and old generations then name ids that no longer exist.
 
 ---
 
@@ -68,8 +64,7 @@ ids that no longer exist.
 
 A BullMQ repeat with a **stable `jobId`** is one schedule in Redis however many processes register it. That is what makes `replicas: 2` safe without any leader-election machinery, and it is why `scheduler.registrar.ts` treats the stable id as *"the whole trick"* — without one, every deploy adds another repeat entry for the same cron and the job quietly begins running twice.
 
-Repeat entries live in Redis and **outlive the process**, which is why the e2e
-fixtures obliterate their own queues at teardown: a leftover schedule is executed by the next suite that boots a worker on that queue name.
+Repeat entries live in Redis and **outlive the process**, which is why the e2e fixtures obliterate their own queues at teardown: a leftover schedule is executed by the next suite that boots a worker on that queue name.
 
 ---
 

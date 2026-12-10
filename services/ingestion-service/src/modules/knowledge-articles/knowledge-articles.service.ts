@@ -16,6 +16,7 @@ import {
   DOCUMENT_CHUNK_SORTABLE_FIELDS,
   DocumentFlagType,
   DocumentStatus,
+  KNOWLEDGE_ARTICLE_SORTABLE_FIELDS,
 } from '@synapsedesk/contracts';
 import { requireTenant } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -31,13 +32,9 @@ import {
  * staged beside it, and an article reads as it stands until the swap.
  */
 const LIVE_CHUNKS = { where: { isStaged: false } } as const;
-/** What an end user may sort a help centre by. */
-// Local rather than in `packages/contracts`: one consumer, and §3.1 says a second has
-// to exist or be imminent before a constant moves.
-const KNOWLEDGE_ARTICLE_SORTABLE_FIELDS = ['updatedAt', 'title'] as const;
 
 /**
- * The help centre: the corpus as an END USER sees it.
+ * The help center: the corpus as an END USER sees it.
  *
  * **An article is a document that is visible, `INDEXED`, and not soft-deleted.**
  * All three, and the third is the one that disappears: `documentVisibility` is
@@ -63,7 +60,7 @@ export class KnowledgeArticlesService {
       page,
       KNOWLEDGE_ARTICLE_SORTABLE_FIELDS,
     );
-    // HONOURED, not merely accepted. Searching titles is the first thing an end
+    // HONORED, not merely accepted. Searching titles is the first thing an end
     // user does here, and a filter that is advertised and dropped answers a
     // different question than the one asked.
     const search = toSearchFilter(page.searchTerm);
@@ -107,10 +104,10 @@ export class KnowledgeArticlesService {
   ): Promise<KnowledgeArticleDetailResponse> {
     const page = request.page ?? emptyPage();
     // The chunk allowlist, not the article one: `?sortBy=title` on a list of
-    // blocks is a request this cannot honour, and honouring the wrong column
+    // blocks is a request this cannot honor, and honoring the wrong column
     // silently would reorder the document.
     //
-    // **Unreachable from the gateway, and REAL defence all the same.** The
+    // **Unreachable from the gateway, and REAL defense all the same.** The
     // blocks DTO cannot send `sortBy`, so no test through the gateway can
     // exercise this — but `toPrismaPage` THROWS `INVALID_ARGUMENT` rather than
     // falling back, so a second gRPC caller asking for `title` gets an error

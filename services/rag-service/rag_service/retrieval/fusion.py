@@ -2,7 +2,7 @@
 
 RRF combines two ranked lists without needing their scores to be comparable,
 which matters because they are not: a cosine similarity and a `ts_rank` share no
-scale, and any attempt to normalise them into one is a fudge factor nobody can
+scale, and any attempt to normalize them into one is a fudge factor nobody can
 justify. RRF only reads POSITIONS, so the question "how do I weigh 0.83 against
 0.0021" never arises.
 

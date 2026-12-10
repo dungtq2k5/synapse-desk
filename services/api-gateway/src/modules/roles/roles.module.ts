@@ -7,7 +7,7 @@ import { RolesService } from './roles.service';
 import { RolesResolver } from './roles.resolver';
 
 /**
- * Owns `/permissions` as well as `/roles`: the catalogue is served by the same
+ * Owns `/permissions` as well as `/roles`: the catalog is served by the same
  * gRPC service and is only ever consumed by the role editor, so a separate
  * module would exist purely to hold one read-only route.
  */

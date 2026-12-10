@@ -3,7 +3,7 @@
  * the file a replace left pending.
  *
  * A replace's new file waits in `pending_file_*` until its version is swapped
- * in, and a failed or cancelled update keeps it there so Retry can run it
+ * in, and a failed or canceled update keeps it there so Retry can run it
  * again. It is stored and billed the whole time, so every storage total counts
  * it. Both totals (`usedBytes` and the platform's per-organization usage) sum
  * through these two, so a third total can't forget the pending half.

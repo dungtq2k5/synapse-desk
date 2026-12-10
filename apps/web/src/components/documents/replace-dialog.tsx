@@ -29,8 +29,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
-import { asSentence, checkFile, fileTypeLabel } from '@/lib/documents';
-import { fileSize } from '@/lib/format';
+import {
+  asSentence,
+  checkFile,
+  fileTypeLabel,
+  DOCUMENT_ACCEPT,
+} from '@/lib/documents';
+import { fileSize } from '@synapsedesk/client-logic';
 import { sendFile } from '@/lib/upload';
 import { useDocumentCache } from './document-actions';
 import { OcrLanguagesField } from './upload-dialog';
@@ -113,7 +118,7 @@ function ReplaceForm({
           replaceDocumentId: document.id,
         })
       ).data;
-      await sendFile(signed.uploadUrl, signed.uploadMethod, file, setPercent);
+      await sendFile(signed, file, setPercent);
       await documentsControllerReplaceV1(document.id, {
         objectPath: signed.objectPath,
         ocrLanguages: ocr,
@@ -229,7 +234,7 @@ function ReplaceForm({
         ref={picker}
         type="file"
         hidden
-        accept=".pdf,.docx,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"
+        accept={DOCUMENT_ACCEPT}
         onChange={(event) => {
           choose(event.target.files?.[0]);
           event.target.value = '';

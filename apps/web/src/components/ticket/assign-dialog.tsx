@@ -29,7 +29,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useViewer } from '@/hooks/use-viewer';
-import { ASSIGNMENT_REASON_LABEL, PRIORITY_LABEL } from '@/lib/tickets';
+import {
+  ASSIGNMENT_REASON_LABEL,
+  PRIORITY_LABEL,
+} from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { serverMessage, useDepartments, usePeopleIn } from './use-directory';
 

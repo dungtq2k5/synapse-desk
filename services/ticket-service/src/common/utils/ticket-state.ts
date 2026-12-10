@@ -45,14 +45,17 @@ export function assertTransition(from: TicketStatus, to: TicketStatus): void {
  * transition table would look up `undefined` and silently permit everything.
  */
 export function assertKnownStatus(value: string): TicketStatus {
-  if (!Object.values(TicketStatus).includes(value as TicketStatus)) {
+  const known = Object.values(TicketStatus).find(
+    (ticketStatus) => String(ticketStatus) === value,
+  );
+  if (!known) {
     throw new RpcException({
       code: status.INVALID_ARGUMENT,
       message: `'${value}' is not a valid ticket status`,
     });
   }
 
-  return value as TicketStatus;
+  return known;
 }
 
 /**

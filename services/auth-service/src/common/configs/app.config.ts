@@ -44,9 +44,9 @@ export const PUBLIC_EMAIL_DOMAINS: ReadonlySet<string> = new Set([
   'zoho.com',
 ]);
 
-/** Lowercase, dot-separated, no scheme or path. */
-export const DOMAIN_PATTERN =
-  /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
-
-/** Lowercase alphanumerics and hyphens — it appears in URLs. */
-export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/**
+ * Why the seeder enrolled an already-enrolled Super Admin again with
+ * `SUPER_ADMIN_TOTP_SECRET`: the stored secret differed, or couldn't be
+ * decrypted.
+ */
+export type SuperAdminReenrollReason = 'differed' | 'unreadable';

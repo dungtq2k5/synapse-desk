@@ -6,9 +6,11 @@ import {
   NOTIFICATION_TYPES,
   NotificationPriority,
   NotificationResourceType,
+  WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import { JetStreamPublisher, formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
+import { toIsoDay } from '@synapsedesk/core';
 
 /**
  * Failed payments — the only event here where the tenant LOSES ACCESS, and the
@@ -108,7 +110,7 @@ export class DunningService {
         occurredAt: new Date(event.created * 1000).toISOString(),
         resourceType: NotificationResourceType.ORGANIZATION,
         resourceId: organizationId,
-        actionUrl: '/settings/billing',
+        actionUrl: WEB_ROUTES.billingSettings,
         data: {
           nextAttempt,
           amountDue: invoice.amount_due,
@@ -149,5 +151,5 @@ export class DunningService {
 function nextAttemptOf(invoice: Stripe.Invoice): string | null {
   const next = invoice.next_payment_attempt;
 
-  return next ? new Date(next * 1000).toISOString().slice(0, 10) : null;
+  return next ? toIsoDay(new Date(next * 1000)) : null;
 }

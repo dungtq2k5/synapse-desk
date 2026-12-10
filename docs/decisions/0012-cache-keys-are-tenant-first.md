@@ -10,7 +10,7 @@ The tenant id is the first segment of every cache key. The cache is built on the
 
 - **`CacheInterceptor`'s default key is the request URL, which contains no tenant.** `GET /tickets` is one key for every tenant on the platform, so the second tenant to ask receives the first tenant's tickets. No error, no trace.
 - **Parameters must be sorted.** `?from=A&to=B` and `?to=B&from=A` are the same query; two spellings halves the hit rate invisibly, and the severe version is a mutation invalidating one spelling and not the other.
-- **Absent and empty collapse.** `undefined`, `null` and `''` are dropped rather than serialised, so "filter not supplied" is one entry.
+- **Absent and empty collapse.** `undefined`, `null` and `''` are dropped rather than serialized, so "filter not supplied" is one entry.
 
 ## Consequences
 

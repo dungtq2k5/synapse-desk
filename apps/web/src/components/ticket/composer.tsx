@@ -26,20 +26,16 @@ import { Textarea } from '@/components/ui/textarea';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Citations } from '@/components/knowledge/citations';
-import { firstName } from '@/lib/format';
+import {
+  firstName,
+  TYPING_IDLE_MS,
+  TYPING_REFRESH_MS,
+} from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { AttachmentList, DropOverlay, useFileDrop } from './attachment-list';
 import { useAttachments, type Presign } from './use-attachments';
 
-/** How long without a keystroke before "typing" ends. */
-const IDLE_MS = 3000;
-/**
- * How often "typing" is said again while it goes on: the gateway relays it
- * with a 5 s life (and at most every 2 s), so one signal per burst would
- * vanish from the other side mid-sentence.
- */
-const REFRESH_MS = 2000;
 const INSTRUCTION_MAX = 500;
 /** What goes with a message besides its text. */
 export type SendExtras = {
@@ -103,7 +99,7 @@ export function Composer({
   const caret = useRef(0);
   const cancel = useRef<AbortController | null>(null);
   const typing = useRef(false);
-  const signalled = useRef(0);
+  const signaled = useRef(0);
   const idle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const helpId = useId();
   const limitId = useId();
@@ -132,13 +128,13 @@ export function Composer({
     setContent(value);
     if (note) return;
     if (!value) return stopTyping();
-    if (!typing.current || Date.now() - signalled.current >= REFRESH_MS) {
+    if (!typing.current || Date.now() - signaled.current >= TYPING_REFRESH_MS) {
       typing.current = true;
-      signalled.current = Date.now();
+      signaled.current = Date.now();
       onTyping(true);
     }
     globalThis.clearTimeout(idle.current);
-    idle.current = globalThis.setTimeout(stopTyping, IDLE_MS);
+    idle.current = globalThis.setTimeout(stopTyping, TYPING_IDLE_MS);
   };
 
   const switchMode = (value: string) => {

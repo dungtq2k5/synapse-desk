@@ -32,7 +32,7 @@ spec:
         # objects Prisma cannot express. The last two are idempotent — `migrate deploy` takes
         # Prisma's own advisory lock and the DDL is `IF NOT EXISTS`
         # throughout — so the N concurrent runs a multi-replica rollout
-        # produces serialise and the losers no-op.
+        # produces serialize and the losers no-op.
         #
         # Moving the DDL here is what takes its `ShareLock` wait off the
         # readiness path: the same statements, before this pod is in the
@@ -120,7 +120,7 @@ spec:
               # concurrent parse.
               memory: 1536Mi
               # Larger than every other service's, and for a reason only this
-              # one has: `pdftoppm` rasterises each PDF page to a temp FILE
+              # one has: `pdftoppm` rasterizes each PDF page to a temp FILE
               # before tesseract reads it, so a scanned document's pages land
               # on the container filesystem rather than in the heap the line
               # above bounds. Unbounded, a large scan fills the node's disk and

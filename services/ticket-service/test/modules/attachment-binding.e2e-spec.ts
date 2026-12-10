@@ -24,6 +24,7 @@ import {
   EXTRACTION_RETRY_HOURS,
   OutageRetries,
 } from '../../src/modules/scheduler/outage-retries';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * Binding attachments AT CREATE.
@@ -79,6 +80,7 @@ describe('Attachments bound at message create (e2e)', () => {
     presign = jest.spyOn(storage, 'presignAttachment').mockResolvedValue({
       uploadUrl: 'https://storage.example/put',
       uploadMethod: 'PUT',
+      uploadHeaders: signedUploadHeaders('image/png', 2048),
       objectPath: 'organizations/o/tickets/t/attachments/f.png',
       expiresAt: new Date(),
     });

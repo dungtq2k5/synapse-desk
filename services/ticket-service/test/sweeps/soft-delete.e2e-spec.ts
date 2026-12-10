@@ -250,10 +250,10 @@ describe('Soft-delete sweep (e2e)', () => {
     });
 
     it('3. the gateway is what withholds the FLAG from an unprivileged agent', async () => {
-      // Stated so the division of labour is explicit rather than assumed. The
-      // SERVICE honours `includeDeleted` from anyone — it is the gateway that
+      // Stated so the division of labor is explicit rather than assumed. The
+      // SERVICE honors `includeDeleted` from anyone — it is the gateway that
       // refuses to send it without `ticket.delete` (asserted in the gateway
-      // suite). If that check were ever removed, this is the behaviour it would
+      // suite). If that check were ever removed, this is the behavior it would
       // expose, so it is written down rather than left as a surprise.
       const deleted = await softDelete();
 

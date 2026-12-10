@@ -23,21 +23,17 @@ describe('transport-class gRPC errors are marked or named', () => {
   const INTERNAL: Readonly<Record<string, string>> = {
     'services/ingestion-service/src/modules/auth-client/auth-reference.service.ts|Could not verify the storage quota':
       'a service-to-service check the user cannot act on',
-    'services/ingestion-service/src/modules/auth-client/auth-reference.service.ts|Could not verify the analytics range limit':
-      'a service-to-service check the user cannot act on',
     'services/ingestion-service/src/modules/auth-client/auth-reference.service.ts|Could not verify the document count limit':
       'a service-to-service check the user cannot act on',
     'services/ingestion-service/src/modules/auth-client/auth-reference.service.ts|Could not verify the document size limit':
       'a service-to-service check the user cannot act on',
     'services/ingestion-service/src/modules/auth-client/auth-reference.service.ts|Could not verify the AI allowance':
       'a service-to-service check the user cannot act on',
-    'services/ingestion-service/src/modules/auth-client/auth-reference.service.ts|Could not verify the request against the identity service':
-      'names an internal service',
-    'services/ticket-service/src/modules/auth-client/auth-reference.service.ts|Could not verify the analytics range limit':
-      'a service-to-service check the user cannot act on',
     'services/ticket-service/src/modules/auth-client/auth-reference.service.ts|Could not verify the attachment limits':
       'a service-to-service check the user cannot act on',
-    'services/ticket-service/src/modules/auth-client/auth-reference.service.ts|Could not verify the request against the identity service':
+    'packages/grpc-proto/src/auth-reference.ts|Could not verify the analytics range limit':
+      'a service-to-service check the user cannot act on',
+    'packages/grpc-proto/src/auth-reference.ts|Could not verify the request against the identity service':
       'names an internal service',
     'services/storage-service/src/modules/storage/storage.service.ts|The source could not be stored':
       'storage-service is never the gateway’s direct peer',
@@ -67,10 +63,14 @@ describe('transport-class gRPC errors are marked or named', () => {
       };
     });
 
+  // The shared service plumbing throws on the services' behalf, so it is in
+  // the corpus too.
   const sites = readListed(
-    repoFiles('services/*/src/**').filter(
-      (file) => file.endsWith('.ts') && !file.endsWith('.spec.ts'),
-    ),
+    repoFiles(
+      'services/*/src/**',
+      'packages/grpc-proto/src/**',
+      'packages/nest-common/src/**',
+    ).filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts')),
   ).flatMap(({ path, text }) => sitesIn(path, stripComments(text)));
 
   const exemption = (site: Site) =>
@@ -101,10 +101,11 @@ describe('transport-class gRPC errors are marked or named', () => {
     expect(Object.keys(INTERNAL).filter((key) => !used.has(key))).toEqual([]);
   });
 
-  it('the corpus floor — the scan finds the 23 known sites', () => {
-    expect(sites.length).toBeGreaterThanOrEqual(23);
+  it('the corpus floor — the scan finds the 20 known sites', () => {
+    // 20 since the storage and auth-reference copies became one each.
+    expect(sites.length).toBeGreaterThanOrEqual(20);
     expect(sites.filter((site) => site.marked).length).toBeGreaterThanOrEqual(
-      12,
+      11,
     );
   });
 

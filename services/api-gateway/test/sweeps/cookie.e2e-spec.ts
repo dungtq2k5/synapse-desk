@@ -37,7 +37,7 @@ describe('cookie sweep (e2e)', () => {
    *      echoing the same value into JSON hands it straight back to the script
    *      the flag was protecting it from.
    *
-   * The fixtures use recognisable literal token values (`access-token-fixture`)
+   * The fixtures use recognizable literal token values (`access-token-fixture`)
    * precisely so the second assertion can search for them: a UUID would be
    * indistinguishable from every other id in the response.
    */
@@ -165,9 +165,10 @@ describe('cookie sweep (e2e)', () => {
     {
       name: 'POST /auth/logout/all',
       sets: [],
-      // The lost-laptop button must take the device cookie with it, or the
-      // thief's next login still skips 2FA.
-      clears: [ACCESS_COOKIE, REFRESH_COOKIE, DEVICE_COOKIE],
+      // The session cookies only. The device cookie lists other accounts'
+      // tokens too; auth-service deleted this account's trusted devices, which
+      // is what stops a thief's next login skipping 2FA.
+      clears: [ACCESS_COOKIE, REFRESH_COOKIE],
       run: async (f) => {
         f.stubs.auth.logoutAll.mockReturnValue(of({ revokedSessionCount: 3 }));
         return authenticatedAgent(f.app).post(`${API}/auth/logout/all`);

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import {
   CallHandler,
   ExecutionContext,
@@ -16,6 +15,7 @@ import {
   CACHEABLE_KEY,
   type CacheableOptions,
 } from '../decorators/cacheable.decorator';
+import { sha256Hex } from '@synapsedesk/nest-common';
 
 /**
  * Serves `@Cacheable` reads from Redis.
@@ -118,5 +118,5 @@ function visibilityDigest(caller: RequestContext): string {
     ? 'super-admin'
     : [...caller.departmentIds].sort(compareAlphabetically).join(',');
 
-  return createHash('sha256').update(material).digest('hex').slice(0, 16);
+  return sha256Hex(material).slice(0, 16);
 }

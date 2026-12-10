@@ -101,7 +101,7 @@ export function toDocumentResponseDto(
  * **A separate mapper rather than reusing {@link toDocumentResponseDto}**, which
  * is what the analytics edges did. That worked — `DocumentResponseDto` is a
  * superset, so it typechecks, and GraphQL drops the extras on the way out — and
- * it was the one place the REST/GraphQL split was not honoured. Two reasons it
+ * it was the one place the REST/GraphQL split was not honored. Two reasons it
  * is worth its own function:
  *
  *   - `fileUrl` is an internal object path the schema deliberately never
@@ -160,7 +160,7 @@ export function toDocumentFlagResponseDto(
     documentTitle: flag.documentTitle,
     // `| null` rather than a fallback, matching `status` above: there is no
     // "unknown flag type" a client could sensibly render, so the honest answer
-    // is that this build does not recognise the value.
+    // is that this build does not recognize the value.
     flagType: requiredEnum(
       'flagType',
       flag.flagType,
@@ -269,6 +269,7 @@ export function toPresignDocumentResponseDto(
   return {
     uploadUrl: response.uploadUrl,
     uploadMethod: uploadMethodOf(response.uploadMethod),
+    uploadHeaders: response.uploadHeaders,
     objectPath: response.objectPath,
     expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
   };

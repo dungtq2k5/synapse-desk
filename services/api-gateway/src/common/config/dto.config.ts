@@ -1,3 +1,6 @@
+import { OrgStatus } from '@synapsedesk/contracts';
+import { type ApiPropertyOptions } from '@nestjs/swagger';
+
 /**
  * @file Bounds for REQUEST DTOs, and nothing else.
  *
@@ -227,28 +230,9 @@ export { ORGANIZATION_SLUG_PATTERN } from '@synapsedesk/contracts';
 /** Matches `organizations.allowed_email_domains` — `@db.VarChar(255)`. */
 export const MAX_ORGANIZATION_DOMAIN_LENGTH = 255;
 
-/**
- * The shape a domain must have: ASCII hostname labels, at least one dot.
- *
- * **A format rule, so emoji fall out as a side effect rather than as the
- * target.** An emoji rule alone would be the same category error as putting one
- * on `slug`: it refuses one bad class and leaves spaces, `@`, `/` and `..`
- * accepted in a field compared against the domain half of an email address.
- *
- * **This is the only layer that validates.** auth-service normalizes —
- * `.trim().toLowerCase()` in `platform.service.ts` and
- * `organizations.service.ts` — but none of those sites is reachable by a
- * `ValidationPipe`, so without this rule `🎉.COM ` was tidied and stored,
- * leaving the field neat and meaningless.
- *
- * **ASCII only, which means punycode.** `münchen.de` is refused rather than
- * accepted-and-mangled: nothing in the stack punycodes, so accepting the
- * Unicode form would let one domain be stored two ways and match neither
- * reliably. IDN needs the conversion to happen BEFORE the comparison, not a
- * wider pattern here.
- */
-export const ORGANIZATION_DOMAIN_PATTERN =
-  /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+// The domain rule is shared with auth-service, which checks it on writes no
+// DTO reaches. Re-exported so the gateway's DTO imports stay local.
+export { ORGANIZATION_DOMAIN_PATTERN } from '@synapsedesk/contracts';
 
 /**
  * How many domains one tenant may allow for self-signup.
@@ -362,7 +346,7 @@ export const STRIPE_REDIRECT_URL = {
  */
 export const MAX_RESET_TOKEN_LENGTH = 256;
 
-// ------------------------------------------------------------- The plan catalogue
+// ------------------------------------------------------------- The plan catalog
 
 export const MIN_PLAN_NAME_LENGTH = 2;
 export const MAX_PLAN_NAME_LENGTH = 100;
@@ -400,12 +384,16 @@ export const MAX_PLAN_PRICES = 12;
  */
 export const STRIPE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 
+export { ISO_DATE_PATTERN } from '@synapsedesk/contracts';
+
 /**
- * A calendar date, `YYYY-MM-DD`.
- *
- * Stricter than `@IsISO8601()` on purpose. That accepts a full timestamp, and a
- * range parameter that quietly accepts one invites a caller to believe it
- * selects a sub-day window — the series is bucketed by UTC day and no such
- * window exists. The refusal is at the edge, where the message can say so.
+ * The OpenAPI shape of an {@link OrgStatusCounts}: one optional count per
+ * status, so a generated client is keyed by the statuses.
  */
-export const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+export const ORG_STATUS_COUNTS_SCHEMA: ApiPropertyOptions = {
+  type: 'object',
+  properties: Object.fromEntries(
+    Object.values(OrgStatus).map((status) => [status, { type: 'number' }]),
+  ),
+  additionalProperties: false,
+};

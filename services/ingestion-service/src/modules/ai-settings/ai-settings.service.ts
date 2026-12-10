@@ -6,10 +6,10 @@ import {
   AiProviders,
   AiSettings,
   ALL_CONFIGURED_MODELS,
-  asAiModelTier,
   assertPricingTableCovers,
   resolveAiSettings,
   systemContext,
+  DEFAULT_AI_PROVIDERS,
 } from '@synapsedesk/contracts';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
 
@@ -46,8 +46,8 @@ export class AiSettingsService implements OnApplicationBootstrap {
     config: ConfigService,
   ) {
     this.providers = {
-      generation: 'gemini',
-      embedding: config.get<AiProvider>('AI_EMBEDDING_PROVIDER') ?? 'gemini',
+      generation: DEFAULT_AI_PROVIDERS.generation,
+      embedding: config.getOrThrow<AiProvider>('AI_EMBEDDING_PROVIDER'),
     };
   }
 
@@ -121,15 +121,10 @@ export class AiSettingsService implements OnApplicationBootstrap {
    * mapping the settings layer already went through simply started receiving a
    * real value instead of a constant.
    *
-   * Narrowed through `asAiModelTier`, so a column value from a newer deployment
-   * degrades to the cheap tier rather than indexing the mapping to `undefined`
-   * and handing a model name of `undefined` to the pricing table.
+   * `getAiModelTier` already answers an `AiModelTier`: a tier it can't read,
+   * or one from a newer deployment, degrades to the cheap tier there.
    */
   private async resolveTier(organizationId: string): Promise<AiModelTier> {
-    const tier = await this.authReference.getAiModelTier(
-      systemContext(organizationId),
-    );
-
-    return asAiModelTier(tier);
+    return this.authReference.getAiModelTier(systemContext(organizationId));
   }
 }

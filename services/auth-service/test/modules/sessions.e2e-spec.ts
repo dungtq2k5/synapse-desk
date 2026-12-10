@@ -173,7 +173,7 @@ describe('Sessions (e2e)', () => {
       const list = await sessions.listSessions({ refreshToken: '' }, own(t));
 
       expect(JSON.stringify(list)).not.toMatch(
-        /refreshTokenHash|deviceTokenHash/,
+        /refreshTokenHash|deviceTokenHash|tokenHash/,
       );
     });
 
@@ -273,15 +273,36 @@ describe('Sessions (e2e)', () => {
       ).not.toBeNull();
     });
 
+    it('a session already ended is refused in words its owner reads, for either removal', async () => {
+      // The web and the app show this message as it comes: a session signed
+      // out elsewhere, or expired, while the list was open.
+      const t = await seedTenantWithUser(fx.prisma);
+      const gone = await createDeviceSession(fx.prisma, t.user.id);
+      await fx.prisma.deviceSession.delete({ where: { id: gone.session.id } });
+      const request = { sessionId: gone.session.id, refreshToken: '' };
+
+      for (const call of [
+        sessions.revokeSession(request, own(t)),
+        sessions.revokeSessionTrust(request, own(t)),
+      ]) {
+        await expect(call).rejects.toMatchObject({
+          error: {
+            code: status.NOT_FOUND,
+            message: 'That session has already ended.',
+          },
+        });
+      }
+    });
+
     // -------------------------------------------------------------------- trust
   });
 
   describe('revokeSessionTrust', () => {
-    it('5. dropping trust clears the token but leaves the session live', async () => {
+    it('5. dropping trust forgets the device but leaves the session live', async () => {
       // The user stays signed in on that device; the next login from it gets a
       // 2FA prompt again. Distinct from revoking, which signs them out.
       const t = await seedTenantWithUser(fx.prisma);
-      const { session } = await createTrustedDeviceSession(
+      const { session, trustedDevice } = await createTrustedDeviceSession(
         fx.prisma,
         t.user.id,
       );
@@ -292,22 +313,23 @@ describe('Sessions (e2e)', () => {
       );
 
       expect(result.untrustedCount).toBe(1);
-
+      // The device's row is gone, and the session no longer names it.
+      expect(
+        await fx.prisma.trustedDevice.count({
+          where: { id: trustedDevice.id },
+        }),
+      ).toBe(0);
       const row = await fx.prisma.deviceSession.findUniqueOrThrow({
         where: { id: session.id },
       });
-      // All three clear together: `isTrusted` alone would leave a live
-      // `deviceTokenHash` that the trusted-device lookup still matches.
-      expect(row.isTrusted).toBe(false);
-      expect(row.deviceTokenHash).toBeNull();
-      expect(row.trustedUntil).toBeNull();
+      expect(row.trustedDeviceId).toBeNull();
       // Still signed in.
       expect(row.expiresAt.getTime()).toBeGreaterThan(Date.now());
     });
 
     it('5b. the un-trusted device is challenged again at the next login', async () => {
-      // The behavioural proof — clearing three columns only matters if the login
-      // path reads them.
+      // The behavioral proof — deleting the row only matters if the login path
+      // reads it.
       const t = await seedTenantWithUser(fx.prisma);
       const { session, deviceToken } = await createTrustedDeviceSession(
         fx.prisma,
@@ -332,7 +354,7 @@ describe('Sessions (e2e)', () => {
   });
 
   describe('revokeAllTrust', () => {
-    it('6. revoking ALL trust un-trusts every device and keeps every session', async () => {
+    it('6. revoking ALL trust forgets every device and keeps every session', async () => {
       const t = await seedTenantWithUser(fx.prisma);
       await createTrustedDeviceSession(fx.prisma, t.user.id);
       await createTrustedDeviceSession(fx.prisma, t.user.id);
@@ -340,21 +362,20 @@ describe('Sessions (e2e)', () => {
 
       const result = await sessions.revokeAllTrust(own(t));
 
-      expect(result.untrustedCount).toBe(3);
+      // Counted in devices now, not in session rows.
+      expect(result.untrustedCount).toBe(2);
       expect(
         await fx.prisma.deviceSession.count({ where: { userId: t.user.id } }),
       ).toBe(3);
       expect(
-        await fx.prisma.deviceSession.count({
-          where: { userId: t.user.id, deviceTokenHash: { not: null } },
-        }),
+        await fx.prisma.trustedDevice.count({ where: { userId: t.user.id } }),
       ).toBe(0);
     });
 
-    it('6b. it reaches SPENT and EXPIRED rows too', async () => {
+    it('6b. it reaches the devices of SPENT and EXPIRED sessions too', async () => {
       // Trust outlives the session it was granted on by design — 30 days against
-      // 7 — so a filter on live sessions would leave behind exactly the trust
-      // this endpoint exists to remove.
+      // 7, and a sign-out — so a filter on live sessions would leave behind
+      // exactly the trust this endpoint exists to remove.
       const t = await seedTenantWithUser(fx.prisma);
       await createTrustedDeviceSession(fx.prisma, t.user.id, {
         rotatedAt: new Date(),
@@ -366,9 +387,7 @@ describe('Sessions (e2e)', () => {
       await sessions.revokeAllTrust(own(t));
 
       expect(
-        await fx.prisma.deviceSession.count({
-          where: { userId: t.user.id, deviceTokenHash: { not: null } },
-        }),
+        await fx.prisma.trustedDevice.count({ where: { userId: t.user.id } }),
       ).toBe(0);
     });
 
@@ -380,8 +399,8 @@ describe('Sessions (e2e)', () => {
       await sessions.revokeAllTrust(own(mine));
 
       expect(
-        await fx.prisma.deviceSession.count({
-          where: { userId: theirs.user.id, deviceTokenHash: { not: null } },
+        await fx.prisma.trustedDevice.count({
+          where: { userId: theirs.user.id },
         }),
       ).toBe(1);
     });
@@ -421,8 +440,8 @@ describe('Sessions (e2e)', () => {
 
   describe('revokeUserSessions', () => {
     it('8. force-logout clears sessions AND trust', async () => {
-      // Incident-response semantics. Leaving `device_token_hash` alive would let
-      // the device this exists to cut off skip 2FA on its very next login.
+      // Incident-response semantics. Leaving a trusted device would let the
+      // device this exists to cut off skip 2FA on its very next login.
       const t = await seedTenantWithUser(fx.prisma);
       const target = await addMember(fx.prisma, t.org.id);
       await createTrustedDeviceSession(fx.prisma, target.id);
@@ -434,9 +453,12 @@ describe('Sessions (e2e)', () => {
       );
 
       expect(result.revokedCount).toBe(2);
-      // Row deletion, not an update — the trust columns live on these rows.
       expect(
         await fx.prisma.deviceSession.count({ where: { userId: target.id } }),
+      ).toBe(0);
+      // Trust lives apart from the sessions, and goes with them here.
+      expect(
+        await fx.prisma.trustedDevice.count({ where: { userId: target.id } }),
       ).toBe(0);
     });
 
@@ -495,6 +517,9 @@ describe('Sessions (e2e)', () => {
       expect(count).toBe(2);
       expect(
         await fx.prisma.deviceSession.count({ where: { userId: t.user.id } }),
+      ).toBe(0);
+      expect(
+        await fx.prisma.trustedDevice.count({ where: { userId: t.user.id } }),
       ).toBe(0);
     });
 

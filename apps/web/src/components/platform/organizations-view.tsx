@@ -19,7 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { dayDate } from '@/lib/format';
+import { dayDate } from '@synapsedesk/client-logic';
 import { consoleStatus, count, STATUS_WORDS } from '@/lib/platform';
 import { ConsoleStatusBadge } from './badges';
 import { ConsolePage } from './console-page';

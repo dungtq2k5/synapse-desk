@@ -113,11 +113,7 @@ A **fixed set**, describing what is true today — closed by intent rather than 
 
 ## Diagrams
 
-**Diagrams live with the thing they describe, not in a folder of their own.** A
-folder that only grows is the problem the numbered files already demonstrated,
-and a diagram rots more quietly than prose because nobody re-renders one to
-check it. So they are sorted the same way everything else here is — by what
-invalidates them:
+**Diagrams live with the thing they describe, not in a folder of their own.** A folder that only grows is the problem the numbered files already demonstrated, and a diagram rots more quietly than prose because nobody re-renders one to check it. So they are sorted the same way everything else here is — by what invalidates them:
 
 | Kind | Where it goes | Why it cannot rot |
 | :--- | :--- | :--- |
@@ -127,25 +123,13 @@ invalidates them:
 | **Derivable from source** | Generated: `reference/erd/` and `reference/openapi.json` | Regenerating *is* the update, and `openapi:check` fails CI until it happens |
 | Per-endpoint, per-function | **Nowhere.** There are hundreds of routes and each hand-written artifact is stale on arrival — Swagger already documents endpoints from the code. A *flow* is the unit instead: many endpoints enter one | — |
 
-**Format is mermaid in markdown, not `.drawio`.** A mermaid change is reviewable
-in a diff; a `.drawio` change is an opaque blob where you cannot tell whether an
-arrow reversed. It also renders on GitHub with no export step, so there is no
-committed SVG to drift from its source. Reach for drawio only for a presentation
-artifact — an architecture poster — which is not documentation.
+**Format is mermaid in markdown, not `.drawio`.** A mermaid change is reviewable in a diff; a `.drawio` change is an opaque blob where you cannot tell whether an arrow reversed. It also renders on GitHub with no export step, so there is no committed SVG to drift from its source. Reach for drawio only for a presentation artifact — an architecture poster — which is not documentation.
 
 ### The ERDs
 
-`npm run db:generate` regenerates all four, because each `schema.prisma`
-declares a `prisma-erd-generator` block alongside its client generator. There is
-no server to start and no database connection involved — the generator reads the
-schema, not the data.
+`npm run db:generate` regenerates all four, because each `schema.prisma` declares a `prisma-erd-generator` block alongside its client generator. There is no server to start and no database connection involved — the generator reads the schema, not the data.
 
-**There is deliberately no unified ERD.** Prisma cannot express a relation across
-schemas, and the cross-service edges are absent from every schema on purpose —
-see [ADR 0022](./decisions/0022-no-cross-service-fks.md). Merging the four into
-one diagram would draw foreign keys that do not exist. The ownership map that
-*does* span services is hand-drawn, in `sys-flows.md`, and changes only when a
-new kind of cross-service reference is introduced.
+**There is deliberately no unified ERD.** Prisma cannot express a relation across schemas, and the cross-service edges are absent from every schema on purpose — see [ADR 0022](./decisions/0022-no-cross-service-fks.md). Merging the four into one diagram would draw foreign keys that do not exist. The ownership map that *does* span services is hand-drawn, in `sys-flows.md`, and changes only when a new kind of cross-service reference is introduced.
 
 ## The numbered `NN-*.md` files
 

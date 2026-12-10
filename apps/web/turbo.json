@@ -1,0 +1,21 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // The token files are a package with no tasks of their own, so depending on
+    // it doesn't change this hash: they're read straight in, by path, beside
+    // the root's inputs.
+    "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/design-tokens/*.json"
+      ]
+    },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/design-tokens/*.json"
+      ]
+    }
+  }
+}

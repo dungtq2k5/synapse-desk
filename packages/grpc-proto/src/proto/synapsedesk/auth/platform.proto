@@ -30,7 +30,7 @@ message PlatformOrganizationResponse {
   // (a freeze ends every session; another status ends none).
   optional int32 revoked_session_count = 6;
 
-  // The catalogue plan the organization is on, absent when none is assigned.
+  // The catalog plan the organization is on, absent when none is assigned.
   optional string plan_name = 7;
   // Whether a Stripe subscription grants it: a limit edited by hand then lasts
   // until Stripe's next event. False for a plan assigned by hand (or Free).
@@ -291,7 +291,7 @@ message DunningTenant {
 }
 
 // **`FROZEN` is deliberately absent from this message.** Two unrelated things
-// produce it: Stripe cancelling a subscription, and an operator applying a
+// produce it: Stripe canceling a subscription, and an operator applying a
 // compliance hold through `SetOrganizationStatus` -- which exists precisely
 // because it has no Stripe equivalent. A churn figure built on `FROZEN` counts
 // legal holds as lost customers. Cancellations come from `billing_events`,
@@ -362,7 +362,7 @@ message ListBillingEventsResponse {
   // Tenants CURRENTLY offboarded, bucketed by the day they were offboarded.
   //
   // Beside the cancellation events rather than merged into them: Stripe
-  // cancelling a subscription and an operator offboarding a workspace are
+  // canceling a subscription and an operator offboarding a workspace are
   // different endings, and a series that conflates them cannot tell voluntary
   // churn from an incident.
   //
@@ -391,7 +391,7 @@ message ListBillingEventsResponse {
   repeated string observed_event_types = 3;
 }
 
-// ---------------------------------------------------------------- The plan catalogue
+// ---------------------------------------------------------------- The plan catalog
 // Cross-tenant by nature: a plan is not owned by any tenant, and applying one
 // writes across all of its subscribers. That is why it lives HERE rather than
 // beside the tenant-facing billing RPCs.
@@ -415,7 +415,7 @@ message SubscriptionPlanResponse {
 
   // Absent for a plan ASSIGNED rather than sold: the negotiated agreement,
   // invisible to self-service and legal on purpose. A UI must show which kind
-  // a plan is, or Super Admins create catalogue entries nobody can buy.
+  // a plan is, or Super Admins create catalog entries nobody can buy.
   optional string stripe_product_id = 3;
 
   int32 max_agent_seats = 4;
@@ -479,7 +479,7 @@ message CreatePlanPriceInput {
 }
 
 // Every field OPTIONAL on update, and absent means "leave it": a PATCH that
-// silently reset unmentioned grants to a proto zero would empty a catalogue row
+// silently reset unmentioned grants to a proto zero would empty a catalog row
 // from a form that touched one field.
 message UpdatePlanRequest {
   string plan_id = 1;
@@ -538,7 +538,7 @@ message PlanSubscriberProjection {
   // support ticket.
   repeated string over_limit = 4;
 
-  // Skipped entirely: the tenant is off-catalogue by deliberate policy — a
+  // Skipped entirely: the tenant is off-catalog by deliberate policy — a
   // Super Admin pinned their entitlements, and re-deriving from the plan is the
   // silent revert the pin exists to prevent.
   bool skipped_pinned = 5;

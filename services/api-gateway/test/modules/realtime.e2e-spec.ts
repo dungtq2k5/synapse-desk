@@ -319,7 +319,7 @@ describe('the real-time relay (e2e)', () => {
     it("**closes an open socket when its workspace is frozen**, and no other workspace's", async () => {
       const frozen = faker.string.uuid();
       const member = await fx.connectClient({ organizationId: frozen });
-      const neighbour = await fx.connectClient({
+      const neighbor = await fx.connectClient({
         organizationId: faker.string.uuid(),
       });
       const refused = refusalOf(member);
@@ -338,7 +338,7 @@ describe('the real-time relay (e2e)', () => {
           organizationStatus: OrgStatus.FROZEN,
         },
       });
-      expect(neighbour.connected).toBe(true);
+      expect(neighbor.connected).toBe(true);
     });
 
     it('**a status that cannot be read is SERVICE_UNAVAILABLE**, retryable, not a reason to sign in again', async () => {
@@ -712,7 +712,7 @@ describe('the real-time relay (e2e)', () => {
 
     it('1. reaches the SAME RPC the HTTP controller calls', async () => {
       // The whole design of the transport. Asserting the RPC — rather than a row — is
-      // what proves there is no second write path: every downstream behaviour
+      // what proves there is no second write path: every downstream behavior
       // (the two-write invokeAi path, `ticket.message_created`, the audit row,
       // the notification producer) follows from this call being the same one.
       const author = await fx.connectClient({ sub: authorId, organizationId });
@@ -963,7 +963,7 @@ describe('the real-time relay (e2e)', () => {
    * What is stubbed is rag-service, so what is proven is this process's half:
    * that a cancel becomes an UNSUBSCRIBE (and therefore a gRPC cancellation),
    * that a partial answer is never persisted, and that the cap is not an error.
-   * Whether a cancelled generation writes its CANCELLED ledger row is
+   * Whether a canceled generation writes its CANCELLED ledger row is
    * rag-service's half and is tested there.
    */
   describe('AI streaming', () => {
@@ -1474,11 +1474,11 @@ describe('the real-time relay (e2e)', () => {
       const cancelAck = (await author.emitWithAck(
         CLIENT_EVENTS.aiStreamCancel,
         { streamId: ack.data?.streamId },
-      )) as { data?: { cancelled?: boolean } };
+      )) as { data?: { canceled?: boolean } };
 
-      expect(cancelAck.data?.cancelled).toBe(true);
+      expect(cancelAck.data?.canceled).toBe(true);
       expect(wasUnsubscribed()).toBe(true);
-      // And nothing was written: a cancelled answer is a partial answer.
+      // And nothing was written: a canceled answer is a partial answer.
       expect(fx.stubs.message.appendAiMessage).not.toHaveBeenCalled();
     });
 
@@ -1536,7 +1536,7 @@ describe('the real-time relay (e2e)', () => {
       // The status is what makes this legible afterwards. Reusing
       // `ANSWER_STATUS_GREETING` — which is what the short-circuit reported
       // before the enum gained a value — would file a refusal in the thread
-      // labelled as a hello.
+      // labeled as a hello.
       const author = await fx.connectClient({ sub: authorId, organizationId });
       const { subject } = controllable();
 
@@ -1650,9 +1650,9 @@ describe('the real-time relay (e2e)', () => {
       const cancelAck = (await stranger.emitWithAck(
         CLIENT_EVENTS.aiStreamCancel,
         { streamId: ack.data?.streamId },
-      )) as { data?: { cancelled?: boolean } };
+      )) as { data?: { canceled?: boolean } };
 
-      expect(cancelAck.data?.cancelled).toBe(false);
+      expect(cancelAck.data?.canceled).toBe(false);
       expect(wasUnsubscribed()).toBe(false);
     });
 
@@ -2572,7 +2572,7 @@ describe('the real-time relay (e2e)', () => {
     });
   });
 
-  // The Redis adapter's behaviour across replicas — one frame per client for a
+  // The Redis adapter's behavior across replicas — one frame per client for a
   // relayed event, cross-replica delivery for presence and typing — is
   // asserted in `realtime-replicas.e2e-spec.ts`, which boots two gateways.
 

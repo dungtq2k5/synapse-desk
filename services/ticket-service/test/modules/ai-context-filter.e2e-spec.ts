@@ -18,7 +18,7 @@ import { LedgerClientService } from '../../src/modules/ai-client/ledger-client.s
 /**
  * A refused message never reaches a later prompt.
  *
- * **The failure this prevents makes a refusal a delay rather than a defence.**
+ * **The failure this prevents makes a refusal a delay rather than a defense.**
  * The guard refuses an injection, the row stays in the thread, and the next
  * turn's transcript hands it straight back to the model — which is the reliance
  * Layer A exists precisely because you cannot make. Instructing a model to

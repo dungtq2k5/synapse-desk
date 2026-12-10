@@ -6,7 +6,7 @@ import {
   platformControllerRestoreV1,
   platformControllerSetStatusV1,
 } from '@synapsedesk/api-client';
-import { OrgStatus } from '@synapsedesk/contracts';
+import { OrgStatus, isOrgStatus } from '@synapsedesk/contracts';
 import { CircleAlertIcon, LockIcon, TriangleAlertIcon } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
@@ -126,7 +126,9 @@ export function StatusDialog({
       <RadioGroup
         aria-labelledby={labelId}
         value={to ?? ''}
-        onValueChange={(value) => setTo(value as OrgStatus)}
+        onValueChange={(value) => {
+          if (isOrgStatus(value)) setTo(value);
+        }}
         className="gap-3"
       >
         <span id={labelId} className="sr-only">

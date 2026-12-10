@@ -144,7 +144,7 @@ describe('Organizations (e2e)', () => {
   describe('updateOrganizationSettings', () => {
     it('3. enabling enforce_two_factor does not lock out an unenrolled admin', async () => {
       // The setting is written, and the account keeps working — the door out is
-      // the enrolment challenge (see the two-factor suite), not an exemption here.
+      // the enrollment challenge (see the two-factor suite), not an exemption here.
       const t = await seedTenantWithUser(fx.prisma);
 
       const result = await organizations.updateOrganizationSettings(
@@ -615,7 +615,7 @@ describe('Organizations (e2e)', () => {
         where: { id: t.org.id },
       });
       // FROZEN rather than a `deleted_at` stamp: the row must stay resolvable for
-      // the platform to finalise or reverse.
+      // the platform to finalize or reverse.
       expect(org.status).toBe(OrgStatus.FROZEN);
       // The tenant's own: billing can't lift it.
       expect(org.statusSource).toBe(OrgStatusSource.TENANT);
@@ -808,6 +808,32 @@ describe('Organizations (e2e)', () => {
         organizations.updateOrganization({ slug: 'Not A Slug!' }, ctx(t)),
         status.INVALID_ARGUMENT,
       );
+    });
+
+    it('a slug with a doubled hyphen is rejected', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+
+      await expectRpc(
+        organizations.updateOrganization({ slug: 'acme--corp' }, ctx(t)),
+        status.INVALID_ARGUMENT,
+      );
+    });
+
+    it('**an organization whose stored slug breaks the rule can still be edited when the slug is not in the request**', async () => {
+      // Stored slugs are not migrated; only a requested slug is checked.
+      const t = await seedTenantWithUser(fx.prisma);
+      const legacy = `legacy--${t.org.id.slice(0, 8)}`;
+      await fx.prisma.organization.update({
+        where: { id: t.org.id },
+        data: { slug: legacy },
+      });
+
+      await organizations.updateOrganization({ name: 'Renamed Co' }, ctx(t));
+
+      const org = await fx.prisma.organization.findUniqueOrThrow({
+        where: { id: t.org.id },
+      });
+      expect([org.name, org.slug]).toEqual(['Renamed Co', legacy]);
     });
   });
 

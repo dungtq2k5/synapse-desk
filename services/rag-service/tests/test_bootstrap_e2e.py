@@ -56,7 +56,7 @@ class TestStoresAreReachable:
 
 class TestBootPreconditions:
     async def test_every_filter_field_is_payload_indexed(self, qdrant):
-        # MANDATORY, not an optimisation. Without an index Qdrant cannot
+        # MANDATORY, not an optimization. Without an index Qdrant cannot
         # estimate filter cardinality and falls back to scanning — which
         # returns correct answers, so nothing fails; the tenant filter merely
         # becomes the dominant cost of every query.

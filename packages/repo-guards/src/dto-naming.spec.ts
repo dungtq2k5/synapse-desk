@@ -113,4 +113,121 @@ describe('response DTO classes carry the ResponseDto suffix', () => {
     expect(files.every((file) => file.endsWith('-response.dto.ts'))).toBe(true);
     expect(requestFiles().length).toBeGreaterThan(10);
   });
+
+  /** `export const FOO` at the start of a line: a value exported from the file. */
+  const EXPORTED_CONST = /^export const ([A-Za-z0-9_]+)/gm;
+
+  it('**5. a DTO file exports no `const`**', () => {
+    // `development-conventions.md` §10: constants and literal unions go in a
+    // topic-named config file, and a cross-service one in
+    // `packages/contracts`. A constant declared beside a DTO is found only by
+    // whoever opens that DTO, and the next service needing it copies it.
+    const violations: string[] = [];
+
+    for (const { path: file, text: source } of readListed([
+      ...responseFiles(),
+      ...requestFiles(),
+    ])) {
+      for (const [, name] of source.matchAll(EXPORTED_CONST)) {
+        violations.push(
+          `${file}: ${name} — a constant belongs in a config file`,
+        );
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('**6. …and that scan can see one**', () => {
+    const source = [
+      'export const LIMITS = [1, 2] as const;',
+      '// export const OLD = 1;',
+      'export class LimitResponseDto {}',
+    ].join('\n');
+
+    expect(
+      [...source.matchAll(EXPORTED_CONST)].map(([, name]) => name),
+    ).toEqual(['LIMITS']);
+  });
+
+  /** `export type Foo` or `export interface Foo` at the start of a line. */
+  const EXPORTED_TYPE = /^export (?:type|interface) ([A-Za-z0-9_]+)/gm;
+
+  it('**7. every exported type in a response file is named for what it is**', () => {
+    // A response shape declared as a type (a union of response classes, as
+    // `LoginOutcomeResponseDto` is) answers the same question a class does:
+    // what a route returns. And a type in a response file that isn't one
+    // belongs beside its producer, not among the responses.
+    const violations: string[] = [];
+
+    for (const { path: file, text: source } of readListed(responseFiles())) {
+      for (const [, name] of source.matchAll(EXPORTED_TYPE)) {
+        if (name.endsWith('ResponseDto')) continue;
+        violations.push(`${file}: ${name} — expected a ResponseDto suffix`);
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('**8. …and that scan can see one**', () => {
+    const source = [
+      'export type OutcomeResponseDto = A | B;',
+      'export type Outcome = A | B;',
+      'export interface Shape { a: string }',
+      '// export type Old = A;',
+    ].join('\n');
+
+    expect([...source.matchAll(EXPORTED_TYPE)].map(([, name]) => name)).toEqual(
+      ['OutcomeResponseDto', 'Outcome', 'Shape'],
+    );
+  });
+
+  /** An `import … from 'class-validator'` (or `class-transformer`), multi-line included. */
+  const VALIDATION_IMPORT =
+    /^import[^;]*?from ['"](class-validator|class-transformer)['"]/gm;
+
+  /** REST and GraphQL response files: nothing validates or transforms a response. */
+  const allResponseFiles = (): string[] =>
+    repoFiles(
+      'services/**/*-response.dto.ts',
+      'services/**/*-response.gql-dto.ts',
+      'packages/**/*-response.dto.ts',
+      'packages/**/*-response.gql-dto.ts',
+    );
+
+  it('**9. no response file imports `class-validator` or `class-transformer`**', () => {
+    // A response is never validated or transformed, so those decorators would
+    // be dead code read as a promise. What the published document needs (a
+    // `format`, an enum) is stated with `@ApiProperty`.
+    const violations: string[] = [];
+
+    for (const { path: file, text: source } of readListed(allResponseFiles())) {
+      for (const [, from] of source.matchAll(VALIDATION_IMPORT)) {
+        violations.push(
+          `${file}: imports ${from} — nothing validates or transforms a response`,
+        );
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('**10. …and that scan can see one, over real files**', () => {
+    const source = [
+      "import { ApiProperty } from '@nestjs/swagger';",
+      'import {',
+      '  IsUUID,',
+      "} from 'class-validator';",
+      "// import { Type } from 'class-transformer';",
+      "import { Type } from 'class-transformer';",
+    ].join('\n');
+
+    expect(
+      [...source.matchAll(VALIDATION_IMPORT)].map(([, from]) => from),
+    ).toEqual(['class-validator', 'class-transformer']);
+    expect(
+      allResponseFiles().filter((file) => file.endsWith('.gql-dto.ts')).length,
+    ).toBeGreaterThan(5);
+  });
 });

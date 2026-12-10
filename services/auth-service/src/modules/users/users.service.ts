@@ -51,6 +51,7 @@ import {
   SystemRoleName,
   USER_SORTABLE_FIELDS,
   systemContext,
+  weekdayDateTimeText,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -66,6 +67,7 @@ import {
   restoreData,
   softDeleteData,
   formatErrorMsg,
+  storageClientError,
 } from '@synapsedesk/nest-common';
 import { type AnyTransaction, PrismaService } from '../prisma/prisma.service';
 import { NotificationPublisher } from '../notifications/notification-publisher.service';
@@ -859,9 +861,10 @@ export class UsersService {
   /**
    * Clears 2FA entirely — for the user who lost their authenticator.
    *
-   * Un-trusting every device is not optional here: leaving `device_token_hash`
-   * alive would let the lost device keep bypassing the 2FA that no longer
-   * exists, which turns a recovery action into a permanent hole.
+   * Forgetting every trusted device is not optional here: leaving a
+   * `trusted_devices` row alive would let the lost device keep bypassing the
+   * 2FA that no longer exists, which turns a recovery action into a permanent
+   * hole.
    *
    * This REMOVES a security control, so it is audited and the user is told.
    */
@@ -882,13 +885,9 @@ export class UsersService {
           where: { userId: target.id },
         });
 
-        const { count } = await tx.deviceSession.updateMany({
+        // Every remembered device: two-step is off, so nothing is skipped.
+        const { count } = await tx.trustedDevice.deleteMany({
           where: { userId: target.id },
-          data: {
-            deviceTokenHash: null,
-            trustedUntil: null,
-            isTrusted: false,
-          },
         });
 
         return count;
@@ -945,7 +944,7 @@ export class UsersService {
   async resolveInboundSender(
     request: ResolveInboundSenderRequest,
   ): Promise<ResolveInboundSenderResponse> {
-    const email = request.email?.trim().toLowerCase();
+    const email = request.email ? normalizeEmail(request.email) : undefined;
     const organizationId = request.organizationId;
 
     if (!email || !organizationId) return { created: false };
@@ -1246,9 +1245,7 @@ export class UsersService {
     return user;
   }
 
-  // -------------------------------------------------------------------------
-  // Avatars
-  // -------------------------------------------------------------------------
+  // ------------------------------------------------------------------------- Avatars
 
   /**
    * Step 1 of presign → upload → confirm.
@@ -1276,11 +1273,12 @@ export class UsersService {
       return {
         uploadUrl: presigned.uploadUrl,
         uploadMethod: presigned.uploadMethod,
+        uploadHeaders: presigned.uploadHeaders,
         objectPath: presigned.objectPath,
         expiresAt: toProtoTimestamp(presigned.expiresAt),
       };
     } catch (error) {
-      throw StorageReferenceService.asClientError(error);
+      throw storageClientError(error);
     }
   }
 
@@ -1301,7 +1299,7 @@ export class UsersService {
     try {
       await this.storage.confirmAvatar(request.objectPath, context);
     } catch (error) {
-      throw StorageReferenceService.asClientError(error);
+      throw storageClientError(error);
     }
 
     const existing = await this.prisma
@@ -1451,7 +1449,7 @@ export class UsersService {
  * them to try at the wrong hour and conclude the lock is permanent.
  *
  * Falls back to UTC with the zone named, rather than to a bare local-looking
- * string — an unlabelled time is the thing that generates the support ticket
+ * string — an unlabeled time is the thing that generates the support ticket
  * this sentence exists to prevent.
  */
 export function lockUntilSentence(
@@ -1469,20 +1467,18 @@ export function lockUntilSentence(
   )}.`;
 }
 
-/** A human-readable instant, always carrying the zone it is expressed in. */
+/**
+ * A human-readable instant, always carrying the zone it is expressed in:
+ * "Friday, October 2, 2026 at 4:12 PM GMT+7".
+ */
 export function formatInZone(instant: Date, zone: string = 'UTC'): string {
   try {
-    return new Intl.DateTimeFormat('en-GB', {
-      dateStyle: 'full',
-      timeStyle: 'short',
-      timeZone: zone,
-      timeZoneName: 'short',
-    }).format(instant);
+    return weekdayDateTimeText(instant, zone);
   } catch {
     // An invalid stored zone must not fail the LOCK — the email is the least
     // important part of that operation. Same reasoning as `safeTimezone` in
-    // the rollup windows: fall back, never throw.
-    return `${instant.toISOString()} (UTC)`;
+    // the rollup windows: fall back to UTC, never throw.
+    return weekdayDateTimeText(instant, 'UTC');
   }
 }
 

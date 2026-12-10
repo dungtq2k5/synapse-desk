@@ -4,7 +4,7 @@
 
 **Its sibling is [`sys-flows.md` §2–§3](../sys-flows.md), and they do not overlap.** That section is the *horizontal* view — seven RPC surfaces compared in one matrix. This is the *vertical* through the two surfaces a user actually touches, `Chat` and `Search`: the three boxes §2 draws as `Hybrid → hydrate → FlashRank`, opened up.
 
-**The seven surfaces do not share an at-cap behaviour**, and §2's single `CAP` node is a simplification this document has to undo — see §3.
+**The seven surfaces do not share an at-cap behavior**, and §2's single `CAP` node is a simplification this document has to undo — see §3.
 
 ---
 
@@ -68,7 +68,7 @@ The gateway never talks to Qdrant, Gemini or the ledger.
 | ticket-service | message persistence | the turn, and which attachments it carries |
 | rag-service | `RagServicer` in `server.py` | every stage below |
 | — preprocessing | `preprocess/pipeline.py` | Layer A, greeting, the fused Layer 2, reformulation |
-| — injection | `preprocess/injection.py` | Layer A patterns, `LlmInjectionClassifier` |
+| — injection | `preprocess/injection.py`, `preprocess/decision.py` | Layer A patterns; Layer B for `Ask` and `Draft`: `DecisionInjectionClassifier` behind `FallbackClassifier` on Gemini, `LlmInjectionClassifier` on Ollama |
 | — retrieval | `retrieval/service.py` | both arms, fusion, hydration, rerank |
 | — the boundary | `retrieval/tenant_scope.py` | the four-clause scope, rendered twice |
 | — generation | `generation/` | prompt assembly, the nonce boundary, the model call |
@@ -78,7 +78,7 @@ The gateway never talks to Qdrant, Gemini or the ledger.
 
 ---
 
-## 3. The budget gate — and it is not one behaviour
+## 3. The budget gate — and it is not one behavior
 
 `_budget_state` is the first call in every surface, and **what happens at the cap differs per surface.** This is the single most commonly mis-stated thing about this flow:
 
@@ -90,7 +90,7 @@ The gateway never talks to Qdrant, Gemini or the ledger.
 | `Suggest` | **articles only** — keyword retrieval, no model call, no ledger row, `degraded = LEXICAL_ONLY`; next steps are empty and the response is `200` |
 | `Summarize` | aborts *unless* in escalation grace |
 
-`Chat`'s own reasoning: *"a 402 mid-conversation is a dead end for a user who cannot buy anything."* `Search`'s: *"'degraded' has to mean CHEAPER, not merely relabelled."*
+`Chat`'s own reasoning: *"a 402 mid-conversation is a dead end for a user who cannot buy anything."* `Search`'s: *"'degraded' has to mean CHEAPER, not merely relabeled."*
 
 So on the two surfaces this document follows, **the cap is not an error path** — it is a cheaper path, and `Chat` still answers greetings and injection refusals at the cap with no ledger row at all.
 
@@ -123,7 +123,14 @@ Layer A (injection regex)
 
 **Layer 2 is one call answering two questions**, returning an intent label *and* an ISO 639-1 language code. It books **`GREETING_CLASSIFY`**, not `INJECTION_CLASSIFY` — the injection question is *fused into it* on this path, because *"a separate injection call here would double the cheap-tier round trips on the highest-volume path in the system to ask one model two questions about one sentence."*
 
-`INJECTION_CLASSIFY` is booked by `LlmInjectionClassifier` — *"Layer B for the two surfaces with no Layer 2 to fuse into"*, `Ask` and `Draft`. **Reading the ledger for what the guard costs on chat means looking for `GREETING_CLASSIFY`.**
+`INJECTION_CLASSIFY` is booked by Layer B on the two surfaces with no Layer 2 to fuse into, `Ask` and `Draft`. **Reading the ledger for what the guard costs on chat means looking for `GREETING_CLASSIFY`.**
+
+**On `Ask` and `Draft`, Layer B depends on the provider** ([ADR 0015](../../decisions/0015-prompt-injection-layers.md)):
+
+- **Gemini:** a decision model, `gemini-decision-1` (`DecisionInjectionClassifier`), asks one yes/no question and one language choice, and refuses when the injection probability reaches the provider's measured threshold (`DECISION_SETTINGS` in `settings.py`). It produces no text, so there's no label to parse. `FallbackClassifier` puts it first: when the decision call is unavailable, it logs `injection_decision_fallback` with the cause, and the cheap-tier `LlmInjectionClassifier` answers instead. Either way the row is `INJECTION_CLASSIFY`; its model name says which one answered.
+- **Ollama:** `LlmInjectionClassifier` on the local cheap model. No decision model is configured (`decision_model` is `None`), because none stays loaded beside the embedding and generation models on the target GPU.
+
+**`Chat` keeps the fused Layer 2 on both providers.** Measured with conversation history, no decision model refused zero real questions while missing zero injections, and on the bare last message it read short replies such as "yes" as greetings.
 
 The language code is the only place the language is known, which is what gives a Spanish injection a Spanish refusal *"without a language detector anywhere in this service"*. A failed Layer 2 degrades to `FACTUAL` — never to `GREETING` or `REFUSED`.
 
@@ -193,8 +200,7 @@ flowchart TD
 
 **Fusion runs on both paths.** The at-cap branch populates one arm and calls `reciprocal_rank_fusion` with it — order is preserved for a single arm, so nothing behaves differently, but `fused` is what `_hydrate` receives *and* what `retrieved_chunk_ids` is built from. The recorded "retrieved" set comes out of that node whichever path reached it.
 
-**What is recorded as "retrieved" is the fused pool, not the final selection**
-([ADR 0025](../../decisions/0025-chunk-usage-is-a-projection.md)) — `UNCITED` needs both to mean anything.
+**What is recorded as "retrieved" is the fused pool, not the final selection** ([ADR 0025](../../decisions/0025-chunk-usage-is-a-projection.md)) — `UNCITED` needs both to mean anything.
 
 Defaults and clamps live in `settings.py` (`RETRIEVAL_DEFAULTS`, `CLAMPS`).
 
@@ -215,20 +221,20 @@ The answer's shape is [`ai-output-contract.md`](../ai-output-contract.md).
 | Situation | What happens | Why that, and not an error |
 | :--- | :--- | :--- |
 | **At the cap, `Chat`** | answers with `ANSWER_STATUS_AT_CAP` | A 402 mid-conversation is a dead end for a user who cannot buy anything |
-| **At the cap, `Search`** | lexical-only; no embedding call | Degraded must mean *cheaper*, not relabelled |
+| **At the cap, `Search`** | lexical-only; no embedding call | Degraded must mean *cheaper*, not relabeled |
 | **At the cap, greeting or refusal** | still answered, no ledger row | Neither costs anything to produce |
 | **Counter unreadable** | treated as at the cap | Fails **closed** — never proceeds unmetered |
 | **Escalation grace** | `Summarize` proceeds to `limit + 10%` | The flag grants eligibility; the ratio grants the spend |
 | **Layer A hit** | refusal, written back — see `sys-flows.md` §5 | The refusal is part of the record |
 | **Layer 2 fails** | degrades to `FACTUAL` | Run-open: never silently to `GREETING` or `REFUSED` |
-| **Semantic arm returns thin** | retried once with `HNSW_EF_RELAXED` | An index-tuning artefact, **not** "nothing relevant" |
+| **Semantic arm returns thin** | retried once with `HNSW_EF_RELAXED` | An index-tuning artifact, **not** "nothing relevant" |
 | **Qdrant or the embedder errors** | the lexical arm serves alone (`_semantic_or_none`); `Search` reports `LEXICAL_ONLY` | The keyword arm needs no provider, so an outage still returns results. A logged warning is the only trace on `Chat`, `Ask` and `Draft` |
 | **Pool ≤ `final_context_k`** | rerank skipped silently | Reordering five to keep five changes nothing |
 | **Reranker cannot load** | warns **per request**, falls back to fused order | `_load` assigns only on success, so a failed load is retried and re-paid every request |
 | **Retrieval genuinely empty** | `DOC_MISSING_WITH_HANDOFF` or `..._NO_HANDOFF`, on `can_escalate` | Whether a human is offered is part of the answer |
 | **Generation fails after retrieval** | the embedding spend is already booked | It was already incurred; the alternative loses money to concurrency |
 
-**The reranker row is the one to watch, and the asymmetry is the point.** The *logs* are loud — one warning per request, because the failed load is never memoised — while the *response* is silent. Every answer is complete, plausible and worse.
+**The reranker row is the one to watch, and the asymmetry is the point.** The *logs* are loud — one warning per request, because the failed load is never memoized — while the *response* is silent. Every answer is complete, plausible and worse.
 
 ---
 
@@ -242,7 +248,8 @@ The answer's shape is [`ai-output-contract.md`](../ai-output-contract.md).
 | Chat answers but the thread shows nothing | the completion's status — the gateway persists every non-`AT_CAP` completion |
 | A greeting got a real answer | the attachment condition, or Layer 2 skipped at the cap |
 | Retrieval empty for a document you can see | `is_deleted`, then the department clause — organization-wide is a separate flag |
-| The guard's cost is missing from the ledger | on `Chat` it books `GREETING_CLASSIFY`; `INJECTION_CLASSIFY` is `Ask` and `Draft` only |
+| The guard's cost is missing from the ledger | on `Chat` it books `GREETING_CLASSIFY`; `INJECTION_CLASSIFY` is `Ask` and `Draft` only, under `gemini-decision-1` on Gemini (or the cheap model after a fallback) |
+| `Ask` and `Draft` cost more than expected on Gemini | `injection_decision_fallback` warnings: each one is a decision call that failed and an LLM call that answered instead |
 | Spend does not match traffic | the fire-and-forget record, not the awaited charge |
 
 ---

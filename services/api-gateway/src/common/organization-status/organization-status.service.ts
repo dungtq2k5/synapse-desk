@@ -17,8 +17,8 @@ import {
   type OrganizationStatusResponse,
   fromProtoOrgStatus,
 } from '@synapsedesk/grpc-proto';
-import { OrgStatus, UNKNOWN_ORIGIN } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { OrgStatus, UNKNOWN_ORIGIN, isOrgStatus } from '@synapsedesk/contracts';
+import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 import { CacheService } from '../cache/cache.service';
 import { CACHE_SCOPES } from '../config/cache.config';
 
@@ -33,7 +33,7 @@ export type OrganizationState = {
  *
  * Short on purpose: this is the window in which a tenant frozen for abuse keeps
  * working. Thirty seconds is a bounded, statable exposure — where the previous
- * behaviour (no gate at all) was "until the access token expires", up to 15
+ * behavior (no gate at all) was "until the access token expires", up to 15
  * minutes. Longer would save little: the lookup is one indexed read behind a
  * cache that already absorbs the load.
  */
@@ -184,9 +184,9 @@ export class OrganizationStatusService
     } catch (error) {
       // Non-fatal: the entry expires on its own within the TTL.
       this.logger.warn(
-        `Could not invalidate cached status for ${organizationId}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `Could not invalidate cached status for ${organizationId}: ${formatErrorMsg(
+          error,
+        )}`,
       );
     }
   }
@@ -219,26 +219,25 @@ export class OrganizationStatusService
       if (!raw) return null;
 
       const value = JSON.parse(raw) as Record<string, unknown> | null;
-      if (
-        typeof value?.status !== 'string' ||
-        typeof value.deleted !== 'boolean'
-      ) {
+      // An entry this build can't read (a status it doesn't know, written by a
+      // newer one) is a miss, and auth-service answers instead.
+      if (!isOrgStatus(value?.status) || typeof value.deleted !== 'boolean') {
         return null;
       }
       const { freshUntil } = value;
 
       return {
         state: {
-          status: value.status as OrgStatus,
+          status: value.status,
           deleted: value.deleted,
         },
         stale: typeof freshUntil === 'number' && freshUntil <= Date.now(),
       };
     } catch (error) {
       this.logger.warn(
-        `Status cache unavailable, falling through to auth-service: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `Status cache unavailable, falling through to auth-service: ${formatErrorMsg(
+          error,
+        )}`,
       );
       return null;
     }
@@ -273,7 +272,7 @@ export class OrganizationStatusService
  */
 function unreachableCode(error: unknown): string | null {
   if (error instanceof GatewayTimeoutException) return 'DEADLINE_EXCEEDED';
-  const code = (error as { code?: unknown } | null)?.code;
+  const code = grpcStatusCodeOf(error);
 
   return code === GrpcStatus.UNAVAILABLE ||
     code === GrpcStatus.DEADLINE_EXCEEDED

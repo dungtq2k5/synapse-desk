@@ -61,6 +61,11 @@ from rag_service.ledger.metered import MeteredGenerator
 from rag_service.ledger.quota import QuotaCounter
 from rag_service.offline import OfflineEmbeddingClient, OfflineGenerator
 from rag_service.ollama import OllamaEmbeddingClient, OllamaGenerator, check_ollama
+from rag_service.preprocess.decision import (
+    DecisionClient,
+    DecisionInjectionClassifier,
+    FallbackClassifier,
+)
 from rag_service.preprocess.greeting import Intent, refusal_reply
 from rag_service.preprocess.injection import InjectionGuard, LlmInjectionClassifier
 from rag_service.preprocess.pipeline import (
@@ -145,6 +150,7 @@ def with_http_status(
 #: The marker survives both hops because `rag-client.service.ts` passes a gRPC
 #: code and its details through unchanged, which is the same route the at-cap
 #: 402 already takes.
+DRAFT_REFUSAL_CODE = grpc.StatusCode.FAILED_PRECONDITION
 DRAFT_REFUSAL = with_http_status(
     422, "This message was refused and no draft was produced"
 )
@@ -251,7 +257,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
         The FTS arm needs no embedding and therefore costs nothing, so a
         Knowledge Manager keeps their corpus diagnostics at precisely the moment
         someone is trying to work out what happened. And "degraded" has to mean
-        CHEAPER, not merely relabelled — the embedding client is not called at
+        CHEAPER, not merely relabeled — the embedding client is not called at
         all on that path.
         """
         ctx = unpack_caller_context(context.invocation_metadata())
@@ -533,7 +539,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
             attachments=draft_attachments,
         )
         if refusal.refused:
-            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, DRAFT_REFUSAL)
+            await context.abort(DRAFT_REFUSAL_CODE, DRAFT_REFUSAL)
 
         result = await self._retrieval.retrieve(question, ctx, settings, budget=budget)
 
@@ -834,7 +840,29 @@ def _clamped_limit(requested: int, default: int) -> int:
     return min(requested, MAX_SEARCH_LIMIT)
 
 
-def build_injection_guard(config: Config, metered) -> InjectionGuard:
+def build_decision_classifier(
+    config: Config, ledger, quota
+) -> DecisionInjectionClassifier | None:
+    """Layer B's decision classifier on the generation provider, or `None`.
+
+    `None` with the offline model, which must reach no real provider, and
+    with Layer B switched off. A provider with no decision model still gets
+    one: `settings.decision` is `None` for it, so the classifier is never
+    asked and the LLM classifier answers.
+    """
+    if config.offline_model or not config.injection_llm_enabled:
+        return None
+    client = (
+        DecisionClient("gemini", api_key=config.gemini_api_key)
+        if config.generation_provider == "gemini"
+        else DecisionClient("ollama", base_url=config.ollama_base_url)
+    )
+    return DecisionInjectionClassifier(client, ledger, quota)
+
+
+def build_injection_guard(
+    config: Config, metered, decision: DecisionInjectionClassifier | None = None
+) -> InjectionGuard:
     """Layer A from patterns, Layer B from the cheap tier
 
     **No model to load and nothing to fail at boot**, which is the difference
@@ -859,9 +887,12 @@ def build_injection_guard(config: Config, metered) -> InjectionGuard:
             "Layer B is not running"
         )
 
+    llm = LlmInjectionClassifier(metered)
     return InjectionGuard(
         classifier=(
-            LlmInjectionClassifier(metered) if config.injection_llm_enabled else None
+            (FallbackClassifier(decision, llm) if decision else llm)
+            if config.injection_llm_enabled
+            else None
         ),
         patterns_enabled=config.injection_regex_enabled,
         classifier_enabled=config.injection_llm_enabled,
@@ -1060,6 +1091,7 @@ async def build_dependencies(config: Config) -> Dependencies:  # pragma: no cove
     # tier the preprocessing steps already use, so giving it its own client
     # would mean a second connection pool for the same model.
     ledger = LedgerClient(channel)
+    decision = build_decision_classifier(config, ledger, QuotaCounter(client))
 
     return Dependencies(
         qdrant=qdrant,
@@ -1068,7 +1100,7 @@ async def build_dependencies(config: Config) -> Dependencies:  # pragma: no cove
         embeddings=embeddings,
         reranker=FlashRankReranker(),
         injection=build_injection_guard(
-            config, MeteredGenerator(generator, ledger, QuotaCounter(client))
+            config, MeteredGenerator(generator, ledger, QuotaCounter(client)), decision
         ),
         generator=generator,
         ledger=ledger,
@@ -1369,7 +1401,7 @@ def _transcript(history) -> str:
     """The conversation, oldest first, as plain text.
 
     Roles are kept. A transcript that flattened who said what would ask a model
-    to summarise a conversation without knowing which half was the customer,
+    to summarize a conversation without knowing which half was the customer,
     and the summaries come out attributing the agent's questions to the user.
     """
     return "\n".join(f"{turn.role}: {turn.content}" for turn in history)

@@ -35,14 +35,15 @@ import { useViewer } from '@/hooks/use-viewer';
 import {
   dayHeading,
   NOTIFICATION_GROUPS,
-  NOTIFICATION_TYPES,
+  NOTIFICATION_TYPE_DISPLAY,
   typesFor,
-  type NotificationType,
-} from '@/lib/notifications';
+} from '@synapsedesk/client-logic';
+import type { NotificationType } from '@synapsedesk/contracts';
 import { announce } from '@/lib/toast';
 import { actorName } from './bell';
 import { NotificationItem } from './notification-item';
 import { NOTIFICATIONS, useNotificationActions, useUnreadCount } from './store';
+import { isNotificationType } from '@synapsedesk/contracts';
 
 const PAGE = 20;
 const ALL = 'all';
@@ -158,7 +159,7 @@ export function NotificationFeed() {
           onValueChange={(value) =>
             change({
               ...filters,
-              type: value === ALL ? undefined : (value as NotificationType),
+              type: isNotificationType(value) ? value : undefined,
             })
           }
         >
@@ -170,7 +171,7 @@ export function NotificationFeed() {
             <SelectItem value={ALL}>All types</SelectItem>
             {NOTIFICATION_GROUPS.map((group) => {
               const types = typesFor(can('organization.update')).filter(
-                (type) => NOTIFICATION_TYPES[type].group === group,
+                (type) => NOTIFICATION_TYPE_DISPLAY[type].group === group,
               );
               if (types.length === 0) return null;
               return (
@@ -178,7 +179,7 @@ export function NotificationFeed() {
                   <SelectLabel>{group}</SelectLabel>
                   {types.map((type) => (
                     <SelectItem key={type} value={type}>
-                      {NOTIFICATION_TYPES[type].label}
+                      {NOTIFICATION_TYPE_DISPLAY[type].label}
                     </SelectItem>
                   ))}
                 </SelectGroup>
@@ -206,8 +207,13 @@ export function NotificationFeed() {
           aria-label="Selected notifications"
           className="flex flex-wrap items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground"
         >
-          <span aria-live="polite" className="mr-auto font-medium">
-            {selected.size} selected
+          <span aria-live="polite" className="mr-auto flex flex-col">
+            <span className="font-medium">{selected.size} selected</span>
+            {selected.size >= MAX_SELECTION && (
+              <span className="text-xs">
+                You can select up to {MAX_SELECTION} at a time.
+              </span>
+            )}
           </span>
           <Button
             variant="outline"

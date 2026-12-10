@@ -28,7 +28,7 @@ export type LoginResult =
       requiresTenantSelection: false;
       requiresTwoFactor: true;
       /**
-       * The challenge is an ENROLMENT one: the tenant requires 2FA and this
+       * The challenge is an ENROLLMENT one: the tenant requires 2FA and this
        * account has none yet, so the client must open setup rather than prompt
        * for a code that does not exist.
        */

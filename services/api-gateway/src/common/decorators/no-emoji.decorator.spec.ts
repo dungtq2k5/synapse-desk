@@ -85,7 +85,7 @@ describe('NoEmoji (unit)', () => {
      * a diff, and only the keycap case going green revealed it.
      *
      * Reading the SOURCE rather than exercising the regex, because the failure
-     * mode is the source drifting from the prose that describes it. Behavioural
+     * mode is the source drifting from the prose that describes it. Behavioral
      * tests already cover what the pattern matches.
      */
     const source = readFileSync(

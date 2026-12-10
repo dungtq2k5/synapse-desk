@@ -63,7 +63,7 @@ describe('Scanned PDFs', () => {
 
   describeWithOcr('the pages pdfjs cannot read', () => {
     it('**a fully scanned PDF yields text instead of nothing**', async () => {
-      // and the behaviour it replaces is worth naming: this page
+      // and the behavior it replaces is worth naming: this page
       // used to come back as an empty list, because `parsePdf` ended in
       // `pages.filter((page) => page.markdown.trim().length > 0)`. The
       // document then produced no chunks and failed as `NoExtractableText` —
@@ -136,7 +136,7 @@ describe('Scanned PDFs', () => {
  * unnoticed.
  *
  * **Three of them still need poppler, for the FIXTURE rather than the code** —
- * `buildStampedPdf`, `buildMixedPdf` and `buildScannedPdf` rasterise through
+ * `buildStampedPdf`, `buildMixedPdf` and `buildScannedPdf` rasterize through
  * `pdftoppm`. Unguarded they failed with `spawnSync pdftoppm ENOENT` on every
  * host without it, CI included, which is the outcome `ocr-binaries.ts` exists
  * to prevent and states it prevents. `itWithPoppler` skips those three and
@@ -153,7 +153,7 @@ describe('The OCR pipeline', () => {
       // the wrong test: this page has 21 characters of scanner stamp and is an
       // image. The floor is 32, measured — see `MIN_PAGE_CHARACTERS`.
       const parser = new DocumentParserService(ocr);
-      const spy = jest.spyOn(ocr, 'recognisePage');
+      const spy = jest.spyOn(ocr, 'recognizePage');
       spy.mockResolvedValue({ ok: true, text: 'the recognized body text' });
 
       const stamped = await buildStampedPdf('Scanned by CamScanner');
@@ -172,7 +172,7 @@ describe('The OCR pipeline', () => {
     // OCR on the common path is pure cost, and this is the test
     // that keeps it off.
     const parser = new DocumentParserService(ocr);
-    const spy = jest.spyOn(ocr, 'recognisePage');
+    const spy = jest.spyOn(ocr, 'recognizePage');
 
     await parser.parse(await buildPdf(['An ordinary page of text']), 'pdf');
 
@@ -187,7 +187,7 @@ describe('The OCR pipeline', () => {
       // The blast radius decision, pinned. One pathological image must not cost
       // the other 199 pages.
       const parser = new DocumentParserService(ocr);
-      const spy = jest.spyOn(ocr, 'recognisePage');
+      const spy = jest.spyOn(ocr, 'recognizePage');
       spy.mockResolvedValue({ ok: false, reason: 'timeout' });
 
       const parsed = await parser.parse(
@@ -294,7 +294,7 @@ describe('When the binaries are missing', () => {
     // boot-open half.
     jest.spyOn(ocr, 'checkAvailability').mockResolvedValue(false);
 
-    const result = await ocr.recognisePage(Buffer.alloc(0), 1, []);
+    const result = await ocr.recognizePage(Buffer.alloc(0), 1, []);
 
     expect(result).toEqual({ ok: false, reason: 'binary_missing' });
   });
@@ -309,7 +309,7 @@ describe('When the binaries are missing', () => {
       // **Gated on poppler even though it is the missing-binary test**, which
       // reads backwards until you see which binary is which: availability is
       // MOCKED false, so tesseract is not needed — but the mixed-page fixture is
-      // rasterised for real, so poppler is. A machine lacking it used to fail
+      // rasterized for real, so poppler is. A machine lacking it used to fail
       // this test with the very error the test is about, one layer down.
       const ocr = new OcrService();
       jest.spyOn(ocr, 'checkAvailability').mockResolvedValue(false);

@@ -346,7 +346,7 @@ function listSizeOf(
   }
 
   if (argument.value.kind === Kind.INT) {
-    // **Capped at the page size the server will actually honour.**
+    // **Capped at the page size the server will actually honor.**
     //
     // Resolvers CLAMP `first` rather than rejecting it, so a query
     // asking for 500 receives 100. Pricing it at 500 charges for work that

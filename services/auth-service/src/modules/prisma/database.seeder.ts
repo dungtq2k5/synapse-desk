@@ -11,10 +11,11 @@ import {
   FREE_PLAN_SEED,
 } from '@synapsedesk/contracts';
 import { normalizeEmail } from '@synapsedesk/core';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, assertTablesExist } from '@synapsedesk/nest-common';
 import { decryptSecret, encryptSecret } from '../../common/utils/secrets';
 import { PrismaService } from './prisma.service';
 import { Prisma } from '../../generated/prisma/client';
+import { type SuperAdminReenrollReason } from '../../common/configs/app.config';
 
 /**
  * Serializes the seed across service replicas. Any arbitrary but *stable* key
@@ -56,7 +57,7 @@ type SeedSummary = {
    * Why an already-enrolled Super Admin was enrolled again with
    * `SUPER_ADMIN_TOTP_SECRET`, or null when it wasn't.
    */
-  superAdminReenrolled: 'differed' | 'unreadable' | null;
+  superAdminReenrolled: SuperAdminReenrollReason | null;
   rolesCreated: string[];
   freePlanCreated: boolean;
 };
@@ -412,7 +413,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
       -- column. A database-wide constraint knows nothing about \`deleted_at\`, so
       -- retiring a plan called "Pro" would block ever creating another "Pro" —
       -- permanently, for a row nothing reads. Two live plans with one name is
-      -- the real hazard: the catalogue is picked from by name in the seeder and
+      -- the real hazard: the catalog is picked from by name in the seeder and
       -- read by name by an operator.
       CREATE UNIQUE INDEX IF NOT EXISTS "subscription_plans_name_key"
         ON subscription_plans (name)
@@ -448,7 +449,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
    * an expiry passing and a mechanism noticing, not a state.
    *
    * Uses `DO $$` because Postgres has no `ADD CONSTRAINT IF NOT EXISTS`, so a
-   * second boot would fail without the catalogue check.
+   * second boot would fail without the catalog check.
    *
    * Runs from the seed for the same reason as the partial indexes:
    * `db push --force-reset` neither creates nor preserves a hand-written
@@ -519,25 +520,12 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
    * touch — because this is a smoke check, not a schema diff.
    */
   async assertSchemaExists(): Promise<void> {
-    const expected = ['roles', 'users', 'permissions', 'organizations'];
-
-    const rows = await this.db.$queryRaw<{ table_name: string }[]>`
-      SELECT table_name FROM information_schema.tables
-      WHERE table_schema = 'public' AND table_name = ANY(${expected})
-    `;
-
-    const missing = expected.filter(
-      (table) => !rows.some((row) => row.table_name === table),
-    );
-
-    if (missing.length) {
-      throw new Error(
-        `The database is missing ${missing.length} expected table(s): ` +
-          `${missing.join(', ')}. Nothing has migrated it, or a migration ` +
-          'was interrupted. Run `npm run db:apply` (dev) or ' +
-          '`npm run db:apply:test` (test) and start again.',
-      );
-    }
+    await assertTablesExist(this.db, [
+      'roles',
+      'users',
+      'permissions',
+      'organizations',
+    ]);
   }
 
   /**
@@ -729,7 +717,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
     id: string;
     created: boolean;
     enrolled: boolean;
-    reenrolled: 'differed' | 'unreadable' | null;
+    reenrolled: SuperAdminReenrollReason | null;
   }> {
     const { id, created } = await this.findOrCreateSuperAdmin(tx, passwordHash);
     const secret = this.configService.get<string>('SUPER_ADMIN_TOTP_SECRET');
@@ -742,7 +730,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
       where: { id },
       select: { isTwoFactorEnabled: true, twoFactorSecret: true },
     });
-    let reenrolled: 'differed' | 'unreadable' | null = null;
+    let reenrolled: SuperAdminReenrollReason | null = null;
     if (current.isTwoFactorEnabled && current.twoFactorSecret) {
       let stored: string | null;
       try {

@@ -116,8 +116,8 @@ export class SessionsController {
     );
 
     if (result.wasCurrent) {
+      // Not the device cookie: it may list other accounts' tokens.
       this.jwtCookieService.clearSessionCookies(response);
-      this.jwtCookieService.clearDeviceTokenCookie(response);
     }
 
     return { revokedCount: result.revokedCount };
@@ -129,7 +129,7 @@ export class SessionsController {
    */
   @ApiOperation({
     summary:
-      'Drop device trust for one session (clear device_token_hash / trusted_until, is_trusted = false) while leaving it logged in',
+      'Drop device trust for one session (its trusted_devices row is deleted) while leaving it logged in',
   })
   @ApiWrappedResponse(RevokeTrustResponseDto)
   @ApiFilterErrors(['400', '401', '404'])

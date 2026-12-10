@@ -6,6 +6,7 @@ import {
   AuditAction,
   AuditResourceType,
   RecordAuditCommand,
+  type ScheduledJobName,
 } from '@synapsedesk/contracts';
 import { CallerContext } from '@synapsedesk/contracts';
 import { JetStreamPublisher } from '../jetstream/jetstream.module';
@@ -113,7 +114,7 @@ export class AuditPublisher {
   recordJobRun(
     context: CallerContext,
     run: {
-      jobName: string;
+      jobName: ScheduledJobName;
       reason: string;
       from?: string;
       to?: string;
@@ -150,7 +151,7 @@ export class AuditPublisher {
     const command: RecordAuditCommand = {
       action: event.action,
       // `!== undefined` rather than `??`: null is a MEANINGFUL override here
-      // (platform acts record no tenant), and `??` would discard it in favour
+      // (platform acts record no tenant), and `??` would discard it in favor
       // of the actor's own organization.
       //
       // **`??` produces the same value, and the reason is enforced.** Platform

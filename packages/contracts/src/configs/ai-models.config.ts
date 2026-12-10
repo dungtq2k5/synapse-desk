@@ -1,4 +1,4 @@
-/** @file The model catalogue both the tier settings and the price table key off. */
+/** @file The model catalog both the tier settings and the price table key off. */
 
 /**
  * Every model this system may be configured to call.
@@ -16,6 +16,7 @@ export const AI_MODELS = [
   'gemini-4-argon',
   'gemini-3.5-flash-lite',
   'gemini-embedding-2',
+  'gemini-decision-1',
   'qwen2.5:7b-instruct-q4_K_M',
   'qwen2.5:3b-instruct-q4_K_M',
   'nomic-embed-text:v1.5',

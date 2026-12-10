@@ -32,11 +32,18 @@ message LoginRequest {
   // Client-supplied and therefore NEVER usable for a security decision.
   optional string device_name = 3;
 
-  // Opaque secret issued by the server after a successful 2FA challenge when
-  // the user asked to remember the device. Travels in its own HttpOnly cookie,
-  // never in the REST body. Its security value is that it is unguessable, not
-  // merely hard to forge -- which is exactly why device_name cannot do this job.
+  // Superseded by device_tokens, which carries every account this browser
+  // remembers. Still read for one release, so a gateway that sends it keeps
+  // working; then reserved.
   optional string device_token = 4;
+
+  // The opaque secrets the server issued after a successful 2FA challenge
+  // when each account asked to remember this browser: one per account, never
+  // shared. They travel in their own HttpOnly cookie, never in the REST body,
+  // and a sign-in skips the code only when one of them is THIS account's.
+  // Their security value is that they are unguessable, not merely hard to
+  // forge -- which is exactly why device_name cannot do this job.
+  repeated string device_tokens = 5;
 }
 
 // One tenant a caller may sign in to. Emitted ONLY after a password verified —
@@ -71,7 +78,7 @@ message LoginResponse {
   repeated TenantOption tenants = 8;
 
   // The tenant REQUIRES 2FA and this account has not enrolled yet, so
-  // `two_factor_token` is an ENROLMENT challenge rather than a code prompt: the
+  // `two_factor_token` is an ENROLLMENT challenge rather than a code prompt: the
   // client must send the user to setup, not to "enter your 6-digit code".
   //
   // Only ever true alongside requires_two_factor. Without it the two cases are
@@ -91,7 +98,9 @@ message LoginWithTenantRequest {
   string tenant_selection_token = 1;
   string organization_id = 2;
   optional string device_name = 3;
+  // Superseded by device_tokens (see LoginRequest).
   optional string device_token = 4;
+  repeated string device_tokens = 5;
 }
 
 // Google sign-in via Firebase. The gateway forwards the ID token the Firebase
@@ -100,7 +109,9 @@ message LoginWithTenantRequest {
 message GoogleSignInRequest {
   string id_token = 1;
   optional string device_name = 2;
+  // Superseded by device_tokens (see LoginRequest).
   optional string device_token = 3;
+  repeated string device_tokens = 4;
 }
 
 message LogoutRequest {

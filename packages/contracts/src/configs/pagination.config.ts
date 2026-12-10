@@ -38,7 +38,7 @@ export const DEFAULT_SEARCH = {
  *   3. That DTO's DEFAULT, which must be a member of its own allowlist —
  *      `user_departments` has no `createdAt`, so listing members with no query
  *      parameters returned 400 until the default was overridden.
- *   4. The service-side allowlist passed to `toPrismaPage`, as defence in
+ *   4. The service-side allowlist passed to `toPrismaPage`, as defense in
  *      depth: auth-service is reachable over gRPC, where no `ValidationPipe`
  *      ever ran.
  *
@@ -92,7 +92,7 @@ export type OrganizationSortableField =
   (typeof ORGANIZATION_SORTABLE_FIELDS)[number];
 
 /**
- * The plan catalogue.
+ * The plan catalog.
  *
  * No price field, and that is not an omission: what a plan COSTS lives in
  * Stripe on purpose, so there is nothing here to sort by it.

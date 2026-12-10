@@ -234,7 +234,7 @@ export class TicketsService {
   /**
    * Requests a ticket export through the shared export lifecycle.
    *
-   * The visibility the file honours is resolved in ticket-service from the
+   * The visibility the file honors is resolved in ticket-service from the
    * caller context this request carries — not here, and not later in the
    * worker, which has no caller at all.
    */

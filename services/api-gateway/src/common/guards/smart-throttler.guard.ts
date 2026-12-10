@@ -9,10 +9,19 @@ import {
 import type { Request, Response } from 'express';
 import { readFileSync } from 'node:fs';
 import { verify } from 'jsonwebtoken';
-import { AUTH_THROTTLER_TIER } from '../config/throttler.config';
-import { IS_AUTH_ROUTE_KEY } from '../decorators/auth-throttle.decorator';
+import { normalizeEmail } from '@synapsedesk/core';
+import {
+  AUTH_THROTTLER_TIER,
+  REFRESH_IP_TIER,
+} from '../config/throttler.config';
+import {
+  IS_AUTH_ROUTE_KEY,
+  IS_REFRESH_ROUTE_KEY,
+} from '../decorators/auth-throttle.decorator';
 import { requestIp } from '../utils/client-ip';
 import { isSocketFrame } from '../utils/socket-frame.util';
+import { formatErrorMsg, sha256Hex } from '@synapsedesk/nest-common';
+import { JWT_ALGORITHM } from '@synapsedesk/contracts';
 
 /**
  * Routes requests to ONE tier set instead of all of them.
@@ -66,6 +75,10 @@ export class SmartThrottlerGuard extends ThrottlerGuard {
 
   private get accessCookieName(): string {
     return process.env.JWT_ACCESS_NAME ?? 'access_token';
+  }
+
+  private get refreshCookieName(): string {
+    return process.env.JWT_REFRESH_NAME ?? 'refresh_token';
   }
 
   private get accessPublicKey(): Buffer {
@@ -140,7 +153,7 @@ export class SmartThrottlerGuard extends ThrottlerGuard {
 
     try {
       const payload = verify(token, this.accessPublicKey, {
-        algorithms: ['RS256'],
+        algorithms: [JWT_ALGORITHM],
       });
 
       return typeof payload === 'object' && typeof payload.sub === 'string'
@@ -160,6 +173,20 @@ export class SmartThrottlerGuard extends ThrottlerGuard {
       IS_AUTH_ROUTE_KEY,
       [context.getHandler(), context.getClass()],
     );
+    const isRefreshRoute = this.reflector.getAllAndOverride<boolean>(
+      IS_REFRESH_ROUTE_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+
+    if (throttler.name === REFRESH_IP_TIER) {
+      // The refresh route's per-address ceiling, and nothing else's.
+      if (!isRefreshRoute) return true;
+      return this.throttle({
+        ...requestProps,
+        getTracker: (req: Record<string, any>) =>
+          Promise.resolve(`ip:${requestIp(req as Request) || 'unknown'}`),
+      });
+    }
 
     if (isAuthRoute) {
       // Auth routes ignore the general tiers entirely — the strict one is
@@ -172,7 +199,33 @@ export class SmartThrottlerGuard extends ThrottlerGuard {
       return true;
     }
 
-    const { req } = this.getRequestResponse(context);
+    return this.throttle(
+      isRefreshRoute
+        ? {
+            ...requestProps,
+            getTracker: (req: Record<string, any>) =>
+              Promise.resolve(this.refreshTracker(req as Request)),
+          }
+        : requestProps,
+    );
+  }
+
+  /**
+   * A refresh's key: the SESSION it refreshes, as `refresh:` and a SHA-256 of
+   * the refresh cookie, so people behind one address don't share a budget.
+   * The cookie is 256 random bits, so a made-up one guesses nothing; each is a
+   * fresh key, and `REFRESH_IP_TIER` bounds how many one address may send.
+   * Without a cookie the route answers 401, keyed by the address meanwhile.
+   */
+  private refreshTracker(req: Request): string {
+    const cookie = req.cookies?.[this.refreshCookieName] as string | undefined;
+    if (!cookie) return `ip:${requestIp(req) || 'unknown'}`;
+    return `refresh:${sha256Hex(cookie)}`;
+  }
+
+  /** One tier's check through the library, failing open if storage fails. */
+  private async throttle(requestProps: ThrottlerRequest): Promise<boolean> {
+    const { req } = this.getRequestResponse(requestProps.context);
     if (this.storageFailed.has(req)) return true;
 
     try {
@@ -189,9 +242,9 @@ export class SmartThrottlerGuard extends ThrottlerGuard {
       // Redis is down the strict tiers are not enforced, so this log line is
       // the signal that the protection is off, and it must be alerted on.
       this.log.error(
-        `Rate-limit storage unavailable; allowing request unthrottled: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `Rate-limit storage unavailable; allowing request unthrottled: ${formatErrorMsg(
+          error,
+        )}`,
       );
 
       return true;
@@ -283,7 +336,7 @@ function extractAccountIdentifier(req: Request): string | null {
   const email = (body as { email?: unknown }).email;
 
   return typeof email === 'string' && email.length > 0
-    ? email.trim().toLowerCase()
+    ? normalizeEmail(email)
     : null;
 }
 

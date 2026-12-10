@@ -8,7 +8,7 @@ import {
 } from './ingestion.processor';
 
 /**
- * Cancelling work already in flight, from the worker's side.
+ * Canceling work already in flight, from the worker's side.
  *
  * BullMQ cannot kill an active job — removing one a worker holds does not stop
  * it — so the only way to end work in progress is for the worker to notice.
@@ -16,7 +16,7 @@ import {
  * boundary, made conditional.
  *
  * **Unit rather than e2e because there is no other proof.** Driving a real
- * worker to a stage boundary and cancelling inside the window is a race a test
+ * worker to a stage boundary and canceling inside the window is a race a test
  * cannot hold open; the conditional update is the whole mechanism, and it is
  * observable directly.
  */

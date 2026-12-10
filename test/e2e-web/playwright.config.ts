@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
-import { BROWSER_WS } from './browser-server';
-import { WEB_URL } from './ingress';
+import { BROWSER_WS } from './utils/browser-server';
+import { WEB_URL } from './utils/ingress';
 
 /**
  * The web client end to end: the whole system started by `test/system`'s own
@@ -14,15 +14,17 @@ import { WEB_URL } from './ingress';
  * `screens` (screens/) drives every state of every screen and checks it three
  * ways: what it says, axe in light and dark, and a baseline at 1440 and 390 in
  * light and dark, drawn by the browser in the pinned Playwright image
- * (browser-server.ts). `npm run test:e2e:web:update-screens` rewrites the
+ * (`utils/browser-server.ts`). `npm run test:e2e:web:update-screens` rewrites the
  * baselines a change moved.
  */
 export default defineConfig({
   testDir: '.',
   // One program for the rows and the system harness they reuse.
   tsconfig: './tsconfig.json',
-  testMatch: '**/*.e2e-spec.ts',
-  // One baseline per screen, state, width and scheme, beside the rows; no
+  testMatch: 'specs/**/*.e2e-spec.ts',
+  // One baseline per screen, state, width and scheme, named by the spec's
+  // file name (not its folder), so `specs/screens/x.e2e-spec.ts` keeps
+  // `__screenshots__/x.e2e-spec.ts/`; no
   // platform suffix, because every baseline is drawn by the same image.
   snapshotPathTemplate: '{testDir}/__screenshots__/{testFileName}/{arg}{ext}',
   expect: {
@@ -31,7 +33,7 @@ export default defineConfig({
   },
   // Traces and failure context, beside the rows (git-ignored).
   outputDir: './test-results',
-  globalSetup: './global-setup.ts',
+  globalSetup: './utils/global-setup.ts',
   workers: 1,
   fullyParallel: false,
   timeout: 90_000,
@@ -52,22 +54,22 @@ export default defineConfig({
     // The journeys: this machine's Chromium.
     {
       name: 'chromium',
-      testIgnore: ['screens/**', 'vitals/**'],
+      testIgnore: ['specs/screens/**', 'specs/vitals/**'],
       use: { browserName: 'chromium' },
     },
     // Core Web Vitals, reported (not gated): on the plain build only, so CI
     // runs this project in a job of its own (the suite's build has coverage).
     {
       name: 'vitals',
-      testMatch: 'vitals/**/*.e2e-spec.ts',
+      testMatch: 'specs/vitals/**/*.e2e-spec.ts',
       use: { browserName: 'chromium' },
     },
     // Every state, its look and its accessibility: the browser in the
-    // Playwright image (browser-server.ts), so a baseline renders the same on
+    // Playwright image (`utils/browser-server.ts`), so a baseline renders the same on
     // every machine and in CI.
     {
       name: 'screens',
-      testMatch: 'screens/**/*.e2e-spec.ts',
+      testMatch: 'specs/screens/**/*.e2e-spec.ts',
       // One retry in CI, for a capture that caught the page mid-render: a
       // real regression fails both attempts and the run stays red, and a row
       // that passes only on its retry is listed as flaky, not hidden. The

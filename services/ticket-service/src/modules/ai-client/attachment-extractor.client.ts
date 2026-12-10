@@ -8,7 +8,7 @@ import {
   INGESTION_GRPC_CLIENT,
   packRequestContext,
 } from '@synapsedesk/grpc-proto';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 
 /**
  * Longer than `GRPC_DEADLINE_MS`, because this is a PARSE and not a lookup.
@@ -97,9 +97,7 @@ export class AttachmentExtractorClient implements OnModuleInit {
       this.logger.warn(
         `Could not extract text from '${objectPath}' (${mimeType}): ${formatErrorMsg(error)}`,
       );
-      const code = (error as { code?: unknown } | null)?.code;
-
-      return { ok: false, code: typeof code === 'number' ? code : null };
+      return { ok: false, code: grpcStatusCodeOf(error) ?? null };
     }
   }
 }

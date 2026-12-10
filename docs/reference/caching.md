@@ -34,17 +34,15 @@ Parameters are filtered (`undefined`, `null` and `''` dropped), then **sorted**,
 
 **`permissions` and `permissionsGraphql` are two scopes for one dataset, on purpose.** `CacheableInterceptor` runs outside `TransformInterceptor`, so `GET /permissions` stores the whole response envelope while a resolver stores the bare list. One key would mean whichever surface wrote first decides the shape and the other misreads it — GraphQL handing an envelope to a list field, or REST returning a bare array where a client expects the envelope. A second entry per tenant is the price.
 
-Both are TTL-only because the catalogue is a function of the deploy as much as of the tenant, and the route accepts up to an hour of editors being offered a just-retired code — the API refuses the grant regardless ([ADR 0038](../decisions/0038-permissions-are-a-compile-time-artifact.md)).
+Both are TTL-only because the catalog is a function of the deploy as much as of the tenant, and the route accepts up to an hour of editors being offered a just-retired code — the API refuses the grant regardless ([ADR 0038](../decisions/0038-permissions-are-a-compile-time-artifact.md)).
 
 ---
 
 ## Entity caching, and the two granularities
 
-GraphQL caches **behind the loaders, at entity granularity** — not whole responses ([ADR 0029](../decisions/0029-graphql-caches-entities-not-responses.md)).
-Where response caching is used, the session key is `user:{sub}` from the verified token, **never the raw token**.
+GraphQL caches **behind the loaders, at entity granularity** — not whole responses ([ADR 0029](../decisions/0029-graphql-caches-entities-not-responses.md)). Where response caching is used, the session key is `user:{sub}` from the verified token, **never the raw token**.
 
-`entityScope(kind, id)` produces `entity:user:abc` rather than an `entity:user` scope with an `id` parameter, and that shape gives two eviction granularities
-from one mechanism:
+`entityScope(kind, id)` produces `entity:user:abc` rather than an `entity:user` scope with an `id` parameter, and that shape gives two eviction granularities from one mechanism:
 
 - `invalidateScope(org, entityScope('user', id))` drops exactly that user
 - `invalidateScope(org, 'entity:user')` drops every cached user in the tenant
@@ -57,9 +55,7 @@ For `departments` and the four handlers writing a user's name or avatar, the dec
 
 ### Two writers evict nothing
 
-`CacheInvalidationInterceptor` derives the tenant from request context and
-returns early without one — `if (!caller?.organizationId) return;`. Two real
-paths hit that branch:
+`CacheInvalidationInterceptor` derives the tenant from request context and returns early without one — `if (!caller?.organizationId) return;`. Two real paths hit that branch:
 
 | Path | Why it has no tenant |
 | :--- | :--- |

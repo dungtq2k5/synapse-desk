@@ -22,9 +22,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { absoluteTime, calendarDate } from '@/lib/format';
+import { absoluteTime, dayDate } from '@synapsedesk/client-logic';
 import { ConsolePage } from './console-page';
 import { ChoiceFilter, SearchBox, SwitchFilter, Toolbar } from './toolbar';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 const PAGE_SIZE = 20;
 
@@ -56,7 +57,7 @@ export function PeopleView() {
     includeDeleted: filters.includeDeleted || undefined,
   });
   const organizations = usePlatformControllerListOrganizationsV1(
-    { limit: 100, sortBy: 'name', sortOrder: 'ASC' },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT, sortBy: 'name', sortOrder: 'ASC' },
     { query: { staleTime: 60_000 } },
   );
   const change = useCallback((next: Partial<Filters>) => {
@@ -236,7 +237,7 @@ function Badges({ row }: { row: PlatformUserResponseDto }) {
         deleted={row.deletedAt !== null}
         locked={row.user.isLocked}
         lockedUntil={
-          row.user.lockedUntil ? calendarDate(row.user.lockedUntil) : null
+          row.user.lockedUntil ? dayDate(row.user.lockedUntil) : null
         }
       />
       {row.user.isTwoFactorEnabled && <TwoStep on />}

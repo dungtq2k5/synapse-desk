@@ -22,7 +22,6 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  ALL,
   Empty,
   FilterSelect,
   Pagination,
@@ -56,7 +55,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useViewer } from '@/hooks/use-viewer';
-import { calendarDate, relativeTime } from '@/lib/format';
+import { dayDate, relativeTime } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { PersonStatus, TwoStep } from '../badges';
 import { ConfirmDialog, useMenuHandoff } from '../confirm-dialog';
@@ -284,14 +283,14 @@ function Status({ item }: { item: UserSummaryResponseDto }) {
       deleted={item.deletedAt !== null}
       locked={item.user.isLocked}
       lockedUntil={
-        item.user.lockedUntil ? calendarDate(item.user.lockedUntil) : null
+        item.user.lockedUntil ? dayDate(item.user.lockedUntil) : null
       }
     />
   );
 }
 
 function lastSignIn(item: UserSummaryResponseDto): string {
-  if (item.deletedAt) return calendarDate(item.deletedAt);
+  if (item.deletedAt) return dayDate(item.deletedAt);
   return item.user.lastLoginAt ? relativeTime(item.user.lastLoginAt) : '—';
 }
 
@@ -340,8 +339,8 @@ function Toolbar({
     return () => globalThis.clearTimeout(timer);
   }, [search, filters, onChange]);
 
-  const set = <K extends keyof Filters>(key: K, value: string) =>
-    onChange({ ...filters, [key]: value === ALL ? undefined : value });
+  const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
+    onChange({ ...filters, [key]: value });
   const chosen = [filters.departmentId, filters.roleId, filters.status].filter(
     Boolean,
   ).length;

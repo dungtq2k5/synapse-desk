@@ -1,0 +1,44 @@
+# On the request, signed in: the reply box attaches `flow-receipt.pdf` (which
+# the runner leaves in Downloads) through Attach files, Files and Android's
+# file picker; it uploads, and the reply goes with it. The stored reply shows
+# the file, and its sender deletes it inside the edit window. The 11 MB
+# `flow-scan.pdf` is refused before any upload.
+# A subflow of ask-and-reply, so a run signs in no more often.
+appId: com.synapsedesk.mobile
+---
+- tapOn: Attach files
+- tapOn: Files
+- extendedWaitUntil:
+    visible: flow-scan.pdf
+    timeout: 15000
+- tapOn: flow-scan.pdf
+- extendedWaitUntil:
+    visible: 11.0 MB is over the 10 MB limit.
+    timeout: 15000
+- tapOn: Remove flow-scan.pdf
+- tapOn: Attach files
+- tapOn: Files
+- extendedWaitUntil:
+    visible: flow-receipt.pdf
+    timeout: 15000
+- tapOn: flow-receipt.pdf
+- extendedWaitUntil:
+    visible: 2 KB
+    timeout: 30000
+- tapOn:
+    id: reply
+# Words Gboard won't swap for an emoji.
+- inputText: Here it is
+# Off the keyboard, which covers Send.
+- hideKeyboard
+- tapOn:
+    id: send
+- extendedWaitUntil:
+    visible: Delete flow-receipt.pdf
+    timeout: 30000
+- tapOn: Delete flow-receipt.pdf
+- tapOn:
+    id: delete-file
+- extendedWaitUntil:
+    notVisible: Delete flow-receipt.pdf
+    timeout: 15000

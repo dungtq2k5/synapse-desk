@@ -49,6 +49,12 @@ export const MODEL_PRICING: Record<AiModel, ModelPricing> = {
     promptMicrosPerMillion: 200_000,
     completionMicrosPerMillion: 0,
   },
+  // Injection Layer B's decision model: input only, since a decision model
+  // produces no text ($0.10 per million input tokens, Gemini's price page).
+  'gemini-decision-1': {
+    promptMicrosPerMillion: 100_000,
+    completionMicrosPerMillion: 0,
+  },
   // The FAST tier's generation model AND the cheap tier used for greeting
   // classification, reformulation and injection detection. One model, two
   // roles, one price — see `GENERATION_MODEL_BY_TIER` for why that is a
@@ -113,7 +119,7 @@ export const LOCAL_ENERGY_PRICE_MICROS_PER_KWH = Math.ceil(
 export function pricingFor(modelName: string): ModelPricing {
   // Takes `string`, not `AiModel`: the name arrives from `ai_generations.
   // model_name`, a VarChar, so this lookup is exactly where a value outside the
-  // catalogue has to be caught rather than assumed away by the type.
+  // catalog has to be caught rather than assumed away by the type.
   const pricing = (MODEL_PRICING as Record<string, ModelPricing | undefined>)[
     modelName
   ];
@@ -194,9 +200,16 @@ export function quotaCounterKey(
   organizationId: string,
   billingCycleStart: Date,
 ): string {
-  const epochSeconds = Math.floor(billingCycleStart.getTime() / 1000);
+  return `quota:${organizationId}:${cycleEpochSeconds(billingCycleStart)}`;
+}
 
-  return `quota:${organizationId}:${epochSeconds}`;
+/**
+ * The cycle start as whole epoch seconds, the form every quota key carries.
+ *
+ * @example cycleEpochSeconds(new Date('2026-08-01T00:00:00.999Z')) // 1785542400
+ */
+export function cycleEpochSeconds(billingCycleStart: Date): number {
+  return Math.floor(billingCycleStart.getTime() / 1000);
 }
 
 /**
@@ -210,13 +223,16 @@ export function quotaCounterKey(
 export function quotaThresholdEventId(
   organizationId: string,
   billingCycleStart: Date,
-  threshold: number,
+  threshold: AlertThreshold,
 ): string {
   return `${quotaCounterKey(organizationId, billingCycleStart)}:${threshold}`;
 }
 
 /** 80 / 95 / 100, in the order they fire. */
 export const QUOTA_ALERT_THRESHOLDS = [80, 95, 100] as const;
+
+/** One rung of the alert ladder: the budget's and every level limit's. */
+export type AlertThreshold = (typeof QUOTA_ALERT_THRESHOLDS)[number];
 
 // ---------------------------------------------------------------------------
 // What happens at the cap, per surface
@@ -326,3 +342,12 @@ export type BudgetDecision =
       spentMicros: bigint;
       limitMicros: bigint;
     };
+
+/**
+ * How long a tenant's AI spend counter lives in Redis: 70 days, comfortably
+ * longer than any monthly cycle, so the live counter can't expire, and short
+ * enough that keys for cycles nobody reads again don't accumulate. The cycle
+ * is in the key, so expiry is cleanup, not correctness. rag-service writes the
+ * same key; both sides are pinned to `ai-settings.contract.json`.
+ */
+export const QUOTA_COUNTER_TTL_SECONDS = 70 * 24 * 60 * 60;

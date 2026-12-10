@@ -69,10 +69,10 @@ export const JETSTREAM_STREAMS = {
 /**
  * Every subject a stream above captures — the ones that are NOT at-most-once.
  *
- * **Read by production code through {@link streamFor}, not only by tests.** It
- * was briefly an enumeration nothing derived from, sitting alongside the
- * streams' own `subjects` and a hardcoded stream name in each `main.ts` — four
- * statements of one fact, which is the shape ADR 0039 exists to refuse.
+ * Read by tests only: `jetstream.config.spec.ts` and `subject-table.spec.ts`
+ * check it against the streams' `subjects`, and notification's bootstrap spec
+ * against its runners. Production code finds a subject's stream through
+ * {@link streamFor}, which reads `JETSTREAM_STREAMS`.
  */
 export const DURABLE_SUBJECTS = [
   AUDIT_PATTERNS.record,
@@ -117,7 +117,7 @@ export const ACK_WAIT_MS = 30 * 1000;
  * the first leaves an explicit `nak()` firing every retry in milliseconds.
  *
  * The sum is 225s against {@link DUPLICATE_WINDOW_MS}'s 600s, so a full retry
- * cycle finishes inside the window that would recognise a republish. That is the
+ * cycle finishes inside the window that would recognize a republish. That is the
  * arithmetic to redo when changing either.
  */
 export const RETRY_BACKOFF_MS = [

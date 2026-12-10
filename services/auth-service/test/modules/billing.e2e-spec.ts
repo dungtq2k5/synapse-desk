@@ -207,7 +207,7 @@ describe('Billing and entitlements (e2e)', () => {
 
   beforeEach(async () => {
     await fx.reset();
-    // The catalogue is a TABLE now, so every test needs it written. `reset`
+    // The catalog is a TABLE now, so every test needs it written. `reset`
     // truncates, which is what makes the seed a per-test step rather than a
     // one-off — and what makes "an unmapped price" a state a test can create
     // by simply not seeding one.
@@ -319,7 +319,7 @@ describe('Billing and entitlements (e2e)', () => {
     });
 
     it('1c. **Monthly and ANNUAL prices of one plan grant the SAME entitlements**', async () => {
-      // The reason the catalogue is keyed on Stripe PRODUCT rather than price.
+      // The reason the catalog is keyed on Stripe PRODUCT rather than price.
       // Keying by price makes "Pro monthly" and "Pro annual" two rows carrying
       // duplicated entitlements, and the failure is not a crash — it is drift:
       // someone raises a seat count on one row, and half the Pro customers
@@ -538,11 +538,11 @@ describe('Billing and entitlements (e2e)', () => {
     });
 
     it('5b. **…and SKIPPED_PINNED is distinguishable from SKIPPED_STALE**', async () => {
-      // Two skips that mean opposite things. Stale is a transport artefact and
+      // Two skips that mean opposite things. Stale is a transport artifact and
       // self-correcting; pinned is a deliberate policy about one tenant that
       // will skip EVERY future event until someone unpins it. Collapsing them
       // makes an operator reading the ledger unable to tell a delayed delivery
-      // from a tenant deliberately held off-catalogue.
+      // from a tenant deliberately held off-catalog.
       const pinned = await subscribedOrganization('cus_pin_status');
       await fx.prisma.organization.update({
         where: { id: pinned.id },
@@ -658,7 +658,7 @@ describe('Billing and entitlements (e2e)', () => {
 
       expect(outcome.status).toBe(BillingEventStatus.PROCESSED);
 
-      // **Unattached, which is the stated behaviour.** Counting rows of this
+      // **Unattached, which is the stated behavior.** Counting rows of this
       // event type was satisfied by 5d's row too, so it asserted nothing this
       // test is about: a customer we cannot resolve has no tenant to hang the
       // row on, and the row is kept anyway.
@@ -747,7 +747,7 @@ describe('Billing and entitlements (e2e)', () => {
 
     it('7. Stores organization_id = NULL for an unknown customer and ACKs', async () => {
       // Checkout can complete before onboarding does, so an unresolvable
-      // customer is a timing artefact rather than an error — and dropping the
+      // customer is a timing artifact rather than an error — and dropping the
       // event loses money, because nothing else will ever tell us that
       // subscription exists.
       const outcome = await deliver(
@@ -920,14 +920,14 @@ describe('Billing and entitlements (e2e)', () => {
     });
 
     it('9b. Treats a DELETED subscription as terminal regardless of its status field', async () => {
-      const organization = await subscribedOrganization('cus_cancelled');
+      const organization = await subscribedOrganization('cus_canceled');
 
       await deliver(
         subscriptionEvent({
-          customerId: 'cus_cancelled',
+          customerId: 'cus_canceled',
           type: 'customer.subscription.deleted',
           // Deliberately NOT `canceled` — reading the event TYPE means a future
-          // status value cannot silently leave a cancelled tenant ACTIVE.
+          // status value cannot silently leave a canceled tenant ACTIVE.
           subscriptionStatus: 'active',
         }),
       );

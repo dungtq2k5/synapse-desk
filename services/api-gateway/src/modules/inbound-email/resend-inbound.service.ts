@@ -13,16 +13,16 @@ import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { MetricsRegistry } from '../metrics/metrics.registry';
 import { MAX_INBOUND_BODY_LENGTH } from '../../common/config/dto.config';
 import { VALIDATION_PIPE_OPTIONS } from '../../common/config/validation.config';
-import {
-  InboundEmailDto,
-  type RemoteAttachmentSource,
-} from './dto/rest/inbound-email.dto';
-import { InboundEmailService } from './inbound-email.service';
+import { InboundEmailDto } from './dto/rest/inbound-email.dto';
+import { InboundEmailService, InboundOutcome } from './inbound-email.service';
 import {
   RESEND_INBOUND_CLIENT,
   type ResendInboundClient,
 } from './resend-inbound.client';
 import { toMappedInboundEmail } from './resend-inbound.mapper';
+
+/** A signed source for one remote attachment, fetched once routing has a ticket. */
+export type RemoteAttachmentSource = { sourceUrl: string; expiresAt: Date };
 
 /** The Standard Webhooks headers Resend signs a delivery with. */
 export const RESEND_SIGNATURE_HEADERS = {
@@ -45,7 +45,7 @@ export enum ResendWebhookOutcome {
 
 /** What one webhook delivery carries into the handler. */
 export type ResendWebhookDelivery = {
-  /** The exact bytes received — the signature is over these, never a re-serialisation. */
+  /** The exact bytes received — the signature is over these, never a re-serialization. */
   rawBody: Buffer | undefined;
   /** Reads one request header. */
   header: (name: string) => string | undefined;
@@ -58,7 +58,10 @@ export type ResendWebhookDelivery = {
 export const MAX_SOURCE_URL_LENGTH = 2_084;
 
 /** The response body of every 200. */
-export type ResendWebhookAck = { received: true; outcome: string };
+export type ResendWebhookAck = {
+  received: true;
+  outcome: ResendWebhookOutcome | InboundOutcome;
+};
 
 /**
  * Turns one Resend `email.received` delivery into an `accept()` call.
@@ -287,11 +290,11 @@ export class ResendInboundService {
     }
   }
 
-  private count(outcome: string): void {
+  private count(outcome: ResendWebhookOutcome | InboundOutcome): void {
     this.metrics.inboundEmailWebhook.inc({ outcome });
   }
 
-  private ok(outcome: string): ResendWebhookAck {
+  private ok(outcome: ResendWebhookOutcome | InboundOutcome): ResendWebhookAck {
     this.count(outcome);
 
     return { received: true, outcome };

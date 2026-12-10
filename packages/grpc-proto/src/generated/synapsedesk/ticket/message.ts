@@ -343,6 +343,13 @@ export interface PresignAttachmentResponse {
     | undefined;
   /** storage-service's PresignUploadResponse.upload_method, relayed. */
   uploadMethod: string;
+  /** storage-service's PresignUploadResponse.upload_headers, relayed. */
+  uploadHeaders: { [key: string]: string };
+}
+
+export interface PresignAttachmentResponse_UploadHeadersEntry {
+  key: string;
+  value: string;
 }
 
 export interface ConfirmAttachmentRequest {

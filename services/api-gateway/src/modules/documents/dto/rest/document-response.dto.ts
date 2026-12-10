@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import {
   DocumentFlagResolution,
   DocumentFlagSeverity,
@@ -9,6 +10,7 @@ import {
   type DocumentFlagType,
   type OcrLanguage,
 } from '@synapsedesk/contracts';
+import type { UploadMethod } from '@synapsedesk/grpc-proto';
 
 /** The part of a document's newest ingestion attempt a list row needs. */
 export class LatestIngestionJobResponseDto {
@@ -37,7 +39,7 @@ export class DocumentResponseDto {
    * The stored EXTENSION — `pdf`, `txt`, `md` — never the MIME type.
    *
    * `bin` is a real member: any accepted type with no extension mapping is
-   * filed under it, as is a value this build does not recognise.
+   * filed under it, as is a value this build does not recognize.
    */
   fileType!: DocumentFileType;
   /**
@@ -83,7 +85,7 @@ export class DocumentFlagResponseDto {
   documentTitle!: string;
   /**
    * What kind of attention this document needs, or `null` when the value is one
-   * this build does not recognise — the same nullability
+   * this build does not recognize — the same nullability
    * {@link DocumentResponseDto.status} carries, and for the same reason.
    */
   flagType!: DocumentFlagType;
@@ -105,10 +107,17 @@ export class DocumentFlagResponseDto {
 export class PresignDocumentResponseDto {
   uploadUrl!: string;
   /**
-   * How to send the bytes to `uploadUrl`, with the declared `Content-Type`:
-   * `PUT` to a signed URL, or `POST` to the local Storage emulator.
+   * How to send the bytes to `uploadUrl`, with `uploadHeaders`: `PUT` to a
+   * signed URL, or `POST` to the local Storage emulator.
    */
-  uploadMethod!: 'PUT' | 'POST';
+  uploadMethod!: UploadMethod;
+  /**
+   * The headers to send with the bytes, exactly as given: `Content-Type`, and
+   * on a real bucket `x-goog-content-length-range`, signed into the URL so
+   * Google refuses a body larger than the declared size.
+   */
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'string' } })
+  uploadHeaders!: Record<string, string>;
   objectPath!: string;
   expiresAt!: Date;
 }

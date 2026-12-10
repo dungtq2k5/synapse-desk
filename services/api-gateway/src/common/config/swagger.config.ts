@@ -63,7 +63,7 @@ const CACHING_CONTRACT = [
     'yours.',
   '',
   '**The one entry with no eviction is `GET /permissions`.** The permission ' +
-    'catalogue is seeded and changes on deploy, so there is no request that ' +
+    'catalog is seeded and changes on deploy, so there is no request that ' +
     'could invalidate it; its one-hour TTL is the whole story.',
   '',
   '**Tickets, messages and notifications are never cached**, and neither is ' +

@@ -52,7 +52,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useViewer } from '@/hooks/use-viewer';
 import { FLAG_TYPE } from '@/lib/documents';
-import { dayDate, relativeTime } from '@/lib/format';
+import { dayDate, relativeTime } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { SeverityBadge } from './badges';

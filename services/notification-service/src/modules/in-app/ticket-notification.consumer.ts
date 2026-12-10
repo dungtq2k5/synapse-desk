@@ -8,7 +8,10 @@ import {
   NotificationResourceType,
   TICKET_PATTERNS,
   TicketEventOf,
+  TERMINAL_TICKET_STATUSES,
   TicketStatus,
+  type TicketPattern,
+  WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { InAppNotificationService } from './in-app-notification.service';
@@ -62,7 +65,7 @@ export class TicketNotificationConsumer {
       // still learns nothing about a ticket assigned to them"* — remain true
       // after the channel shipped.
       //
-      // The blast radius is exactly one behaviour: the push gate is the only
+      // The blast radius is exactly one behavior: the push gate is the only
       // thing in the tree that separates `HIGH` from `NORMAL`. Email tests
       // `CRITICAL` alone, the quiet-hours exemption is `CRITICAL` alone, and
       // the realtime publisher does not read priority at all.
@@ -197,7 +200,15 @@ export class TicketNotificationConsumer {
       body: event.isInternalNote
         ? 'An internal note was added.'
         : 'There is a new message on this ticket.',
-      priority: NotificationPriority.NORMAL,
+      // **HIGH for an agent's public reply, which is what pushes it** to the
+      // requester's phone (the push gate is HIGH). Everything else stays
+      // NORMAL, in-app only: an internal note and the requester's own message
+      // go to the assignee, who works the ticket from a screen; an AI answer
+      // lands seconds after the question, while the requester is still in the
+      // thread.
+      priority: isAgentReply(event)
+        ? NotificationPriority.HIGH
+        : NotificationPriority.NORMAL,
       occurredAt: event.occurredAt,
       // null for an AI-generated message, and then there is no actor to
       // suppress — which is right: the AI is not a recipient either.
@@ -276,7 +287,7 @@ export class TicketNotificationConsumer {
    * the process down, losing every other queued notification.
    */
   private async deliver(
-    pattern: string,
+    pattern: TicketPattern,
     command: CreateInAppNotificationCommand,
   ): Promise<void> {
     try {
@@ -290,16 +301,24 @@ export class TicketNotificationConsumer {
 }
 
 /**
- * `RESOLVED` and `CLOSED` — the transitions worth telling a requester about.
- *
- * From the shared enum rather than string literals, so a status renamed in
- * Domain B is a compile error here instead of a notification that silently
- * stops firing.
+ * A public message a person on the agent side wrote: not an internal note, not
+ * the requester's own, not the AI's. Its only recipient is the requester
+ * (`messageRecipients`), so raising it can't push to an agent.
  */
-const TERMINAL_STATUSES = new Set<TicketStatus>([
-  TicketStatus.RESOLVED,
-  TicketStatus.CLOSED,
-]);
+function isAgentReply(
+  event: TicketEventOf<typeof TICKET_PATTERNS.messageCreated>,
+): boolean {
+  return (
+    !event.isInternalNote &&
+    !event.isAiGenerated &&
+    event.senderId !== event.requesterId
+  );
+}
+
+/** `RESOLVED` and `CLOSED` — the transitions worth telling a requester about. */
+const TERMINAL_STATUSES: ReadonlySet<TicketStatus> = new Set(
+  TERMINAL_TICKET_STATUSES,
+);
 
 /** Deduplicated at the edge, so the audience is a set by construction. */
 function users(...userIds: string[]): NotificationAudience {
@@ -318,7 +337,7 @@ function ticketTarget(ticketId: string, ticketNumber: number) {
   return {
     resourceType: NotificationResourceType.TICKET,
     resourceId: ticketId,
-    actionUrl: `/tickets/${ticketNumber}`,
+    actionUrl: WEB_ROUTES.ticket(ticketNumber),
     data: { ticketId, ticketNumber },
   };
 }

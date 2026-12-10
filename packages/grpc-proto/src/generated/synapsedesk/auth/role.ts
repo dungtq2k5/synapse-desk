@@ -19,7 +19,7 @@ export interface RoleResponse {
     | undefined;
   /**
    * True for a GLOBAL role: readable by every tenant, mutable by none. The
-   * gateway uses it to grey out edit controls; the service enforces it.
+   * gateway uses it to gray out edit controls; the service enforces it.
    */
   isSystemRole: boolean;
   /**
@@ -107,7 +107,7 @@ export interface PermissionResponse {
    * Codes never mutate but they do RETIRE: one removed from the array is left
    * in the table on purpose, because tenant custom roles may still reference it
    * and dropping the row would cascade that grant away silently (ADR 0038). So
-   * the catalogue can legitimately hold rows the union does not, and without
+   * the catalog can legitimately hold rows the union does not, and without
    * this the role editor offers them beside live ones -- `assertGrantable` then
    * refuses the write, correctly, and it reads as a bug because the UI offered
    * it.

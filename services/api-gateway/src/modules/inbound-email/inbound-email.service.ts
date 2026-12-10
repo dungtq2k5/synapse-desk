@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClientGrpc } from '@nestjs/microservices';
@@ -43,6 +42,8 @@ import {
   formatErrorMsg,
   parseInboundAddress,
   parseTicketReplyToken,
+  grpcStatusCodeOf,
+  sha256Hex,
 } from '@synapsedesk/nest-common';
 import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
 import { MAX_INBOUND_BODY_LENGTH } from '../../common/config/dto.config';
@@ -50,8 +51,8 @@ import { InboundEmailDto } from './dto/rest/inbound-email.dto';
 import type {
   InboundRemoteAttachmentDto,
   InboundUploadedAttachmentDto,
-  RemoteAttachmentSource,
 } from './dto/rest/inbound-email.dto';
+import type { RemoteAttachmentSource } from './resend-inbound.service';
 import { InboundEmailPublisher } from './inbound-email.publisher';
 import { toStoredBody } from './quoted-reply';
 
@@ -89,7 +90,7 @@ export enum InboundOutcome {
  * one instance, one peer, because that field is also the `peer` label on the
  * latency metric and the name a 504 reports. This adapter calls three services
  * across five stubs, so it composes three of these rather than extending the
- * base class once and mislabelling every measurement it takes.
+ * base class once and mislabeling every measurement it takes.
  *
  * What it buys is the reason not to hand-roll the calls: the shared deadline
  * (an unbounded call from a webhook is a hung request holding a socket the
@@ -708,16 +709,14 @@ export class InboundEmailService implements OnModuleInit {
     // off two replies in the same second with the same subject is ordinary, and
     // merging them would lose one. `date` is the sender's own header, absent
     // for some clients, which the empty string covers without changing shape.
-    const digest = createHash('sha256')
-      .update(
-        [
-          payload.from,
-          payload.subject,
-          payload.date ?? '',
-          payload.text ?? payload.html ?? '',
-        ].join('\u0000'),
-      )
-      .digest('hex');
+    const digest = sha256Hex(
+      [
+        payload.from,
+        payload.subject,
+        payload.date ?? '',
+        payload.text ?? payload.html ?? '',
+      ].join('\u0000'),
+    );
 
     return `synthesized:${digest}`;
   }
@@ -1002,9 +1001,5 @@ const MAX_THREAD_LOOKUPS = 5;
 
 /** A redelivery, as ticket-service reports it. */
 function isAlreadyExists(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as { code?: number }).code === GrpcStatus.ALREADY_EXISTS
-  );
+  return grpcStatusCodeOf(error) === GrpcStatus.ALREADY_EXISTS;
 }

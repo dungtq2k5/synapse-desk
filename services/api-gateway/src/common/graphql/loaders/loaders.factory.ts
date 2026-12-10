@@ -7,11 +7,12 @@ import type { DocumentResponseGqlDto } from '../../../modules/documents/dto/grap
 import { createUserSummaryLoader } from './user-summary.loader';
 import { createDepartmentLoader } from './department.loader';
 import { createDocumentLoader } from './document.loader';
-import { createPermissionCatalogueLoader } from './permission-catalogue.loader';
+import { createPermissionCatalogLoader } from './permission-catalog.loader';
 import type { PermissionResponseGqlDto } from '../../../modules/roles/dto/graphql/role-response.gql-dto';
 import type { RequestContext } from '@synapsedesk/contracts';
 import { RequestContextService } from '../../../common/contexts/request.context';
 import type { CacheService } from '../../cache/cache.service';
+import type { CacheScopeKey } from '../../config/cache.config';
 
 /**
  * Every DataLoader available to a resolver, for ONE request.
@@ -29,11 +30,11 @@ export type RequestLoaders = {
   /** `DocumentUsage.document`, `KnowledgeGapFlag.document`, `IngestionJob.document`. */
   documents: DataLoader<string, DocumentResponseGqlDto | null, string>;
   /**
-   * `Role.permissions` — the whole catalogue, keyed by TENANT.
+   * `Role.permissions` — the whole catalog, keyed by TENANT.
    *
    * The odd one out: every other loader maps ids to entities, and this maps one
    * tenant to one list. It is here for DataLoader's per-request memo, so a page
-   * of roles fetches the catalogue once.
+   * of roles fetches the catalog once.
    */
   permissions: DataLoader<string, PermissionResponseGqlDto[] | null, string>;
 };
@@ -63,7 +64,7 @@ export type GqlContext = {
  *
  *   - **Singleton** — one tenant's user, cached under a bare uuid, served to
  *     whichever request asks for that id next. A cross-tenant leak whose cause
- *     is a performance optimisation, which is the hardest kind to spot in
+ *     is a performance optimization, which is the hardest kind to spot in
  *     review because the code reads as obviously good practice.
  *   - **`Scope.REQUEST` providers** — correct, and expensive in a way that
  *     spreads: request scope BUBBLES UP the
@@ -136,8 +137,8 @@ export function createLoadersFor(
     // on a query nobody runs in a loop.
     documents: createDocumentLoader(clients.ingestion, context),
     // Keyed by tenant and always a batch of one — a per-request memo, not a
-    // batcher. Without it `Role.permissions` is one catalogue fetch per role.
-    permissions: createPermissionCatalogueLoader(
+    // batcher. Without it `Role.permissions` is one catalog fetch per role.
+    permissions: createPermissionCatalogLoader(
       clients.auth,
       context,
       clients.cache,
@@ -240,7 +241,7 @@ export function alignToKeys<K, V>(
  * positional contract ({@link alignToKeys}) must hold whether a key came from
  * Redis or from the wire, so the merge happens here, once, mapped from the keys.
  *
- * Two behaviours callers need to know:
+ * Two behaviors callers need to know:
  *
  * - **No negative caching.** An id resolving to nothing is re-fetched every
  * request. Bounded: ids still arrive in one batch, so it costs one extra
@@ -254,7 +255,7 @@ export function createCachedLoader<V>(options: {
   /** Resolved per batch — the caller is not known when the loader is built. */
   organizationId: () => string | null;
   /** The scope for ONE entity — `entityScope('user', id)`. */
-  scopeOf: (id: string) => string;
+  scopeOf: (id: string) => CacheScopeKey;
   ttlSeconds: number;
   /** How to find an item's id, for the merge. */
   keyOf: (item: V) => string;

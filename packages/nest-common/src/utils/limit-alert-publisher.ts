@@ -6,6 +6,9 @@ import {
   evaluateLimitAlert,
   limitAlertStateKey,
   limitThresholdEventId,
+  type NotificationPattern,
+  type AlertThreshold,
+  WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import {
   CreateInAppNotificationCommand,
@@ -24,7 +27,11 @@ export type GenerationStore = {
 
 /** What a publisher needs from JetStream, narrowed to one method. */
 export type AlertTransport = {
-  publish(pattern: string, payload: unknown, messageId: string): void;
+  publish(
+    pattern: NotificationPattern,
+    payload: unknown,
+    messageId: string,
+  ): void;
 };
 
 /**
@@ -125,7 +132,7 @@ export class LimitAlertPublisher {
   private publish(
     organizationId: string,
     dimension: LimitAlertDimension,
-    threshold: number,
+    threshold: AlertThreshold,
     generation: number,
   ): void {
     const eventId = limitThresholdEventId(
@@ -154,7 +161,7 @@ export class LimitAlertPublisher {
       occurredAt: new Date().toISOString(),
       resourceType: NotificationResourceType.ORGANIZATION,
       resourceId: organizationId,
-      actionUrl: '/settings/billing',
+      actionUrl: WEB_ROUTES.billingSettings,
       data: { dimension, threshold },
     };
 
@@ -172,7 +179,10 @@ const LABELS: Record<LimitAlertDimension, string> = {
 };
 
 /** What is refused at the cap, in the tenant's terms rather than column names. */
-const BODIES: Record<LimitAlertDimension, (threshold: number) => string> = {
+const BODIES: Record<
+  LimitAlertDimension,
+  (threshold: AlertThreshold) => string
+> = {
   seats: (threshold) =>
     threshold === 100
       ? 'Every seat on your plan is in use. New invitations will be refused until a seat is freed or your plan is changed.'

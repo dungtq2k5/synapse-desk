@@ -1,12 +1,12 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, assertTablesExist } from '@synapsedesk/nest-common';
 import { PrismaService } from './prisma.service';
 
 /**
  * Bootstrap DDL for ticket-service.
  *
  * Unlike auth-service's seeder, this one seeds no ROWS — Domain B has no
- * reference data, no system actor and no catalogue. What it does is apply the
+ * reference data, no system actor and no catalog. What it does is apply the
  * two constraints `schema.prisma` cannot express, and that is exactly why it
  * still has to exist and still has to run before the first request.
  *
@@ -109,25 +109,11 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
    * touch — because this is a smoke check, not a schema diff.
    */
   async assertSchemaExists(): Promise<void> {
-    const expected = ['tickets', 'ticket_assignments', 'ticket_messages'];
-
-    const rows = await this.db.$queryRaw<{ table_name: string }[]>`
-      SELECT table_name FROM information_schema.tables
-      WHERE table_schema = 'public' AND table_name = ANY(${expected})
-    `;
-
-    const missing = expected.filter(
-      (table) => !rows.some((row) => row.table_name === table),
-    );
-
-    if (missing.length) {
-      throw new Error(
-        `The database is missing ${missing.length} expected table(s): ` +
-          `${missing.join(', ')}. Nothing has migrated it, or a migration ` +
-          'was interrupted. Run `npm run db:apply` (dev) or ' +
-          '`npm run db:apply:test` (test) and start again.',
-      );
-    }
+    await assertTablesExist(this.db, [
+      'tickets',
+      'ticket_assignments',
+      'ticket_messages',
+    ]);
   }
 
   /**
@@ -151,7 +137,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
       -- The WebSocket idempotency guard.
       --
       -- A socket that reconnects holding an unacked message re-emits it. That
-      -- is correct client behaviour, and without this index it double-posts:
+      -- is correct client behavior, and without this index it double-posts:
       -- the service's own "have I seen this id?" read and the insert are two
       -- statements, so two concurrent re-emits both read "no" and both write.
       --
@@ -199,7 +185,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
    *
    * `DO $$` rather than `ADD CONSTRAINT IF NOT EXISTS`: Postgres has no
    * `IF NOT EXISTS` for constraints, so re-running would fail on the second
-   * boot without the catalogue check.
+   * boot without the catalog check.
    */
   private async applyCheckConstraints(): Promise<void> {
     await this.db.$executeRawUnsafe(`

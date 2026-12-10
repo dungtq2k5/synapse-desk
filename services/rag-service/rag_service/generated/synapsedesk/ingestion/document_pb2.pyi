@@ -197,16 +197,25 @@ class PresignDocumentRequest(_message.Message):
     def __init__(self, content_type: _Optional[str] = ..., size_bytes: _Optional[int] = ..., file_name: _Optional[str] = ..., replace_document_id: _Optional[str] = ...) -> None: ...
 
 class PresignDocumentResponse(_message.Message):
-    __slots__ = ("upload_url", "object_path", "expires_at", "upload_method")
+    __slots__ = ("upload_url", "object_path", "expires_at", "upload_method", "upload_headers")
+    class UploadHeadersEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: str
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[str] = ...) -> None: ...
     UPLOAD_URL_FIELD_NUMBER: _ClassVar[int]
     OBJECT_PATH_FIELD_NUMBER: _ClassVar[int]
     EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
     UPLOAD_METHOD_FIELD_NUMBER: _ClassVar[int]
+    UPLOAD_HEADERS_FIELD_NUMBER: _ClassVar[int]
     upload_url: str
     object_path: str
     expires_at: _timestamp_pb2.Timestamp
     upload_method: str
-    def __init__(self, upload_url: _Optional[str] = ..., object_path: _Optional[str] = ..., expires_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., upload_method: _Optional[str] = ...) -> None: ...
+    upload_headers: _containers.ScalarMap[str, str]
+    def __init__(self, upload_url: _Optional[str] = ..., object_path: _Optional[str] = ..., expires_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., upload_method: _Optional[str] = ..., upload_headers: _Optional[_Mapping[str, str]] = ...) -> None: ...
 
 class ConfirmDocumentRequest(_message.Message):
     __slots__ = ("object_path", "title", "is_organization_wide", "department_ids", "file_name", "ocr_languages")
@@ -593,7 +602,7 @@ class ExtractAttachmentTextResponse(_message.Message):
     def __init__(self, markdown: _Optional[str] = ..., truncated: _Optional[bool] = ...) -> None: ...
 
 class CancelIngestionJobResponse(_message.Message):
-    __slots__ = ("cancelled",)
-    CANCELLED_FIELD_NUMBER: _ClassVar[int]
-    cancelled: bool
-    def __init__(self, cancelled: _Optional[bool] = ...) -> None: ...
+    __slots__ = ("canceled",)
+    CANCELED_FIELD_NUMBER: _ClassVar[int]
+    canceled: bool
+    def __init__(self, canceled: _Optional[bool] = ...) -> None: ...

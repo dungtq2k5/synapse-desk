@@ -20,7 +20,11 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
 import { asSentence } from '@/lib/documents';
-import { dayDate } from '@/lib/format';
+import { dayDate } from '@synapsedesk/client-logic';
+import {
+  ORGANIZATION_SLUG_PATTERN,
+  ORGANIZATION_DOMAIN_PATTERN,
+} from '@synapsedesk/contracts';
 import { toast } from 'sonner';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -32,16 +36,13 @@ import { LoadError, PageHeading, SettingsFrame } from './settings-frame';
 import { useOrganizationCache } from './use-organization-cache';
 import { UsageMeters } from './usage-meter';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
+import { tierWords } from '@/lib/tier';
 
 /** The 409s that name a field, in the server's words. */
 export const SLUG_TAKEN =
   'That address is already taken by another organization.';
 export const DOMAIN_TAKEN =
   'That domain is already used by another organization.';
-
-const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const DOMAIN =
-  /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 /**
  * Settings › Organization: the profile, plan and usage, security, upload
@@ -129,10 +130,10 @@ function ProfileCard({
   const save = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const found: typeof errors = {};
-    if (!SLUG.test(slug)) {
+    if (!ORGANIZATION_SLUG_PATTERN.test(slug)) {
       found.slug = 'Use lowercase letters, numbers and single hyphens.';
     }
-    if (domain && !DOMAIN.test(domain)) {
+    if (domain && !ORGANIZATION_DOMAIN_PATTERN.test(domain)) {
       found.domain = `“${domain}” isn’t a valid domain.`;
     }
     setErrors(found);
@@ -265,9 +266,7 @@ function UsageCard() {
             <p className={cn('text-sm text-muted-foreground')}>
               {[
                 `${current.planName} plan`,
-                current.aiModelTier === 'QUALITY'
-                  ? 'Quality model'
-                  : 'Fast model',
+                `${tierWords(current.aiModelTier)} model`,
                 `billing cycle started ${dayDate(current.billingCycleStart)}`,
               ].join(' · ')}
             </p>

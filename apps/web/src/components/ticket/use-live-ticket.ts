@@ -10,6 +10,16 @@ import {
   type TicketDomainEvent,
   type TicketViewer,
   type TicketViewersPayload,
+  type RealtimeFrame,
+  type TypingPayload,
+  type TicketJoinedPayload,
+  type AiStreamAttachmentsSkippedPayload,
+  type AiStreamChunkPayload,
+  type AiStreamDonePayload,
+  type AiStreamErrorPayload,
+  type MessageSendAckPayload,
+  AnswerStatus,
+  type AiStreamCancelAckPayload,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,34 +28,14 @@ import {
   useRealtimeEvent,
 } from '@/components/realtime/realtime-provider';
 import { useNotificationActions } from '@/components/notifications/store';
-import type { LiveAnswer, Notice, PendingSend } from '@/lib/thread';
+import type {
+  LiveAnswer,
+  Notice,
+  PendingSend,
+} from '@synapsedesk/client-logic';
 import { skippedText, type Skipped } from './entries';
 import { announce } from '@/lib/toast';
-
-/** The gateway's own frames (typing, the answer stream, acks) come wrapped. */
-type Frame<T> = { success: boolean; message: string; data: T | null };
-type TypingData = {
-  ticketId: string;
-  userId: string;
-  isTyping: boolean;
-  ttlMs: number;
-};
-type ChunkData = { streamId: string; ticketId: string; token: string };
-type DoneData = {
-  streamId: string;
-  ticketId: string;
-  messageId: string | null;
-  status: string;
-};
-type StreamIdData = { streamId: string; ticketId: string };
-type SkippedData = { ticketId: string; fileNames: string[] };
-type SendAck = {
-  messageId: string;
-  streamId: string | null;
-  skippedAttachments: string[];
-};
-
-const ACK_TIMEOUT_MS = 10_000;
+import { ACK_TIMEOUT_MS } from '@synapsedesk/client-logic';
 
 /**
  * One ticket, live: its room joined while open, a reply that asks the AI sent
@@ -156,7 +146,7 @@ export function useLiveTicket(
   useRealtimeEvent(
     REALTIME_EVENTS.typing,
     useCallback(
-      (frame: Frame<TypingData>) => {
+      (frame: RealtimeFrame<TypingPayload>) => {
         const data = frame.data;
         if (!data || data.ticketId !== ticketId) return;
         setTyping((current) => {
@@ -176,7 +166,7 @@ export function useLiveTicket(
   useRealtimeEvent(
     REALTIME_EVENTS.ticketJoined,
     useCallback(
-      (frame: Frame<{ ticketId: string }>) => {
+      (frame: RealtimeFrame<TicketJoinedPayload>) => {
         if (frame.data?.ticketId !== ticketId) return;
         refetch({ messages: true, ticket: true });
         if (typingNow.current) {
@@ -190,7 +180,7 @@ export function useLiveTicket(
   useRealtimeEvent(
     REALTIME_EVENTS.ticketViewers,
     useCallback(
-      (frame: Frame<TicketViewersPayload>) => {
+      (frame: RealtimeFrame<TicketViewersPayload>) => {
         if (frame.data?.ticketId === ticketId) setViewers(frame.data.viewers);
       },
       [ticketId],
@@ -250,7 +240,7 @@ export function useLiveTicket(
   useRealtimeEvent(
     REALTIME_EVENTS.aiStreamAttachmentsSkipped,
     useCallback(
-      (frame: Frame<SkippedData>) => {
+      (frame: RealtimeFrame<AiStreamAttachmentsSkippedPayload>) => {
         const data = frame.data;
         if (!data || data.ticketId !== ticketId) return;
         if (streamingNow.current) {
@@ -269,7 +259,7 @@ export function useLiveTicket(
   useRealtimeEvent(
     REALTIME_EVENTS.aiStreamChunk,
     useCallback(
-      (frame: Frame<ChunkData>) => {
+      (frame: RealtimeFrame<AiStreamChunkPayload>) => {
         const data = frame.data;
         if (!data || data.ticketId !== ticketId) return;
         upsertAnswer(data.streamId, (answer) =>
@@ -284,7 +274,7 @@ export function useLiveTicket(
   useRealtimeEvent(
     REALTIME_EVENTS.aiStreamDone,
     useCallback(
-      (frame: Frame<DoneData>) => {
+      (frame: RealtimeFrame<AiStreamDonePayload>) => {
         const data = frame.data;
         if (!data || data.ticketId !== ticketId) return;
         upsertAnswer(data.streamId, (answer) => ({
@@ -301,7 +291,7 @@ export function useLiveTicket(
               : current,
           );
         }
-        if (data.status === 'AT_CAP') {
+        if (data.status === AnswerStatus.AT_CAP) {
           // Nothing is stored; the ticket escalated itself, and the history
           // brings that notice.
           setNotices((current) => [
@@ -323,7 +313,7 @@ export function useLiveTicket(
   useRealtimeEvent(
     REALTIME_EVENTS.aiStreamError,
     useCallback(
-      (frame: Frame<StreamIdData>) => {
+      (frame: RealtimeFrame<AiStreamErrorPayload>) => {
         const data = frame.data;
         if (!data || data.ticketId !== ticketId) return;
         upsertAnswer(data.streamId, (answer) => ({
@@ -362,7 +352,7 @@ export function useLiveTicket(
               isInternalNote: send.isInternalNote,
               invokeAi: true,
               attachments: send.attachments,
-            })) as Frame<SendAck>;
+            })) as RealtimeFrame<MessageSendAckPayload>;
           // A refusal is the error envelope; the catch below shows the reply
           // as not sent, whatever the gateway said.
           if (!ack.success || !ack.data)
@@ -447,8 +437,8 @@ export function useLiveTicket(
       void socket
         .timeout(ACK_TIMEOUT_MS)
         .emitWithAck(CLIENT_EVENTS.aiStreamCancel, { streamId })
-        .then((ack: Frame<{ cancelled: boolean }>) => {
-          if (ack.data?.cancelled) {
+        .then((ack: RealtimeFrame<AiStreamCancelAckPayload>) => {
+          if (ack.data?.canceled) {
             upsertAnswer(streamId, (answer) => ({
               ...answer,
               state: 'stopped',

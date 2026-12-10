@@ -1,5 +1,6 @@
 import { applyDecorators, SetMetadata } from '@nestjs/common';
 import { ApiExtension } from '@nestjs/swagger';
+import type { CacheScopeKey } from '../config/cache.config';
 
 export const CACHEABLE_KEY = 'cache:cacheable';
 
@@ -24,7 +25,7 @@ export type CacheVaryBy = 'tenant' | 'caller';
 
 export type CacheableOptions = {
   /** From `CACHE_SCOPES` — the same constant the invalidating write names. */
-  scope: string;
+  scope: CacheScopeKey;
   ttlSeconds: number;
   varyBy: CacheVaryBy;
 };
@@ -58,6 +59,6 @@ export const Cacheable = (options: CacheableOptions) =>
   applyDecorators(
     SetMetadata(CACHEABLE_KEY, options),
     // The SAME object the interceptor reads. Publishing a copy would let the
-    // document and the behaviour disagree, which is worse than not publishing.
+    // document and the behavior disagree, which is worse than not publishing.
     ApiExtension('x-cache', options),
   );

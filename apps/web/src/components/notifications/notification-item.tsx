@@ -16,13 +16,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { relativeTime } from '@/lib/format';
 import {
-  NOTIFICATION_TYPES,
   notificationHref,
   priorityLabel,
-} from '@/lib/notifications';
+  relativeTime,
+} from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
+import { NOTIFICATION_ICONS } from './notification-icons';
 
 /**
  * Who it's from, with what happened on it: the actor's initials (a figure
@@ -37,7 +37,7 @@ export function NotificationAvatar({
   actorName: string | null;
   system: boolean;
 }) {
-  const Icon = NOTIFICATION_TYPES[type].icon;
+  const Icon = NOTIFICATION_ICONS[type];
   return (
     <span aria-hidden className="relative shrink-0">
       {system ? (

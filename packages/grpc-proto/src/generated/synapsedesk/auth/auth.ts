@@ -40,12 +40,22 @@ export interface LoginRequest {
     | string
     | undefined;
   /**
-   * Opaque secret issued by the server after a successful 2FA challenge when
-   * the user asked to remember the device. Travels in its own HttpOnly cookie,
-   * never in the REST body. Its security value is that it is unguessable, not
-   * merely hard to forge -- which is exactly why device_name cannot do this job.
+   * Superseded by device_tokens, which carries every account this browser
+   * remembers. Still read for one release, so a gateway that sends it keeps
+   * working; then reserved.
    */
-  deviceToken?: string | undefined;
+  deviceToken?:
+    | string
+    | undefined;
+  /**
+   * The opaque secrets the server issued after a successful 2FA challenge
+   * when each account asked to remember this browser: one per account, never
+   * shared. They travel in their own HttpOnly cookie, never in the REST body,
+   * and a sign-in skips the code only when one of them is THIS account's.
+   * Their security value is that they are unguessable, not merely hard to
+   * forge -- which is exactly why device_name cannot do this job.
+   */
+  deviceTokens: string[];
 }
 
 /**
@@ -81,7 +91,7 @@ export interface LoginResponse {
   tenants: TenantOption[];
   /**
    * The tenant REQUIRES 2FA and this account has not enrolled yet, so
-   * `two_factor_token` is an ENROLMENT challenge rather than a code prompt: the
+   * `two_factor_token` is an ENROLLMENT challenge rather than a code prompt: the
    * client must send the user to setup, not to "enter your 6-digit code".
    *
    * Only ever true alongside requires_two_factor. Without it the two cases are
@@ -104,8 +114,12 @@ export interface LoginResponse {
 export interface LoginWithTenantRequest {
   tenantSelectionToken: string;
   organizationId: string;
-  deviceName?: string | undefined;
+  deviceName?:
+    | string
+    | undefined;
+  /** Superseded by device_tokens (see LoginRequest). */
   deviceToken?: string | undefined;
+  deviceTokens: string[];
 }
 
 /**
@@ -115,8 +129,12 @@ export interface LoginWithTenantRequest {
  */
 export interface GoogleSignInRequest {
   idToken: string;
-  deviceName?: string | undefined;
+  deviceName?:
+    | string
+    | undefined;
+  /** Superseded by device_tokens (see LoginRequest). */
   deviceToken?: string | undefined;
+  deviceTokens: string[];
 }
 
 export interface LogoutRequest {

@@ -2,7 +2,7 @@
 
 The unit tests prove each step; these prove the sequence. Every one of the three
 orderings below was wrong in an earlier draft and none of them changes visible
-behaviour when reversed — they change the bill, or they change what a user gets
+behavior when reversed — they change the bill, or they change what a user gets
 at the cap.
 """
 
@@ -125,7 +125,7 @@ class TestAnswering:
         #
         # Markdown is generated from TENANT-UPLOADED documents, so a document
         # containing `<img src=x onerror=...>` can reach the renderer through
-        # the answer. The defence is in the RENDERER — markdown-to-text with
+        # the answer. The defense is in the RENDERER — markdown-to-text with
         # HTML disabled, never markdown-to-raw-HTML — and this test pins the
         # backend's half of that contract: it does not escape, strip or
         # otherwise "helpfully" alter the model's output.
@@ -146,7 +146,7 @@ class TestAnswering:
     async def test_an_empty_corpus_yields_DOC_MISSING_rather_than_a_guess(
         self, servicer, tenant_a, generator
     ):
-        # The behaviour change from the notebook app this came
+        # The behavior change from the notebook app this came
         # from, which would happily answer from general knowledge.
         frames = await chat(
             servicer, "what is the carryover policy?", tenant_a.outsider()

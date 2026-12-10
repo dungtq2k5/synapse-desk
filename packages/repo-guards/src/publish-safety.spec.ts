@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
 
 /**
- * No workspace can be published, and every manifest names the same licence.
+ * No workspace can be published, and every manifest names the same license.
  *
  * **`private` is the entire mechanism, and it was set on two workspaces out of
  * nine.** `npm publish --workspaces` reads that field and nothing else — no
@@ -31,7 +31,7 @@ import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
  * Scanned from the TREE toward the rule, so workspace number ten is covered on
  * arrival rather than when somebody remembers this file.
  */
-describe('nothing here can be published, and the licence is one string', () => {
+describe('nothing here can be published, and the license is one string', () => {
   const REPO_ROOT = join(__dirname, '../../..');
 
   /**
@@ -75,7 +75,7 @@ describe('nothing here can be published, and the licence is one string', () => {
     expect(publishable).toEqual([]);
   });
 
-  it('**2. every manifest names the same licence**', () => {
+  it('**2. every manifest names the same license**', () => {
     // One string, so `npm ls --json`, GitHub's dependency graph and any
     // scanner that walks workspaces per-package all report the same answer.
     // A manifest with no `license` is reported as UNLICENSED, which for an
@@ -92,7 +92,7 @@ describe('nothing here can be published, and the licence is one string', () => {
   it('**2b. …including the Python half**', () => {
     // **The one manifest in this repository that is not a `package.json`.**
     // rag-service is Python, so it is invisible to every check above — and a
-    // licence that is uniform across nine workspaces and silent on the tenth
+    // license that is uniform across nine workspaces and silent on the tenth
     // service is the same started-and-stopped shape as the `private` field
     // this file exists for, one toolchain over.
     //

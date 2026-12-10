@@ -200,11 +200,15 @@ describe('the CI contract', () => {
         script: 'proto:lint',
         why: 'buf naming rules; the proto package has no version suffix to fall back on',
       },
-      // The unit suite, as CI runs it: its two halves, one job each (the
+      // The unit suite, as CI runs it: its three halves, one job each (the
       // `//test` note in package.json says why).
       {
-        script: 'test:apps',
+        script: 'test:web',
         why: "the web's unit suites",
+      },
+      {
+        script: 'test:mobile',
+        why: "the mobile app's unit suites",
       },
       {
         script: 'test:rest',
@@ -280,8 +284,8 @@ describe('the CI contract', () => {
       expect(invoked('- run: npm run lint', 'lint')).toBe(true);
       expect(invoked('- run: npm test', 'test')).toBe(true);
       expect(invoked('- run: npm run test:e2e:gateway', 'test')).toBe(false);
-      expect(invoked('- run: npm run test:apps', 'test:apps')).toBe(true);
-      expect(invoked('- run: npm run test:rest', 'test:apps')).toBe(false);
+      expect(invoked('- run: npm run test:web', 'test:web')).toBe(true);
+      expect(invoked('- run: npm run test:rest', 'test:web')).toBe(false);
     });
   });
 
@@ -391,7 +395,7 @@ describe('the CI contract', () => {
      * `--check` report it — while
      * `matchesGlob(file, 'docs/**\/*.json')` is `false`.
      *
-     * Unmodelled, that gap makes this test demand a glob for a file prettier
+     * Unmodeled, that gap makes this test demand a glob for a file prettier
      * ALREADY covers, and the natural response is to widen the glob until the
      * red goes away — which is the test teaching the config to be wrong. The
      * fix belongs here, because prettier is the authority and this is only a

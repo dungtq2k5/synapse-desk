@@ -5,7 +5,6 @@ import {
   ApiError,
   messagesControllerPresignNewAttachmentV1,
   ticketsControllerEscalateV1,
-  type UploadAttachmentDtoMimeType,
   useMessagesControllerListV1,
   useTicketsControllerGetV1,
   useTicketsControllerListStatusChangesV1,
@@ -26,13 +25,17 @@ import { AppHeader, useTicketsCrumb } from '@/components/shell/app-header';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
-import { buildThread, lastNonAnswerId, type Entry } from '@/lib/thread';
 import {
   BEFORE_ESCALATION,
+  buildThread,
+  type Entry,
+  lastNonAnswerId,
   PRIORITY_LABEL,
   STATUS_LABEL,
   THREAD_PAGE,
-} from '@/lib/tickets';
+  type Perspective,
+  OPENING_ANSWER_MS,
+} from '@synapsedesk/client-logic';
 import { announce, toastError } from '@/lib/toast';
 import { PriorityBadge, StatusBadge } from '@/components/tickets/badges';
 import { ActionBar, DeletedNotice } from './action-bar';
@@ -43,7 +46,6 @@ import {
   LiveAnswerEntry,
   NoticeEntry,
   PendingEntry,
-  type Perspective,
 } from './entries';
 import { SidePanel, SidePanelSheet } from './side-panel';
 import { useTicketCache } from './use-directory';
@@ -381,7 +383,6 @@ function Loaded({
               (
                 await messagesControllerPresignNewAttachmentV1(ticket.id, {
                   ...file,
-                  mimeType: file.mimeType as UploadAttachmentDtoMimeType,
                 })
               ).data
             }
@@ -473,9 +474,6 @@ function Thread({
     </div>
   );
 }
-
-/** How long a new conversation waits for its first answer before giving up. */
-const OPENING_ANSWER_MS = 90_000;
 
 /**
  * Where a new conversation's first answer stands, while the requester's own

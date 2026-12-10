@@ -1,13 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { ClientGrpc, ClientProxy, RpcException } from '@nestjs/microservices';
-import { status } from '@grpc/grpc-js';
-import {
-  defaultIfEmpty,
-  firstValueFrom,
-  lastValueFrom,
-  tap,
-  timeout,
-} from 'rxjs';
+import { ClientGrpc, ClientProxy } from '@nestjs/microservices';
+import { firstValueFrom, timeout } from 'rxjs';
 import {
   CallerContext,
   GRPC_DEADLINE_MS,
@@ -16,42 +9,15 @@ import {
   STORAGE_SERVICE_NAME,
   StoragePurpose as ProtoStoragePurpose,
   StorageServiceClient,
+  requireProtoTimestamp,
+  resolveReadUrl,
+  type PresignedUpload,
+  uploadMethodOf,
+  resolveReadUrls,
+  downloadStorageObject,
 } from '@synapsedesk/grpc-proto';
-import {
-  isStorageObjectPath,
-  ObjectSupersededEvent,
-  STORAGE_PATTERNS,
-  SupersededReason,
-  systemContext,
-} from '@synapsedesk/contracts';
-import { withHttpStatus } from '@synapsedesk/core';
-import { formatErrorMsg, NATS_CLIENT } from '@synapsedesk/nest-common';
-
-/**
- * Longer than `GRPC_DEADLINE_MS`, and it has to be: a document is up to 25 MB
- * streamed over gRPC, so the deadline sized for a lookup would kill every large
- * upload at exactly the same size boundary — which reads as "big PDFs are
- * broken" rather than as a timeout.
- */
-const DOWNLOAD_DEADLINE_MS = 120_000;
-
-/**
- * Stays here rather than moving to a mapper: despite the `export`, the only
- * reference in the repo is `presignDocument`'s return type in this same file.
- * auth-service and ticket-service declare it identically, in the same position,
- * and neither module has a mapper file — so relocating this one would cost the
- * symmetry between three parallel wrappers and buy nothing.
- *
- * The `export` is worth keeping regardless: it is the shape a caller receives,
- * and an un-exported return type is one that cannot be named at a call site.
- */
-export type PresignedUpload = {
-  uploadUrl: string;
-  /** `PUT` or `POST`: storage-service's `upload_method`. */
-  uploadMethod: string;
-  objectPath: string;
-  expiresAt: Date;
-};
+import { SupersededReason, systemContext } from '@synapsedesk/contracts';
+import { NATS_CLIENT, emitObjectSuperseded } from '@synapsedesk/nest-common';
 
 /**
  * ingestion-service's view of storage — presign, confirm, resolve, and the
@@ -115,9 +81,10 @@ export class StorageReferenceService implements OnModuleInit {
 
     return {
       uploadUrl: response.uploadUrl,
-      uploadMethod: response.uploadMethod,
+      uploadMethod: uploadMethodOf(response.uploadMethod),
+      uploadHeaders: response.uploadHeaders,
       objectPath: response.objectPath,
-      expiresAt: new Date((response.expiresAt?.seconds ?? 0) * 1000),
+      expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
     };
   }
 
@@ -143,6 +110,14 @@ export class StorageReferenceService implements OnModuleInit {
     };
   }
 
+  /** One object's read URL and its advertised expiry; see `resolveReadUrl`. */
+  resolveReadUrl(
+    objectPath: string,
+    context: CallerContext,
+  ): Promise<{ url: string; expiresAt: Date } | null> {
+    return resolveReadUrl(this.storageService, objectPath, context);
+  }
+
   /**
    * Batched, and NEVER fatal.
    *
@@ -151,29 +126,11 @@ export class StorageReferenceService implements OnModuleInit {
    * map: a missing download link, which is a far better outcome than a 500 on
    * the knowledge-base page.
    */
-  async resolveReadUrls(
+  resolveReadUrls(
     objectPaths: string[],
     context: CallerContext,
   ): Promise<Record<string, string>> {
-    const paths = objectPaths.filter(Boolean);
-    if (paths.length === 0) return {};
-
-    try {
-      const response = await firstValueFrom(
-        this.storageService
-          .getSignedReadUrls(
-            { objectPaths: paths },
-            packRequestContext(context),
-          )
-          .pipe(timeout(GRPC_DEADLINE_MS)),
-      );
-      return response.urlsByPath ?? {};
-    } catch (error) {
-      this.logger.error(
-        `Could not resolve document URLs: ${formatErrorMsg(error)}`,
-      );
-      return {};
-    }
+    return resolveReadUrls(this.storageService, objectPaths, context);
   }
 
   /**
@@ -190,47 +147,15 @@ export class StorageReferenceService implements OnModuleInit {
    * incrementally, so streaming past this point would buy nothing and cost the
    * callers a shape they cannot use.
    */
-  async downloadObject(
-    objectPath: string,
-    organizationId: string,
-  ): Promise<Buffer> {
+  downloadObject(objectPath: string, organizationId: string): Promise<Buffer> {
     // A SYSTEM context: the worker acts for the tenant, not for the person who
     // uploaded the file hours ago. storage-service still checks the tenant
-    // against the path, which is the boundary it owns — "internal" is not a
-    // tenant.
-    const chunks: Buffer[] = [];
-
-    await lastValueFrom(
-      this.storageService
-        .downloadObject(
-          { objectPath },
-          packRequestContext(systemContext(organizationId)),
-        )
-        .pipe(
-          // A longer deadline than a normal RPC: this is 25 MB of bytes over a
-          // stream, not a lookup, and the standard deadline would kill every
-          // large document at the same size boundary.
-          timeout(DOWNLOAD_DEADLINE_MS),
-          tap((chunk) => {
-            if (chunk.data?.length) chunks.push(Buffer.from(chunk.data));
-          }),
-          defaultIfEmpty({ data: new Uint8Array() }),
-        ),
+    // against the path, which is the boundary it owns.
+    return downloadStorageObject(
+      this.storageService,
+      objectPath,
+      systemContext(organizationId),
     );
-
-    const bytes = Buffer.concat(chunks);
-    if (bytes.length === 0) {
-      // An empty read is a missing object, not an empty document — confirm
-      // rejected zero-byte uploads long before this. Treating it as "parse
-      // nothing successfully" would mark the document INDEXED with no chunks
-      // and no indication anything went wrong.
-      throw new RpcException({
-        code: status.NOT_FOUND,
-        message: `Storage returned no bytes for '${objectPath}'`,
-      });
-    }
-
-    return bytes;
   }
 
   /**
@@ -243,48 +168,6 @@ export class StorageReferenceService implements OnModuleInit {
    * @param objectPath the OLD path being replaced or removed, never the new one
    */
   emitSuperseded(objectPath: string, reason: SupersededReason): void {
-    if (!objectPath) return;
-
-    // The same refusal auth-service makes, for the same reason: this is the
-    // last point before a stored value becomes a delete call, so anything that
-    // is not one of our paths stops here. Logged and dropped, never thrown —
-    // the caller's write has already committed by the time this runs.
-    if (!isStorageObjectPath(objectPath)) {
-      this.logger.error(
-        `Refusing to supersede '${objectPath}': not a storage object path`,
-      );
-      return;
-    }
-
-    const event: ObjectSupersededEvent = { objectPath, reason };
-
-    // `.subscribe()` is mandatory: `emit()` returns a COLD observable and
-    // nothing is published until something subscribes. Omitting it is the
-    // classic silent failure with this API — no error, no message, no clue.
-    this.nats.emit(STORAGE_PATTERNS.objectSuperseded, event).subscribe({
-      error: (error: unknown) =>
-        this.logger.error(
-          `Failed to publish supersede for '${objectPath}': ${formatErrorMsg(error)}`,
-        ),
-    });
-  }
-
-  /** Maps a storage failure into something the caller can act on. */
-  static asClientError(error: unknown): RpcException {
-    const code = (error as { code?: number })?.code;
-
-    // INVALID_ARGUMENT and NOT_FOUND are the caller's problem and pass through;
-    // anything else is storage-service being unwell, which is not.
-    if (code === status.INVALID_ARGUMENT || code === status.NOT_FOUND) {
-      return new RpcException({
-        code,
-        message: formatErrorMsg(error),
-      });
-    }
-
-    return new RpcException({
-      code: status.UNAVAILABLE,
-      message: withHttpStatus(503, 'File storage is currently unavailable'),
-    });
+    emitObjectSuperseded(this.nats, this.logger, objectPath, reason);
   }
 }

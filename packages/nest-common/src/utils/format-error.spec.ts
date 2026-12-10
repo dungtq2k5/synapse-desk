@@ -1,5 +1,5 @@
 import { BadRequestException, HttpException } from '@nestjs/common';
-import { formatErrorMsg } from './format-error';
+import { formatErrorMsg, grpcStatusCodeOf } from './format-error';
 
 /**
  * The contract 77 call sites depend on and nothing asserted.
@@ -75,5 +75,13 @@ describe('formatErrorMsg', () => {
     it('14. an all-punctuation message collapses to just `!`', () => {
       expect(formatErrorMsg(new Error('...'))).toBe('!');
     });
+  });
+});
+
+describe('grpcStatusCodeOf', () => {
+  it('reads a numeric code off a wire error, and nothing else', () => {
+    expect(grpcStatusCodeOf({ code: 5, details: 'gone' })).toBe(5);
+    expect(grpcStatusCodeOf({ code: 'ECONNREFUSED' })).toBeUndefined();
+    expect(grpcStatusCodeOf(null)).toBeUndefined();
   });
 });

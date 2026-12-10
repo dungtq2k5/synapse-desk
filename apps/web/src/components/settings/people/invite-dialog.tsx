@@ -19,6 +19,7 @@ import {
   XIcon,
 } from 'lucide-react';
 import Link from 'next/link';
+import { normalizeEmail } from '@synapsedesk/contracts';
 import { useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { MultiSelect } from '@/components/documents/multi-select';
 import { useDepartmentNames } from '@/components/documents/parts';
@@ -43,10 +44,10 @@ import {
 } from '@/components/ui/select';
 import { useViewer } from '@/hooks/use-viewer';
 import { asSentence } from '@/lib/documents';
-import { EMAIL } from '@/lib/sign-in';
 import { cn } from '@/lib/utils';
 import { refusalText } from './person-dialogs';
 import { useOrganizationName, usePeopleCache, useRoles } from './shared';
+import { EMAIL } from '@synapsedesk/client-logic';
 
 /** The server's per-address reasons, as the preview and the result say them. */
 const PREVIEW_REASON: Record<string, string> = {
@@ -146,7 +147,7 @@ function InviteDialog({
   const take = (text: string) => {
     const typed = text
       .split(/[\s,;]+/)
-      .map((each) => each.trim().toLowerCase())
+      .map(normalizeEmail)
       .filter(Boolean);
     if (typed.length === 0) return;
     setEmails((current) => [
@@ -179,7 +180,7 @@ function InviteDialog({
     }));
 
   const preview = async () => {
-    const all = draft.trim() ? [...emails, draft.trim().toLowerCase()] : emails;
+    const all = draft.trim() ? [...emails, normalizeEmail(draft)] : emails;
     if (draft.trim()) take(draft);
     const found: typeof errors = {};
     const bad = all.find((email) => !EMAIL.test(email));

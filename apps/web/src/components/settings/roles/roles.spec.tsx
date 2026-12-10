@@ -4,6 +4,7 @@ import { fail, ok, stubApi } from '@/test/api';
 import { paged, renderSettings, stubMatchMedia, viewer } from '@/test/settings';
 import { RoleView } from './role-view';
 import { DeleteRoleDialog, NewRoleDialog, RolesView } from './roles-view';
+import { RETIRED_GROUP } from '@/lib/administration';
 
 const push = jest.fn();
 jest.mock('next/navigation', () => ({
@@ -106,12 +107,16 @@ describe('a role', () => {
     ).toBeInTheDocument();
   });
 
-  it('saves the permissions ticked; a retired one only unticks', async () => {
+  it('saves the permissions ticked; a retired one it doesn’t hold isn’t listed', async () => {
     const calls = page({ 'PUT /api/v1/roles/r1/permissions': ok(role()) });
-    expect(
-      await screen.findByRole('checkbox', { name: /Open tickets/ }),
-    ).toBeDisabled();
-    expect(screen.getByText('Retired')).toBeInTheDocument();
+    await screen.findByRole('checkbox', { name: 'View the audit log' });
+    // It could never be ticked, so it's noise: no row, no Retired group, and
+    // the counts are today's codes only.
+    expect(screen.queryByRole('checkbox', { name: /Open tickets/ })).toBeNull();
+    expect(screen.queryByText(RETIRED_GROUP)).toBeNull();
+    expect(screen.getByText('1 of 44 permissions.')).toBeInTheDocument();
+    // No retired permission is held, so nothing stands in Save's way.
+    expect(screen.queryByText(/holds a retired permission/)).toBeNull();
     await userEvent.click(
       screen.getByRole('checkbox', { name: 'View the audit log' }),
     );
@@ -122,6 +127,115 @@ describe('a role', () => {
     expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({
       permissionCodes: ['user.read', 'audit.read'],
     });
+  });
+
+  it('a ticked retired permission holds Save, and says why; unticking it saves exactly the rest', async () => {
+    // What the server holds: the save takes the retired code away.
+    let held = ['user.read', 'ticket.teleport'];
+    const calls = stubApi({
+      ...viewer(ADMIN),
+      'GET /api/v1/roles/r1': () => ok(role({ permissionCodes: held })),
+      'GET /api/v1/permissions': ok([
+        {
+          id: 'p0',
+          code: 'user.read',
+          name: 'user.read',
+          group: 'user',
+          isRetired: false,
+        },
+        {
+          id: 'p9',
+          code: 'ticket.teleport',
+          name: 'Teleport',
+          group: 'ticket',
+          isRetired: true,
+        },
+        {
+          id: 'p1',
+          code: 'ticket.create',
+          name: 'ticket.create',
+          group: 'ticket',
+          isRetired: false,
+        },
+      ]),
+      'GET /api/v1/users': paged([]),
+      'GET /api/v1/organizations/current': ok({ name: 'Acme' }),
+      'PUT /api/v1/roles/r1/permissions': () => {
+        held = ['user.read'];
+        return ok(role());
+      },
+    });
+    renderSettings(<RoleView roleId="r1" />);
+    const save = await screen.findByRole('button', {
+      name: 'Save permissions',
+    });
+    // The held retired code has the last group to itself, and no count; the
+    // counts are today's codes only.
+    const groups = screen.getAllByRole('group');
+    expect(groups.at(-1)).toHaveAccessibleName(RETIRED_GROUP);
+    expect(
+      within(groups.at(-1)!).getByRole('checkbox', {
+        name: /ticket\.teleport/,
+      }),
+    ).toBeChecked();
+    expect(within(groups.at(-1)!).queryByText(/\d of \d/)).toBeNull();
+    // The group's name says it once; the row carries no marker of its own,
+    // so a screen reader hears "Retired, group" then "ticket.teleport".
+    expect(
+      within(groups.at(-1)!).getByRole('checkbox', {
+        name: /ticket\.teleport/,
+      }),
+    ).toHaveAccessibleName('ticket.teleport');
+    expect(within(groups.at(-1)!).getAllByText(RETIRED_GROUP)).toHaveLength(2);
+    expect(screen.getByText('1 of 44 permissions.')).toBeInTheDocument();
+    const sentence =
+      'This role holds a retired permission (ticket.teleport). Untick it to save; it can’t be granted again.';
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(sentence);
+    // The retired one carries its badge, not "you don't hold it": nobody can
+    // grant it. A current one the admin doesn't hold still says so.
+    const unheld = 'You don’t hold it, so you can’t grant it.';
+    expect(screen.getAllByText(unheld)).toHaveLength(1);
+    expect(
+      screen.getByRole('checkbox', { name: /ticket\.teleport/ }),
+    ).not.toHaveAccessibleDescription(unheld);
+    expect(
+      screen.getByRole('checkbox', { name: /ticket\.create|Open tickets/ }),
+    ).toHaveAccessibleDescription(unheld);
+    // A change elsewhere doesn't open Save while the retired code is ticked.
+    const userRead = screen.getByRole('checkbox', {
+      name: /user\.read|people/i,
+    });
+    await userEvent.click(userRead);
+    expect(save).toBeDisabled();
+    await userEvent.click(userRead);
+
+    await userEvent.click(
+      screen.getByRole('checkbox', { name: /ticket\.teleport/ }),
+    );
+    expect(screen.queryByText(sentence)).toBeNull();
+    expect(save).toBeEnabled();
+    // Unticked, it stays where it was until the save, and can't be ticked again.
+    const teleport = screen.getByRole('checkbox', { name: /ticket\.teleport/ });
+    expect(teleport).not.toBeChecked();
+    expect(teleport).toBeDisabled();
+    expect(
+      screen.getByRole('group', { name: RETIRED_GROUP }),
+    ).toBeInTheDocument();
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({
+        permissionCodes: ['user.read'],
+      }),
+    );
+    // Saved: the row goes, and the group with it.
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: RETIRED_GROUP })).toBeNull(),
+    );
+    expect(
+      screen.queryByRole('checkbox', { name: /ticket\.teleport/ }),
+    ).toBeNull();
   });
 
   it('another refusal on permissions is in the server’s words', async () => {
@@ -253,6 +367,37 @@ describe('the list, New role and Delete', () => {
     });
   });
 
+  it('New role refuses to copy a role that holds a retired permission, and says why', async () => {
+    const calls = stubApi({
+      ...viewer(ADMIN),
+      'GET /api/v1/roles': paged(
+        [
+          role({
+            id: 'r-old',
+            name: 'Night shift',
+            permissionCodes: ['user.read', 'ticket.teleport', 'ticket.warp'],
+          }),
+        ],
+        1,
+        100,
+      ),
+    });
+    renderSettings(<NewRoleDialog open onOpenChange={() => undefined} />);
+    await userEvent.type(screen.getByLabelText('Name'), 'Copy');
+    await userEvent.click(screen.getByRole('combobox', { name: 'Start from' }));
+    await userEvent.click(
+      await screen.findByRole('option', { name: 'Night shift' }),
+    );
+
+    const sentence =
+      'Night shift holds retired permissions (ticket.teleport and ticket.warp). Remove them from that role first, or start from another role.';
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    const create = screen.getByRole('button', { name: 'Create role' });
+    expect(create).toBeDisabled();
+    expect(create).toHaveAccessibleDescription(sentence);
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
   it('New role names the escalation, and any other refusal, in words', async () => {
     stubApi({
       ...viewer(ADMIN),
@@ -311,7 +456,7 @@ describe('the list, New role and Delete', () => {
       });
       renderSettings(
         <DeleteRoleDialog
-          role={role({ userAssigned: count }) as never}
+          role={role({ userAssigned: count })}
           open
           onOpenChange={() => undefined}
         />,
@@ -334,11 +479,7 @@ describe('the list, New role and Delete', () => {
       'DELETE /api/v1/roles/r1': fail(500, 'Down!'),
     });
     renderSettings(
-      <DeleteRoleDialog
-        role={role() as never}
-        open
-        onOpenChange={() => undefined}
-      />,
+      <DeleteRoleDialog role={role()} open onOpenChange={() => undefined} />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Couldn’t delete it')).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { faker } from '@faker-js/faker';
-import { PermissionCode, SystemRoleName } from '@synapsedesk/contracts';
+import { SystemRoleName } from '@synapsedesk/contracts';
 import { Prisma } from '../../src/generated/prisma/client';
 import { PrismaService } from '../../src/modules/prisma/prisma.service';
 
@@ -22,7 +22,7 @@ export function buildRole(
 /**
  * A tenant role holding exactly `permissionCodes`.
  *
- * Connects to permission ROWS rather than creating them: the catalogue is
+ * Connects to permission ROWS rather than creating them: the catalog is
  * seeded from `PERMISSION_CODES` and is the single source of truth. A factory
  * that created its own permission rows could mint a code no `@RequirePermission`
  * can ever reference — a green test proving nothing.
@@ -32,7 +32,8 @@ export async function createRole(
   opts: {
     organizationId: string | null;
     createdById: string;
-    permissionCodes?: readonly PermissionCode[];
+    /** Codes as the table holds them: a retired one is a string too (ADR 0038). */
+    permissionCodes?: readonly string[];
     overrides?: Partial<Prisma.RoleUncheckedCreateInput>;
   },
 ) {

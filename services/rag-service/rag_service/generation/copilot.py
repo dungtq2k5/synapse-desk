@@ -3,7 +3,7 @@
 Summary, classification and suggestions. None of them stream: an agent absorbs
 the latency, which is the same trade the review loop makes.
 
-**The at-cap behaviour is deliberately NOT uniform** (RDM §1.14). Draft,
+**The at-cap behavior is deliberately NOT uniform** (RDM §1.14). Draft,
 classify, suggestions and a MANUAL summary all refuse at the cap. An
 ESCALATION-triggered summary runs inside a 10% grace — because at the cap
 deflection stops, so ticket volume spikes 3-5x, and without that exemption every
@@ -168,7 +168,7 @@ class CopilotService:
         # where the turns are still structured.
         nonce = new_nonce()
         prompt = (
-            "Summarise this support conversation for an agent picking it up "
+            "Summarize this support conversation for an agent picking it up "
             "cold.\n"
             "Reply as JSON with keys: summary (2-3 sentences), action (one "
             "sentence naming the single next step), confidence (0-1).\n"

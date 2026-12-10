@@ -30,16 +30,16 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { absoluteTime, andList } from '@/lib/format';
+import { absoluteTime, andList } from '@synapsedesk/client-logic';
 import {
   changeLines,
   count,
   overLimitLine,
   overLimitWarning,
-  type OverLimitItem,
 } from '@/lib/platform';
 import { ConsolePage } from './console-page';
 import { planRefusal } from './plan-form';
+import { type OverLimitItem } from '@synapsedesk/contracts';
 
 const PAGE_SIZE = 10;
 

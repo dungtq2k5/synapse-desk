@@ -20,11 +20,13 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { useViewer } from '@/hooks/use-viewer';
-import { FLAG_TYPE } from '@/lib/documents';
+import { FLAG_TYPE, type FlagType } from '@/lib/documents';
 import { KnowledgeHeader } from '../knowledge/knowledge-header';
 import { FlagCard } from './flag-card';
 import { Empty, Pagination } from './parts';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
+import { isKeyOf } from '@/lib/utils';
 
 const PAGE = 10;
 const ALL = 'all';
@@ -35,7 +37,7 @@ const SEVERITY_LABEL = {
 };
 
 type Filters = {
-  type?: string;
+  type?: FlagType;
   severity?: DocumentsControllerListFlagsV1Params['severity'];
   documentId?: string;
   includeResolved?: boolean;
@@ -69,7 +71,7 @@ export function FlagsView() {
     { query: { enabled: readable && Boolean(filters.includeResolved) } },
   );
   const documents = useDocumentsControllerListV1(
-    { limit: 100, sortBy: 'title', sortOrder: 'ASC' },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT, sortBy: 'title', sortOrder: 'ASC' },
     { query: { enabled: readable, staleTime: 60_000 } },
   );
 
@@ -127,15 +129,18 @@ export function FlagsView() {
                 label,
               ]),
             )}
-            onValue={(type) => change({ ...filters, type })}
+            onValue={(type) =>
+              change({
+                ...filters,
+                type: type && isKeyOf(FLAG_TYPE, type) ? type : undefined,
+              })
+            }
           />
           <FilterSelect
             label="Severity"
             value={filters.severity ?? undefined}
             options={SEVERITY_LABEL}
-            onValue={(severity) =>
-              change({ ...filters, severity: severity as Filters['severity'] })
-            }
+            onValue={(severity) => change({ ...filters, severity })}
           />
           <FilterSelect
             label="Document"
@@ -218,21 +223,24 @@ export function FlagsView() {
   );
 }
 
-function FilterSelect({
+function FilterSelect<T extends string>({
   label,
   value,
   options,
   onValue,
 }: {
   label: string;
-  value: string | undefined;
-  options: Record<string, string>;
-  onValue: (value: string | undefined) => void;
+  value: T | undefined;
+  options: Readonly<Partial<Record<T, string>>>;
+  /** The option picked, or undefined for All. */
+  onValue: (value: T | undefined) => void;
 }) {
   return (
     <Select
       value={value ?? ALL}
-      onValueChange={(next) => onValue(next === ALL ? undefined : next)}
+      onValueChange={(next) =>
+        onValue(isKeyOf(options, next) ? next : undefined)
+      }
     >
       <SelectTrigger aria-label={label} className="w-45 gap-2">
         <span className="truncate">
@@ -248,7 +256,7 @@ function FilterSelect({
       </SelectTrigger>
       <SelectContent className="shadow-md">
         <SelectItem value={ALL}>All</SelectItem>
-        {Object.entries(options).map(([key, text]) => (
+        {Object.entries<string | undefined>(options).map(([key, text]) => (
           <SelectItem key={key} value={key}>
             {text}
           </SelectItem>

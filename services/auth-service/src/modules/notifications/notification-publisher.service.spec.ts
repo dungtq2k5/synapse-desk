@@ -268,7 +268,7 @@ describe('The publish sweep (unit)', () => {
 
     it('an explicit NULL organizationId overrides the context — the platform case', async () => {
       // `!== undefined` rather than `??`: null is a MEANINGFUL override here,
-      // and `??` would discard it in favour of the actor's own tenant, filing
+      // and `??` would discard it in favor of the actor's own tenant, filing
       // a platform action inside a customer's audit trail.
       const { publisher, client } = await build();
 

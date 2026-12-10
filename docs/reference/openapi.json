@@ -4036,11 +4036,11 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Accepted, or deliberately dropped. The body carries an acknowledgement and the outcome, never the message.",
+            "description": "Accepted, or deliberately dropped. The body carries an acknowledgment and the outcome, never the message.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseResendWebhookAcknowledgementResponseDto"
+                  "$ref": "#/components/schemas/ApiResponseResendWebhookAcknowledgmentResponseDto"
                 }
               }
             }
@@ -7235,7 +7235,7 @@
             "access-cookie": []
           }
         ],
-        "summary": "Drop device trust for one session (clear device_token_hash / trusted_until, is_trusted = false) while leaving it logged in",
+        "summary": "Drop device trust for one session (its trusted_devices row is deleted) while leaving it logged in",
         "tags": ["Sessions"]
       }
     },
@@ -19197,7 +19197,7 @@
             "access-cookie": []
           }
         ],
-        "summary": "Full permission catalogue, grouped by target prefix — drives the role editor UI",
+        "summary": "Full permission catalog, grouped by target prefix — drives the role editor UI",
         "tags": ["Permissions"],
         "x-cache": {
           "scope": "permissions",
@@ -21480,16 +21480,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -21505,6 +21495,16 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt", "fileSizeBytes", "title"]
             }
           },
           {
@@ -21922,16 +21922,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "detectedAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -21939,6 +21929,16 @@
               "default": "ASC",
               "type": "string",
               "enum": ["ASC", "DESC"]
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "detectedAt",
+              "type": "string",
+              "enum": ["detectedAt"]
             }
           },
           {
@@ -28097,16 +28097,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -28114,6 +28104,16 @@
               "default": "ASC",
               "type": "string",
               "enum": ["ASC", "DESC"]
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt", "status"]
             }
           },
           {
@@ -32350,45 +32350,13 @@
             }
           },
           {
-            "name": "searchTerm",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "sortBy",
             "required": false,
             "in": "query",
             "schema": {
               "default": "createdAt",
               "type": "string",
-              "enum": [
-                "createdAt",
-                "email",
-                "fullName",
-                "lastLoginAt",
-                "updatedAt"
-              ]
-            }
-          },
-          {
-            "name": "includeDeleted",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": false,
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "organizationId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
+              "enum": ["createdAt", "name", "updatedAt", "userAssigned"]
             }
           }
         ],
@@ -33008,7 +32976,7 @@
             "access-cookie": []
           }
         ],
-        "summary": "The plan catalogue",
+        "summary": "The plan catalog",
         "tags": ["Platform"]
       },
       "post": {
@@ -43219,16 +43187,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -43244,6 +43202,16 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt"]
             }
           }
         ],
@@ -51235,16 +51203,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -51260,6 +51218,16 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt"]
             }
           }
         ],
@@ -52863,16 +52831,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -52888,6 +52846,16 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["createdAt", "rating"]
             }
           },
           {
@@ -53380,16 +53348,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -53397,6 +53355,16 @@
               "default": "ASC",
               "type": "string",
               "enum": ["ASC", "DESC"]
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["action", "createdAt"]
             }
           },
           {
@@ -54523,16 +54491,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "createdAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -54540,6 +54498,16 @@
               "default": "ASC",
               "type": "string",
               "enum": ["ASC", "DESC"]
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "createdAt",
+              "type": "string",
+              "enum": ["action", "createdAt"]
             }
           },
           {
@@ -55476,7 +55444,7 @@
             "access-cookie": []
           }
         ],
-        "summary": "Full resolved catalogue per (type, channel) — exact match, else ('*', channel), else the hard-coded default",
+        "summary": "Full resolved catalog per (type, channel) — exact match, else ('*', channel), else the hard-coded default",
         "tags": ["Notifications"]
       },
       "patch": {
@@ -57567,7 +57535,7 @@
     },
     "/api/v1/webhook-endpoints/event-types": {
       "get": {
-        "description": "The catalogue is what keeps \"not subscribed\" and \"never happened\" distinguishable — an integration reads it instead of guessing.",
+        "description": "The catalog is what keeps \"not subscribed\" and \"never happened\" distinguishable — an integration reads it instead of guessing.",
         "operationId": "WebhookEndpointsController_listEventTypes_v1",
         "parameters": [],
         "responses": {
@@ -59601,16 +59569,6 @@
             }
           },
           {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Default sort column. `createdAt` suits most resources, but NOT all —\n`user_departments` has `assignedAt` and no `createdAt` at all — so a list\nDTO whose resource differs MUST override this default.\n\nGetting it wrong is not a cosmetic problem: the service allowlists sortable\ncolumns and rejects anything else with 400, so an unoverridden default\nmakes the endpoint fail on a request with NO query parameters at all —\ni.e. every default call from the UI.",
-            "schema": {
-              "default": "updatedAt",
-              "type": "string"
-            }
-          },
-          {
             "name": "sortOrder",
             "required": false,
             "in": "query",
@@ -59626,6 +59584,16 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "updatedAt",
+              "type": "string",
+              "enum": ["title", "updatedAt"]
             }
           }
         ],
@@ -62428,11 +62396,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Event accepted. The body carries an acknowledgement only.",
+            "description": "Event accepted. The body carries an acknowledgment only.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseStripeWebhookAcknowledgementResponseDto"
+                  "$ref": "#/components/schemas/ApiResponseStripeWebhookAcknowledgmentResponseDto"
                 }
               }
             }
@@ -62770,7 +62738,7 @@
   },
   "info": {
     "title": "SynapseDesk API",
-    "description": "The REST surface of the SynapseDesk gateway. Every response is wrapped in the standard envelope — `{ success, statusCode, message, warning, data }` on success and `{ success, statusCode, path, timestamp, error }` on failure — so the schema shown for a route describes the whole body, not just its payload.\n\n## Caching and staleness\n\nSome reads are served from a shared cache. An operation that is cached says so in its `x-cache` extension: `{ scope, ttlSeconds, varyBy }`. Everything else is computed per request.\n\n**A cached read can be stale for at most its TTL, and usually far less.** Cache entries are keyed by `(tenant, scope, parameters)` rather than by URL, so a write CAN find and evict them — a mutation drops its whole scope for that tenant before it answers, and changes that originate elsewhere in the system (a WebSocket message, a background job, another service) evict through domain events. The TTL is the backstop for a writer nobody has enumerated, not the mechanism.\n\n`varyBy` says what the entry depends on. `tenant` means every member of your organization shares one answer. `caller` means the answer is filtered by what you can see — `GET /documents` is scoped to your departments — so it is shared only with people whose visibility matches yours.\n\n**The one entry with no eviction is `GET /permissions`.** The permission catalogue is seeded and changes on deploy, so there is no request that could invalidate it; its one-hour TTL is the whole story.\n\n**Tickets, messages and notifications are never cached**, and neither is `GET /notifications/unread-count` — the WebSocket pushes that authoritatively, so polling it is the thing to remove rather than the thing to speed up.\n\n### GraphQL\n\nThere is **no response cache** on `/graphql`. A GraphQL response key would be a hash of the query document, and nothing in such a key says which entities the answer contains — so no write could ever find it, and a cached response would be stale for its full TTL no matter what changed. What is cached instead are the individual entities behind edges (`assignee`, `author`, `sender`, `actor`, `department`), keyed one per entity and evicted precisely when that entity changes.\n\n### Your half\n\nAfter a mutation, refetch or update your own store rather than trusting the next query to be fresh. A mutation returns fresh data to its own caller; another tab holding a rendered list is the server's problem only up to the eviction it just performed. Apollo Client does this by default with normalized cache updates.",
+    "description": "The REST surface of the SynapseDesk gateway. Every response is wrapped in the standard envelope — `{ success, statusCode, message, warning, data }` on success and `{ success, statusCode, path, timestamp, error }` on failure — so the schema shown for a route describes the whole body, not just its payload.\n\n## Caching and staleness\n\nSome reads are served from a shared cache. An operation that is cached says so in its `x-cache` extension: `{ scope, ttlSeconds, varyBy }`. Everything else is computed per request.\n\n**A cached read can be stale for at most its TTL, and usually far less.** Cache entries are keyed by `(tenant, scope, parameters)` rather than by URL, so a write CAN find and evict them — a mutation drops its whole scope for that tenant before it answers, and changes that originate elsewhere in the system (a WebSocket message, a background job, another service) evict through domain events. The TTL is the backstop for a writer nobody has enumerated, not the mechanism.\n\n`varyBy` says what the entry depends on. `tenant` means every member of your organization shares one answer. `caller` means the answer is filtered by what you can see — `GET /documents` is scoped to your departments — so it is shared only with people whose visibility matches yours.\n\n**The one entry with no eviction is `GET /permissions`.** The permission catalog is seeded and changes on deploy, so there is no request that could invalidate it; its one-hour TTL is the whole story.\n\n**Tickets, messages and notifications are never cached**, and neither is `GET /notifications/unread-count` — the WebSocket pushes that authoritatively, so polling it is the thing to remove rather than the thing to speed up.\n\n### GraphQL\n\nThere is **no response cache** on `/graphql`. A GraphQL response key would be a hash of the query document, and nothing in such a key says which entities the answer contains — so no write could ever find it, and a cached response would be stale for its full TTL no matter what changed. What is cached instead are the individual entities behind edges (`assignee`, `author`, `sender`, `actor`, `department`), keyed one per entity and evicted precisely when that entity changes.\n\n### Your half\n\nAfter a mutation, refetch or update your own store rather than trusting the next query to be fresh. A mutation returns fresh data to its own caller; another tab holding a rendered list is the server's problem only up to the eviction it just performed. Apollo Client does this by default with normalized cache updates.",
     "version": "1.0.0",
     "contact": {}
   },
@@ -62839,9 +62807,6 @@
             "description": "null for platform Super Admins, who belong to no tenant (RDM). Typed\nnon-nullable, this field made the seeded super admin impossible to return\nfrom the API at all.",
             "format": "uuid"
           },
-          "fullName": {
-            "type": "string"
-          },
           "avatarUrl": {
             "type": "string",
             "nullable": true,
@@ -62850,6 +62815,9 @@
           "email": {
             "type": "string",
             "format": "email"
+          },
+          "fullName": {
+            "type": "string"
           },
           "isEmailVerified": {
             "type": "boolean"
@@ -62899,9 +62867,9 @@
         "required": [
           "id",
           "organizationId",
-          "fullName",
           "avatarUrl",
           "email",
+          "fullName",
           "isEmailVerified",
           "phoneNumber",
           "isPhoneVerified",
@@ -62935,7 +62903,7 @@
           },
           "requiresTwoFactorSetup": {
             "type": "boolean",
-            "description": "True when two-step is REQUIRED and this account has not enrolled: its\norganization requires it, or the account is a Super Admin (who always\nmust, and whose device is never remembered).\n\nThe client must branch on it: `false` means prompt for a code, `true` means\nopen the enrolment screen and call `POST /auth/2fa/setup` — which accepts\nthe challenge cookie precisely for this case. Showing a code box here would\nask for a code that does not exist yet, which is how a tenant-wide\n`enforce_two_factor` becomes a tenant-wide lockout."
+            "description": "True when two-step is REQUIRED and this account has not enrolled: its\norganization requires it, or the account is a Super Admin (who always\nmust, and whose device is never remembered).\n\nThe client must branch on it: `false` means prompt for a code, `true` means\nopen the enrollment screen and call `POST /auth/2fa/setup` — which accepts\nthe challenge cookie precisely for this case. Showing a code box here would\nask for a code that does not exist yet, which is how a tenant-wide\n`enforce_two_factor` becomes a tenant-wide lockout."
           },
           "canRememberDevice": {
             "type": "boolean",
@@ -63267,18 +63235,32 @@
         },
         "required": ["remaining", "used", "expiresAt"]
       },
-      "ResendWebhookAcknowledgementResponseDto": {
+      "ResendWebhookAcknowledgmentResponseDto": {
         "type": "object",
         "properties": {
-          "received": {
-            "type": "boolean"
-          },
           "outcome": {
             "type": "string",
-            "description": "What became of the mail, for Resend's delivery log."
+            "description": "What became of the mail, for Resend's delivery log.",
+            "enum": [
+              "DUPLICATE",
+              "MESSAGE_APPENDED",
+              "SELF_ADDRESSED",
+              "SENDER_NOT_PERMITTED",
+              "TENANT_INACTIVE",
+              "TICKET_CREATED",
+              "UNROUTABLE_ADDRESS",
+              "fetch_failed",
+              "ignored_event",
+              "invalid_payload",
+              "no_raw_body",
+              "rejected_signature"
+            ]
+          },
+          "received": {
+            "type": "boolean"
           }
         },
-        "required": ["received", "outcome"]
+        "required": ["outcome", "received"]
       },
       "InvitationResponseDto": {
         "type": "object",
@@ -63654,9 +63636,6 @@
       "CurrentUserResponseDto": {
         "type": "object",
         "properties": {
-          "user": {
-            "$ref": "#/components/schemas/UserResponseDto"
-          },
           "permissionCodes": {
             "type": "array",
             "description": "Every permission code the caller holds, granted through their roles.",
@@ -63717,6 +63696,9 @@
               "format": "uuid"
             }
           },
+          "user": {
+            "$ref": "#/components/schemas/UserResponseDto"
+          },
           "hasPassword": {
             "type": "boolean",
             "description": "Whether the account has a password. A Google-only one doesn't, and sets\none through `POST /auth/password/forgot`."
@@ -63744,9 +63726,9 @@
           }
         },
         "required": [
-          "user",
           "permissionCodes",
           "departmentIds",
+          "user",
           "hasPassword",
           "organizationStatus",
           "organizationName",
@@ -63777,12 +63759,19 @@
       "PresignAvatarResponseDto": {
         "type": "object",
         "properties": {
+          "uploadHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The headers to send with the bytes, exactly as given: `Content-Type`, and\non a real bucket `x-goog-content-length-range`, signed into the URL so\nGoogle refuses a body larger than the declared size."
+          },
           "uploadUrl": {
             "type": "string"
           },
           "uploadMethod": {
             "type": "string",
-            "description": "How to send the bytes to `uploadUrl`, with the declared `Content-Type`:\n`PUT` to a signed URL, or `POST` to the local Storage emulator.",
+            "description": "How to send the bytes to `uploadUrl`, with `uploadHeaders`: `PUT` to a\nsigned URL, or `POST` to the local Storage emulator.",
             "enum": ["POST", "PUT"]
           },
           "objectPath": {
@@ -63793,7 +63782,13 @@
             "type": "string"
           }
         },
-        "required": ["uploadUrl", "uploadMethod", "objectPath", "expiresAt"]
+        "required": [
+          "uploadHeaders",
+          "uploadUrl",
+          "uploadMethod",
+          "objectPath",
+          "expiresAt"
+        ]
       },
       "PresignAvatarDto": {
         "type": "object",
@@ -63878,7 +63873,53 @@
           "permissionCodes": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "analytics.read",
+                "audit.export",
+                "audit.read",
+                "department.create",
+                "department.delete",
+                "department.member.assign",
+                "department.read",
+                "department.update",
+                "document.create",
+                "document.delete",
+                "document.read",
+                "document.reindex",
+                "document.share",
+                "document.update",
+                "organization.delete",
+                "organization.read",
+                "organization.update",
+                "role.create",
+                "role.delete",
+                "role.permission.assign",
+                "role.read",
+                "role.update",
+                "ticket.ai.use",
+                "ticket.assign",
+                "ticket.assign.self",
+                "ticket.create",
+                "ticket.delete",
+                "ticket.escalate",
+                "ticket.export",
+                "ticket.message.moderate",
+                "ticket.read.all",
+                "ticket.reassign",
+                "ticket.resolve",
+                "ticket.update",
+                "user.2fa.reset",
+                "user.create",
+                "user.delete",
+                "user.invite",
+                "user.lock",
+                "user.read",
+                "user.role.assign",
+                "user.session.read",
+                "user.session.revoke",
+                "user.update"
+              ]
             }
           }
         },
@@ -64260,55 +64301,10 @@
             "type": "number"
           },
           "permissionCodes": {
+            "description": "Every code the role holds. A string, not a `PermissionCode`: a role may\nstill hold a retired code, which the catalog lists with `isRetired`\n(ADR 0038).",
             "type": "array",
             "items": {
-              "type": "string",
-              "enum": [
-                "analytics.read",
-                "audit.export",
-                "audit.read",
-                "department.create",
-                "department.delete",
-                "department.member.assign",
-                "department.read",
-                "department.update",
-                "document.create",
-                "document.delete",
-                "document.read",
-                "document.reindex",
-                "document.share",
-                "document.update",
-                "organization.delete",
-                "organization.read",
-                "organization.update",
-                "role.create",
-                "role.delete",
-                "role.permission.assign",
-                "role.read",
-                "role.update",
-                "ticket.ai.use",
-                "ticket.assign",
-                "ticket.assign.self",
-                "ticket.create",
-                "ticket.delete",
-                "ticket.escalate",
-                "ticket.export",
-                "ticket.message.moderate",
-                "ticket.read.all",
-                "ticket.reassign",
-                "ticket.resolve",
-                "ticket.update",
-                "user.2fa.reset",
-                "user.create",
-                "user.delete",
-                "user.invite",
-                "user.lock",
-                "user.read",
-                "user.role.assign",
-                "user.session.read",
-                "user.session.revoke",
-                "user.update"
-              ]
+              "type": "string"
             }
           },
           "createdAt": {
@@ -64498,52 +64494,7 @@
           },
           "code": {
             "type": "string",
-            "enum": [
-              "analytics.read",
-              "audit.export",
-              "audit.read",
-              "department.create",
-              "department.delete",
-              "department.member.assign",
-              "department.read",
-              "department.update",
-              "document.create",
-              "document.delete",
-              "document.read",
-              "document.reindex",
-              "document.share",
-              "document.update",
-              "organization.delete",
-              "organization.read",
-              "organization.update",
-              "role.create",
-              "role.delete",
-              "role.permission.assign",
-              "role.read",
-              "role.update",
-              "ticket.ai.use",
-              "ticket.assign",
-              "ticket.assign.self",
-              "ticket.create",
-              "ticket.delete",
-              "ticket.escalate",
-              "ticket.export",
-              "ticket.message.moderate",
-              "ticket.read.all",
-              "ticket.reassign",
-              "ticket.resolve",
-              "ticket.update",
-              "user.2fa.reset",
-              "user.create",
-              "user.delete",
-              "user.invite",
-              "user.lock",
-              "user.read",
-              "user.role.assign",
-              "user.session.read",
-              "user.session.revoke",
-              "user.update"
-            ]
+            "description": "The code. A string, not a `PermissionCode`: the catalog lists retired\ncodes too, with `isRetired` (ADR 0038)."
           },
           "name": {
             "type": "string"
@@ -64656,7 +64607,7 @@
             "description": "Appears in URLs, so changing it breaks every existing link. Treated as a\nrename with consequences rather than a cosmetic edit — the service rejects\na collision with 409 rather than silently suffixing it.",
             "minLength": 2,
             "maxLength": 100,
-            "pattern": "^[a-z0-9-]+$"
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
           },
           "domain": {
             "type": "string",
@@ -64937,7 +64888,7 @@
             "description": "An internal object path today; a signed URL only via `/download`."
           },
           "fileType": {
-            "description": "The stored EXTENSION — `pdf`, `txt`, `md` — never the MIME type.\n\n`bin` is a real member: any accepted type with no extension mapping is\nfiled under it, as is a value this build does not recognise.",
+            "description": "The stored EXTENSION — `pdf`, `txt`, `md` — never the MIME type.\n\n`bin` is a real member: any accepted type with no extension mapping is\nfiled under it, as is a value this build does not recognize.",
             "enum": ["bin", "docx", "md", "pdf", "txt"],
             "type": "string"
           },
@@ -65045,7 +64996,7 @@
             "description": "The flagged document's title, joined in so the list reads as a worklist."
           },
           "flagType": {
-            "description": "What kind of attention this document needs, or `null` when the value is one\nthis build does not recognise — the same nullability\n{@link DocumentResponseDto.status} carries, and for the same reason.",
+            "description": "What kind of attention this document needs, or `null` when the value is one\nthis build does not recognize — the same nullability\n{@link DocumentResponseDto.status} carries, and for the same reason.",
             "enum": [
               "CONFLICTING",
               "LOW_CONFIDENCE",
@@ -65131,12 +65082,19 @@
       "PresignDocumentResponseDto": {
         "type": "object",
         "properties": {
+          "uploadHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The headers to send with the bytes, exactly as given: `Content-Type`, and\non a real bucket `x-goog-content-length-range`, signed into the URL so\nGoogle refuses a body larger than the declared size."
+          },
           "uploadUrl": {
             "type": "string"
           },
           "uploadMethod": {
             "type": "string",
-            "description": "How to send the bytes to `uploadUrl`, with the declared `Content-Type`:\n`PUT` to a signed URL, or `POST` to the local Storage emulator.",
+            "description": "How to send the bytes to `uploadUrl`, with `uploadHeaders`: `PUT` to a\nsigned URL, or `POST` to the local Storage emulator.",
             "enum": ["POST", "PUT"]
           },
           "objectPath": {
@@ -65147,7 +65105,13 @@
             "type": "string"
           }
         },
-        "required": ["uploadUrl", "uploadMethod", "objectPath", "expiresAt"]
+        "required": [
+          "uploadHeaders",
+          "uploadUrl",
+          "uploadMethod",
+          "objectPath",
+          "expiresAt"
+        ]
       },
       "PresignDocumentDto": {
         "type": "object",
@@ -65445,7 +65409,7 @@
           "planName": {
             "type": "string",
             "nullable": true,
-            "description": "The catalogue plan it's on, or null when none is assigned."
+            "description": "The catalog plan it's on, or null when none is assigned."
           },
           "billedThroughStripe": {
             "type": "boolean",
@@ -65504,7 +65468,7 @@
             "type": "string",
             "minLength": 2,
             "maxLength": 100,
-            "pattern": "^[a-z0-9-]+$"
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
           },
           "allowedEmailDomains": {
             "default": [],
@@ -65596,7 +65560,7 @@
           "planName": {
             "type": "string",
             "nullable": true,
-            "description": "The catalogue plan it's on, or null when none is assigned."
+            "description": "The catalog plan it's on, or null when none is assigned."
           },
           "billedThroughStripe": {
             "type": "boolean",
@@ -65652,7 +65616,7 @@
             "type": "string",
             "minLength": 2,
             "maxLength": 100,
-            "pattern": "^[a-z0-9-]+$"
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
           },
           "name": {
             "type": "string",
@@ -65705,7 +65669,7 @@
           "planName": {
             "type": "string",
             "nullable": true,
-            "description": "The catalogue plan it's on, or null when none is assigned."
+            "description": "The catalog plan it's on, or null when none is assigned."
           },
           "billedThroughStripe": {
             "type": "boolean",
@@ -65849,7 +65813,7 @@
           },
           "skippedPinned": {
             "type": "boolean",
-            "description": "Off-catalogue by deliberate policy; this apply does not touch them."
+            "description": "Off-catalog by deliberate policy; this apply does not touch them."
           },
           "budgetDeferred": {
             "type": "boolean",
@@ -65889,10 +65853,11 @@
             "type": "number"
           },
           "evaluatedDimensions": {
-            "description": "Which limits this run actually checked.\n\nA dimension absent from the list was NOT evaluated, and `overLimitCount`\nsays nothing about it — render it as unknown rather than as zero affected.",
             "type": "array",
+            "description": "Which limits this run actually checked.\n\nA dimension absent from the list was NOT evaluated, and `overLimitCount`\nsays nothing about it — render it as unknown rather than as zero affected.",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": ["documents", "seats", "storage"]
             }
           }
         },
@@ -66092,6 +66057,7 @@
             "description": "The AI allowance a month, in millionths of a US dollar (1000000 is\n$1.00), charged by what each AI request costs. Not tokens, whatever the\nname says."
           },
           "aiModelTier": {
+            "enum": ["FAST", "QUALITY"],
             "type": "string"
           },
           "maxDocumentBytes": {
@@ -66333,14 +66299,26 @@
       "PlatformMetricsResponseDto": {
         "type": "object",
         "properties": {
-          "totalOrganizations": {
-            "type": "number"
-          },
           "organizationsByStatus": {
             "type": "object",
-            "additionalProperties": {
-              "type": "number"
-            }
+            "properties": {
+              "PENDING_ONBOARDING": {
+                "type": "number"
+              },
+              "ACTIVE": {
+                "type": "number"
+              },
+              "SUSPENDED_PAST_DUE": {
+                "type": "number"
+              },
+              "FROZEN": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "totalOrganizations": {
+            "type": "number"
           },
           "totalUsers": {
             "type": "number"
@@ -66366,8 +66344,8 @@
           }
         },
         "required": [
-          "totalOrganizations",
           "organizationsByStatus",
+          "totalOrganizations",
           "totalUsers",
           "activeUsers",
           "pendingInvitations",
@@ -66380,18 +66358,30 @@
       "FinanceTenantCountsResponseDto": {
         "type": "object",
         "properties": {
-          "total": {
-            "type": "number"
-          },
           "byStatus": {
             "type": "object",
-            "additionalProperties": {
-              "type": "number"
+            "description": "Keyed by status, so a new status needs no new field.\n\n**`ACTIVE` here is not `activeSubscriptions` below.** The Stripe status\nmapping folds `trialing` into `ACTIVE`, and the revenue estimate counts\n`status: 'active'` subscriptions only. Two populations, one adjective —\nsubtracting one from the other produces a number that means nothing.",
+            "properties": {
+              "PENDING_ONBOARDING": {
+                "type": "number"
+              },
+              "ACTIVE": {
+                "type": "number"
+              },
+              "SUSPENDED_PAST_DUE": {
+                "type": "number"
+              },
+              "FROZEN": {
+                "type": "number"
+              }
             },
-            "description": "Keyed by status, so a new status needs no new field.\n\n**`ACTIVE` here is not `activeSubscriptions` below.** The Stripe status\nmapping folds `trialing` into `ACTIVE`, and the revenue estimate counts\n`status: 'active'` subscriptions only. Two populations, one adjective —\nsubtracting one from the other produces a number that means nothing."
+            "additionalProperties": false
+          },
+          "total": {
+            "type": "number"
           }
         },
-        "required": ["total", "byStatus"]
+        "required": ["byStatus", "total"]
       },
       "FinancePlanMixResponseDto": {
         "type": "object",
@@ -66460,7 +66450,15 @@
           "unavailableReason": {
             "type": "string",
             "nullable": true,
-            "description": "Present exactly when `available` is false."
+            "description": "Present exactly when `available` is false.",
+            "enum": [
+              null,
+              "active subscriptions span more than one currency",
+              "an active subscription uses pricing this estimate cannot normalize",
+              "billing is not configured on this deployment",
+              "the revenue snapshot could not be read",
+              "the revenue snapshot has not been computed yet"
+            ]
           },
           "estimatedMrr": {
             "type": "number",
@@ -66483,10 +66481,11 @@
             "description": "When the JOB read Stripe — never when this endpoint answered."
           },
           "excludes": {
-            "description": "The caveats, traveling with the number.\n\nOn the wire deliberately: a field called `mrr` gets quoted in a meeting,\nand a caveat that lives in a document nobody opens beside the chart is not\na caveat. Present on every response, including the ones with no number.",
             "type": "array",
+            "description": "The caveats, traveling with the number.\n\nOn the wire deliberately: a field called `mrr` gets quoted in a meeting,\nand a caveat that lives in a document nobody opens beside the chart is not\na caveat. Present on every response, including the ones with no number.",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": ["discounts", "past_due", "trials"]
             }
           }
         },
@@ -66608,7 +66607,7 @@
           },
           "health": {
             "type": "string",
-            "description": "How this row is doing — see {@link JobHealth} for the five values.\n\nComputed here rather than stored, because the judgement needs the list of\njobs this build EXPECTS: a job that has never run has no row, and a reader\nthat only looks at the rows it finds reports nothing wrong.",
+            "description": "How this row is doing — see {@link JobHealth} for the five values.\n\nComputed here rather than stored, because the judgment needs the list of\njobs this build EXPECTS: a job that has never run has no row, and a reader\nthat only looks at the rows it finds reports nothing wrong.",
             "enum": ["failing", "healthy", "never-ran", "stale", "step"]
           }
         },
@@ -66637,10 +66636,18 @@
             "description": "True when ANY expected job is unhealthy — the single field a monitor can\nalert on without knowing the job list."
           },
           "unavailable": {
-            "description": "Which legs could not be reached, so a partial answer is legible as one.",
             "type": "array",
+            "description": "Which legs could not be reached, so a partial answer is legible as one.",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "auth-service",
+                "ingestion-service",
+                "notification-service",
+                "rag-service",
+                "storage-service",
+                "ticket-service"
+              ]
             }
           }
         },
@@ -67158,11 +67165,18 @@
       "PresignAttachmentResponseDto": {
         "type": "object",
         "properties": {
+          "uploadHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The headers to send with the bytes, exactly as given: `Content-Type`, and\non a real bucket `x-goog-content-length-range`, signed into the URL so\nGoogle refuses a body larger than the declared size."
+          },
           "uploadUrl": {
             "type": "string"
           },
           "uploadMethod": {
-            "description": "How to send the bytes to `uploadUrl`, with the declared `Content-Type`:\n`PUT` to a signed URL, or `POST` to the local Storage emulator.",
+            "description": "How to send the bytes to `uploadUrl`, with `uploadHeaders`: `PUT` to a\nsigned URL, or `POST` to the local Storage emulator.",
             "enum": ["POST", "PUT"],
             "type": "string"
           },
@@ -67174,7 +67188,13 @@
             "type": "string"
           }
         },
-        "required": ["uploadUrl", "uploadMethod", "objectPath", "expiresAt"]
+        "required": [
+          "uploadHeaders",
+          "uploadUrl",
+          "uploadMethod",
+          "objectPath",
+          "expiresAt"
+        ]
       },
       "UploadAttachmentDto": {
         "type": "object",
@@ -67204,7 +67224,7 @@
           },
           "fileSizeBytes": {
             "type": "number",
-            "description": "Declared by the client and therefore not trustworthy on its own — the real\nenforcement is the signed URL's own size constraint. Checking it here still\nearns its place: it turns \"upload 2 GB, then be refused\" into an immediate\nrefusal, and it documents the cap in the API contract.",
+            "description": "Declared by the client, and held to twice downstream: a real bucket's\nsigned URL carries it as `x-goog-content-length-range`, so Google refuses\na larger body before storing it, and storage-service's confirm deletes\nand refuses an object larger than declared (the emulator's path too).\nChecking it here turns \"upload 2 GB, then be refused\" into an immediate\nrefusal, and documents the cap in the API contract.",
             "minimum": 1,
             "maximum": 10485760
           }
@@ -67811,7 +67831,7 @@
           },
           "invokeAi": {
             "type": "boolean",
-            "description": "Ask for an AI draft after this message lands.\n\nTwo writes, never one: the draft can fail without losing what the human\ntyped. Today it always fails — `rag-service` does not exist — and the\ncaller's own message still commits, which is exactly the behaviour that\nhas to survive Domain C shipping.",
+            "description": "Ask for an AI draft after this message lands.\n\nTwo writes, never one: the draft can fail without losing what the human\ntyped. Today it always fails — `rag-service` does not exist — and the\ncaller's own message still commits, which is exactly the behavior that\nhas to survive Domain C shipping.",
             "default": false
           },
           "attachments": {
@@ -68544,7 +68564,15 @@
         "properties": {
           "source": {
             "type": "string",
-            "description": "Which leg failed, by service name."
+            "description": "Which leg failed, by service name.",
+            "enum": [
+              "auth-service",
+              "ingestion-service",
+              "notification-service",
+              "rag-service",
+              "storage-service",
+              "ticket-service"
+            ]
           },
           "reason": {
             "type": "string"
@@ -69968,18 +69996,12 @@
       "KnowledgeAskResponseDto": {
         "type": "object",
         "properties": {
-          "content": {
-            "type": "string"
-          },
           "status": {
             "type": "string",
-            "enum": [
-              "AT_CAP",
-              "DOC_ANSWER",
-              "DOC_MISSING",
-              "GREETING",
-              "REFUSED"
-            ]
+            "enum": ["DOC_ANSWER", "DOC_MISSING", "REFUSED"]
+          },
+          "content": {
+            "type": "string"
           },
           "citations": {
             "type": "array",
@@ -69992,7 +70014,7 @@
             "description": "The `ai_generations` row this answer was billed to.\n\nReturned so the answer is identifiable after the fact. Nothing can rate it\nyet — `ai_response_feedbacks` is keyed on `ticket_message_id` and an ask\nproduces no message."
           }
         },
-        "required": ["content", "status", "citations", "generationId"]
+        "required": ["status", "content", "citations", "generationId"]
       },
       "KnowledgeAskDto": {
         "type": "object",
@@ -70124,7 +70146,7 @@
           },
           "status": {
             "type": "string",
-            "description": "`OrgStatus` — **ours, not Stripe's**, despite living on a subscription\nresponse. The proto field is `OrgStatus` and its comment says so: *\"the\ntenant lifecycle status the subscription drove\"*. Only the neighbouring\n`InvoiceResponseDto.status` carries Stripe's vocabulary.",
+            "description": "`OrgStatus` — **ours, not Stripe's**, despite living on a subscription\nresponse. The proto field is `OrgStatus` and its comment says so: *\"the\ntenant lifecycle status the subscription drove\"*. Only the neighboring\n`InvoiceResponseDto.status` carries Stripe's vocabulary.",
             "enum": [
               "ACTIVE",
               "FROZEN",
@@ -70377,18 +70399,26 @@
         },
         "required": ["planId", "priceId"]
       },
-      "StripeWebhookAcknowledgementResponseDto": {
+      "StripeWebhookAcknowledgmentResponseDto": {
         "type": "object",
         "properties": {
-          "received": {
-            "type": "boolean"
-          },
           "status": {
             "type": "string",
-            "description": "What became of the event, for Stripe's delivery log."
+            "description": "What became of the event, for Stripe's delivery log; `''` for an ignored type.",
+            "enum": [
+              "",
+              "FAILED",
+              "PROCESSED",
+              "SKIPPED_DUPLICATE",
+              "SKIPPED_PINNED",
+              "SKIPPED_STALE"
+            ]
+          },
+          "received": {
+            "type": "boolean"
           }
         },
-        "required": ["received", "status"]
+        "required": ["status", "received"]
       },
       "LivenessResponseDto": {
         "type": "object",
@@ -70794,7 +70824,7 @@
           }
         }
       },
-      "ApiResponseResendWebhookAcknowledgementResponseDto": {
+      "ApiResponseResendWebhookAcknowledgmentResponseDto": {
         "type": "object",
         "required": ["success", "statusCode", "message", "data"],
         "properties": {
@@ -70816,7 +70846,7 @@
             "description": "A non-fatal advisory about a request that otherwise succeeded — a degraded search, a partially-applied bulk operation. Null when there is nothing to say."
           },
           "data": {
-            "$ref": "#/components/schemas/ResendWebhookAcknowledgementResponseDto"
+            "$ref": "#/components/schemas/ResendWebhookAcknowledgmentResponseDto"
           }
         }
       },
@@ -74217,7 +74247,7 @@
           }
         }
       },
-      "ApiResponseStripeWebhookAcknowledgementResponseDto": {
+      "ApiResponseStripeWebhookAcknowledgmentResponseDto": {
         "type": "object",
         "required": ["success", "statusCode", "message", "data"],
         "properties": {
@@ -74239,7 +74269,7 @@
             "description": "A non-fatal advisory about a request that otherwise succeeded — a degraded search, a partially-applied bulk operation. Null when there is nothing to say."
           },
           "data": {
-            "$ref": "#/components/schemas/StripeWebhookAcknowledgementResponseDto"
+            "$ref": "#/components/schemas/StripeWebhookAcknowledgmentResponseDto"
           }
         }
       },

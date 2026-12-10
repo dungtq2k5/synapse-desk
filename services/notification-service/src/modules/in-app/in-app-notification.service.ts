@@ -10,6 +10,7 @@ import {
   NOTIFICATION_TYPES,
   EmailContent,
   systemContext,
+  DeliverySkipReason,
 } from '@synapsedesk/contracts';
 import { isUniqueConstraintViolation } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
@@ -24,7 +25,10 @@ import { EmailService } from '../email/email.service';
 import { ReplyAddressService } from '../email/reply-address.service';
 import { DeliveryRecorder } from '../deliveries/delivery-recorder.service';
 import { PreferenceResolver } from '../preferences/preference-resolver.service';
-import { NotificationRealtimePublisher } from '../realtime/notification-realtime.publisher';
+import {
+  NotificationRealtimePublisher,
+  type PersistOutcome,
+} from '../realtime/notification-realtime.publisher';
 
 /** What one delivery attempt did, for the log and the tests. */
 export type DeliveryOutcome = {
@@ -63,6 +67,13 @@ export type DeliveryOutcome = {
  * when a fourth becomes load-bearing.
  */
 type Recipient = NotificationRecipient;
+
+/**
+ * A recipient and the row this command produced or joined for them: what the
+ * push fan-out sends about. Carried from `persist`, not looked up again by the
+ * event's id, which names a joined row only when the event created it.
+ */
+type Notified = { recipient: Recipient; notificationId: string };
 
 /**
  * How many recent group event ids a notification remembers.
@@ -162,6 +173,7 @@ export class InAppNotificationService {
     let grouped = 0;
     let duplicates = 0;
     const newlyNotified: Recipient[] = [];
+    const toPush: Notified[] = [];
 
     for (const recipient of audience) {
       try {
@@ -179,6 +191,9 @@ export class InAppNotificationService {
         if (outcome.notificationId) {
           await this.recordInAppDelivery(outcome.notificationId, command);
           this.realtime.publish(command, outcome, recipient.userId);
+          // A new event, created OR joined: a redelivery is a `duplicate` and
+          // has no row here.
+          toPush.push({ recipient, notificationId: outcome.notificationId });
         }
       } catch (error) {
         // **One recipient's failure must not cost the others theirs**
@@ -192,10 +207,15 @@ export class InAppNotificationService {
     }
 
     // Email only for recipients whose row was genuinely NEW, so a NATS
-    // redelivery does not re-mail an audience. The notification row is the
-    // idempotency record for BOTH channels, which is why it is written first.
+    // redelivery does not re-mail an audience, and a burst of replies is one
+    // mail. Push for a new event whether it started a row or joined one: an
+    // agent's reply joining the AI answer's unread notification is the case
+    // push exists for, and the group key as Android's collapse key and tag
+    // makes a burst one tray entry. A redelivery is a `duplicate` either way.
+    // The notification row is the idempotency record for every channel, which
+    // is why it is written first.
     const emailed = await this.fanOutEmail(command, newlyNotified);
-    const pushed = await this.fanOutPush(command, newlyNotified);
+    const pushed = await this.fanOutPush(command, toPush);
 
     this.logger.log(
       `'${command.title}' (${command.type}) → ${created} new, ${grouped} grouped, ` +
@@ -577,9 +597,9 @@ export class InAppNotificationService {
    */
   private async fanOutPush(
     command: CreateInAppNotificationCommand,
-    recipients: Recipient[],
+    targets: Notified[],
   ): Promise<number> {
-    if (recipients.length === 0) return 0;
+    if (targets.length === 0) return 0;
 
     if (
       command.priority !== NotificationPriority.CRITICAL &&
@@ -600,7 +620,8 @@ export class InAppNotificationService {
 
     let sent = 0;
 
-    for (const recipient of recipients) {
+    for (const target of targets) {
+      const { recipient } = target;
       const decision = await this.preferences.resolve({
         userId: recipient.userId,
         organizationId: command.organizationId,
@@ -615,7 +636,7 @@ export class InAppNotificationService {
       });
 
       if (!decision.allowed) {
-        await this.skipPush(command, recipient, decision.reason);
+        await this.skipPush(command, target, decision.reason);
         continue;
       }
 
@@ -629,7 +650,7 @@ export class InAppNotificationService {
       // web-only user would bury the rows that answer real questions.
       if (devices.length === 0) continue;
 
-      sent += await this.sendPush(command, recipient, devices, push);
+      sent += await this.sendPush(command, target, devices, push);
     }
 
     return sent;
@@ -644,14 +665,10 @@ export class InAppNotificationService {
    */
   private async sendPush(
     command: CreateInAppNotificationCommand,
-    recipient: Recipient,
+    { recipient, notificationId }: Notified,
     devices: { token: string }[],
     push: SendPushCommand,
   ): Promise<number> {
-    const notificationId = await this.notificationIdFor(
-      command,
-      recipient.userId,
-    );
     const tokens = devices.map((device) => device.token);
     // `"3 devices"`, not a token. See the column's docblock: this is the
     // DESTINATION DESCRIPTION at send time, and for a fan-out channel that is a
@@ -663,6 +680,17 @@ export class InAppNotificationService {
       const response = await this.messaging.sendEachForMulticast(tokens, {
         notification: { title: push.title, body: push.body },
         data: push.data,
+        // Both, because they collapse different things: `collapseKey` the
+        // pushes still queued for an offline device, `tag` the one already in
+        // the tray, which the next replaces.
+        ...(push.collapseKey
+          ? {
+              android: {
+                collapseKey: push.collapseKey,
+                notification: { tag: push.collapseKey },
+              },
+            }
+          : {}),
       });
 
       const dead: string[] = [];
@@ -743,11 +771,11 @@ export class InAppNotificationService {
 
   private async skipPush(
     command: CreateInAppNotificationCommand,
-    recipient: Recipient,
-    reason: string,
+    { notificationId }: Notified,
+    reason: DeliverySkipReason,
   ): Promise<void> {
     await this.deliveries.recordSkipped(
-      await this.notificationIdFor(command, recipient.userId),
+      notificationId,
       NotificationChannel.PUSH,
       { target: null, reason },
       systemContext(command.organizationId),
@@ -757,7 +785,7 @@ export class InAppNotificationService {
   private async skipEmail(
     command: CreateInAppNotificationCommand,
     recipient: Recipient,
-    reason: string,
+    reason: DeliverySkipReason,
   ): Promise<void> {
     await this.deliveries.recordSkipped(
       await this.notificationIdFor(command, recipient.userId),
@@ -770,9 +798,10 @@ export class InAppNotificationService {
   /**
    * The row this command produced for this recipient.
    *
-   * Looked up rather than threaded through, because the email fan-out runs
-   * after the whole audience has been persisted and the alternative is
-   * carrying a parallel array of ids that can only ever get out of step.
+   * Looked up by the event's id, which names the row only when this event
+   * CREATED it: right for the email fan-out, which sends only for new rows. A
+   * joined row keeps its first event's id, so the push fan-out carries the id
+   * `persist` returned instead (`Notified`).
    */
   private async notificationIdFor(
     command: CreateInAppNotificationCommand,
@@ -791,11 +820,6 @@ export class InAppNotificationService {
     return this.prisma.scoped(systemContext(command.organizationId));
   }
 }
-
-type PersistOutcome = {
-  kind: 'created' | 'grouped' | 'duplicate';
-  notificationId: string | null;
-};
 
 /** For a log line that says what was tried, not just that nothing matched. */
 function describeAudience(audience: NotificationAudience): string {
@@ -868,11 +892,21 @@ function pushFor(
     case NOTIFICATION_TYPES.webhookEndpointDisabled: // eslint-disable-line no-fallthrough
       return { title: command.title, body: command.body, data };
 
+    // An agent's public reply to the requester, the one message published at
+    // HIGH (the consumer's `isAgentReply`). Collapsed by the ticket's group
+    // key, so a burst of replies is one notification on the phone.
+    case NOTIFICATION_TYPES.ticketMessageCreated:
+      return {
+        title: command.title,
+        body: command.body,
+        data,
+        ...(command.groupKey ? { collapseKey: command.groupKey } : {}),
+      };
+
     // Published below the gate today, so unreachable from here — listed so the
     // switch stays exhaustive and a new type has to be considered rather than
     // inheriting a default.
     case NOTIFICATION_TYPES.planChanged:
-    case NOTIFICATION_TYPES.ticketMessageCreated:
     case NOTIFICATION_TYPES.ticketStatusChanged:
       return null;
   }

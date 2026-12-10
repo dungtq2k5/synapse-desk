@@ -85,7 +85,7 @@ export class RolesGrpcController implements RoleServiceController {
     );
   }
 
-  /** The seeded catalogue is identical for every tenant, so no context needed. */
+  /** The seeded catalog is identical for every tenant, so no context needed. */
   listPermissions(): Promise<ListPermissionsResponse> {
     return this.rolesService.listPermissions();
   }

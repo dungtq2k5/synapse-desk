@@ -1,5 +1,5 @@
 /**
- * Two-factor backup codes: minting, formatting and normalising.
+ * Two-factor backup codes: minting, formatting and normalizing.
  */
 
 import { randomInt } from 'node:crypto';

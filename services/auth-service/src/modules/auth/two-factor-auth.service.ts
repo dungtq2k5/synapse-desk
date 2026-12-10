@@ -28,6 +28,7 @@ import {
   RequestOrigin,
   UNKNOWN_ORIGIN,
   type TwoFactorJwtPayload,
+  JWT_ALGORITHM,
 } from '@synapsedesk/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
@@ -41,12 +42,13 @@ import {
   normalizeBackupCode,
   verifyCode,
 } from '../../common/utils';
+import { formatErrorMsg } from '@synapsedesk/nest-common';
 
 /**
- * TOTP enrolment, verification and backup codes.
+ * TOTP enrollment, verification and backup codes.
  *
  * Split from AuthService rather than bolted onto it because 2FA is a distinct
- * lifecycle — enrol, activate, challenge, recover, disable — that meets
+ * lifecycle — enroll, activate, challenge, recover, disable — that meets
  * AuthService at exactly one point: issuing the real session once a challenge
  * passes.
  */
@@ -102,7 +104,7 @@ export class TwoFactorAuthService {
   }
 
   /**
-   * Step 1 of enrolment: mint a secret and hand back something to scan.
+   * Step 1 of enrollment: mint a secret and hand back something to scan.
    *
    * `isTwoFactorEnabled` stays false. A secret that exists but has not been
    * confirmed must not gate logins — otherwise a user who closes the tab before
@@ -153,14 +155,14 @@ export class TwoFactorAuthService {
   }
 
   /**
-   * Step 2 of enrolment: prove the authenticator works, then switch 2FA on and
+   * Step 2 of enrollment: prove the authenticator works, then switch 2FA on and
    * return the backup codes.
    *
    * Requiring a valid code before enabling is what stops a mis-scanned QR from
    * becoming a locked-out account.
    *
    * **Mid sign-in, it also signs in.** A user whose organization requires
-   * two-step enrols holding only the login challenge; when the gateway passes
+   * two-step enrolls holding only the login challenge; when the gateway passes
    * that challenge (`twoFactorToken`), the accepted code is the same proof
    * `authenticateTwoFactor` asks for, so the session is minted here and the
    * user isn't asked for a second code (one code is spent per time step).
@@ -219,7 +221,7 @@ export class TwoFactorAuthService {
     const backupCodes = await this.replaceBackupCodes(user.id, true);
 
     // Every change to a second factor is emailed, unconditionally. If an
-    // attacker with a live session enrols THEIR authenticator, this message is
+    // attacker with a live session enrolls THEIR authenticator, this message is
     // the only signal the real owner gets.
     this.alert(
       user,
@@ -248,7 +250,7 @@ export class TwoFactorAuthService {
    *
    * This is the ONLY place a device token is minted. Trust is granted after a
    * passed challenge and explicit consent, never as a side effect of logging
-   * in — which is exactly what makes the `isTrustedDevice` shortcut in
+   * in — which is exactly what makes the `findTrustedDevice` shortcut in
    * `AuthService.login` safe to rely on.
    */
   async authenticateTwoFactor(
@@ -396,10 +398,7 @@ export class TwoFactorAuthService {
       });
       await tx.twoFactorBackupCode.deleteMany({ where: { userId: user.id } });
       // Trusted devices exist only to skip a prompt that no longer happens.
-      await tx.deviceSession.updateMany({
-        where: { userId: user.id },
-        data: { isTrusted: false, deviceTokenHash: null, trustedUntil: null },
-      });
+      await tx.trustedDevice.deleteMany({ where: { userId: user.id } });
     });
 
     this.alert(
@@ -570,7 +569,7 @@ export class TwoFactorAuthService {
     try {
       const payload = this.jwtService.verify<TwoFactorJwtPayload>(token, {
         publicKey: this.JWT_2FA_PUBLIC_KEY,
-        algorithms: ['RS256'],
+        algorithms: [JWT_ALGORITHM],
       });
       if (!payload.is2faPending) throw new Error('Not a 2FA token');
 
@@ -602,7 +601,7 @@ export class TwoFactorAuthService {
       secret = decryptSecret(encryptedSecret, this.MASTER_KEY);
     } catch (error) {
       this.logger.error(
-        `Couldn't decrypt a stored two-step secret: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn't decrypt a stored two-step secret: ${formatErrorMsg(error)}`,
       );
       throw new RpcException({
         code: status.INTERNAL,
@@ -622,9 +621,7 @@ export class TwoFactorAuthService {
       return result.valid && 'timeStep' in result ? result.timeStep : null;
     } catch (error) {
       // `verify` refusing its input: logged, and the code is not accepted.
-      this.logger.error(
-        `Failed to verify TOTP code: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.error(`Failed to verify TOTP code: ${formatErrorMsg(error)}`);
       return null;
     }
   }

@@ -60,7 +60,7 @@ export enum AiGenerationStatus {
   AI_GENERATION_STATUS_SUCCESS = 1,
   /** AI_GENERATION_STATUS_FAILED - A failed call still consumed prompt tokens. */
   AI_GENERATION_STATUS_FAILED = 2,
-  /** AI_GENERATION_STATUS_CANCELLED - A cancelled stream still spent money on the tokens it produced. */
+  /** AI_GENERATION_STATUS_CANCELLED - A canceled stream still spent money on the tokens it produced. */
   AI_GENERATION_STATUS_CANCELLED = 3,
   UNRECOGNIZED = -1,
 }
@@ -160,7 +160,7 @@ export interface RecordGenerationOutcomeRequest {
   resultingMessageId: string;
   /**
    * The text as SENT. Compared against the stored draft to classify the
-   * outcome, and compared NORMALISED — NFC, whitespace collapse, trim — or a
+   * outcome, and compared NORMALIZED — NFC, whitespace collapse, trim — or a
    * trailing newline reports as EDITED and understates the one metric that
    * justifies the co-pilot.
    */

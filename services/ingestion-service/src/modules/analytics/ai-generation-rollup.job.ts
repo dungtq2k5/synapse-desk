@@ -4,13 +4,13 @@ import {
   RollupWindow,
   safeTimezone,
   trailingWindow,
+  toIsoDay,
 } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
 import { systemContext } from '@synapsedesk/contracts';
-
-const DEFAULT_TRAILING_DAYS = 2;
+import { ANSWERING_PURPOSES } from '../../common/configs/ingestion.config';
 
 export type AiRollupOutcome = {
   tenants: number;
@@ -20,7 +20,7 @@ export type AiRollupOutcome = {
 /**
  * `ai_generation_daily_stats`.
  *
- * **Not an optimisation. The only durable record.** `ai_generations` is
+ * **Not an optimization. The only durable record.** `ai_generations` is
  * retention-rolled (RDM Table 29): raw rows aggregate away after ~90 days, so
  * an analytics query written against them silently loses history the moment
  * retention ships — the same trap that made `UNCITED` a projection rather than
@@ -45,10 +45,7 @@ export class AiGenerationRollupJob {
     private readonly authReference: AuthReferenceService,
   ) {}
 
-  async run(
-    now: Date = new Date(),
-    days: number = DEFAULT_TRAILING_DAYS,
-  ): Promise<AiRollupOutcome> {
+  async run(now: Date, days: number): Promise<AiRollupOutcome> {
     return this.rollup(trailingWindow(now, days));
   }
 
@@ -66,8 +63,8 @@ export class AiGenerationRollupJob {
     organizationId?: string,
   ): Promise<AiRollupOutcome> {
     this.logger.log(
-      `Backfilling AI rollups ${fromDay.toISOString().slice(0, 10)} → ` +
-        `${toDay.toISOString().slice(0, 10)}` +
+      `Backfilling AI rollups ${toIsoDay(fromDay)} → ` +
+        `${toIsoDay(toDay)}` +
         (organizationId ? ` for ${organizationId}` : ''),
     );
 
@@ -181,7 +178,7 @@ export class AiGenerationRollupJob {
                -- backlog item rather than an error, and invisible in every
                -- other counter here.
                COUNT(*) FILTER (
-                 WHERE g.purpose IN ('CHAT_ANSWER', 'DRAFT')
+                 WHERE g.purpose = ANY($5::text[])
                    AND COALESCE(array_length(g.retrieved_chunk_ids, 1), 0) = 0
                )::int,
                -- **The attachment-grounded SLICE, not an exclusion.** The
@@ -195,11 +192,11 @@ export class AiGenerationRollupJob {
                -- with an attachment count would be as meaningless here as it is
                -- in the total.
                COUNT(*) FILTER (
-                 WHERE g.purpose IN ('CHAT_ANSWER', 'DRAFT')
+                 WHERE g.purpose = ANY($5::text[])
                    AND g.attachment_count > 0
                )::int,
                COUNT(*) FILTER (
-                 WHERE g.purpose IN ('CHAT_ANSWER', 'DRAFT')
+                 WHERE g.purpose = ANY($5::text[])
                    AND g.attachment_count > 0
                    AND COALESCE(array_length(g.retrieved_chunk_ids, 1), 0) = 0
                )::int,
@@ -220,6 +217,7 @@ export class AiGenerationRollupJob {
         window.since,
         window.until,
         timezone,
+        ANSWERING_PURPOSES,
       ),
     ]);
 

@@ -10,7 +10,10 @@ import {
   OVER_LIMIT_DIMENSIONS,
   type AiModelTier,
   type OverLimitDimension,
+  type PlanLimitDimension,
+  type OrgStatusCounts,
 } from '@synapsedesk/contracts';
+import { ORG_STATUS_COUNTS_SCHEMA } from '../../../../common/config/dto.config';
 
 export class PlatformOrganizationResponseDto {
   readonly organization!: OrganizationResponseDto;
@@ -18,7 +21,7 @@ export class PlatformOrganizationResponseDto {
   readonly pendingInvitationCount!: number;
   readonly departmentCount!: number;
   readonly deletedAt!: Date | null;
-  /** The catalogue plan it's on, or null when none is assigned. */
+  /** The catalog plan it's on, or null when none is assigned. */
   readonly planName!: string | null;
   /**
    * Whether a Stripe subscription grants the plan: a limit edited by hand
@@ -92,7 +95,8 @@ export class OffboardResponseDto {
 
 export class PlatformMetricsResponseDto {
   readonly totalOrganizations!: number;
-  readonly organizationsByStatus!: Record<string, number>;
+  @ApiProperty(ORG_STATUS_COUNTS_SCHEMA)
+  readonly organizationsByStatus!: OrgStatusCounts;
   readonly totalUsers!: number;
   readonly activeUsers!: number;
   readonly pendingInvitations!: number;
@@ -142,7 +146,7 @@ export class SubscriptionPlanResponseDto {
    * name says.
    */
   readonly monthlyAiTokenBudget!: number;
-  readonly aiModelTier!: string;
+  readonly aiModelTier!: AiModelTier;
   readonly maxDocumentBytes!: number;
   readonly maxAttachmentBytes!: number;
   readonly maxDocumentUploads!: number;
@@ -185,7 +189,7 @@ export class PlanSubscriberProjectionResponseDto {
    * what the new plan allows. The strings above stay one release.
    */
   readonly overLimitItems!: OverLimitItemResponseDto[];
-  /** Off-catalogue by deliberate policy; this apply does not touch them. */
+  /** Off-catalog by deliberate policy; this apply does not touch them. */
   readonly skippedPinned!: boolean;
   /** Held to the next cycle roll: lowering a part-spent budget is retroactive. */
   readonly budgetDeferred!: boolean;
@@ -203,7 +207,7 @@ export class ApplyPlanResponseDto {
    * A dimension absent from the list was NOT evaluated, and `overLimitCount`
    * says nothing about it — render it as unknown rather than as zero affected.
    */
-  readonly evaluatedDimensions!: string[];
+  readonly evaluatedDimensions!: PlanLimitDimension[];
 }
 
 export class DeletePlanResponseDto {

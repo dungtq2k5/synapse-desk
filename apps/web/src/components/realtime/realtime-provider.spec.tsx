@@ -10,7 +10,6 @@ import { fail, ok, stubApi } from '@/test/api';
 import { lastSocket } from '@/test/socket';
 import {
   RealtimeProvider,
-  reconnectDelay,
   useRealtime,
   useRealtimeEvent,
 } from './realtime-provider';
@@ -117,13 +116,6 @@ describe('the realtime provider', () => {
       expect(socket.connects).toBe(before + 1);
     }
     expect(calls).toHaveLength(0);
-  });
-
-  it('the wait stops growing at 30 seconds', () => {
-    expect(reconnectDelay(4, () => 0)).toBe(16_000);
-    expect(reconnectDelay(5, () => 0)).toBe(30_000);
-    expect(reconnectDelay(9, () => 0)).toBe(30_000);
-    expect(reconnectDelay(0, () => 1)).toBe(500);
   });
 
   it('UNAUTHENTICATED refreshes the session once and reconnects once; a second refusal waits', async () => {

@@ -1,3 +1,6 @@
+import { isAbsolute, join } from 'node:path';
+import { MANIFEST_PATH } from './manifest';
+import { REPO_ROOT } from './paths';
 import { PROFILE_NAMES, type ProfileName } from './profiles';
 import { STEPS, type SeedService } from './registry';
 
@@ -16,6 +19,8 @@ export type Args = {
   profile: ProfileName;
   only?: SeedService;
   seed: number;
+  /** Where this run's manifest lives: `.demo-seed/manifest.json` unless `--manifest=<path>`. */
+  manifest: string;
 };
 
 export function parseArgs(argv: string[]): Args {
@@ -49,12 +54,27 @@ export function parseArgs(argv: string[]): Args {
     );
   }
 
+  // A second seed beside the demo's (the load tests') keeps its own manifest,
+  // so the one the web e2e reads still describes the demo. Relative to the
+  // repository root, as the default is.
+  const rawManifest = value('manifest');
+  if (rawManifest === '') {
+    throw new Error('--manifest needs a path.');
+  }
+  const manifest =
+    rawManifest === undefined
+      ? MANIFEST_PATH
+      : isAbsolute(rawManifest)
+        ? rawManifest
+        : join(REPO_ROOT, rawManifest);
+
   return {
     apply: argv.includes('--apply'),
     force: argv.includes('--force'),
     profile,
     only,
     seed,
+    manifest,
   };
 }
 

@@ -1,6 +1,7 @@
 import {
   AuditAction,
   AuditResourceType,
+  ROLLUP_TRAILING_DAYS,
   SCHEDULED_JOBS,
   TicketPriority,
   TicketSource,
@@ -734,7 +735,7 @@ describe('The ticket rollup (e2e)', () => {
     });
 
     it('27. is scoped to the TENANT — another org’s rollup does not vouch for mine', async () => {
-      // The worst version of this bug: a busy neighbour making an empty
+      // The worst version of this bug: a busy neighbor making an empty
       // tenant's dashboard look healthy.
       const other = buildTenant();
       await createTicket(fx.prisma, other, {
@@ -836,9 +837,15 @@ describe('The ticket rollup (e2e)', () => {
 
     it('a run records who, why and what it counted', async () => {
       const record = jest.spyOn(fx.moduleRef.get(AuditPublisher), 'record');
+      const run = jest.spyOn(fx.moduleRef.get(TicketRollupJob), 'run');
       const answer = await fx.moduleRef
         .get(AnalyticsGrpcController)
         .runRollup({ reason: 'Nightly run missed' }, caller());
+
+      // A run without a range recomputes the scheduler's window, not a
+      // narrower one of its own.
+      expect(run).toHaveBeenCalledWith(expect.any(Date), ROLLUP_TRAILING_DAYS);
+      run.mockRestore();
 
       expect(record).toHaveBeenCalledWith(
         expect.objectContaining({ sub: SUPER_ADMIN }),

@@ -1,7 +1,7 @@
 /**
  * @file Starting seven processes, and — the part that matters — reaping them.
  *
- * **Teardown is the design centre.** A harness that spawns a fleet and reaps it
+ * **Teardown is the design center.** A harness that spawns a fleet and reaps it
  * unreliably poisons every later run on the machine, and the symptom appears
  * somewhere else entirely: known-gap #7 is seven sightings of leftover BullMQ
  * schedules failing an unrelated service's suite, and #14 is the same class
@@ -69,9 +69,10 @@ const PID_FILE =
   process.env.SYNAPSEDESK_SYSTEM_PID_FILE ??
   join(tmpdir(), 'synapsedesk-system-pids.json');
 
-type PidEntry = { pkg: string; pid: number };
+export type PidEntry = { pkg: string; pid: number };
 
-function readPids(): PidEntry[] {
+/** The services this harness started, each its own process group (the load tests' sampler reads them). */
+export function readPids(): PidEntry[] {
   if (!existsSync(PID_FILE)) return [];
 
   try {
@@ -268,7 +269,7 @@ function isReady(spec: ServiceSpec): Promise<boolean> {
 function start(spec: ServiceSpec): Running {
   // `npm` through PATH on purpose: its location varies by installation method,
   // nvm version and platform, so an absolute path is wrong on every machine but
-  // the author's. The PATH-injection concern the analyser raises does not apply
+  // the author's. The PATH-injection concern the analyzer raises does not apply
   // — whoever writes a developer's PATH already runs code as that developer.
   const child = spawn(...(spec.command ?? ['npm', ['run', 'start:prod']]), {
     cwd: `${REPO_ROOT}/${spec.dir}`,
@@ -464,7 +465,7 @@ export async function stopStack(): Promise<void> {
 
   for (const entry of entries) signalPid(entry.pid, 'SIGTERM');
 
-  // A grace window for `SIGTERM` to be honoured, then insist. Bounded rather
+  // A grace window for `SIGTERM` to be honored, then insist. Bounded rather
   // than awaited per process: a service wedged in shutdown must not stop the
   // others being reaped.
   await new Promise((resolve) => setTimeout(resolve, 3_000));

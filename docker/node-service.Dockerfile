@@ -5,7 +5,7 @@
 # **One parameterized file rather than six near-identical ones.** The six differ
 # only in which workspace they build, and six copies of the same five-stage
 # build is six places for a fix to be applied five times. The same reasoning
-# `packages/` applies to shared behaviour, applied to the build:
+# `packages/` applies to shared behavior, applied to the build:
 #
 #     docker build -f docker/node-service.Dockerfile \
 #       --build-arg SERVICE=api-gateway \
@@ -134,7 +134,15 @@ COPY --from=prune /app/out/json/ ./
 # from platform packages, and the migrate image still carries the musl schema
 # engine `prisma migrate deploy` needs, because `prisma generate` in the build
 # stage fetches it.
-RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
+#
+# **And `@swc/core` must load before the layer is kept.** Its binary is an
+# optional package (`@swc/core-linux-x64-musl`), and npm skips an optional
+# package whose download fails without a word: the layer builds, BuildKit
+# caches it, and every later build fails at `nest build` with "Failed to load
+# @swc/core" until the cache is pruned. Checked in the SAME `RUN`, so a lost
+# download fails this step and nothing is cached.
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts \
+  && node -e "try { require('@swc/core') } catch (error) { console.error('@swc/core does not load after npm ci, so nest build would fail: its platform binary (an optional package) was probably not installed. Rebuild; if it repeats, prune the build cache.'); console.error(error.message); process.exit(1) }"
 
 # --------------------------------------------------------------- build
 FROM deps AS build
@@ -318,7 +326,7 @@ CMD ["sh", "-c", "exec node \"$ENTRY\""]
 # -t synapsedesk/ingestion-service.
 #
 # **A second target rather than a bigger base.** Installing these in `runtime`
-# would put a rasteriser and an OCR engine into api-gateway, auth-service,
+# would put a rasterizer and an OCR engine into api-gateway, auth-service,
 # ticket-service, notification-service and storage-service, none of which will
 # ever spawn them — the cost of one service's feature, paid by six images.
 #
@@ -472,7 +480,7 @@ CMD ["sh", "-c", "node dist/src/database-check.js && npx prisma migrate deploy &
 # `docker build` with no `--target` builds the FINAL stage. Without this, that
 # would be whatever stage happens to be last — `runtime-ocr` when this was
 # written, `migrate` after it — so every service built with the documented command
-# above would carry a rasteriser and an OCR engine, silently undoing the one
+# above would carry a rasterizer and an OCR engine, silently undoing the one
 # reason `runtime-ocr` is a separate target. The first build of it proved
 # exactly that: `runtime` and `runtime-ocr` came out byte-identical, both with
 # `/usr/bin/tesseract`.

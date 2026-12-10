@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { RequestContext, RequestOrigin } from '@synapsedesk/contracts';
+import {
+  RequestContext,
+  RequestOrigin,
+  isPermissionCode,
+} from '@synapsedesk/contracts';
 import { requireField } from '@synapsedesk/grpc-proto';
 import { PaginationResponseDto } from '../../common/dto/rest/pagination-response.dto';
 import { UserServiceGrpcClient } from './users-service-grpc.client';
@@ -172,7 +176,9 @@ export class UsersService {
       context,
     );
 
-    return { permissionCodes };
+    // auth sends only current codes (`flattenPermissionCodes`); one this build
+    // doesn't know comes from a newer auth and grants nothing here.
+    return { permissionCodes: permissionCodes.filter(isPermissionCode) };
   }
 
   async create(

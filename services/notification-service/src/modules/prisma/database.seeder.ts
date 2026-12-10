@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, assertTablesExist } from '@synapsedesk/nest-common';
 import { PrismaService } from './prisma.service';
 
 // The names as the SQL below spells them, LITERALLY: `schema-contract.spec`
@@ -19,7 +19,7 @@ export const OPEN_GROUP_KEY = 'notifications_open_group_key';
  * when a user changes something, and its absence is a permissive default.
  *
  * It applies the four PARTIAL indexes `schema.prisma` cannot express, one of
- * which is not an optimisation: `notifications_event_key` is the NATS
+ * which is not an optimization: `notifications_event_key` is the NATS
  * redelivery guard the in-app consumer relies on. It is PARTIAL
  * (`WHERE event_id IS NOT NULL`) rather than a plain `@@unique` because most
  * rows have no event id, which keeps the index small and the intent readable.
@@ -116,29 +116,11 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
    * touch — because this is a smoke check, not a schema diff.
    */
   async assertSchemaExists(): Promise<void> {
-    const expected = [
+    await assertTablesExist(this.db, [
       'notifications',
       'device_tokens',
       'notification_preferences',
-    ];
-
-    const rows = await this.db.$queryRaw<{ table_name: string }[]>`
-      SELECT table_name FROM information_schema.tables
-      WHERE table_schema = 'public' AND table_name = ANY(${expected})
-    `;
-
-    const missing = expected.filter(
-      (table) => !rows.some((row) => row.table_name === table),
-    );
-
-    if (missing.length) {
-      throw new Error(
-        `The database is missing ${missing.length} expected table(s): ` +
-          `${missing.join(', ')}. Nothing has migrated it, or a migration ` +
-          'was interrupted. Run `npm run db:apply` (dev) or ' +
-          '`npm run db:apply:test` (test) and start again.',
-      );
-    }
+    ]);
   }
 
   /**
@@ -178,7 +160,7 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
         WHERE "read_at" IS NULL AND "archived_at" IS NULL;
     `);
 
-    // NATS redelivery idempotency — the one that is not an optimisation.
+    // NATS redelivery idempotency — the one that is not an optimization.
     //
     // `in-app-notification.service.ts` catches the duplicate-key violation and
     // treats it as SUCCESS, so this index is the mechanism rather than a

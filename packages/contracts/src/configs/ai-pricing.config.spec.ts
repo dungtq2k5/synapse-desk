@@ -160,7 +160,7 @@ describe('the quota counter key (unit)', () => {
   it('truncates a sub-second cycle start rather than rounding', () => {
     // Two services computing the same instant with different precision must
     // still land on one key. Truncation is what both `Math.floor` and Python's
-    // `int()` do, so it is the behaviour that ports.
+    // `int()` do, so it is the behavior that ports.
     expect(quotaCounterKey('org-1', new Date('2026-08-01T00:00:00.999Z'))).toBe(
       quotaCounterKey('org-1', cycleStart),
     );

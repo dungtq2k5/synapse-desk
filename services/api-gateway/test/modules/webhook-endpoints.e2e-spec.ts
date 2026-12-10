@@ -26,7 +26,7 @@ import { grpcError, timestamp } from '../fixtures/wire';
  * **Nine routes that `docs/webhooks.md` publishes to integrators, and nothing
  * covered them.** That doc is a contract with people outside this repository:
  * it names the routes, promises the list "never includes secrets", and tells a
- * reader the catalogue endpoint lists "the same strings" the `type` field
+ * reader the catalog endpoint lists "the same strings" the `type` field
  * carries. None of those three was asserted anywhere, so all three were true
  * only by inspection.
  *
@@ -94,11 +94,11 @@ describe('Webhook endpoints at the HTTP boundary (e2e)', () => {
 
   afterAll(() => fx.close());
 
-  // --------------------------------------------------------- the catalogue
+  // --------------------------------------------------------- the catalog
 
   describe('GET /webhook-endpoints/event-types', () => {
     it('**1. answers the published vocabulary, exactly**', async () => {
-      // `docs/webhooks.md`: the catalogue lists "the same strings" a delivery's
+      // `docs/webhooks.md`: the catalog lists "the same strings" a delivery's
       // `type` carries. `NOTIFICATION_TYPE_VALUES` is that vocabulary, so this
       // compares against the constant rather than a list retyped here — a
       // hand-written copy would agree with the doc on the day it was written
@@ -120,7 +120,7 @@ describe('Webhook endpoints at the HTTP boundary (e2e)', () => {
       // The controller declares this BEFORE `@Get(':id')` and says why. Order
       // is invisible in a diff and silently reversible, and the failure is not
       // a 404: `event-types` reaches `ParseUUIDPipe` and 400s, so the symptom
-      // is "the catalogue rejects itself as a malformed id".
+      // is "the catalog rejects itself as a malformed id".
       fx.stubs.notification.listWebhookEventTypes.mockReturnValue(
         of({ types: [] }),
       );
@@ -535,7 +535,7 @@ describe('Webhook endpoints at the HTTP boundary (e2e)', () => {
       ).not.toHaveBeenCalled();
     });
 
-    it('3. an event type outside the catalogue', async () => {
+    it('3. an event type outside the catalog', async () => {
       await create({
         url: 'https://example.test/hooks',
         eventTypes: ['ticket.invented_by_a_client'],

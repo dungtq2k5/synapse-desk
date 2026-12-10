@@ -9,11 +9,14 @@ import {
   SCHEDULER_QUEUE,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
-import { JobHealthService, JobRunRecorder } from '@synapsedesk/nest-common';
+import {
+  JobHealthService,
+  JobRunRecorder,
+  SchedulerRegistrar,
+} from '@synapsedesk/nest-common';
 import { E2eFixture, bootstrapE2eTest } from '../utils';
 import { createInvitation, createOtp, seedTenantWithUser } from '../factories';
 import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
-import { SchedulerRegistrar } from '../../src/modules/scheduler/scheduler.registrar';
 
 /**
  * Auth-service off `@nestjs/schedule`.
@@ -180,7 +183,7 @@ describe('The scheduler (e2e)', () => {
       // This asserted `resolves.toBeUndefined()` — the old branch returned, so
       // BullMQ recorded success for work nobody did and advanced the schedule.
       // That was the mechanism by which the shared queue silently deleted runs:
-      // every service received its neighbours' jobs and marked them complete.
+      // every service received its neighbors' jobs and marked them complete.
       //
       // With one queue per service an unrecognized name can only be a repeat
       // entry from an older deploy, which is a defect worth seeing in `failed`.
@@ -206,7 +209,7 @@ describe('The scheduler (e2e)', () => {
    * bindings are three chances to wire the wrong one — a mistake that would
    * compile, because every delegate satisfies the interface structurally.
    *
-   * The shared behaviour is covered once, against a fake store, in
+   * The shared behavior is covered once, against a fake store, in
    * `packages/nest-common/src/utils/job-runs.spec.ts`. What is left to check here is
    * only what is local: that a run recorded through the injected recorder lands
    * in this service's own database, in the same failure domain as the work.
@@ -215,10 +218,10 @@ describe('The scheduler (e2e)', () => {
     it('9. a tracked run writes a row readable through this service’s Prisma', async () => {
       const recorder = fx.moduleRef.get(JobRunRecorder);
 
-      await recorder.track('binding-probe', () => Promise.resolve(null));
+      await recorder.track('scope-reconcile', () => Promise.resolve(null));
 
       const row = await fx.prisma.jobRun.findUniqueOrThrow({
-        where: { jobName: 'binding-probe' },
+        where: { jobName: 'scope-reconcile' },
       });
       expect(row.lastSucceededAt).not.toBeNull();
     });
@@ -230,10 +233,10 @@ describe('The scheduler (e2e)', () => {
       const recorder = fx.moduleRef.get(JobRunRecorder);
       const health = fx.moduleRef.get(JobHealthService);
 
-      await recorder.track('binding-probe', () => Promise.resolve(null));
+      await recorder.track('scope-reconcile', () => Promise.resolve(null));
 
       expect((await health.list()).map((row) => row.jobName)).toContain(
-        'binding-probe',
+        'scope-reconcile',
       );
     });
   });

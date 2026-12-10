@@ -21,7 +21,7 @@ the entire justification for the shape; the property is that the boundary is
 unpredictable, so neither a question nor a chunk can reproduce it.
 
 **XML is not adopted for output**, and this changes nothing about output.
-Made GitHub-flavoured Markdown a contract and `[N]` citations are
+Made GitHub-flavored Markdown a contract and `[N]` citations are
 parsed by regex and validated `cited ⊆ retrieved`; changing the answer format
 would mean rewriting citation extraction and re-baselining every eval for no
 benefit. The `[N]` labels below are byte-identical to what they were.

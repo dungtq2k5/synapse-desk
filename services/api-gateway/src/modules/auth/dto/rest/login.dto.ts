@@ -55,7 +55,7 @@ export class LoginDto {
  *
  * `organizationId` is accepted from the body here, which looks like it breaks
  * the "never trust the client for tenancy" rule — it does not. auth-service
- * only honours it when it appears in the tenant-selection token's verified set,
+ * only honors it when it appears in the tenant-selection token's verified set,
  * so it selects among already-proven options rather than asserting one.
  */
 export class LoginWithTenantDto {

@@ -59,13 +59,12 @@ import {
 } from '@/lib/administration';
 import {
   andList,
-  calendarDate,
-  clockTime,
   dayDate,
+  absoluteTime,
   isoDate,
   relativeTime,
   usDate,
-} from '@/lib/format';
+} from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { PersonStatus, PrimaryBadge, TwoStep } from '../badges';
@@ -91,6 +90,10 @@ const GENDERS = [
 ] as const;
 
 const NOT_GIVEN = 'none';
+
+/** A gender this form offers, or '' for none (UNSPECIFIED and unknown ones included). */
+const genderOf = (value: string | null | undefined) =>
+  GENDERS.find(([gender]) => gender === value)?.[0] ?? '';
 
 /**
  * Settings › People › {name}: details, roles and departments, what they can
@@ -153,9 +156,7 @@ function Person({ summary }: { summary: UserSummaryResponseDto }) {
           <PersonStatus
             deleted={deleted}
             locked={user.isLocked}
-            lockedUntil={
-              user.lockedUntil ? calendarDate(user.lockedUntil) : null
-            }
+            lockedUntil={user.lockedUntil ? dayDate(user.lockedUntil) : null}
           />
           <TwoStep on={user.isTwoFactorEnabled} />
         </div>
@@ -268,7 +269,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
     fullName: user.fullName,
     phoneNumber: user.phoneNumber ?? '',
     dob: user.dob ? usDate(user.dob) : '',
-    gender: user.gender === 'UNSPECIFIED' ? '' : (user.gender ?? ''),
+    gender: genderOf(user.gender),
   };
   const [draft, setDraft] = useState(saved);
   const [dobError, setDobError] = useState<string | null>(null);
@@ -314,9 +315,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
         fullName: draft.fullName.trim(),
         phoneNumber: draft.phoneNumber.trim() || null,
         dob,
-        gender: draft.gender
-          ? (draft.gender as UpdateUserDtoGender)
-          : UpdateUserDtoGender.UNSPECIFIED,
+        gender: draft.gender || UpdateUserDtoGender.UNSPECIFIED,
       });
       await refresh();
       toast.success('Changes saved.');
@@ -403,7 +402,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
               onValueChange={(gender) =>
                 setDraft({
                   ...draft,
-                  gender: gender === NOT_GIVEN ? '' : gender,
+                  gender: genderOf(gender),
                 })
               }
             >
@@ -533,9 +532,7 @@ function WhatTheyCanDo({ summary }: { summary: UserSummaryResponseDto }) {
       PERMISSION_GROUPS.map((group) => ({
         group,
         codes: (codes ?? []).filter(
-          (code) =>
-            PERMISSION_WORDS[code as keyof typeof PERMISSION_WORDS]?.group ===
-            group,
+          (code) => PERMISSION_WORDS[code]?.group === group,
         ),
       })).filter((entry) => entry.codes.length > 0),
     [codes],
@@ -660,7 +657,7 @@ function Security({
             <p className="flex items-center gap-2 text-sm font-medium">
               <LockIcon aria-hidden className="size-4" />
               {user.lockedUntil
-                ? `Locked until ${calendarDate(user.lockedUntil)}, ${clockTime(user.lockedUntil)}`
+                ? `Locked until ${absoluteTime(user.lockedUntil)}`
                 : 'Locked until someone unlocks them'}
             </p>
             {can('user.lock') && !own && (

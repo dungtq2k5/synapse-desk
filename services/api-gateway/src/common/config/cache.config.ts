@@ -10,7 +10,7 @@
 export const CACHE_SCOPES = {
   permissions: 'permissions',
   /**
-   * The catalogue as GRAPHQL stores it — deliberately not `permissions`.
+   * The catalog as GRAPHQL stores it — deliberately not `permissions`.
    *
    * The two surfaces cache different SHAPES of the same data. `CacheableInterceptor`
    * runs outside `TransformInterceptor`, so `GET /permissions` stores the whole
@@ -24,7 +24,7 @@ export const CACHE_SCOPES = {
    * alternative couples a loader to the response envelope's layout.
    *
    * **TTL-only, like its twin.** Nothing invalidates `permissions` either: the
-   * catalogue is a function of the deploy as much as the tenant, and the route
+   * catalog is a function of the deploy as much as the tenant, and the route
    * accepts up to an hour of editors offering a just-retired code because the
    * API refuses the grant regardless. This scope inherits that, so the two age
    * out together rather than one going stale against the other.
@@ -38,9 +38,16 @@ export const CACHE_SCOPES = {
   users: 'users',
   /** The AI settings and tier. */
   settings: 'settings',
+  /** Every analytics endpoint, nested as `analytics:{endpoint}`. */
+  analytics: 'analytics',
+  /** One cached entity, nested as `entity:{kind}:{id}` — see {@link entityScope}. */
+  entity: 'entity',
 } as const;
 
 export type CacheScope = (typeof CACHE_SCOPES)[keyof typeof CACHE_SCOPES];
+
+/** A scope, or one nested under it with `:` (`analytics:overview`). */
+export type CacheScopeKey = CacheScope | `${CacheScope}:${string}`;
 
 /**
  * The entities that get a cache scope of their own.
@@ -67,8 +74,8 @@ export type EntityScopeKind = 'user' | 'department';
  * The precise form is the one a mutation uses. The coarse one is there for the
  * day something changes users in bulk.
  */
-export const entityScope = (kind: EntityScopeKind, id: string): string =>
-  `entity:${kind}:${id}`;
+export const entityScope = (kind: EntityScopeKind, id: string): CacheScopeKey =>
+  `${CACHE_SCOPES.entity}:${kind}:${id}`;
 
 /**
  * How long a cached entity lives.
@@ -84,3 +91,14 @@ export const entityScope = (kind: EntityScopeKind, id: string): string =>
  * the smaller the damage from the origin we have not thought of.
  */
 export const ENTITY_TTL_SECONDS = 5 * 60;
+
+/**
+ * How long the permission catalog is cached: `GET /permissions` and the
+ * GraphQL loader keep separate entries under separate scopes, and share this
+ * one hour so REST and GraphQL agree about how stale the catalog is.
+ *
+ * The hour's cost is inherited with it — a deploy that retires a permission code
+ * leaves up to an hour of editors offering it, and the API refuses the grant
+ * regardless.
+ */
+export const PERMISSION_CATALOG_TTL_SECONDS = 60 * 60;

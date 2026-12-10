@@ -1,3 +1,4 @@
+import { type TrackedJobName } from '@synapsedesk/contracts';
 import { Injectable, Logger } from '@nestjs/common';
 import { formatErrorMsg } from './format-error';
 import type { JobHeartbeat } from '@synapsedesk/core';
@@ -103,7 +104,7 @@ export class JobRunRecorder {
    * already did its work; throwing here would turn a heartbeat outage into a
    * lost night's rollup, which inverts the entire point of the table.
    */
-  async track<T>(jobName: string, run: () => Promise<T>): Promise<T> {
+  async track<T>(jobName: TrackedJobName, run: () => Promise<T>): Promise<T> {
     const startedAt = new Date();
 
     await this.swallow(() => this.start(jobName, startedAt));
@@ -190,7 +191,7 @@ export class JobRunRecorder {
  * **Every row, unfiltered.** The caller decides what is stale, because the
  * check has to be told which jobs it EXPECTS: a job that has never run has no
  * row at all, and a reader that only looks at what it finds reports nothing
- * wrong. That is the exact failure this table exists to catch, so the judgement
+ * wrong. That is the exact failure this table exists to catch, so the judgment
  * lives in `checkStaleness` where the expected list is passed in explicitly.
  *
  * No tenant scoping: these jobs sweep across every tenant, so "did the rollup

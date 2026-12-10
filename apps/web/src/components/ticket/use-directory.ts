@@ -12,9 +12,15 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { useViewer } from '@/hooks/use-viewer';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 
 // ponytail: one page of 100; a search box when organizations outgrow it.
-const ALL = { page: 1, limit: 100, sortBy: 'name', sortOrder: 'ASC' } as const;
+const ALL = {
+  page: 1,
+  limit: DEFAULT_SEARCH.MAX_LIMIT,
+  sortBy: 'name',
+  sortOrder: 'ASC',
+} as const;
 
 /** The organization's departments, A to Z, with a name for each id. */
 export function useDepartments() {

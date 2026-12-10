@@ -10,6 +10,8 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_DOCUMENT_BYTES,
+  DEFAULT_SEARCH,
+  ORGANIZATION_DOMAIN_PATTERN,
 } from '@synapsedesk/contracts';
 import { ShieldCheckIcon, XIcon } from 'lucide-react';
 import { useId, useState, type KeyboardEvent, type SubmitEvent } from 'react';
@@ -38,9 +40,6 @@ import { useOrganizationCache } from './use-organization-cache';
 
 const MB = 1024 * 1024;
 
-const DOMAIN =
-  /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
-
 /** Who joins automatically, and whether everyone needs two-step. */
 export function SecurityCard({
   organization,
@@ -68,7 +67,7 @@ export function SecurityCard({
   const add = () => {
     const domain = draft.trim().toLowerCase();
     if (!domain) return;
-    if (!DOMAIN.test(domain)) {
+    if (!ORGANIZATION_DOMAIN_PATTERN.test(domain)) {
       setDraftError(`“${domain}” isn’t a valid domain.`);
       return;
     }
@@ -222,7 +221,7 @@ function RequireTwoStepDialog({
   // ponytail: the first 100 members; past that the count reads low. A count
   // the server answers would be exact.
   const members = useUserAdminControllerListV1(
-    { limit: 100 },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT },
     { query: { enabled: open && can('user.read') } },
   );
   const page = members.data?.data;

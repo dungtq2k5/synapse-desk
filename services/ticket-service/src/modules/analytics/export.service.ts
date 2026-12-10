@@ -14,14 +14,16 @@ import {
   EXPORT_FILTER_KEYS,
   EXPORT_FILTER_VALUES,
   MAX_EXPORT_SPAN_DAYS,
+  asMember,
 } from '@synapsedesk/contracts';
-import { safeTimezone, withHttpStatus } from '@synapsedesk/core';
+import { safeTimezone, withHttpStatus, toIsoDay } from '@synapsedesk/core';
 import {
   AuditPublisher,
   formatErrorMsg,
   parseAnalyticsRange,
   requireActor,
   requireTenant,
+  inclusiveDays,
 } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
@@ -78,7 +80,7 @@ export class ExportService {
       filters?: string;
     },
     context: CallerContext,
-  ): Promise<{ exportId: string; status: string }> {
+  ): Promise<{ exportId: string; status: ExportStatus }> {
     const organizationId = requireTenant(context);
     const requestedById = requireActor(context);
     const kind = this.validateKind(input.kind);
@@ -144,7 +146,14 @@ export class ExportService {
     });
 
     if (inFlight) {
-      return { exportId: inFlight.id, status: inFlight.status };
+      return {
+        exportId: inFlight.id,
+        status: asMember(
+          Object.values(ExportStatus),
+          inFlight.status,
+          'export status',
+        ),
+      };
     }
 
     const row = await this.prisma.scoped(context).export.create({
@@ -215,7 +224,14 @@ export class ExportService {
       },
     });
 
-    return { exportId: row.id, status: row.status };
+    return {
+      exportId: row.id,
+      status: asMember(
+        Object.values(ExportStatus),
+        row.status,
+        'export status',
+      ),
+    };
   }
 
   /**
@@ -323,10 +339,7 @@ export class ExportService {
       });
     }
 
-    // Inclusive of both ends, matching how the range reads to a caller asking
-    // for "1 March to 31 March".
-    const days =
-      Math.round((to.getTime() - from.getTime()) / (24 * 60 * 60 * 1000)) + 1;
+    const days = inclusiveDays(from, to);
 
     if (days > MAX_EXPORT_SPAN_DAYS) {
       throw new RpcException({
@@ -348,8 +361,8 @@ export class ExportService {
     context: CallerContext,
   ): Promise<void> {
     parseAnalyticsRange(
-      from.toISOString().slice(0, 10),
-      to.toISOString().slice(0, 10),
+      toIsoDay(from),
+      toIsoDay(to),
       await this.authReference.getAnalyticsRangeDays(context),
     );
   }

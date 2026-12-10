@@ -109,6 +109,36 @@ export function canTransition(from: TicketStatus, to: TicketStatus): boolean {
 }
 
 /**
+ * How many messages an AI prompt carries from a thread: its tail. A long
+ * thread is prompt tokens charged on every generation, and the tail is what a
+ * reply answers; a normal support conversation fits whole.
+ */
+export const AI_TRANSCRIPT_TURNS = 40;
+
+/** Who said a transcript turn, as the model reads it. */
+export type ConversationRole = 'user' | 'assistant';
+
+/**
+ * A message's role in a transcript: the AI's and the system's (no sender)
+ * are the assistant's, a person's is the user's.
+ *
+ * @example transcriptRole({ isAiGenerated: false, senderId: 'u1' }) // 'user'
+ */
+export function transcriptRole(message: {
+  isAiGenerated: boolean;
+  senderId?: string | null;
+}): ConversationRole {
+  return message.isAiGenerated || !message.senderId ? 'assistant' : 'user';
+}
+
+/**
+ * The reason ticket-service and the gateways record when the AI budget cap
+ * escalates a ticket in place of an answer. Clients match it to say why.
+ */
+export const AT_CAP_REASON =
+  'Escalated automatically: the workspace is at its AI budget cap';
+
+/**
  * Statuses that mean "this ticket is finished".
  *
  * Named rather than inlined as `status === RESOLVED || status === CLOSED`,
@@ -146,6 +176,18 @@ export enum AnswerStatus {
 }
 
 export const ANSWER_STATUSES = Object.values(AnswerStatus);
+
+/**
+ * The statuses `POST /knowledge/ask` answers with: three of `AnswerStatus`.
+ * rag-service's `Ask` never runs the greeting short-circuit (so no
+ * `GREETING`), and the AI cap arrives as a 402 (so no `AT_CAP`).
+ */
+export const KNOWLEDGE_ASK_STATUSES = [
+  AnswerStatus.DOC_ANSWER,
+  AnswerStatus.DOC_MISSING,
+  AnswerStatus.REFUSED,
+] as const satisfies readonly AnswerStatus[];
+export type KnowledgeAskStatus = (typeof KNOWLEDGE_ASK_STATUSES)[number];
 
 /**
  * How a retrieval-backed answer was cheapened when AI spend was unavailable.
@@ -305,6 +347,13 @@ export const AI_ELIGIBLE_MIME_TYPES = [
   // list already satisfies `MimeType[]` — so nothing is lost by narrowing it.
 ] as const satisfies readonly AllowedAttachmentMimeType[];
 export type AiEligibleMimeType = (typeof AI_ELIGIBLE_MIME_TYPES)[number];
+
+/** Whether a stored content type is one the model reads as bytes. */
+export function isAiEligibleMimeType(
+  value: string,
+): value is AiEligibleMimeType {
+  return AI_ELIGIBLE_MIME_TYPES.some((type) => type === value);
+}
 
 /**
  * How many attachment bytes one message may send to the model.
@@ -476,6 +525,13 @@ export const PARSE_ELIGIBLE_MIME_TYPES = [
 ] as const satisfies readonly AllowedAttachmentMimeType[];
 export type ParseEligibleMimeType = (typeof PARSE_ELIGIBLE_MIME_TYPES)[number];
 
+/** Whether a stored content type is one confirm extracts text from. */
+export function isParseEligibleMimeType(
+  value: string,
+): value is ParseEligibleMimeType {
+  return PARSE_ELIGIBLE_MIME_TYPES.some((type) => type === value);
+}
+
 /**
  * Rows kept from ONE sheet of a workbook.
  *
@@ -517,7 +573,7 @@ export const MAX_EXTRACTED_TEXT_PER_MESSAGE = 200_000;
  * The MIME type an extracted-text part is SENT as.
  *
  * **`text/markdown`, because that is what the extraction is** — mammoth through
- * turndown emits GFM, tables included. Labelling it `text/plain` would be a
+ * turndown emits GFM, tables included. Labeling it `text/plain` would be a
  * small lie the model reads: a pipe table announced as plain text is a wall of
  * punctuation rather than a structure.
  *

@@ -15,8 +15,11 @@ import { PasswordInput } from '@/components/auth/password-input';
 import { RetryAlert } from '@/components/auth/retry-alert';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { maskEmail, maskedLabel } from '@/lib/codes';
-import { passwordNeeds } from '@/lib/password-rules';
+import {
+  maskedLabel,
+  maskEmail,
+  passwordNeeds,
+} from '@synapsedesk/client-logic';
 import { SectionCard } from './section-card';
 
 type Failure =

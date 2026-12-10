@@ -19,7 +19,7 @@ import {
   ApiFilterErrors,
   ApiWrappedResponse,
 } from '../../common/decorators/api-response.decorator';
-import { StripeWebhookAcknowledgementResponseDto } from './dto/rest/billing-response.dto';
+import { StripeWebhookAcknowledgmentResponseDto } from './dto/rest/billing-response.dto';
 
 /**
  * `POST /webhooks/stripe` — and four global mechanisms it bypasses on purpose.
@@ -67,8 +67,8 @@ export class WebhooksController {
       'escalating retry storm. The only non-2xx is a signature failure.',
     security: [],
   })
-  @ApiWrappedResponse(StripeWebhookAcknowledgementResponseDto, {
-    description: 'Event accepted. The body carries an acknowledgement only.',
+  @ApiWrappedResponse(StripeWebhookAcknowledgmentResponseDto, {
+    description: 'Event accepted. The body carries an acknowledgment only.',
   })
   // `throttled: false` mirrors the class's `@SkipEveryTier()` — Stripe's retry
   // storm is never rate-limited, so a documented 429 describes a response this
@@ -80,7 +80,7 @@ export class WebhooksController {
     @Req() request: RawBodyRequest<Request>,
     @Headers('stripe-signature') signature: string,
     @CurrentOrigin() origin: RequestOrigin,
-  ): Promise<StripeWebhookAcknowledgementResponseDto> {
+  ): Promise<StripeWebhookAcknowledgmentResponseDto> {
     // **THE trap**. Stripe's signature is computed over the
     // exact bytes of the request, and a JSON body parser deserializes and
     // re-serializes them: different key order, different whitespace, and

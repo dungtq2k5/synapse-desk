@@ -20,7 +20,7 @@ import {
 import { KnowledgeArticlesService } from '../../src/modules/knowledge-articles/knowledge-articles.service';
 
 /**
- * The help centre, against a real database.
+ * The help center, against a real database.
  *
  * Every property worth proving here is a `where` clause, and the definition has
  * three parts — visible, `INDEXED`, not soft-deleted. The third is the one that
@@ -76,7 +76,7 @@ describe('Knowledge articles (e2e)', () => {
 
   describe('listKnowledgeArticles', () => {
     it('1. lists an org-wide INDEXED document to an end user with no departments', async () => {
-      // The help-centre case end to end: `documentVisibility` resolves to
+      // The help-center case end to end: `documentVisibility` resolves to
       // `isOrganizationWide: true` alone, which is the right default and needs
       // no new rule.
       const document = await article({ title: 'Leave Policy' });
@@ -177,7 +177,7 @@ describe('Knowledge articles (e2e)', () => {
       expect(page.items).toEqual([]);
     });
 
-    it('**7. HONOURS ?search= over titles**', async () => {
+    it('**7. HONORS ?search= over titles**', async () => {
       // Searching titles is the first thing an end user does here, and the
       // filter is advertised — a dropped one answers a different question.
       await article({ title: 'Annual Leave Policy' });

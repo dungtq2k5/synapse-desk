@@ -2,7 +2,7 @@
 #
 # The vector store holds every indexed chunk. Rebuilding it means re-embedding
 # every document, which is the one cost in this system that is paid per token to
-# a third party — so the volume is not an optimisation.
+# a third party — so the volume is not an optimization.
 #
 # The image is PINNED, as it is in `docker-compose.yml`: `latest` made the
 # vector store a function of the pull date.

@@ -164,7 +164,7 @@ describe('The OpenAPI document', () => {
     );
 
     it('**a property carrying a `default` is never `required`** — across every schema', () => {
-      // The generalising row, and the rule the codebase already states at
+      // The generalizing row, and the rule the codebase already states at
       // `platform.dto.ts`'s `sortBy`: the plugin derives `required` from
       // TYPESCRIPT optionality, so a defaulted non-optional field is published
       // as mandatory and a generated client refuses to omit it. That is what
@@ -325,7 +325,7 @@ describe('The OpenAPI document', () => {
     /**
      * Measured on the built gateway BEFORE this existed:
      * `text/plain` was never a 415 — Express's JSON parser skips a body it
-     * does not recognise, `req.body` arrives as `{}`, and validation answers
+     * does not recognize, `req.body` arrives as `{}`, and validation answers
      * with a list of missing fields. The caller is told about the body when
      * the problem is the header.
      */
@@ -391,37 +391,20 @@ describe('The OpenAPI document', () => {
     });
 
     it('2. **fields reached through `PickType` appear on the derived DTO**', () => {
-      // Restated for the layout that exists now.
-      //
-      // This used to guard the `.base.ts` trap: the plugin's default
-      // `dtoFileNameSuffix` is `['.dto.ts', '.entity.ts']`, `user.base.ts`
-      // matched neither, and leaving it out stripped the inherited half of every
-      // user response — silently and only partially, which is what let it
-      // survive review. That trap is gone: there are no `.base.ts` files left,
-      // and `dtoFileNameSuffix` no longer names the suffix.
-      //
-      // The mechanism it really tested — the plugin resolving properties through
-      // a class the DTO does not declare itself — survives in `PickType`, which
-      // is how the write DTOs derive from `UserResponseDto`. A plugin that stops
-      // following it produces a request body with no properties, so a generated
-      // client sends `{}` and every create fails validation.
-      // `UpdateUserDto`, not `CreateUserDto`: there are TWO classes named
-      // `CreateUserDto` — one in `create-user.dto.ts`, one in
-      // `user-admin.dto.ts` — and a schema name is global, so whichever the
-      // plugin visits last wins. Asserting on a colliding name tests whichever
-      // class happened to be registered rather than the one named.
-      // `UpdateUserDto` is declared once and is the DTO the admin route
-      // actually binds.
-      const picked = schema('UpdateUserDto');
+      // The plugin must resolve properties through a class the DTO does not
+      // declare itself. `DraftCitationResponseDto` is `PickType` over
+      // `CitationResponseDto`; a plugin that stopped following it would publish
+      // a draft citation with no properties.
+      const picked = schema('DraftCitationResponseDto');
 
-      expect(picked).toBeDefined();
-      // Declared on `UserResponseDto`, reached through `PickType`.
-      expect(Object.keys(picked?.properties ?? {})).toEqual(
-        expect.arrayContaining(['fullName', 'phoneNumber', 'gender']),
-      );
+      expect(Object.keys(picked?.properties ?? {})).toEqual([
+        'chunkId',
+        'documentId',
+        'documentTitle',
+        'pageNumber',
+      ]);
 
-      // And the response DTO still carries its own, which is the half that
-      // would break if the plugin stopped reading this file at all.
+      // And a DTO that declares its fields itself still publishes them.
       const response = schema('UserResponseDto');
 
       expect(Object.keys(response?.properties ?? {})).toEqual(
@@ -886,7 +869,7 @@ describe('The OpenAPI document', () => {
 
     it('**every cached route declares `x-cache`, and no other route does**', () => {
       // The decorator publishes the SAME object the interceptor reads, so the
-      // document cannot drift from the behaviour. A hand-maintained list of
+      // document cannot drift from the behavior. A hand-maintained list of
       // cached routes is a list that is wrong the first time a TTL changes.
       const declared = operations()
         .filter(({ operation }) => 'x-cache' in operation)

@@ -38,12 +38,12 @@ import {
 } from './dto/rest/reset-password-response.dto';
 import { GuestGuard } from '../../common/guards/guest.guard';
 import { LoginDto, LoginWithTenantDto } from './dto/rest/login.dto';
-// The three members of `LoginOutcomeDto`. The union itself is a type alias with
+// The three members of `LoginOutcomeResponseDto`. The union itself is a type alias with
 // no runtime identity, so `oneOf` over its members is the only way to describe
 // it; documenting only the happy one would tell a client that the 2FA challenge
 // is a malformed response. The third member lives with the 2FA DTOs.
 import {
-  LoginOutcomeDto,
+  LoginOutcomeResponseDto,
   LoginResponseDto,
   TenantSelectionResponseDto,
 } from './dto/rest/login-response.dto';
@@ -55,7 +55,10 @@ import {
   LogoutAllResponseDto,
   LogoutResponseDto,
 } from './dto/rest/logout-response.dto';
-import { AuthThrottle } from '../../common/decorators/auth-throttle.decorator';
+import {
+  AuthThrottle,
+  RefreshThrottle,
+} from '../../common/decorators/auth-throttle.decorator';
 import { Throttle } from '@nestjs/throttler';
 import {
   AUTH_THROTTLER_TIER,
@@ -121,11 +124,11 @@ export class AuthController {
     @CurrentOrigin() origin: RequestOrigin,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<LoginOutcomeDto> {
+  ): Promise<LoginOutcomeResponseDto> {
     const result = await this.authService.login(
       loginDto,
       origin,
-      this.jwtCookieService.readDeviceToken(request),
+      this.jwtCookieService.readDeviceTokens(request),
     );
 
     return this.settleLogin(result, response);
@@ -156,7 +159,7 @@ export class AuthController {
     @CurrentOrigin() origin: RequestOrigin,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<LoginOutcomeDto> {
+  ): Promise<LoginOutcomeResponseDto> {
     const tenantSelectionToken =
       this.jwtCookieService.readTenantSelectionToken(request);
     if (!tenantSelectionToken) {
@@ -169,7 +172,7 @@ export class AuthController {
       loginWithTenantDto,
       tenantSelectionToken,
       origin,
-      this.jwtCookieService.readDeviceToken(request),
+      this.jwtCookieService.readDeviceTokens(request),
     );
 
     // Spent either way — the token named a set of accounts, and one has now
@@ -189,7 +192,7 @@ export class AuthController {
   private settleLogin(
     result: LoginResult,
     response: Response,
-  ): LoginOutcomeDto {
+  ): LoginOutcomeResponseDto {
     if (result.requiresTenantSelection) {
       this.jwtCookieService.setTenantSelectionCookie(
         response,
@@ -201,7 +204,7 @@ export class AuthController {
     if (result.requiresTwoFactor) {
       this.jwtCookieService.set2faTokenCookie(response, result.twoFactorToken);
       // The setup flag has to reach the client: the same cookie means "enter
-      // your code" in one case and "enrol now" in the other, and only the
+      // your code" in one case and "enroll now" in the other, and only the
       // server knows which.
       return {
         requiresTwoFactor: true,
@@ -245,11 +248,11 @@ export class AuthController {
     @CurrentOrigin() origin: RequestOrigin,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<LoginOutcomeDto> {
+  ): Promise<LoginOutcomeResponseDto> {
     const result = await this.authService.googleSignIn(
       googleSignInDto,
       origin,
-      this.jwtCookieService.readDeviceToken(request),
+      this.jwtCookieService.readDeviceTokens(request),
     );
 
     return this.settleLogin(result, response);
@@ -289,10 +292,10 @@ export class AuthController {
 
     // Cleared unconditionally. Even with no server-side session left to revoke,
     // the caller asked to be logged out and must not keep holding cookies.
+    // Not the device cookie, even signing out of every device: it lists other
+    // accounts' tokens too, and auth-service has already ended this account's
+    // trust, so its token in the list now matches nobody.
     this.jwtCookieService.clearSessionCookies(response);
-    if (logoutDto.allDevices) {
-      this.jwtCookieService.clearDeviceTokenCookie(response);
-    }
 
     return result;
   }
@@ -322,8 +325,9 @@ export class AuthController {
   ): Promise<LogoutAllResponseDto> {
     const result = await this.authService.logoutAll(context);
 
+    // The device cookie stays: auth-service deleted this account's trusted
+    // devices, so its token is inert, and the list holds other accounts'.
     this.jwtCookieService.clearSessionCookies(response);
-    this.jwtCookieService.clearDeviceTokenCookie(response);
 
     return result;
   }
@@ -383,6 +387,8 @@ export class AuthController {
   @ApiWrappedResponse(LoginResponseDto)
   @ApiFilterErrors(['401'])
   @Post('refresh')
+  @RefreshThrottle()
+  @Throttle({ [AUTH_THROTTLER_TIER]: ROUTE_THROTTLE.refresh })
   @HttpCode(HttpStatus.OK)
   async refresh(
     @CurrentOrigin() origin: RequestOrigin,
@@ -460,11 +466,11 @@ export class AuthController {
     );
 
     // auth-service just deleted every session for this user, trusted devices
-    // included. Clear the caller's cookies so the browser matches that reality
-    // rather than holding tokens the server no longer honours.
+    // included. Clear the caller's session cookies so the browser matches that
+    // reality. The device cookie stays: it may list other accounts' tokens,
+    // and this account's is now inert.
     this.jwtCookieService.clearAccessTokenCookie(response);
     this.jwtCookieService.clearRefreshTokenCookie(response);
-    this.jwtCookieService.clearDeviceTokenCookie(response);
 
     return result;
   }

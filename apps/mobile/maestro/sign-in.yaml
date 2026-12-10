@@ -1,0 +1,35 @@
+# Sign in with EMAIL and PASSWORD (an account with no second step), land on
+# Ask, visit each destination on the navigation bar, then sign out from
+# Account. Run by `npm run test:e2e:mobile`, which
+# passes the demo seed's requester.
+appId: com.synapsedesk.mobile
+---
+- runFlow: subflows/signed-in.yaml
+- assertVisible:
+    id: page
+    text: Ask
+- tapOn:
+    id: tab-requests
+- assertVisible:
+    id: page
+    text: My requests
+- tapOn:
+    id: tab-notifications
+- assertVisible:
+    id: page
+    text: Notifications
+- tapOn:
+    id: tab-knowledge
+- assertVisible:
+    id: page
+    text: Knowledge
+- tapOn:
+    id: tab-account
+- assertVisible:
+    id: page
+    text: Account
+- tapOn:
+    id: sign-out
+- extendedWaitUntil:
+    visible: You’ve signed out
+    timeout: 15000

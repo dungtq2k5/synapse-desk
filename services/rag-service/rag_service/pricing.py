@@ -43,6 +43,9 @@ MODEL_PRICING: dict[str, ModelPricing] = {
     #: TEXT and nothing else.
     "gemini-embedding-2": ModelPricing(200_000, 0),
     "gemini-3.5-flash-lite": ModelPricing(300_000, 2_500_000),
+    #: Injection Layer B's decision model: input only, since a decision model
+    #: produces no text ($0.10 per million input tokens).
+    "gemini-decision-1": ModelPricing(100_000, 0),
     #: Local models, priced by the electricity they burn:
     #:
     #:   micros per 1M tokens = watts / 1000 x (1,000,000 / tokens per second)

@@ -3,6 +3,7 @@ import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
 import { CallerContext } from '@synapsedesk/grpc-proto';
 import { requireActor } from '@synapsedesk/nest-common';
+import { holdsAgentPermission } from '@synapsedesk/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma, Ticket } from '../../generated/prisma/client';
 
@@ -97,10 +98,7 @@ export class TicketAccessService {
    * makes somebody a customer.
    */
   isAgent(context: CallerContext): boolean {
-    return (
-      context.permissionCodes.includes('ticket.read.all') ||
-      context.permissionCodes.includes('ticket.message.moderate')
-    );
+    return holdsAgentPermission(context.permissionCodes);
   }
 
   /**

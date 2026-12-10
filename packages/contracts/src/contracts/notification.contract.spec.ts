@@ -5,6 +5,21 @@ import {
 } from './notification.contract';
 
 describe('the notification contract', () => {
+  it('**lists the types in the order a person reads them: by subject, not by code**', () => {
+    expect(NOTIFICATION_TYPE_VALUES).toEqual([
+      'ticket.assigned',
+      'ticket.reassigned',
+      'ticket.escalated',
+      'ticket.status_changed',
+      'ticket.message_created',
+      'quota.threshold',
+      'limit.threshold',
+      'billing.payment_failed',
+      'billing.plan_changed',
+      'webhook.endpoint_disabled',
+    ]);
+  });
+
   it('**PREFERENCE_CHANNELS never contains WEBHOOK**', () => {
     // The omission used to be guarded by nothing — no comment on the list, no
     // test — and the two comments that existed both said "unimplemented",

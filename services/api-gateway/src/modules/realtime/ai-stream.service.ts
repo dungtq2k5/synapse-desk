@@ -1,7 +1,3 @@
-import {
-  UNSPECIFIED_FRAME_STATUS,
-  type FrameAnswerStatus,
-} from './realtime.config';
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClientGrpc } from '@nestjs/microservices';
@@ -23,6 +19,11 @@ import {
   NodeEnv,
   REALTIME_EVENTS,
   RequestContext,
+  AT_CAP_REASON,
+  AI_TRANSCRIPT_TURNS,
+  transcriptRole,
+  UNSPECIFIED_FRAME_STATUS,
+  type FrameAnswerStatus,
 } from '@synapsedesk/contracts';
 import type { ErrorResponse } from '../../common/interfaces/http-response.interface';
 import { wsRefusal } from '../../common/filters/ws-refusal';
@@ -39,9 +40,6 @@ import {
   AiStreamErrorPayloadDto,
 } from './dto/realtime-payload.dto';
 import { socketStore } from './socket-store';
-
-/** How much of the thread the answer is allowed to see. */
-const TRANSCRIPT_TURNS = 40;
 
 /**
  * The most frames Socket.IO may have queued for a socket before the stream is
@@ -254,7 +252,7 @@ export class AiStreamService implements OnModuleInit {
    *
    * **A stream this socket does not own is IGNORED**, not refused — the map is
    * per-socket, so an id belonging to somebody else simply is not in it. That is
-   * and the failure it prevents is one socket cancelling another
+   * and the failure it prevents is one socket canceling another
    * user's generation by guessing a uuid.
    */
   cancel(client: Socket, streamId: string): boolean {
@@ -343,10 +341,7 @@ export class AiStreamService implements OnModuleInit {
         // escalated itself.
         const ticket = await this.tickets.escalate(
           ticketId,
-          {
-            reason:
-              'Escalated automatically: the workspace is at its AI budget cap',
-          },
+          { reason: AT_CAP_REASON },
           context,
         );
 
@@ -513,7 +508,7 @@ export class AiStreamService implements OnModuleInit {
   ): Promise<Array<{ role: string; content: string }>> {
     const query: ListMessagesQueryDto = {
       page: 1,
-      limit: TRANSCRIPT_TURNS,
+      limit: AI_TRANSCRIPT_TURNS,
       sortBy: 'createdAt',
       // **NEWEST first, and it decides two things, not one.** `sortOrder` sets
       // WHICH rows page 1 holds as well as their order: page 1 ascending is the
@@ -528,7 +523,7 @@ export class AiStreamService implements OnModuleInit {
     // The opening question is the description, which isn't a message: it
     // leads the transcript, unless the thread has outgrown the window.
     const opening =
-      page.items.length < TRANSCRIPT_TURNS
+      page.items.length < AI_TRANSCRIPT_TURNS
         ? [
             {
               role: 'user',
@@ -560,7 +555,7 @@ export class AiStreamService implements OnModuleInit {
         // one caller's post-processing look like a query.
         .filter((item) => !item.excludedFromAiContext)
         .map((item) => ({
-          role: item.isAiGenerated || !item.senderId ? 'assistant' : 'user',
+          role: transcriptRole(item),
           content: item.content,
         })),
     ];

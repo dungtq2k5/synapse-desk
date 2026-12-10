@@ -441,6 +441,39 @@ describe('the ticket page', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('a save refused once the window has closed names the window the message had', async () => {
+      // A 3-minute window (the server's setting, never sent as a number),
+      // closing a moment after Edit opens.
+      const until = Date.now() + 300;
+      const mine = messageOf({
+        senderId: PRIYA.id,
+        sender: PRIYA,
+        content: 'Typo here.',
+        createdAt: new Date(until - 3 * 60_000).toISOString(),
+        editableUntil: new Date(until).toISOString(),
+      });
+      const { user } = setup({
+        messages: [mine],
+        routes: {
+          [`PATCH /api/v1/tickets/t1/messages/${mine.id}`]: fail(
+            403,
+            'This message can no longer be edited',
+          ),
+        },
+      });
+      await loaded();
+      const log = await screen.findByRole('log', { name: 'Conversation' });
+
+      await user.click(within(log).getByRole('button', { name: /Edit/ }));
+      // The window closes: the page's own timer hides Edit as it passes.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+      await user.click(screen.getByRole('button', { name: /^Save/ }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'You can only edit a message for 3 minutes after sending it.',
+      );
+    });
+
     describe('Delete on a file follows the server’s window', () => {
       const SOON = new Date(Date.now() + 10 * 60_000).toISOString();
       const FILE = {
@@ -727,7 +760,7 @@ describe('the ticket page', () => {
       socket.acks[CLIENT_EVENTS.messageSend] = () =>
         frame({ messageId: 'm-new', streamId: 's1', skippedAttachments: [] });
       socket.acks[CLIENT_EVENTS.aiStreamCancel] = () =>
-        frame({ cancelled: true });
+        frame({ canceled: true });
       await loaded();
 
       await user.type(screen.getByRole('textbox'), 'Where is my refund?');

@@ -8,6 +8,8 @@ import {
   NotificationResourceType,
   limitThresholdEventId,
   TICKET_PATTERNS,
+  ticketMessageGroupKey,
+  type AlertThreshold,
 } from '@synapsedesk/contracts';
 import {
   DevicePlatform as ProtoDevicePlatform,
@@ -47,7 +49,7 @@ describe('Push notifications (e2e)', () => {
 
   const ORG = '11111111-1111-4111-8111-111111111111';
   const USER = '22222222-2222-4222-8222-222222222222';
-  const AUDIENCE = 'organization.update';
+  const AUDIENCE = 'organization.update' as const;
 
   const RECIPIENT = {
     userId: USER,
@@ -70,7 +72,10 @@ describe('Push notifications (e2e)', () => {
     };
   };
 
-  const alert = (priority: NotificationPriority, threshold = 80) => ({
+  const alert = (
+    priority: NotificationPriority,
+    threshold: AlertThreshold = 80,
+  ) => ({
     organizationId: ORG,
     type: NOTIFICATION_TYPES.limitThreshold,
     audience: { kind: 'permission' as const, permission: AUDIENCE },
@@ -506,7 +511,7 @@ describe('Push notifications (e2e)', () => {
     // decision was made for was the one it did not reach. Both halves were
     // individually correct, which is why nothing was red.
     //
-    // **Behavioural rather than a scan.** Asserting that `pushFor`'s arms and
+    // **Behavioral rather than a scan.** Asserting that `pushFor`'s arms and
     // the consumer's priorities agree is two files' text matching, and is
     // satisfiable without either being right. This drives the real consumer.
     const consumer = fx.moduleRef.get(TicketNotificationConsumer);
@@ -561,5 +566,215 @@ describe('Push notifications (e2e)', () => {
     });
     expect(row.status).toBe(DeliveryStatus.FAILED);
     expect(row.errorLog).toContain('not configured');
+  });
+
+  // ------------------------------------------- a reply on the requester's phone
+
+  describe('15. a reply pushes to the requester only when an agent wrote it', () => {
+    const REQUESTER = USER;
+    const AGENT = '77777777-7777-4777-8777-777777777777';
+    const OTHER_AGENT = '88888888-8888-4888-8888-888888888888';
+    const TICKET_ID = '44444444-4444-4444-8444-444444444444';
+
+    const reply = (
+      overrides: Partial<
+        Parameters<TicketNotificationConsumer['messageCreated']>[0]
+      > = {},
+    ) =>
+      fx.moduleRef.get(TicketNotificationConsumer).messageCreated({
+        pattern: TICKET_PATTERNS.messageCreated,
+        organizationId: ORG,
+        ticketId: TICKET_ID,
+        ticketNumber: 1042,
+        occurredAt: new Date().toISOString(),
+        messageId: `msg-${Math.random()}`,
+        requesterId: REQUESTER,
+        assigneeId: AGENT,
+        senderId: AGENT,
+        isAiGenerated: false,
+        isInternalNote: false,
+        groupKey: ticketMessageGroupKey(TICKET_ID),
+        ...overrides,
+      });
+
+    /** Who the multicasts went to, by the token each person registered. */
+    const pushedTo = () =>
+      sendEachForMulticast.mock.calls.flatMap(([tokens]: [string[]]) => tokens);
+
+    beforeEach(async () => {
+      // Each id answers as itself, so a recipient is who the event named.
+      listUsersByIds.mockImplementation((_org: string, ids: string[]) =>
+        Promise.resolve(ids.map((userId) => ({ ...RECIPIENT, userId }))),
+      );
+      for (const [userId, token] of [
+        [REQUESTER, 'tok-requester'],
+        [AGENT, 'tok-agent'],
+        [OTHER_AGENT, 'tok-other-agent'],
+      ]) {
+        await devices.register({
+          userId,
+          organizationId: ORG,
+          token,
+          platform: DevicePlatform.ANDROID,
+          deviceName: userId,
+        });
+      }
+    });
+
+    it("an agent's public reply pushes to the requester, collapsed by the ticket", async () => {
+      await reply();
+
+      expect(pushedTo()).toEqual(['tok-requester']);
+      const [, message] = sendEachForMulticast.mock.calls[0];
+      expect(message.android).toEqual({
+        collapseKey: ticketMessageGroupKey(TICKET_ID),
+        notification: { tag: ticketMessageGroupKey(TICKET_ID) },
+      });
+      expect(message.data).toMatchObject({
+        notificationType: NOTIFICATION_TYPES.ticketMessageCreated,
+        resourceType: NotificationResourceType.TICKET,
+        resourceId: TICKET_ID,
+      });
+    });
+
+    it('an AI reply pushes to nobody (the requester still gets it in-app)', async () => {
+      await reply({ senderId: null, isAiGenerated: true });
+
+      expect(pushedTo()).toEqual([]);
+      const rows = await fx.prisma.notification.findMany();
+      expect(rows.map((row) => row.recipientId)).toEqual([REQUESTER]);
+    });
+
+    it('an internal note pushes to nobody', async () => {
+      await reply({ senderId: OTHER_AGENT, isInternalNote: true });
+
+      expect(pushedTo()).toEqual([]);
+    });
+
+    it("the requester's own message pushes to nobody", async () => {
+      await reply({ senderId: REQUESTER });
+
+      expect(pushedTo()).toEqual([]);
+    });
+
+    it('a requester who turned push off for replies gets none, and a SKIPPED row says why', async () => {
+      // Quiet hours on the push arm are row 7's (any HIGH type); this is the
+      // reply type's own switch.
+      await fx.prisma.notificationPreference.create({
+        data: {
+          userId: REQUESTER,
+          organizationId: ORG,
+          type: NOTIFICATION_TYPES.ticketMessageCreated,
+          channel: NotificationChannel.PUSH,
+          isEnabled: false,
+        },
+      });
+
+      await reply();
+
+      expect(pushedTo()).toEqual([]);
+      const skipped = await fx.prisma.notificationDelivery.findFirstOrThrow({
+        where: { channel: NotificationChannel.PUSH },
+      });
+      expect(skipped.status).toBe(DeliveryStatus.SKIPPED);
+      expect(skipped.skipReason).toBe(DeliverySkipReason.USER_PREFERENCE);
+    });
+
+    it('another agent on the ticket is never pushed', async () => {
+      // A reply from an agent who isn't the assignee: the assignee and the
+      // other agent are both on the agent side, and neither is pushed.
+      await reply({ senderId: OTHER_AGENT });
+
+      expect(pushedTo()).toEqual(['tok-requester']);
+    });
+
+    describe('a reply that joins an unread notification still pushes', () => {
+      // The requester asks, the AI answers (an unread in-app notification),
+      // they close the app, and an agent replies: the reply joins that
+      // notification's group rather than starting one, and must still push.
+      const delivery = async (notificationId: string) =>
+        fx.prisma.notificationDelivery.findUniqueOrThrow({
+          where: {
+            notificationId_channel: {
+              notificationId,
+              channel: NotificationChannel.PUSH,
+            },
+          },
+        });
+
+      beforeEach(() => {
+        sendEachForMulticast.mockResolvedValue(fcmResult([true]));
+      });
+
+      it("the AI answers, then an agent's reply joins it: one push, tagged with the ticket", async () => {
+        await reply({ senderId: null, isAiGenerated: true });
+        await reply();
+
+        expect(pushedTo()).toEqual(['tok-requester']);
+        const [, message] = sendEachForMulticast.mock.calls[0];
+        expect(message.android.notification.tag).toBe(
+          ticketMessageGroupKey(TICKET_ID),
+        );
+        // One feed row, which the reply joined.
+        const [row] = await fx.prisma.notification.findMany();
+        expect(row.groupCount).toBe(2);
+        expect((await delivery(row.id)).status).toBe(DeliveryStatus.SENT);
+      });
+
+      it('a second agent reply pushes again, with the same tag', async () => {
+        await reply({ senderId: null, isAiGenerated: true });
+        await reply();
+        await reply();
+
+        expect(pushedTo()).toEqual(['tok-requester', 'tok-requester']);
+        const tags = sendEachForMulticast.mock.calls.map(
+          ([, message]: [
+            string[],
+            { android: { notification: { tag: string } } },
+          ]) => message.android.notification.tag,
+        );
+        expect(new Set(tags)).toEqual(
+          new Set([ticketMessageGroupKey(TICKET_ID)]),
+        );
+        const [row] = await fx.prisma.notification.findMany();
+        expect((await delivery(row.id)).attempts).toBe(2);
+      });
+
+      it("an AI reply joining an agent reply's notification pushes nothing", async () => {
+        await reply();
+        await reply({ senderId: null, isAiGenerated: true });
+
+        expect(pushedTo()).toEqual(['tok-requester']);
+      });
+
+      it('with push off for replies, a joining reply pushes nothing, and its SKIPPED row is on the joined notification', async () => {
+        await reply({ senderId: null, isAiGenerated: true });
+        await fx.prisma.notificationPreference.create({
+          data: {
+            userId: REQUESTER,
+            organizationId: ORG,
+            type: NOTIFICATION_TYPES.ticketMessageCreated,
+            channel: NotificationChannel.PUSH,
+            isEnabled: false,
+          },
+        });
+
+        await reply();
+
+        expect(pushedTo()).toEqual([]);
+        const [row] = await fx.prisma.notification.findMany();
+        const skipped = await delivery(row.id);
+        expect(skipped.status).toBe(DeliveryStatus.SKIPPED);
+        expect(skipped.skipReason).toBe(DeliverySkipReason.USER_PREFERENCE);
+      });
+
+      it('the same joining reply redelivered pushes once', async () => {
+        await reply({ senderId: null, isAiGenerated: true });
+        await reply({ messageId: 'msg-redelivered' });
+        await reply({ messageId: 'msg-redelivered' });
+
+        expect(pushedTo()).toEqual(['tok-requester']);
+      });
+    });
   });
 });

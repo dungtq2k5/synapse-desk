@@ -18,6 +18,7 @@ import {
   QDRANT_PAYLOAD_FIELDS,
   SupersededReason,
   quotaCounterKey,
+  asDocumentFileType,
 } from '@synapsedesk/contracts';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -139,7 +140,7 @@ describe('The ingestion pipeline (e2e)', () => {
       documentId: document.id,
       ingestionJobId: job.id,
       objectPath: document.fileUrl,
-      fileType: document.fileType,
+      fileType: asDocumentFileType(document.fileType),
     };
   };
 
@@ -749,9 +750,9 @@ describe('The ingestion pipeline (e2e)', () => {
     /**
      * Under `MIN_PAGE_CHARACTERS` (32), so the parser sends it to OCR.
      *
-     * A TEXT page rather than a rasterised one, and deliberately: what is under
+     * A TEXT page rather than a rasterized one, and deliberately: what is under
      * test is the reason a page carries out of `ocrThinPages`, and `thin` is
-     * decided on character count alone. Fifty rasterised pages would spend
+     * decided on character count alone. Fifty rasterized pages would spend
      * minutes proving the same thing about the same code path.
      */
     const SHORT_PAGE = 'Figure 1.';
@@ -827,7 +828,7 @@ describe('The ingestion pipeline (e2e)', () => {
       // rewording. OCR ran and got nothing usable — which really is most often
       // the wrong language, and really is something the uploader can fix.
       const ocr = fx.moduleRef.get(OcrService);
-      faults.replace(ocr, 'recognisePage', () =>
+      faults.replace(ocr, 'recognizePage', () =>
         Promise.resolve({ ok: false, reason: 'no_text' } as never),
       );
       downloadObject.mockResolvedValue(
@@ -876,9 +877,9 @@ describe('The ingestion pipeline (e2e)', () => {
       );
     });
 
-    it('5. **three causes at once are PARTITIONED, not labelled**', async () => {
+    it('5. **three causes at once are PARTITIONED, not labeled**', async () => {
       // The failure this exists to prevent: one `binary_missing` page
-      // relabelling every other gap in the document as a server fault, so the
+      // relabeling every other gap in the document as a server fault, so the
       // page that really is in the wrong language never gets that advice.
       //
       // Page 1 indexes. Page 2 clears the parser's floor and dies at the
@@ -937,7 +938,7 @@ describe('The ingestion pipeline (e2e)', () => {
       // pages past the cap would cost nothing here except telling a tenant with
       // a perfectly working deployment to go and contact an administrator.
       const ocr = fx.moduleRef.get(OcrService);
-      faults.replace(ocr, 'recognisePage', () =>
+      faults.replace(ocr, 'recognizePage', () =>
         Promise.resolve({ ok: false, reason: 'no_text' } as never),
       );
       downloadObject.mockResolvedValue(
@@ -960,7 +961,7 @@ describe('The ingestion pipeline (e2e)', () => {
 
     it('8. **the refusal costs ONE attempt, not three**', async () => {
       // Returned, not thrown. `attempts: 3` on a deterministic failure re-parses
-      // and re-rasterises every image page twice more to reach a conclusion
+      // and re-rasterizes every image page twice more to reach a conclusion
       // that cannot change — and installing tesseract is a deploy, which
       // replaces the process this probe is memoised in anyway.
       withoutOcr();
@@ -2170,7 +2171,7 @@ describe('The ingestion pipeline (e2e)', () => {
       expect((await jobOf(rerun)).status).toBe(IngestionJobStatus.FAILED);
     });
 
-    it('**a replace cancelled mid-embedding leaves the old version and no staged data**', async () => {
+    it('**a replace canceled mid-embedding leaves the old version and no staged data**', async () => {
       const old = await indexed();
       downloadObject.mockResolvedValue(variant(2, 'Revised'));
       const hold = holdEmbedder();
@@ -2189,7 +2190,7 @@ describe('The ingestion pipeline (e2e)', () => {
       await expect(statusOf(old.data)).resolves.toBe(DocumentStatus.INDEXED);
     });
 
-    it('**a cancelled run leaves the staged version to a successor that can still run**', async () => {
+    it('**a canceled run leaves the staged version to a successor that can still run**', async () => {
       // The successor builds from the same staged rows; purging under it
       // would leave it swapping in half a document.
       const old = await indexed();
@@ -2291,9 +2292,10 @@ describe('The ingestion pipeline (e2e)', () => {
       const config = fx.moduleRef.get(ConfigService);
       const local = new QdrantService(
         {
-          getOrThrow: (key: string) => config.getOrThrow<string>(key),
-          get: (key: string) =>
-            key === 'AI_EMBEDDING_PROVIDER' ? 'ollama' : config.get(key),
+          getOrThrow: (key: string) =>
+            key === 'AI_EMBEDDING_PROVIDER'
+              ? 'ollama'
+              : config.getOrThrow<string>(key),
         } as unknown as ConfigService,
         {
           unscoped: () => ({

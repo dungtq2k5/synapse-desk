@@ -53,13 +53,13 @@ export function SceneLoader({
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     if (!deviceCanRun()) return;
     void loaded().then(() => {
-      if (!cancelled) setMounted(true);
+      if (!canceled) setMounted(true);
     });
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, []);
 
@@ -68,10 +68,10 @@ export function SceneLoader({
     const section = document.getElementById(hero);
     if (!mounted || !element || !section) return;
     let stop: (() => void) | undefined;
-    let cancelled = false;
+    let canceled = false;
     import('./scene')
       .then(({ startScene }) => {
-        if (cancelled) return;
+        if (canceled) return;
         stop = startScene(element, {
           hero: section,
           onReady: () => setLive(true),
@@ -86,7 +86,7 @@ export function SceneLoader({
         setMounted(false);
       });
     return () => {
-      cancelled = true;
+      canceled = true;
       stop?.();
     };
   }, [mounted, hero]);

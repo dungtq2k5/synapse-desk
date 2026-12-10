@@ -652,6 +652,37 @@ describe('Platform (e2e)', () => {
   // ------------------------------------------------------------------ quotas
 
   describe('updateOrganization / resetBillingCycle', () => {
+    it('a slug with a doubled hyphen is rejected', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+
+      await expectRpc(
+        platform.updateOrganization(
+          { organizationId: t.org.id, slug: 'acme--corp' },
+          ctx,
+        ),
+        status.INVALID_ARGUMENT,
+      );
+    });
+
+    it('**an organization whose stored slug breaks the rule can still be edited when the slug is not in the request**', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+      const legacy = `legacy--${t.org.id.slice(0, 8)}`;
+      await fx.prisma.organization.update({
+        where: { id: t.org.id },
+        data: { slug: legacy },
+      });
+
+      const result = await platform.updateOrganization(
+        { organizationId: t.org.id, maxAgentSeats: 100 },
+        ctx,
+      );
+
+      expect([
+        result.organization!.maxAgentSeats,
+        result.organization!.slug,
+      ]).toEqual([100, legacy]);
+    });
+
     it('the platform CAN change quotas — the thing the tenant endpoint may not', async () => {
       const t = await seedTenantWithUser(fx.prisma, {
         organization: { maxAgentSeats: 10 },

@@ -29,10 +29,11 @@ import {
   periods as periodsOf,
   periodTitle,
   percent,
-  PURPOSE_WORDS,
+  purposeWords,
   valuesFor,
 } from '@/lib/analytics';
 import { aiMoney } from '@/lib/billing';
+import { tierWords } from '@/lib/tier';
 import { cn } from '@/lib/utils';
 import { BarList, ChartCard, TimeChart } from './charts';
 import { AnalyticsFrame, DataThrough, useAnalyticsFilters } from './frame';
@@ -159,7 +160,7 @@ export function AiUsageView() {
           slices={[...data.byPurpose].sort(
             (a, b) => b.costMicros - a.costMicros,
           )}
-          name={(slice) => PURPOSE_WORDS[slice.purpose] ?? slice.purpose}
+          name={(slice) => purposeWords(slice.purpose)}
         />
         <FullTable
           title="By model"
@@ -205,7 +206,7 @@ function Allowance({
     spent === null || data.monthlyBudgetMicros === 0
       ? null
       : Math.round((spent / data.monthlyBudgetMicros) * 100);
-  const tier = data.aiModelTier === 'QUALITY' ? 'Quality' : 'Fast';
+  const tier = tierWords(data.aiModelTier);
   return (
     <section
       aria-labelledby="allowance-title"
@@ -354,7 +355,7 @@ function Purposes({ data }: { data: AiUsageResponseDto }) {
           'Failure rate',
         ],
         rows: slices.map((slice) => [
-          PURPOSE_WORDS[slice.purpose] ?? slice.purpose,
+          purposeWords(slice.purpose),
           count(slice.generations),
           tokens(slice.promptTokens + slice.completionTokens),
           aiMoney(slice.costMicros),
@@ -365,7 +366,7 @@ function Purposes({ data }: { data: AiUsageResponseDto }) {
     >
       <BarList
         rows={slices.map((slice) => ({
-          label: PURPOSE_WORDS[slice.purpose] ?? slice.purpose,
+          label: purposeWords(slice.purpose),
           value: slice.costMicros,
           text: aiMoney(slice.costMicros),
         }))}
@@ -380,7 +381,7 @@ function tierSentence(data: AiUsageResponseDto): string | undefined {
     (slice) => slice.purpose === 'CHAT_ANSWER',
   )?.modelName;
   if (!writer) return undefined;
-  const tier = data.aiModelTier === 'QUALITY' ? 'Quality' : 'Fast';
+  const tier = tierWords(data.aiModelTier);
   return `${tier} tier: ${writer} writes answers, drafts, reviews and summaries; the cheaper models do the rest.`;
 }
 

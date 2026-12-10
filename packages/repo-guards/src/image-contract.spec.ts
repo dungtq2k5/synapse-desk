@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
-import { join } from 'node:path';
+import { join, matchesGlob } from 'node:path';
 import { stripComments } from '@synapsedesk/testing/strip-comments';
 import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
 
@@ -25,6 +25,33 @@ describe('the image contract (static half)', () => {
 
   const read = (repoRelative: string): string =>
     readFileSync(join(REPO_ROOT, repoRelative), 'utf8');
+
+  /**
+   * Whether `.dockerignore` keeps `path` out of a build context, read the way
+   * Docker reads it: the last matching rule wins, a `!` rule lets a path back
+   * in, and a rule that matches a folder covers everything under it.
+   *
+   * @example dockerignored('apps/web/node_modules/next/package.json') // true
+   */
+  const dockerignored = (path: string): boolean => {
+    const rules = read('.dockerignore')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !line.startsWith('#'))
+      .map((line) => ({
+        negated: line.startsWith('!'),
+        pattern: line.replace(/^!/, '').replace(/^\//, '').replace(/\/$/, ''),
+      }));
+    const parts = path.split('/');
+    const selfAndParents = parts.map((_, n) => parts.slice(0, n + 1).join('/'));
+    let excluded = false;
+    for (const rule of rules) {
+      if (selfAndParents.some((p) => matchesGlob(p, rule.pattern))) {
+        excluded = !rule.negated;
+      }
+    }
+    return excluded;
+  };
 
   // ----------------------------------------------------- phantom dependencies
 
@@ -88,13 +115,13 @@ describe('the image contract (static half)', () => {
       for (const pattern of IMPORT_PATTERNS) {
         for (const match of stripped.matchAll(pattern)) {
           const spec = match[1];
-          // `@/` is a client app's own `src/`, by its tsconfig `paths`.
-          if (
-            spec.startsWith('.') ||
-            spec.startsWith('@/') ||
-            spec.startsWith('@synapsedesk/')
-          )
-            continue;
+          // `@/` is a client app's own `src/`, by its tsconfig `paths`. A
+          // workspace package (`@synapsedesk/…`) is checked like any other:
+          // `turbo prune` keeps only the ones a manifest declares, so an
+          // undeclared one is absent from the image's build (the web's
+          // `@synapsedesk/testing/upload`, mapped by a tsconfig path, failed
+          // CI exactly so).
+          if (spec.startsWith('.') || spec.startsWith('@/')) continue;
 
           const pkg = packageOf(spec);
           if (!BUILTIN.has(pkg) && !BUILTIN.has(spec)) found.add(pkg);
@@ -102,6 +129,17 @@ describe('the image contract (static half)', () => {
       }
 
       return found;
+    };
+
+    /**
+     * Files a workspace's image build does not compile, by its build
+     * tsconfig: the web's `next build` reads `tsconfig.build.json`, which
+     * leaves out the specs and their helpers (row "the web's image build
+     * compiles no spec" holds that), so their test-only imports never reach
+     * the pruned image.
+     */
+    const NOT_BUILT: Readonly<Record<string, RegExp>> = {
+      'apps/web': /^apps\/web\/src\/(?:.*\.spec\.tsx?|test\/.*)$/,
     };
 
     /**
@@ -116,12 +154,15 @@ describe('the image contract (static half)', () => {
     };
 
     /**
-     * Browser-safe packages, which import no package outside the repository at
-     * all: for them the floor below is inverted — any external import fails.
+     * Packages that import no package outside the repository at all: the
+     * browser-safe ones, and `design-tokens`, which is JSON with no source.
+     * For them the floor below is inverted — any external import fails.
      */
     const IMPORTS_NOTHING_EXTERNAL: ReadonlySet<string> = new Set([
+      'packages/client-logic',
       'packages/contracts',
       'packages/core',
+      'packages/design-tokens',
     ]);
 
     const workspaces = (): string[] =>
@@ -141,6 +182,7 @@ describe('the image contract (static half)', () => {
 
     it.each(workspaces())('%s', (workspace) => {
       const manifest = JSON.parse(read(`${workspace}/package.json`)) as {
+        name?: string;
         dependencies?: Record<string, string>;
         devDependencies?: Record<string, string>;
         peerDependencies?: Record<string, string>;
@@ -149,6 +191,7 @@ describe('the image contract (static half)', () => {
         ...Object.keys(manifest.dependencies ?? {}),
         ...Object.keys(manifest.devDependencies ?? {}),
         ...Object.keys(manifest.peerDependencies ?? {}),
+        ...(manifest.name ? [manifest.name] : []),
       ]);
 
       // DIRECTORY pathspecs, filtered in JS. The exact rule, measured: in a
@@ -165,7 +208,9 @@ describe('the image contract (static half)', () => {
       const sources = [
         ...repoFiles(`${workspace}/src`),
         ...repoFiles(`${workspace}/test`),
-      ].filter((file) => /\.tsx?$/.test(file));
+      ].filter(
+        (file) => /\.tsx?$/.test(file) && !NOT_BUILT[workspace]?.test(file),
+      );
 
       const used = new Map<string, string>();
       for (const { path: file, text } of readListed(sources)) {
@@ -178,11 +223,14 @@ describe('the image contract (static half)', () => {
       // imports means the import regex broke, not that the package is
       // self-sufficient — every server workspace imports at least Nest.
       if (IMPORTS_NOTHING_EXTERNAL.has(workspace)) {
-        expect([...used.keys()]).toEqual([]);
-        return;
+        // Nothing from outside the repository; its workspace packages are
+        // still declared (checked below).
+        expect(
+          [...used.keys()].filter((pkg) => !pkg.startsWith('@synapsedesk/')),
+        ).toEqual([]);
+      } else {
+        expect(used.size).toBeGreaterThanOrEqual(1);
       }
-      expect(used.size).toBeGreaterThanOrEqual(1);
-
       const phantom = [...used.entries()]
         .filter(([pkg]) => !declared.has(pkg))
         .map(([pkg, file]) => `${pkg} (first: ${file})`);
@@ -190,6 +238,32 @@ describe('the image contract (static half)', () => {
       expect(phantom).toEqual([]);
     });
   });
+
+  it("**the web's image build compiles no spec**, so a test-only import never reaches it", () => {
+    // `next build` names its tsconfig; what that program holds is asked of
+    // `tsc` itself, not read off the config's text.
+    expect(read('apps/web/next.config.ts')).toMatch(
+      /typescript:\s*\{\s*tsconfigPath:\s*'tsconfig\.build\.json'\s*\}/,
+    );
+    const program = execFileSync(
+      join(REPO_ROOT, 'node_modules/.bin/tsc'),
+      ['-p', 'apps/web/tsconfig.build.json', '--listFilesOnly'],
+      { cwd: REPO_ROOT, encoding: 'utf8' },
+    )
+      .split('\n')
+      .filter(Boolean);
+
+    expect(program.some((file) => file.includes('/apps/web/src/app/'))).toBe(
+      true,
+    );
+    expect(
+      program.filter((file) =>
+        /\/apps\/web\/src\/(?:.*\.spec\.tsx?|test\/)|\/packages\/testing\//.test(
+          file,
+        ),
+      ),
+    ).toEqual([]);
+  }, 120_000);
 
   // ------------------------------------------------- types are dev-only
 
@@ -713,5 +787,126 @@ describe('the image contract (static half)', () => {
       ignored = false;
     }
     expect(ignored).toBe(true);
+  });
+
+  it('the demo’s real settings stay out of git and out of every build context', () => {
+    // `deploy/demo/` holds each service's real env file and the tunnel's
+    // credential beside their tracked examples. Gitignore keeps them out of
+    // the repository; only `.dockerignore` keeps them out of a build context,
+    // whose `COPY . .` layer is extractable. Named whole, so a new secret file
+    // there is covered without a new line.
+    const dockerignored = read('.dockerignore')
+      .split('\n')
+      .map((line) => line.trim());
+    expect(dockerignored).toContain('deploy');
+
+    const gitignored = (path: string) => {
+      try {
+        execFileSync('git', ['check-ignore', '-q', '--no-index', path], {
+          cwd: REPO_ROOT,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(
+      [
+        'deploy/demo/env/api-gateway.env',
+        'deploy/demo/env/tools.env',
+        'deploy/demo/cloudflared/config.yaml',
+        'deploy/demo/cloudflared/tunnel.json',
+        'deploy/demo/env/api-gateway.env.example',
+        'deploy/demo/cloudflared.example.yaml',
+      ].map((path) => [path, gitignored(path)]),
+    ).toEqual([
+      ['deploy/demo/env/api-gateway.env', true],
+      ['deploy/demo/env/tools.env', true],
+      ['deploy/demo/cloudflared/config.yaml', true],
+      ['deploy/demo/cloudflared/tunnel.json', true],
+      // The examples stay tracked.
+      ['deploy/demo/env/api-gateway.env.example', false],
+      ['deploy/demo/cloudflared.example.yaml', false],
+    ]);
+  });
+
+  it('every app without an image stays out of the build context, and the web’s own output with it', () => {
+    // An app with no `docker/<name>.Dockerfile` (the mobile app) is in no
+    // image, but the Node build's first stage is `COPY . .`: left in the
+    // context, its edits would rebuild every image, and its native build and
+    // gitignored config would be uploaded with it. A `!apps/web` placed below
+    // the `node_modules` rules would let the web's own output back in.
+    const apps = repoFiles('apps/*/package.json').map(
+      (file) => file.split('/')[1],
+    );
+    // The corpus is real: the web has an image, the mobile app doesn't.
+    expect(apps).toEqual(expect.arrayContaining(['mobile', 'web']));
+
+    const imaged = (app: string) =>
+      existsSync(join(REPO_ROOT, `docker/${app}.Dockerfile`));
+    expect(
+      apps.map((app) => [
+        app,
+        imaged(app),
+        dockerignored(`apps/${app}/package.json`),
+      ]),
+    ).toEqual(apps.map((app) => [app, imaged(app), !imaged(app)]));
+
+    // And what an imaged app's folder must still keep out.
+    expect(
+      [
+        'apps/web/node_modules/next/package.json',
+        'apps/web/.env',
+        'apps/web/.env.local',
+        'apps/web/.next/BUILD_ID',
+        'apps/web/.swc/plugins/cache',
+        'apps/web/src/app/layout.tsx',
+      ].map((path) => [path, dockerignored(path)]),
+    ).toEqual([
+      ['apps/web/node_modules/next/package.json', true],
+      ['apps/web/.env', true],
+      ['apps/web/.env.local', true],
+      ['apps/web/.next/BUILD_ID', true],
+      ['apps/web/.swc/plugins/cache', true],
+      ['apps/web/src/app/layout.tsx', false],
+    ]);
+  });
+
+  it('the root scripts a Dockerfile runs name no file the build context leaves out', () => {
+    // `RUN npm run typecheck:root` once grew a `tsc -p test/load/k6/…`: a
+    // file that exists on disk, and in CI, but `/test` is dockerignored, so
+    // every Node image failed to build. Each `npm run` a Dockerfile runs is
+    // followed through the scripts it calls, and every tracked file they name
+    // must be in the context.
+    const scripts = (
+      JSON.parse(read('package.json')) as { scripts: Record<string, string> }
+    ).scripts;
+    const tracked = new Set(repoFiles());
+    const ran = new Set<string>();
+    const follow = (name: string): void => {
+      if (ran.has(name) || !(name in scripts)) return;
+      ran.add(name);
+      for (const [, next] of scripts[name].matchAll(/npm run ([\w:-]+)/g)) {
+        follow(next);
+      }
+    };
+    for (const dockerfile of repoFiles('docker/*.Dockerfile')) {
+      for (const [, name] of read(dockerfile).matchAll(
+        /^RUN npm run ([\w:-]+)/gm,
+      )) {
+        follow(name);
+      }
+    }
+    // The pattern fires: the Node image's typecheck is among them.
+    expect([...ran]).toContain('typecheck:root');
+
+    const named = [...ran].flatMap((name) =>
+      scripts[name]
+        .split(/\s+/)
+        .map((token) => token.replace(/^\.\//, ''))
+        .filter((token) => tracked.has(token))
+        .map((file) => ({ script: name, file })),
+    );
+    expect(named.filter(({ file }) => dockerignored(file))).toEqual([]);
   });
 });

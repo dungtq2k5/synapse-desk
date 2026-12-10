@@ -12,6 +12,12 @@ import {
   XIcon,
   type LucideProps,
 } from 'lucide-react';
+import type {
+  ExportStatus as ExportStatusValue,
+  InvitationStatus as InvitationStatusValue,
+  OrgStatus,
+  WebhookDeliveryStatus,
+} from '@synapsedesk/contracts';
 import { Spinner } from '@/components/ui/spinner';
 import type { ComponentType, ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -54,7 +60,11 @@ export function Status({
 }
 
 /** The organization's lifecycle status. */
-export function OrganizationStatus({ status }: { status: string | null }) {
+export function OrganizationStatus({
+  status,
+}: {
+  status: `${OrgStatus}` | null;
+}) {
   switch (status) {
     case 'ACTIVE':
       return (
@@ -93,7 +103,7 @@ export function PersonStatus({
 }: {
   deleted: boolean;
   locked: boolean;
-  /** "21 Oct", when the lock ends on its own. */
+  /** "Oct 21", when the lock ends on its own. */
   lockedUntil: string | null;
 }) {
   if (deleted) {
@@ -156,7 +166,11 @@ export function SystemBadge() {
 }
 
 /** An invitation's status. */
-export function InvitationStatus({ status }: { status: string | null }) {
+export function InvitationStatus({
+  status,
+}: {
+  status: `${InvitationStatusValue}` | null;
+}) {
   switch (status) {
     case 'ACCEPTED':
       return (
@@ -214,7 +228,11 @@ export function EndpointStatus({
 }
 
 /** A webhook delivery's status. */
-export function DeliveryStatus({ status }: { status: string | null }) {
+export function DeliveryStatus({
+  status,
+}: {
+  status: `${WebhookDeliveryStatus}` | null;
+}) {
   switch (status) {
     case 'DELIVERED':
       return (
@@ -240,7 +258,11 @@ export function DeliveryStatus({ status }: { status: string | null }) {
 }
 
 /** An export's status. */
-export function ExportStatus({ status }: { status: string | null }) {
+export function ExportStatus({
+  status,
+}: {
+  status: `${ExportStatusValue}` | null;
+}) {
   switch (status) {
     case 'READY':
       return (

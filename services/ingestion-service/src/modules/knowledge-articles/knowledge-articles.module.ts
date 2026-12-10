@@ -3,7 +3,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { KnowledgeArticlesService } from './knowledge-articles.service';
 
 /**
- * The end-user help centre.
+ * The end-user help center.
  *
  * Provides {@link KnowledgeArticlesService} only. The RPCs are declared on
  * `DocumentService`, so `DocumentsGrpcController` is their transport adapter.

@@ -12,6 +12,7 @@ import {
   NEGATIVE_FEEDBACK_MIN_DOWNVOTES,
   UNCITED_MIN_RETRIEVALS,
   systemContext,
+  dateText,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import type { CitedDocumentFeedback } from '@synapsedesk/grpc-proto';
@@ -25,14 +26,9 @@ function daysAgo(days: number): Date {
   return new Date(Date.now() - days * DAY_MS);
 }
 
-/** A date as a flag's sentence names it: "September 12, 2025". */
+/** A date as a flag's sentence names it: "Sep 12, 2025". */
 function longDate(date: Date): string {
-  return date.toLocaleDateString('en-US', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+  return dateText(date, 'UTC');
 }
 
 /**
@@ -368,7 +364,7 @@ export class DocumentFlagWriter {
    *
    * **Resolved, never deleted.** `FIXED` suppresses nothing, so if the same
    * condition returns on a later run `raise()` raises it again — which is the
-   * behaviour wanted, and the reason deleting the row would be wrong.
+   * behavior wanted, and the reason deleting the row would be wrong.
    *
    * @param relatedDocumentId for `CONFLICTING`, the pair's other document;
    *   absent, every open flag of the type on the document.
@@ -442,7 +438,7 @@ export class DocumentFlagWriter {
   }
 
   /**
-   * Raises flags that are not already open, and honours a recent dismissal.
+   * Raises flags that are not already open, and honors a recent dismissal.
    *
    * A human dismissing a flag is a decision, and a job that re-raised it on the
    * next run would be arguing with them once a day until they stopped reading
@@ -462,7 +458,7 @@ export class DocumentFlagWriter {
    * duplicates the row, and a dismissed flag comes back.
    *
    * One implementation rather than a second copy, because the policy is an
-   * argued decision about human behaviour and a copy is where the argument
+   * argued decision about human behavior and a copy is where the argument
    * gets lost — the next writer would follow whichever version they read first.
    */
   async raise(

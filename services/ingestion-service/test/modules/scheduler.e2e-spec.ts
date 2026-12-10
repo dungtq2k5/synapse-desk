@@ -17,11 +17,11 @@ import {
   AuditPublisher,
   JobHealthService,
   JobRunRecorder,
+  SchedulerRegistrar,
 } from '@synapsedesk/nest-common';
 import { packRequestContext } from '@synapsedesk/grpc-proto';
 import { E2eFixture, bootstrapE2eTest } from '../utils';
 import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
-import { SchedulerRegistrar } from '../../src/modules/scheduler/scheduler.registrar';
 import { ChunkUsageProjection } from '../../src/modules/scheduled/chunk-usage.projection';
 import { DiscardedDraftSweep } from '../../src/modules/scheduled/discarded-draft.sweep';
 import { DocumentFlagWriter } from '../../src/modules/scheduled/document-flag-writer';
@@ -468,7 +468,7 @@ describe('The scheduler (e2e)', () => {
       // bought was BullMQ recording SUCCESS for work nobody did.
       //
       // That is how the shared queue lost runs silently: every service received
-      // its neighbours' jobs, ignored them, and completed them.
+      // its neighbors' jobs, ignored them, and completed them.
       const projection = jest.spyOn(
         fx.moduleRef.get(ChunkUsageProjection),
         'project',
@@ -489,7 +489,7 @@ describe('The scheduler (e2e)', () => {
    * bindings are three chances to wire the wrong one — a mistake that would
    * compile, because every delegate satisfies the interface structurally.
    *
-   * The shared behaviour is covered once, against a fake store, in
+   * The shared behavior is covered once, against a fake store, in
    * `packages/nest-common/src/utils/job-runs.spec.ts`. What is left to check here is
    * only what is local: that a run recorded through the injected recorder lands
    * in this service's own database, in the same failure domain as the work.
@@ -498,10 +498,10 @@ describe('The scheduler (e2e)', () => {
     it('13. a tracked run writes a row readable through this service’s Prisma', async () => {
       const recorder = fx.moduleRef.get(JobRunRecorder);
 
-      await recorder.track('binding-probe', () => Promise.resolve(null));
+      await recorder.track('invitations-expiry', () => Promise.resolve(null));
 
       const row = await fx.prisma.jobRun.findUniqueOrThrow({
-        where: { jobName: 'binding-probe' },
+        where: { jobName: 'invitations-expiry' },
       });
       expect(row.lastSucceededAt).not.toBeNull();
     });
@@ -513,10 +513,10 @@ describe('The scheduler (e2e)', () => {
       const recorder = fx.moduleRef.get(JobRunRecorder);
       const health = fx.moduleRef.get(JobHealthService);
 
-      await recorder.track('binding-probe', () => Promise.resolve(null));
+      await recorder.track('invitations-expiry', () => Promise.resolve(null));
 
       expect((await health.list()).map((row) => row.jobName)).toContain(
-        'binding-probe',
+        'invitations-expiry',
       );
     });
   });

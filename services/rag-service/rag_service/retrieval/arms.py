@@ -74,7 +74,7 @@ async def semantic_arm(
             vector_point_id=str(point.id),
             chunk_id=str((point.payload or {}).get("chunk_id", "")),
             document_id=str((point.payload or {}).get("document_id", "")),
-            # No conversion, unlike its neighbours: `ScoredPoint.score` is
+            # No conversion, unlike its neighbors: `ScoredPoint.score` is
             # declared `float`, where `point.id` is genuinely `int | str` and
             # payload values are `Any`. The `str()` calls above are load-bearing
             # and this one was not.

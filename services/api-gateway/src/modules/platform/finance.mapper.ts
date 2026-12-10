@@ -9,6 +9,12 @@ import type {
   FinanceRevenueResponseDto,
   FinanceSnapshotResponseDto,
 } from './dto/rest/finance-response.dto';
+import {
+  asMember,
+  RevenueUnavailableReason,
+  REVENUE_EXCLUSIONS,
+  toOrgStatusCounts,
+} from '@synapsedesk/contracts';
 
 /**
  * `FinanceSnapshotResponse` off the wire into its REST DTO.
@@ -27,7 +33,7 @@ export function toFinanceSnapshotResponseDto(
   return {
     tenants: {
       total: response.tenants?.total ?? 0,
-      byStatus: response.tenants?.byStatus ?? {},
+      byStatus: toOrgStatusCounts(response.tenants?.byStatus ?? {}),
     },
     plans: response.plans.map((plan) => ({
       planId: plan.planId,
@@ -62,7 +68,14 @@ function toFinanceRevenueResponseDto(
 ): FinanceRevenueResponseDto {
   return {
     available: revenue?.available ?? false,
-    unavailableReason: revenue?.unavailableReason ?? null,
+    // `''` on the wire is no reason: the number is available.
+    unavailableReason: revenue?.unavailableReason
+      ? asMember(
+          Object.values(RevenueUnavailableReason),
+          revenue.unavailableReason,
+          'revenue unavailable reason',
+        )
+      : null,
     estimatedMrr: revenue?.estimatedMrr ?? null,
     currency: revenue?.currency ?? null,
     activeSubscriptions: revenue?.activeSubscriptions ?? null,
@@ -71,7 +84,9 @@ function toFinanceRevenueResponseDto(
     // client renders beside the section heading must not disappear in the
     // branch where the number is missing, or it teaches the reader it is
     // optional.
-    excludes: revenue?.excludes ?? [],
+    excludes: (revenue?.excludes ?? []).map((exclusion) =>
+      asMember(REVENUE_EXCLUSIONS, exclusion, 'revenue exclusion'),
+    ),
   };
 }
 

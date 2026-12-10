@@ -44,15 +44,19 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useViewer } from '@/hooks/use-viewer';
-import { relativeTime } from '@/lib/format';
-import { minutesFrom } from '@/lib/sign-in';
-import { titleFrom } from '@/lib/tickets';
+import {
+  relativeTime,
+  titleFrom,
+  minutesFrom,
+} from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { ALLOWED_ATTACHMENT_MIME_TYPES } from '@synapsedesk/contracts';
+import {
+  ALLOWED_ATTACHMENT_MIME_TYPES,
+  MAX_MESSAGE_CONTENT_LENGTH,
+} from '@synapsedesk/contracts';
 import { PageColumn } from '@/components/shell/page-column';
 
-const MESSAGE_MAX = 20_000;
 /** Where Knowledge leaves a question for "Ask as a conversation". */
 const HANDOFF = 'synapsedesk.ask';
 
@@ -216,7 +220,7 @@ export function AskView() {
             }
             aria-invalid={tooShort || undefined}
             placeholder="Ask a question…"
-            maxLength={MESSAGE_MAX}
+            maxLength={MAX_MESSAGE_CONTENT_LENGTH}
             rows={4}
             value={question}
             readOnly={busy}

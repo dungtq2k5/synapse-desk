@@ -45,12 +45,12 @@ All conversation threads—whether between a customer/employee and the AI assist
 
 When the AI generates an answer, it must provide accurate, clickable citations (e.g., *"Source: 2026 Employee Handbook, Page 4, Paragraph 2"*). PostgreSQL handles metadata queries, join operations, and foreign key integrity far better than a vector database.
 
-### **1.5 Purpose of `device_sessions` & Security Features**
+### **1.5 Purpose of `device_sessions`, `trusted_devices` & Security Features**
 
-The **`device_sessions`** entity serves two distinct security purposes:
+Two entities serve two distinct security purposes, each with its own lifetime:
 
 1. **Active Session & Refresh Token Revocation:** Stores active refresh token hashes, client IP addresses, and user agents. If a user's laptop is stolen, they can click "Log out of all devices," which invalidates these session rows.
-2. **2FA "Remember This Device" (Trusted Devices):** When a user completes Two-Factor Authentication (2FA), they can check "Remember this device for 30 days." A unique cryptographic token is issued and stored as `device_token_hash` with `is_trusted = true`. Future logins on that specific browser bypass the 2FA prompt until `trusted_until` is reached.
+2. **2FA "Remember This Device" (`trusted_devices`, Table 47):** When a user completes Two-Factor Authentication (2FA), they can check "Remember this device for 30 days." A unique cryptographic token is issued to the browser, and its hash is stored as a `trusted_devices` row. Future logins on that browser bypass the 2FA prompt until `trusted_until` is reached. **The trust is its own row, not a session's,** because the two end at different times: a session lasts 7 days, ends at sign-out and is replaced on every refresh, while the trust lasts 30 days across however many sessions the browser has. A session names its device through `device_sessions.trusted_device_id`. **One browser can remember up to 5 accounts:** each account gets its own token and row, and the device cookie holds the list of tokens, newest last, the oldest dropped past five. A sign-in checks every token in the cookie against the account signing in, so one account's token never vouches for another.
 
 **Refresh Token Rotation & Reuse Detection (`family_id` + `rotated_at`):**
 
@@ -58,11 +58,11 @@ Refresh tokens are single-use. Each `/auth/refresh` call issues a new token and 
 
 * **The spent row is kept, not deleted.** This is the entire mechanism. If a rotated row were deleted, a stolen token replayed later would simply look like an *unknown* token — indistinguishable from a typo or an expired login, and silently ignored. Because the row survives with `rotated_at` set, the server can tell "this token was genuinely issued and has already been used," which is only possible if two parties hold it.
 * **On reuse, revoke the family, not the row.** By the time a replay is observed, the legitimate client and the attacker have both been issued tokens in the same lineage, and there is no way to tell which is which. Revoking every row sharing that `family_id` logs both out and forces a fresh authentication that the attacker cannot complete.
-* **Trust survives rotation.** `device_token_hash` and `trusted_until` are separate columns precisely because the refresh token changes on every use while a 30-day device trust must not. Binding trust to `refresh_token_hash` would silently break 2FA bypass on the first refresh.
+* **Trust survives rotation, and a sign-out.** A refresh copies only `trusted_device_id`, a plain link, onto the successor row; nothing about the trust is on the session, so rotating or deleting session rows leaves it alone. On reuse, the family's revocation also deletes the trusted device it names: whoever replayed the token likely holds that browser's device cookie too.
 
 **Why SHA-256 and not bcrypt/Argon2 for these hashes:**
 
-`refresh_token_hash`, `device_token_hash`, `password_reset_tokens.token_hash` and `user_invitations.token_hash` are all UNIQUE columns looked up **by value** — the server receives a token and must find its row in one indexed read. bcrypt and Argon2 embed a random salt, so the same input hashes differently every time and could never be found by such an index; verification would require scanning every row and comparing one by one. SHA-256 is the correct choice here, not a compromise: these are 32 bytes of cryptographic randomness, and the slow-KDF family exists to protect *low-entropy human passwords* from offline guessing — a threat that does not apply to a 256-bit secret. `users.password_hash` remains Argon2/bcrypt, where that threat is real. Hex SHA-256 is fixed-width, hence VARCHAR(64).
+`refresh_token_hash`, `trusted_devices.token_hash`, `password_reset_tokens.token_hash` and `user_invitations.token_hash` are all UNIQUE columns looked up **by value** — the server receives a token and must find its row in one indexed read. bcrypt and Argon2 embed a random salt, so the same input hashes differently every time and could never be found by such an index; verification would require scanning every row and comparing one by one. SHA-256 is the correct choice here, not a compromise: these are 32 bytes of cryptographic randomness, and the slow-KDF family exists to protect *low-entropy human passwords* from offline guessing — a threat that does not apply to a 256-bit secret. `users.password_hash` remains Argon2/bcrypt, where that threat is real. Hex SHA-256 is fixed-width, hence VARCHAR(64).
 
 **This reasoning covers those four columns and no others.** The two columns holding a code a *human types* — `otps.code_hash` and `two_factor_backup_codes.code_hash` — are found by index and only then compared, so they are not looked up by value and use a slow KDF instead — salted **scrypt**, via `hashCode()`. Passwords are the third case, bcrypt. The rule behind all three is §8.1 of [development-conventions.md](./development-conventions.md): *pick the hash by how the value is looked up*.
 
@@ -135,7 +135,7 @@ Three flows need a single-use secret that lives outside the JWT lifecycle. They 
 
 **Other flows that inherit the ambiguity:**
 
-* **Password reset** (`POST /auth/password/forgot`) — one address may map to several accounts. Issue one `password_reset_tokens` row per matching user and send a **single** email containing one clearly labelled link per organization. The response stays `202` regardless, preserving the no-enumeration guarantee.
+* **Password reset** (`POST /auth/password/forgot`) — one address may map to several accounts. Issue one `password_reset_tokens` row per matching user and send a **single** email containing one clearly labeled link per organization. The response stays `202` regardless, preserving the no-enumeration guarantee.
 * **OAuth callback** — the provider returns a verified address, not a tenant. Resolve the tenant from the `state` parameter seeded at initiation (org slug or invitation token); fall back to the same tenant-selection response when the address matches multiple tenants.
 * **Registration** — the "already registered" check narrows from *this address exists* to *this address exists **in the tenant being joined***.
 
@@ -199,17 +199,15 @@ Full reasoning: [ADR 0022](./decisions/0022-no-cross-service-fks.md).
 
 The consequence for a service that spends: it increments Redis **directly**, not through the service that owns the ledger table. A cross-service hop to charge would put a network round trip on every AI request to save duplicating one key format — the wrong trade. The key format is therefore a shared constant with a contract test on both sides, since it now has a TypeScript and a Python implementation.
 
-**Cancelled work still spent money, and the naive implementation loses exactly those rows.** A cancelled chat stream fires a `CANCELLED` ledger write — but if that write is a child task of the request being cancelled, cancellation kills it too. Partial generation is real spend, so the ledger write must survive its parent (`asyncio.shield`, or an out-of-band queue). Worth stating because the obvious implementation is the broken one and it fails silently in the direction of under-counting.
+**Canceled work still spent money, and the naive implementation loses exactly those rows.** A canceled chat stream fires a `CANCELLED` ledger write — but if that write is a child task of the request being canceled, cancellation kills it too. Partial generation is real spend, so the ledger write must survive its parent (`asyncio.shield`, or an out-of-band queue). Worth stating because the obvious implementation is the broken one and it fails silently in the direction of under-counting.
 
 **Reaching the cap is an operational event for the tenant, not a billing footnote.** If self-service is deflecting 70–80% of questions, disabling AI means **every one of those questions becomes a ticket** — a 3–5× overnight spike in agent queue volume. Threshold alerts must say that in those words, because "you have used 80% of your AI budget" prompts nobody to act, while "at 100%, all self-service questions will route to your agents" does.
 
 * **Ladder:** 80% / 95% / 100%, to users holding `organization.update`, not the whole tenant.
-* **Idempotency comes free from the existing schema.** `notifications.event_id` under `UNIQUE (recipient_id, event_id)` (Table 23) with
-  `event_id = "quota:{organizationId}:{billingCycleStartEpoch}:{threshold}"`
-  fires each threshold exactly once per cycle with no extra bookkeeping — and because `billing_cycle_start` is in the key, a cycle reset re-arms every alert automatically.
+* **Idempotency comes free from the existing schema.** `notifications.event_id` under `UNIQUE (recipient_id, event_id)` (Table 23) with `event_id = "quota:{organizationId}:{billingCycleStartEpoch}:{threshold}"` fires each threshold exactly once per cycle with no extra bookkeeping — and because `billing_cycle_start` is in the key, a cycle reset re-arms every alert automatically.
 * **100% uses `priority = CRITICAL`** so it bypasses quiet hours and digest batching (Table 25).
 
-**Per-surface behaviour at the cap** — decided here rather than discovered at runtime:
+**Per-surface behavior at the cap** — decided here rather than discovered at runtime:
 
 | Surface | At cap |
 | :--- | :--- |
@@ -220,7 +218,7 @@ The consequence for a service that spends: it increments Redis **directly**, not
 | Greeting detection, Layer 2 | **Stops** — it is an LLM call. Regex-only; anything unmatched is treated as factual and follows the escalation path above. (Layer 1 and the greeting *reply* are free at any budget — see below.) |
 | `POST /knowledge/search` | **Degrades to lexical-only, HTTP 200 with `degraded: "LEXICAL_ONLY"`.** The FTS arm needs no embedding and therefore costs nothing, so a Knowledge Manager can still confirm a document is indexed and reachable while the tenant is capped. A flat 402 would take away corpus diagnostics at the exact moment someone is trying to understand what happened. |
 | `POST /knowledge/ask` | **402.** Retrieval could degrade as above, but the answer is a generation and there is no free version of it. |
-| Ingestion embeddings | **`ingestion_jobs` stay `QUEUED`, resumed at cycle roll.** Not failed: a tenant who overspends on chat should not lose the ability to onboard documents, and failing the job would discard work already done. The intent — stop spending — is honoured either way. |
+| Ingestion embeddings | **`ingestion_jobs` stay `QUEUED`, resumed at cycle roll.** Not failed: a tenant who overspends on chat should not lose the ability to onboard documents, and failing the job would discard work already done. The intent — stop spending — is honored either way. |
 
 **At the cap, two failures compound, and the naive reading treats them as independent.** Deflection stops, so ticket volume spikes 3–5× — and every one of those tickets arrives *without* an AI summary, because `/ai/summary` is an AI surface too. Agents get several times the work with none of the context that makes them fast. Hence the grace row above: an escalation summary is among the cheapest calls the system makes and has the highest marginal value precisely when the queue is flooded, so it is the one surface worth letting run past the line. The grace is **bounded at 10%** rather than unlimited, because an unbounded exemption is not a cap. If the tenant burns through the grace as well, summaries stop too and the 100% alert says so.
 
@@ -230,7 +228,7 @@ The consequence for a service that spends: it increments Redis **directly**, not
 
 ### **1.15 Billing, Entitlements and AI Tiers (Stripe, Table 30)**
 
-**Two things that sound like one.** *Plan management* — who is on Starter vs Pro, what it costs, when it renews, whether the card cleared — is Stripe's job and is not modelled here. *Entitlements* — what a plan actually grants — are the five columns on Table 1. Stripe does not replace them; **it becomes the machine that writes them.**
+**Two things that sound like one.** *Plan management* — who is on Starter vs Pro, what it costs, when it renews, whether the card cleared — is Stripe's job and is not modeled here. *Entitlements* — what a plan actually grants — are the five columns on Table 1. Stripe does not replace them; **it becomes the machine that writes them.**
 
 **Two Stripe ids, plus the subscription's state.** `stripe_customer_id` and `stripe_subscription_id` identify the customer. Beside them, the webhook writes the subscription's **state**, as it already writes `status`: `stripe_price_id`, `current_period_end` and `cancel_at_period_end`, from every `customer.subscription.*` event (renewals and portal cancel toggles included). So the billing page reads Postgres and works while Stripe is down. What stays out is the **catalog**: plan names and feature lists mirrored from Stripe would diverge the first time someone edits them in the dashboard.
 
@@ -245,7 +243,7 @@ customer.subscription.created | updated | deleted
 ```
 
 * **`billing_cycle_start` follows Stripe's `current_period_start`.** This changes the meaning of an endpoint that already exists: `POST /platform/organizations/:id/billing-cycle/reset` stops being routine tenant administration and becomes **break-glass only**, since a manual roll now desynchronizes the quota window from the invoice period. The endpoint stays — it is genuinely useful when a tenant is owed a reset after an incident — but it writes an audit row and says what it is.
-* **The cycle epoch is load-bearing.** It is in the Redis quota key (§1.14), so anything that writes `billing_cycle_start` implicitly re-arms every quota threshold alert and zeroes the counter. That is the desired behaviour at a genuine renewal and a silent budget grant if it fires by accident — which is the second reason the manual endpoint is now break-glass.
+* **The cycle epoch is load-bearing.** It is in the Redis quota key (§1.14), so anything that writes `billing_cycle_start` implicitly re-arms every quota threshold alert and zeroes the counter. That is the desired behavior at a genuine renewal and a silent budget grant if it fires by accident — which is the second reason the manual endpoint is now break-glass.
 * **`SUSPENDED_PAST_DUE` already is Stripe's `past_due`.** The tenant lifecycle enum was designed before billing existed and maps onto Stripe's subscription statuses without modification; §0.4's lifecycle gate is the enforcement mechanism that was already built for it. Mapping: `active | trialing → ACTIVE`; `past_due | unpaid → SUSPENDED_PAST_DUE`; `canceled | incomplete_expired → FROZEN`.
 
 **Webhooks are at-least-once and arrive out of order, so entitlement writes need two guards** — this is the part that fails quietly and expensively:
@@ -267,14 +265,14 @@ customer.subscription.created | updated | deleted
 | SYNAPSEDESK DOMAINS |
 
 [ Domain A: Tenant & User ]  ---> organizations, departments, users, user_departments, roles, permissions,
-                                  user_roles, role_permissions, device_sessions, two_factor_backup_codes,
+                                  user_roles, role_permissions, device_sessions, trusted_devices, two_factor_backup_codes,
                                   otps, password_reset_tokens, user_invitations, subscription_plans,
                                   subscription_plan_prices
 [ Domain B: Support Engine ] ---> tickets, ticket_messages, message_attachments, ai_summaries,
                                   ticket_assignments, ticket_status_changes, ticket_read_states,
                                   inbound_emails
 [ Domain C: Knowledge & RAG] ---> documents, department_documents, document_chunks, ingestion_jobs,
-                                  document_flags
+                                  document_flags, conflict_verdicts
 [ Domain D: Analytics,      ---> ai_response_feedbacks, audit_logs, ai_generations, billing_events,
     Feedback & Compliance  ]      ticket_daily_stats, agent_daily_stats, ai_generation_daily_stats,
                                   analytics_exports, job_runs, limit_alert_generations,
@@ -284,9 +282,9 @@ customer.subscription.created | updated | deleted
                                   device_tokens
 ```
 
-**46 tables**, across four Postgres databases — one per owning service, with no cross-database foreign keys (§1.13). Two are replicated per-service rather than shared, so a service can record its own state without a cross-service write: `job_runs` (Table 38) exists **four times**, once in every service database; `limit_alert_generations` (Table 42) exists **twice**, in `postgres_auth` and `postgres_ingestion`.
+**48 tables**, across four Postgres databases — one per owning service, with no cross-database foreign keys (§1.13). Two are replicated per-service rather than shared, so a service can record its own state without a cross-service write: `job_runs` (Table 38) exists **four times**, once in every service database; `limit_alert_generations` (Table 42) exists **twice**, in `postgres_auth` and `postgres_ingestion`.
 
-Table numbers are **stable identifiers, not reading order** — they are cited from other documents (`api-endpoints-plan` §0.5, §1.1, §1.6, §9, §11) and from code docblocks, so a table keeps its number for life. Tables added after the original 1–25 were assigned are placed in their *domain's* section rather than at the end, which is why the sequence reads **1–12, 28, 40–41, 13–16, 26, 31–33, 17–20, 27, 21–22, 29–30, 34–38, 42, 46, 23–25, 39, 44–45, 43**:
+Table numbers are **stable identifiers, not reading order** — they are cited from other documents (`api-endpoints-plan` §0.5, §1.1, §1.6, §9, §11) and from code docblocks, so a table keeps its number for life. Tables added after the original 1–25 were assigned are placed in their *domain's* section rather than at the end, which is why the sequence reads **1–9, 47, 10–12, 28, 40–41, 13–16, 26, 31–33, 17–20, 27, 48, 21–22, 29–30, 34–38, 42, 46, 23–25, 39, 44–45, 43**:
 
 | Late addition | Sits in | Why it was added |
 | :--- | :--- | :--- |
@@ -300,17 +298,19 @@ Table numbers are **stable identifiers, not reading order** — they are cited f
 | **Table 33** `inbound_emails` | Domain B | Providers retry, so a redelivery must be a duplicate-key violation rather than a second ticket |
 | **Table 34** `ticket_daily_stats` | Domain D | A quarter-wide dashboard aggregation ran on the table serving ticket creation ([ADR 0009](./decisions/0009-rollups-are-plain-tables.md)) |
 | **Table 35** `agent_daily_stats` | Domain D | Per-agent figures, kept out of Table 34 so agent count does not multiply every unrelated metric |
-| **Table 36** `ai_generation_daily_stats` | Domain D | Not an optimisation — Table 29 is retention-rolled, so this is the only durable record of AI spend |
+| **Table 36** `ai_generation_daily_stats` | Domain D | Not an optimization — Table 29 is retention-rolled, so this is the only durable record of AI spend |
 | **Table 37** `analytics_exports` | Domain D | `GET /analytics/export` creates a job and produces a file; an export is a snapshot and needs somewhere to record what it was taken from |
 | **Table 38** `job_runs` | Domain D | A failed job at least logs; a job that never runs logs nothing at all |
 | **Table 39** `inbound_auto_replies` | Domain E | A mail-loop guard in Redis is a guard a flush removes, re-opening the exchange it exists to close |
 | **Table 40** `subscription_plans` | Domain A | Plan entitlements moved from a code constant to a table a Super Admin can edit, joined to Stripe |
-| **Table 41** `subscription_plan_prices` | Domain A | One Product has many Prices (monthly, annual, currencies); keying the catalogue by price would duplicate entitlements that then drift |
+| **Table 41** `subscription_plan_prices` | Domain A | One Product has many Prices (monthly, annual, currencies); keying the catalog by price would duplicate entitlements that then drift |
 | **Table 42** `limit_alert_generations` | Domain D | A counter that must step past Domain E's permanent `event_id` guard cannot itself live in a store a flush empties |
 | **Table 43** `device_tokens` | Domain E | A push token outlives every session, so it cannot share `device_sessions`' revoke-with-the-family lifetime |
 | **Table 44** `webhook_endpoints` | Domain E | Outbound webhooks are tenant configuration, not a user preference — `WEBHOOK` is deliberately absent from `PREFERENCE_CHANNELS` |
 | **Table 45** `webhook_deliveries` | Domain E | `notification_deliveries` answers "did we tell this person"; a webhook tells an integration, and the two are anchored to different things |
 | **Table 46** `projection_cursors` | Domain D | A counter updated with `+=` is only correct if no interval is projected twice; an overlapping window had inflated chunk usage roughly fourfold |
+| **Table 47** `trusted_devices` | Domain A | "Remember this device" lasts 30 days across sign-outs and refreshes; on a session row it died with the session, and its unique hash broke rotation |
+| **Table 48** `conflict_verdicts` | Domain C | A conflict check stopped partway keeps what it judged, so a pair of passages is judged, and paid for, once |
 
 Domain membership, not the number, is what tells you where a table belongs.
 
@@ -333,7 +333,7 @@ So a row reading `UNIQUE *(among active rows)*` is enforced, just not by the col
 
 Eight columns are Postgres arrays. A Prisma scalar list **cannot be null**, so every one of them is `NOT NULL` and `{}` is the absent value — there is no third state, and a description that says "empty means not specified" is describing that, not a nullable column.
 
-Three of them (`ai_generations.retrieved_chunk_ids`, `ai_generations.cited_chunk_ids`, `document_chunks.department_ids`) carry an explicit `@default([])` and are documented with a default. The other five do not, and are documented as **no column default**: through Prisma the behaviour is identical, because the client sends `{}` for a list you omit on create. The difference is only visible to **raw SQL** — an `INSERT` that names neither the column nor a value fails the `NOT NULL` on those five and succeeds on the three. Worth knowing before hand-writing an insert or a seeder.
+Three of them (`ai_generations.retrieved_chunk_ids`, `ai_generations.cited_chunk_ids`, `document_chunks.department_ids`) carry an explicit `@default([])` and are documented with a default. The other five do not, and are documented as **no column default**: through Prisma the behavior is identical, because the client sends `{}` for a list you omit on create. The difference is only visible to **raw SQL** — an `INSERT` that names neither the column nor a value fails the `NOT NULL` on those five and succeeds on the three. Worth knowing before hand-writing an insert or a seeder.
 
 ### **Domain A: Tenants, Identity & Access Control (RBAC)**
 
@@ -351,7 +351,7 @@ Three of them (`ai_generations.retrieved_chunk_ids`, `ai_generations.cited_chunk
 | **max_agent_seats** | INT | NOT NULL, Default: 10 | Seat quota enforced when an Org Admin invites new support agents. |
 | **max_storage_bytes** | BIGINT | NOT NULL, Default: 5368709120 (5GB) | Storage quota for documents uploaded for RAG ingestion. |
 | **monthly_ai_token_budget** | BIGINT | NOT NULL, Default: 1000000 | Hard cap on AI spend per billing cycle. Denominated internally in **micros of currency**, not tokens — the name is kept for continuity (§1.14). Written by the Stripe entitlement webhook (§1.15), not by hand. |
-| **max_document_bytes** | BIGINT | NOT NULL | The largest document this tenant's **plan** admits, denormalized onto the tenant for the reason `max_agent_seats` is: the enforcement paths read one row, and a join to `subscription_plans` on every presign would put the catalogue in the hot path of the highest-volume route in the system. Distinct from `max_document_bytes_override` below — this is what the plan **grants**, that is what the tenant chose to **narrow** to. Readers take the `min()` of both and the platform ceiling, so neither can widen the other. |
+| **max_document_bytes** | BIGINT | NOT NULL | The largest document this tenant's **plan** admits, denormalized onto the tenant for the reason `max_agent_seats` is: the enforcement paths read one row, and a join to `subscription_plans` on every presign would put the catalog in the hot path of the highest-volume route in the system. Distinct from `max_document_bytes_override` below — this is what the plan **grants**, that is what the tenant chose to **narrow** to. Readers take the `min()` of both and the platform ceiling, so neither can widen the other. |
 | **max_attachment_bytes** | BIGINT | NOT NULL | The largest attachment this tenant's plan admits, denormalized for the same reason. **The ceiling above it is a transport bound, not a policy one**: `MAX_ATTACHMENT_BYTES` is 10 MB because the gRPC message limit binds there, with `MAX_AI_ATTACHMENT_BYTES` at 8 MB beneath it — so a plan has very little room to differentiate here, which is worth knowing before it reaches a pricing page. |
 | **max_document_uploads** | INT | NOT NULL | The most documents this tenant's plan admits, bounded by `MAX_DOCUMENTS_PER_TENANT` at every enforcement point. The first cap on the **corpus** rather than on any single upload: `max_storage_bytes` bounds the bytes, this bounds the vector points behind retrieval. Counting a tenant's documents is `ingestion-service`'s job; this column is only the limit, and the two meet at the gateway, never inside auth. |
 | **max_analytics_range_days** | INT | NOT NULL | How far back this tenant's plan lets analytics look, in days. **The one grant the admission rule does not cover**: every other limit is checked when something is *created*, so lowering it can only refuse the next thing. A lookback window has no creation event — it restricts a read over data that already exists, so narrowing it takes away history the tenant could see yesterday. Accepted deliberately rather than grandfathered, because a per-subscriber window would make a plan's stated grant not be what its subscribers have. |
@@ -362,8 +362,8 @@ Three of them (`ai_generations.retrieved_chunk_ids`, `ai_generations.cited_chunk
 | **stripe_price_id** | VARCHAR(255) | Nullable | The subscription's current price, written by every `customer.subscription.*` event. Joined to `subscription_plan_prices` for the interval and amount. NULL with no subscription. |
 | **current_period_end** | TIMESTAMPTZ | Nullable | When the current period ends: the renewal date, or the end date when `cancel_at_period_end`. Written by the same events. |
 | **cancel_at_period_end** | BOOLEAN | NOT NULL, Default: false | Canceled in the portal, ending at `current_period_end`. Written by the same events. |
-| **plan_id** | UUID | Nullable, FK ➔ subscription_plans.id | The catalogue plan this workspace is on (Table 40). **NULL means "no plan; the entitlement columns above are authoritative"** — which is every tenant today, and stays true for any tenant that never subscribes. There is no backfill: a workspace acquires a plan by subscribing or by direct assignment, and until then behaves exactly as it does now. The same state the system is in when the Stripe API key is absent, where every tenant stays grandfathered. |
-| **entitlements_pinned** | BOOLEAN | NOT NULL, Default: false | Whether a Stripe webhook may rewrite this workspace's entitlements. **Set when a Super Admin grants something off-catalogue.** Without it the writer re-derives all five columns from the price on the next routine event — a renewal, a card update — and a negotiated seat count silently reverts. The monotonic guard cannot help: it compares Stripe's `created` timestamps and a manual edit has none. A **flag** rather than a parallel set of override columns, so "this tenant is off-catalogue" is a state one query can list rather than something inferred by diffing columns against a plan. |
+| **plan_id** | UUID | Nullable, FK ➔ subscription_plans.id | The catalog plan this workspace is on (Table 40). **NULL means "no plan; the entitlement columns above are authoritative"** — which is every tenant today, and stays true for any tenant that never subscribes. There is no backfill: a workspace acquires a plan by subscribing or by direct assignment, and until then behaves exactly as it does now. The same state the system is in when the Stripe API key is absent, where every tenant stays grandfathered. |
+| **entitlements_pinned** | BOOLEAN | NOT NULL, Default: false | Whether a Stripe webhook may rewrite this workspace's entitlements. **Set when a Super Admin grants something off-catalog.** Without it the writer re-derives all five columns from the price on the next routine event — a renewal, a card update — and a negotiated seat count silently reverts. The monotonic guard cannot help: it compares Stripe's `created` timestamps and a manual edit has none. A **flag** rather than a parallel set of override columns, so "this tenant is off-catalog" is a state one query can list rather than something inferred by diffing columns against a plan. |
 | **enforce_two_factor** | BOOLEAN | NOT NULL, Default: false | Forces 2FA setup for every user in the tenant during login. |
 | **inbound_token** | VARCHAR(32) | UNIQUE, Nullable | The tenant's inbound-mail address token. The support address is `support+{inbound_token}@<domain>`, delivered by one catch-all route. **Not the slug** — a slug is guessable, which would make every tenant's inbound address derivable from any other and the tenant list enumerable. Not a secret (customers email it), but unguessable and rotatable. NULL disables inbound email for the tenant. |
 | **max_document_bytes_override** | BIGINT | Nullable | The largest document this tenant will accept, at or below the platform ceiling. **A safety control, not a billing one**: an organization that knows its staff should never upload a 100 MB file sets 5 MB, so a mis-click or a compromised account cannot burn its storage grant. Every layer narrows and no layer widens — a value above `MAX_DOCUMENT_BYTES` would be a self-service entitlement grant, so the edge **refuses** it rather than clamping. **NULL means the tenant has configured nothing**, which is the normal state; the plan grants above are NOT NULL because a subscription always grants a value. |
@@ -531,7 +531,7 @@ Earlier revisions of this document specified both columns on both tables. The sc
 
 #### **Table 9: device_sessions**
 
-*Manages active user sessions, rotating refresh tokens, and trusted 2FA devices.*
+*Manages active user sessions and rotating refresh tokens. Device trust is Table 47.*
 
 | Field Name | Data Type | Constraints / Default | Description & Business Logic |
 | :--- | :--- | :--- | :--- |
@@ -540,19 +540,35 @@ Earlier revisions of this document specified both columns on both tables. The sc
 | **refresh_token_hash** | VARCHAR(64) | NOT NULL, UNIQUE, Indexed | **SHA-256 hex** of the opaque refresh token — deliberately not bcrypt (see §1.5). Rotated on every refresh. |
 | **family_id** | UUID | NOT NULL, gen_random_uuid(), Indexed | Constant across every rotation in one login lineage. Revoking a stolen token revokes the whole family. |
 | **rotated_at** | TIMESTAMPTZ | Nullable | Set when this token is exchanged for a successor. A non-NULL value marks the row *spent* — the row is retained (not deleted) so replay of the spent token is detectable. |
-| **device_token_hash** | VARCHAR(64) | Nullable, UNIQUE | SHA-256 of the "remember this device" secret. Separate from refresh_token_hash because device trust must survive refresh rotations. |
-| **trusted_until** | TIMESTAMPTZ | Nullable | When device trust lapses — independent of the session's own expires_at. |
+| **trusted_device_id** | UUID | Nullable, FK ➔ trusted_devices.id, On Delete SET NULL, Indexed | The remembered device this session was signed in from, or remembered on. Carried across rotations. A link, never the trust itself: removing the session from the sessions list, or a replayed token, ends that device's trust through it. |
 | **device_name** | VARCHAR(100) | Nullable | Human-readable client (e.g., "Chrome on macOS"). |
 | **ip_address** | VARCHAR(45) | NOT NULL | Client IP address at login (IPv4 or IPv6). |
 | **user_agent** | TEXT | NOT NULL | Browser header string used for device fingerprinting. |
-| **is_trusted** | BOOLEAN | NOT NULL, false | True if user checked "Remember this device" to bypass 2FA. Meaningful only while `trusted_until > NOW()`. |
 | **expires_at** | TIMESTAMPTZ | NOT NULL, Indexed | Expiration of this refresh token. |
 | **created_at** | TIMESTAMPTZ | NOT NULL, NOW() | Session establishment timestamp. |
 | **updated_at** | TIMESTAMPTZ | NOT NULL, NOW() | Last active activity timestamp. |
 
 * **Live-Session Predicate:** `rotated_at IS NULL AND expires_at > NOW()`. A row with `rotated_at` set is history, not an active session — session-listing endpoints must filter on it or the UI will show one "device" per refresh performed.
-* **Indexes:** `(user_id)` for session listings, `(family_id)` for family-wide revocation, `(expires_at)` for the pruning job.
+* **Indexes:** `(user_id)` for session listings, `(family_id)` for family-wide revocation, `(expires_at)` for the pruning job, `(trusted_device_id)` for finding a device's sessions.
 * **Retention:** Spent rows are pruned by a scheduled job only once `expires_at` has passed, since replay detection needs them until then.
+
+#### **Table 47: trusted_devices**
+
+*"Remember this device": a browser that skips the two-step code at sign-in until `trusted_until`.*
+
+| Field Name | Data Type | Constraints / Default | Description & Business Logic |
+| :--- | :--- | :--- | :--- |
+| **id** | UUID | Primary Key, gen_random_uuid() | Unique trusted-device identifier. |
+| **user_id** | UUID | NOT NULL, FK ➔ users.id, On Delete CASCADE, Indexed | The account the trust belongs to. Trust never crosses accounts: the sign-in lookup matches this user **and** the token. |
+| **token_hash** | VARCHAR(64) | NOT NULL, UNIQUE | **SHA-256 hex** of the secret in the device's HttpOnly cookie (see §1.5). |
+| **device_name** | VARCHAR(100) | Nullable | Human-readable client, copied from the session it was granted on. |
+| **trusted_until** | TIMESTAMPTZ | NOT NULL, Indexed | When the trust lapses: 30 days from the grant, never extended by use. |
+| **last_used_at** | TIMESTAMPTZ | Nullable | The last sign-in that skipped the code on it. |
+| **created_at** | TIMESTAMPTZ | NOT NULL, NOW() | When the trust was granted. |
+
+* **Granted only** after a passed two-step challenge with the box checked, never as a side effect of signing in.
+* **Kept by:** signing out of one device, and a refresh. Signing in to a second account on the same browser keeps the first account's trust: its token stays in the cookie's list.
+* **Ended by deleting the row:** signing out of all devices; a password change (every device except the current one); a password reset; two-step turned off, or an admin's two-step reset; removing one of the device's sessions from the sessions list; "forget this device" or "forget all"; a replayed refresh token of one of its sessions; the account being locked or deleted; and `trusted_until` passing (the nightly prune).
 
 #### **Table 10: two_factor_backup_codes**
 
@@ -606,7 +622,7 @@ Earlier revisions of this document specified both columns on both tables. The sc
 
 * **Validity Predicate:** `is_used = false AND expires_at > NOW()`. No attempt counter is needed — the token is long and random, so guessing is infeasible.
 * **No Enumeration:** `POST /auth/password/forgot` always responds 202 whether or not the email exists; a row is only created when it does.
-* **On Success:** password_hash is replaced, is_used is set, every other outstanding token for that user is invalidated, and **all device_sessions rows for the user are revoked** so a stolen session cannot survive the reset.
+* **On Success:** password_hash is replaced, is_used is set, every other outstanding token for that user is invalidated, and **all device_sessions and trusted_devices rows for the user are deleted** so a stolen session cannot survive the reset.
 * **Provenance Disclosure:** ip_address and user_agent are rendered in the reset email so an unexpected request is recognizable as an attack, and are copied into the PASSWORD_RESET_REQUESTED audit_logs entry.
 
 #### **Table 28: user_invitations**
@@ -650,7 +666,7 @@ Conceptually a sibling of Tables 11–12 (§1.9) — a hashed, expiring, single-
 * **Seat Reservation:** a PENDING invitation counts against `organizations.max_agent_seats` alongside active agents (§1.8). Expiry is what releases the reservation, which is why the window is short.
 * **Resend Rotates the Token:** re-sending issues a fresh token and invalidates the previous one — the same rotation discipline as `password_reset_tokens`. `resent_count` increments and `last_sent_at` is stamped; the gateway rate-limits by invitation id in Redis so the endpoint cannot be turned into an email bomb.
 * **Pruning Transitions, Never Deletes:** the scheduled job that prunes `otps` and `password_reset_tokens` instead flips expired invitations `PENDING → EXPIRED`. The rows are retained because "16 of 47 invitees never accepted" is an onboarding metric, not garbage. Rows are removed only with their tenant, via CASCADE.
-* **On Success:** a `users` row is created with `is_email_verified = true` — delivery to the address is the same proof of ownership an `otps` challenge provides (§1.9), so requiring a second verification would be theatre. `user_roles` and `user_departments` are written from the validated arrays, `accepted_user_id` is linked, and the token is spent.
+* **On Success:** a `users` row is created with `is_email_verified = true` — delivery to the address is the same proof of ownership an `otps` challenge provides (§1.9), so requiring a second verification would be theater. `user_roles` and `user_departments` are written from the validated arrays, `accepted_user_id` is linked, and the token is spent.
 
 #### **Table 40: subscription_plans**
 
@@ -669,7 +685,7 @@ Conceptually a sibling of Tables 11–12 (§1.9) — a hashed, expiring, single-
 | **max_storage_bytes** | BIGINT | NOT NULL | Storage this plan grants. |
 | **monthly_ai_token_budget** | BIGINT | NOT NULL | AI budget per cycle this plan grants. |
 | **ai_model_tier** | VARCHAR(20) | NOT NULL | `FAST \| QUALITY`. A string, not a Prisma enum — [ADR 0001](./decisions/0001-no-prisma-enums.md). |
-| **max_document_bytes** | BIGINT | NOT NULL | The largest document this plan admits. **NOT NULL like every other grant: a plan states every limit it grants, with no blanks.** A plan that does not differentiate on file size states the platform ceiling explicitly — a decision recorded rather than inferred, and a CRUD form of six required fields rather than four plus two whose emptiness carries meaning. **A plan can only narrow**: `MAX_DOCUMENT_BYTES` protects the parser and is not sellable, so this is an argument to `min()` and never a replacement for it — selling a larger file than the platform admits is not expressible, which is correct. **The cost of NOT NULL is paid at apply time**: raising `MAX_DOCUMENT_BYTES` leaves every tenant gated at whatever their plan row says, top tier included, with no error anywhere, so moving the constant is a catalogue edit plus an apply — not a code change on its own. |
+| **max_document_bytes** | BIGINT | NOT NULL | The largest document this plan admits. **NOT NULL like every other grant: a plan states every limit it grants, with no blanks.** A plan that does not differentiate on file size states the platform ceiling explicitly — a decision recorded rather than inferred, and a CRUD form of six required fields rather than four plus two whose emptiness carries meaning. **A plan can only narrow**: `MAX_DOCUMENT_BYTES` protects the parser and is not sellable, so this is an argument to `min()` and never a replacement for it — selling a larger file than the platform admits is not expressible, which is correct. **The cost of NOT NULL is paid at apply time**: raising `MAX_DOCUMENT_BYTES` leaves every tenant gated at whatever their plan row says, top tier included, with no error anywhere, so moving the constant is a catalog edit plus an apply — not a code change on its own. |
 | **max_attachment_bytes** | BIGINT | NOT NULL | The largest attachment this plan admits — same NOT NULL rule, same narrow-only composition, same staleness cost. **Almost no room to differentiate**, worth knowing before pricing on it: `MAX_ATTACHMENT_BYTES` is 10 MB because the gRPC message limit binds there, so creating headroom means moving a transport limit rather than a policy one. A 2/5/10 MB ladder is expressible; it is just a narrow one. |
 | **max_document_uploads** | INT | NOT NULL | The most documents this plan admits, bounded by `MAX_DOCUMENTS_PER_TENANT`. |
 | **max_analytics_range_days** | INT | NOT NULL | How far back this plan lets analytics look. **The only grant whose narrowing is retroactive**, so the only one a plan edit can take something away with. `applyPlan` reports no over-limit subset for it — there is none, because lowering it affects every subscriber equally and at once, which is why `PLAN_LIMIT_DIMENSIONS` does not list it. |
@@ -677,7 +693,7 @@ Conceptually a sibling of Tables 11–12 (§1.9) — a hashed, expiring, single-
 | **created_at** | TIMESTAMPTZ | NOT NULL, NOW() | — |
 | **updated_at** | TIMESTAMPTZ | NOT NULL, auto-updated | — |
 | **deleted_at** | TIMESTAMPTZ | Nullable | Soft delete (§1.6). |
-| **deleted_by_id** | UUID | Nullable, FK ➔ users.id, **ON DELETE RESTRICT** | **Who retired the plan.** Retiring a plan is a catalogue decision with a blast radius, and the Super Admin who made it stays resolvable for as long as the row does rather than the decision going anonymous. `Restrict` is what enforces that: the deleter's own user row cannot be hard-deleted out from under it. |
+| **deleted_by_id** | UUID | Nullable, FK ➔ users.id, **ON DELETE RESTRICT** | **Who retired the plan.** Retiring a plan is a catalog decision with a blast radius, and the Super Admin who made it stays resolvable for as long as the row does rather than the decision going anonymous. `Restrict` is what enforces that: the deleter's own user row cannot be hard-deleted out from under it. |
 
 * **Partial unique index:** `UNIQUE (name) WHERE deleted_at IS NULL` — see the `name` row and §7.2 of [development-conventions.md](./development-conventions.md).
 
@@ -742,7 +758,7 @@ Conceptually a sibling of Tables 11–12 (§1.9) — a hashed, expiring, single-
 | **excluded_from_ai_context** | BOOLEAN | NOT NULL, Default: false | Set when this message was REFUSED as prompt injection. **A filter, not a label** — the transcript builders drop these rows, so a refused question cannot reach a later reformulation. Instructing a model to ignore an injection already in its context is the reliance Layer A exists because you cannot make. |
 | **answer_status** | VARCHAR(30) | Nullable | `DOC_ANSWER \| DOC_MISSING \| GREETING \| AT_CAP \| REFUSED` for an AI message; NULL for a human one. **For reading a thread, not for analytics** — an agent scrolling a conversation must be able to tell a refusal from an escalation from a real answer. The knowledge-gap question is a ledger query, not this column. |
 | **citations** | JSONB | Nullable | What an AI answer cited — an array of objects with **exactly five keys**, whichever path wrote the row: `chunkId`, `documentId`, `documentTitle`, `pageNumber` (null for a format with no pages) and `vectorPointId`. Written by both AI-answer paths — the streamed chat answer and the auto-reply — so citations survive a reload instead of living only in the `ai:stream:done` frame. **`NULL` and `[]` are different answers**: NULL is a human message, or an AI row written before citations were stored; `[]` is an answer that cited nothing. A column rather than a child table because nothing queries citations on their own — the thread wants them *with* the message, and "which answers cited chunk X" is already `ai_generations.cited_chunk_ids` (Table 29). |
-| **client_message_id** | UUID | Nullable | The SENDER's own id. **Exists because WebSocket clients retry in a way HTTP clients do not**: a socket reconnects and a client holding an unacked message re-emits it — correct client behaviour that double-posts. Deduped on `(ticket_id, client_message_id)` by a PARTIAL unique index. |
+| **client_message_id** | UUID | Nullable | The SENDER's own id. **Exists because WebSocket clients retry in a way HTTP clients do not**: a socket reconnects and a client holding an unacked message re-emits it — correct client behavior that double-posts. Deduped on `(ticket_id, client_message_id)` by a PARTIAL unique index. |
 | **edited_at** | TIMESTAMPTZ | Nullable | Set when the sender edits their own message inside the edit window. Lets the thread show "edited" with no separate revision table. |
 | **redacted_at** | TIMESTAMPTZ | Nullable | Set when a message is redacted. The row is **not deleted** — `content` is replaced with a fixed placeholder and the row keeps its position in the timeline, the same choice `notifications` makes with `archived_at` over `deleted_at` (§1.12). |
 | **redacted_by_id** | UUID | Nullable | Who redacted it (an agent via `ticket.message.moderate`, or the sender within the edit window). Logical reference only — see §1.13. |
@@ -872,7 +888,7 @@ Written in the **same transaction** as the ticket or message it produced. Provid
 | **file_hash** | VARCHAR(64) | NOT NULL, **UNIQUE** *(per tenant, among active rows)* | SHA-256 of the uploaded bytes. **Dedup is PER TENANT** (`documents_org_hash_key`) — global dedup would leak the existence of one tenant's upload to another. |
 | **file_type** | VARCHAR(50) | NOT NULL | File extension, from `ALLOWED_DOCUMENT_MIME_TYPES` — **four types: `pdf`, `docx`, `md`, `txt`**. `.doc` (`application/msword`) was **removed from the document pipeline**: a genuine Word 97-2003 file is an OLE compound file, not a zip, so the parser fails on it with a bare error that misses the deterministic-refusal arm and costs three download-and-parse retries to reach a message about zip files. It remains storable as a ticket *attachment* (Table 15), where nothing parses it. |
 | **file_size_bytes** | BIGINT | NOT NULL | File size in bytes, capped at `MAX_DOCUMENT_BYTES` = **100 MB** (raised from 25 MB). Checked at presign, before signing, against the tenant's remaining storage quota. |
-| **pending_file_url** · **pending_file_type** · **pending_file_size_bytes** · **pending_file_hash** | TEXT · VARCHAR(50) · BIGINT · VARCHAR(64) | Nullable, all four set or none | A replace's new file, waiting for its version to go live. The confirm writes these and leaves the four live columns alone; the staged version's swap moves them across in its transaction and clears them, then supersedes the old object. A failed or cancelled update keeps them, so Retry and the reconcile sweep re-run the pending file; a later replace supersedes it. NULL when no replace is pending. |
+| **pending_file_url** · **pending_file_type** · **pending_file_size_bytes** · **pending_file_hash** | TEXT · VARCHAR(50) · BIGINT · VARCHAR(64) | Nullable, all four set or none | A replace's new file, waiting for its version to go live. The confirm writes these and leaves the four live columns alone; the staged version's swap moves them across in its transaction and clears them, then supersedes the old object. A failed or canceled update keeps them, so Retry and the reconcile sweep re-run the pending file; a later replace supersedes it. NULL when no replace is pending. |
 | **ocr_languages** | VarChar[] | NOT NULL, **no column default** | ISO 639-1 codes the uploader declared for OCR. **`[]` means "not specified", not NULL** — Prisma scalar lists cannot be null, so absent and empty are one value and the parser falls back to `eng`. ISO 639-1 (`vi`, `ja`) rather than tesseract's codes (`vie`, `jpn`); capped at four, ordered (ADR 0035). |
 | **is_organization_wide** | BOOLEAN | NOT NULL, Default: true | If true, document is accessible across all departments in the org. |
 | **status** | ENUM | NOT NULL, Default: 'PENDING' | Pipeline status: PENDING, PROCESSING, INDEXED, FAILED. **A document with a live version stays `INDEXED`** through a reindex, replace or retry and after one fails; its newest `ingestion_jobs` row carries that run's state. |
@@ -935,7 +951,7 @@ Written in the **same transaction** as the ticket or message it produced. Provid
 | **document_id** | UUID | NOT NULL, FK ➔ documents.id | Target document being processed. |
 | **organization_id** | UUID | NOT NULL | The tenant, denormalized from the parent document so a scoped worklist is one index seek rather than a join. |
 | **bullmq_job_id** | VARCHAR(100) | NOT NULL, Indexed | Task ID tracked inside Redis / BullMQ queue. |
-| **status** | ENUM | NOT NULL, Default: 'QUEUED' | Steps: `QUEUED`, `PARSING`, `CHUNKING`, `EMBEDDING`, `COMPLETED`, `FAILED`, `CANCELLED`. **`CANCELLED` is a job status only** — a cancelled job's *document* is `FAILED`; the row was stopped on request or superseded by a retry. A tenant at the AI cap is **not** a failure: the job stays `QUEUED` and drains at the cycle roll, because throwing would burn the retry budget and end as `FAILED`, which §1.14 forbids. |
+| **status** | ENUM | NOT NULL, Default: 'QUEUED' | Steps: `QUEUED`, `PARSING`, `CHUNKING`, `EMBEDDING`, `COMPLETED`, `FAILED`, `CANCELLED`. **`CANCELLED` is a job status only** — a canceled job's *document* is `FAILED`; the row was stopped on request or superseded by a retry. A tenant at the AI cap is **not** a failure: the job stays `QUEUED` and drains at the cycle roll, because throwing would burn the retry budget and end as `FAILED`, which §1.14 forbids. |
 | **error_log** | TEXT | Nullable | Why the job stopped. **A deterministic refusal is written here and the worker does not rethrow**: `NoExtractableText` and `DocumentTooComplex` mark the job `FAILED` with a reason on the first attempt, because `attempts: 3` on a document that cannot be ingested spends the embedding budget twice more to reach the same answer. A transient failure — the embedding provider being down — still throws and still retries. Never contains document text. |
 | **superseded_by_id** | UUID | Nullable | The retry that replaced this attempt. Claimed under `where: { supersededById: null }`, which is what makes two concurrent retries of one row produce a single new job — a row holding a value can never be retried again. No relation field: the target is always in this table and dies with it under the document cascade. |
 | **processed_at** | TIMESTAMPTZ | Nullable | Completion timestamp. |
@@ -970,6 +986,24 @@ Written in the **same transaction** as the ticket or message it produced. Provid
 * **`UNRETRIEVED` and `UNCITED` are different findings and were previously conflated.** Both read `document_chunks.retrieval_count` / `citation_count` (Table 19), **not** `ai_generations` directly — the ledger is retention-rolled and its per-chunk arrays do not survive, so a flag defined against it would quietly stop firing. `UNRETRIEVED` is `retrieval_count = 0`: nobody's question ever came near this document, so it is either mis-titled or genuinely unwanted. `UNCITED` is `retrieval_count > N AND citation_count = 0`: the retriever keeps selecting it and the generator keeps declining to use it, so it is consuming a context slot that a useful document would otherwise hold. The second is the one worth acting on first, and it is invisible to a flag that only knows about retrieval.
 
 ### **Domain D: Analytics, Feedback & Compliance Audit**
+
+#### **Table 48: conflict_verdicts**
+
+*The conflict check's judge, kept per pair of passages as it answers.*
+
+| Field Name | Data Type | Constraints / Default | Description & Business Logic |
+| :--- | :--- | :--- | :--- |
+| **id** | UUID | Primary Key, gen_random_uuid() | Unique verdict identifier. |
+| **organization_id** | UUID | NOT NULL | Tenant the passages belong to. Logical reference only (§1.13). |
+| **chunk_id** | UUID | NOT NULL, FK ➔ document_chunks.id, On Delete CASCADE | The checked document's passage. |
+| **other_chunk_id** | UUID | NOT NULL, FK ➔ document_chunks.id, On Delete CASCADE, Indexed | The other document's passage. |
+| **conflicting** | BOOLEAN | NOT NULL | The judge's answer. |
+| **confidence** | FLOAT | NOT NULL | The judge's confidence in it. |
+| **detail** | TEXT | NOT NULL | The judge's explanation. |
+| **created_at** | TIMESTAMPTZ | NOT NULL, NOW() | When the pair was judged. |
+
+* **Unique:** `(chunk_id, other_chunk_id)`. A pair is judged, and paid for, once: a check that stops partway (the AI cap, a judge failure, a closing worker) keeps what it judged, and the next run judges only the pairs it hasn't.
+* **A new document version is judged again by construction:** its chunks are new rows with new ids, and the old verdicts go with the old chunks.
 
 #### **Table 21: ai_response_feedbacks**
 
@@ -1037,6 +1071,8 @@ Written in the **same transaction** as the ticket or message it produced. Provid
 | **attachment_count** | INT | NOT NULL, Default 0 | How many attachment **parts** this generation was given — parts, not files the user attached, because a skipped attachment grounded nothing. Exists because the `empty_retrieval_rate` axis was missing one: that rate counts generations whose `retrieved_chunk_ids` is empty and is read as "the corpus is failing to answer questions it should answer", but a customer who attaches an invoice and asks "what is my Q1 total?" retrieves nothing **correctly** — the corpus was never the intended source — and would land in the numerator of a metric named for knowledge gaps. The `ANSWERING_PURPOSES` filter is about *purpose*; this is about whether the corpus was the intended source at all. **`Default 0` makes it forward-only**: rows written before it existed read as attachment-free and stay in that denominator, so the rate changes definition at the cutover rather than being retroactively corrected. |
 | **outcome** | VARCHAR(20) | Nullable | **Drafts only**, set later: `ACCEPTED \| EDITED \| DISCARDED`. NULL until the agent acts (or never, if they ignore it). |
 | **resulting_message_id** | UUID | Nullable | The `ticket_messages` row this generation became, once sent. Links a draft to what the agent actually posted. |
+| **billing_key** | VARCHAR(200) | Nullable | The unit of work this call was charged for, when a retry can repeat it: an ingestion embedding batch is `embedding:<job>:<model>:<first chunk index>`. NULL for a call nothing retries (every rag-service request). |
+| **billed** | BOOLEAN | NOT NULL, Default true | Whether this call counts toward the tenant's spend. A repeat of a unit already billed is kept (the call happened and cost the platform) but unbilled. At most one billed row per key (the partial unique index `ai_generations_billed_key`). **Spend is `SUM(estimated_cost_micros) WHERE billed`.** |
 | **created_at** | TIMESTAMPTZ | NOT NULL, NOW(), Indexed | — |
 
 * **Indexes:** `(organization_id, created_at DESC)` — the metering sum and the analytics range scans; `(organization_id, purpose, created_at)` — spend broken down by surface; `(ticket_id)` — a ticket's AI history; **GIN on `retrieved_chunk_ids` and `cited_chunk_ids`** — the daily projection into Table 19's usage counters is an array-containment scan, which without GIN is a sequential scan of the largest table in the system.
@@ -1126,7 +1162,7 @@ Separate from Table 34 rather than a wider dimension on it: an agent is a person
 
 *The daily AI-generation rollup.*
 
-**This one is not an optimisation, it is the only durable record.** `ai_generations` (Table 29) is retention-rolled: raw rows aggregate away after ~90 days, so any analytics query written against raw rows silently loses history the moment retention ships. Which makes the **ordering constraint** real — this job must run *before* ledger retention over the same window. Reversed, retention deletes rows this has not read, and every historical figure under-reports forever with nothing to recompute it from.
+**This one is not an optimization, it is the only durable record.** `ai_generations` (Table 29) is retention-rolled: raw rows aggregate away after ~90 days, so any analytics query written against raw rows silently loses history the moment retention ships. Which makes the **ordering constraint** real — this job must run *before* ledger retention over the same window. Reversed, retention deletes rows this has not read, and every historical figure under-reports forever with nothing to recompute it from.
 
 | Field Name | Data Type | Constraints / Default | Description & Business Logic |
 | :--- | :--- | :--- | :--- |
@@ -1338,7 +1374,7 @@ Owned by `ingestion-service`. Today it holds one row, `chunk-usage-projection` �
 | **url** | VARCHAR(2000) | NOT NULL | HTTPS only — and **the string here is not the control**. The URL is validated when saved and **resolved** when delivered to, and DNS can change in between. The real check runs at connection time on every resolved address, with the connection pinned to a checked one so a rebind has no second resolution to exploit ([known-gaps #26](./reference/known-gaps.md)). |
 | **description** | VARCHAR(500) | Nullable | Tenant's own label. |
 | **event_types** | TEXT[] | NOT NULL | `NotificationType` values (`ticket.assigned`) — the **public vocabulary, never the NATS subject**. **Never empty**: an endpoint subscribed to zero types is refused at creation rather than created silently useless, and an empty list never means "all". |
-| **secret** | VARCHAR(64) | NOT NULL | The HMAC signing key. **Plaintext at rest, like `organizations.inbound_token` and unlike every other secret here** — the others are hashed because we only ever *recognise* them; this one is **replayed** on every send, so a digest is unusable. Unguessable (32 random bytes, hex) and rotatable, never derived. Returned to the caller **once**, in the create response. |
+| **secret** | VARCHAR(64) | NOT NULL | The HMAC signing key. **Plaintext at rest, like `organizations.inbound_token` and unlike every other secret here** — the others are hashed because we only ever *recognize* them; this one is **replayed** on every send, so a digest is unusable. Unguessable (32 random bytes, hex) and rotatable, never derived. Returned to the caller **once**, in the create response. |
 | **previous_secret** | VARCHAR(64) | Nullable | Rotation's overlap, held as **state rather than a job somebody runs**. |
 | **previous_secret_expires_at** | TIMESTAMPTZ | Nullable | While this is in the future, deliveries carry **two** signatures so a customer can roll their stored secret without dropping events. |
 | **is_active** | BOOLEAN | NOT NULL, Default: true | Whether deliveries are attempted. |
@@ -1409,7 +1445,9 @@ To prevent accidental database corruption or orphaned child records:
    * ticket_assignments ➔ tickets (If a ticket is hard-deleted, drop its assignment history).
    * message_attachments ➔ ticket_messages, and ➔ tickets for an opening's files.
    * document_chunks ➔ documents.
+   * conflict_verdicts ➔ document_chunks (either passage).
    * device_sessions ➔ users.
+   * trusted_devices ➔ users.
    * two_factor_backup_codes ➔ users.
    * otps ➔ users (an expired verification code has no compliance value).
    * password_reset_tokens ➔ users.
@@ -1430,6 +1468,6 @@ To prevent accidental database corruption or orphaned child records:
    * plan_id ➔ subscription_plans.id (in organizations; a retired plan leaves its subscribers on the entitlement columns, which stay authoritative).
    * invited_by_id, accepted_user_id, revoked_by_id ➔ users.id (in user_invitations; the invitation record outlives any of the accounts referenced by it).
 3. **ON DELETE RESTRICT / NO ACTION (Default):**
-   * deleted_by_id ➔ users.id (in subscription_plans; retiring a plan is a catalogue decision with a blast radius, so the Super Admin who made it stays resolvable for as long as the row does).
+   * deleted_by_id ➔ users.id (in subscription_plans; retiring a plan is a catalog decision with a blast radius, so the Super Admin who made it stays resolvable for as long as the row does).
    * tickets ➔ users (Do not allow deleting a user if they own active historical support tickets; soft-delete the user instead).
    * documents ➔ organizations.

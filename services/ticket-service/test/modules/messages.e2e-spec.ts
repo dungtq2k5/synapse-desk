@@ -9,6 +9,7 @@ import {
   ticketMessageGroupKey,
   TicketStatus,
   AnswerStatus,
+  AiGenerationOutcome as Outcome,
 } from '@synapsedesk/contracts';
 import {
   E2eFixture,
@@ -37,7 +38,11 @@ import { StorageReferenceService } from '../../src/modules/storage-client/storag
 import { LedgerClientService } from '../../src/modules/ai-client/ledger-client.service';
 import { OutageRetries } from '../../src/modules/scheduler/outage-retries';
 import { of, throwError } from 'rxjs';
-import { AiGenerationOutcome } from '@synapsedesk/grpc-proto';
+import {
+  AiGenerationOutcome,
+  fromProtoTimestamp,
+} from '@synapsedesk/grpc-proto';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 describe('Ticket messages & attachments (e2e)', () => {
   let fx: E2eFixture;
@@ -221,7 +226,7 @@ describe('Ticket messages & attachments (e2e)', () => {
 
   describe('searchTerm', () => {
     it('1. **filters on `content`, case-insensitively, and the COUNT agrees**', async () => {
-      // `?searchTerm=` was on `ListMessagesQueryDto` and honoured by nobody:
+      // `?searchTerm=` was on `ListMessagesQueryDto` and honored by nobody:
       // an agent narrowing a long thread got the whole thread back and read it
       // as "nothing else matched" (known-gaps #6).
       //
@@ -478,7 +483,7 @@ describe('Ticket messages & attachments (e2e)', () => {
    *
    * **The shape of the transport creates the requirement.** A user clicks Send
    * once; a socket reconnects, and a client holding an unacked message re-emits
-   * it. That is correct client behaviour and it double-posts. HTTP clients do
+   * it. That is correct client behavior and it double-posts. HTTP clients do
    * not do this, which is exactly why it is easy to miss.
    */
   describe('ClientMessageId idempotency', () => {
@@ -1046,7 +1051,9 @@ describe('Ticket messages & attachments (e2e)', () => {
     /** storage-service is a separate peer; its own suite covers its internals. */
     let presignAttachment: jest.SpyInstance;
     let confirmUpload: jest.SpyInstance;
-    let resolveReadUrls: jest.SpyInstance;
+    let resolveReadUrl: jest.SpyInstance;
+    /** The expiry storage advertises, passed on to the client as it is. */
+    const ADVERTISED = new Date('2030-01-01T00:14:00.000Z');
     let emitSuperseded: jest.SpyInstance;
 
     beforeEach(() => {
@@ -1056,6 +1063,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         .mockResolvedValue({
           uploadUrl: 'https://storage.example/put',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('image/png', 2048),
           // Presign hands back a `pending/` path.
           objectPath: 'organizations/o/tickets/t/attachments/pending/m/abc.png',
           expiresAt: new Date(Date.now() + 600_000),
@@ -1068,7 +1076,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         sizeBytes: 2048,
         contentType: 'image/png',
       });
-      resolveReadUrls = jest
+      jest
         .spyOn(storage, 'resolveReadUrls')
         .mockImplementation((paths) =>
           Promise.resolve(
@@ -1076,6 +1084,14 @@ describe('Ticket messages & attachments (e2e)', () => {
               paths.map((path) => [path, `https://signed/${path}`]),
             ),
           ),
+        );
+      resolveReadUrl = jest
+        .spyOn(storage, 'resolveReadUrl')
+        .mockImplementation((path) =>
+          Promise.resolve({
+            url: `https://signed/${path}`,
+            expiresAt: ADVERTISED,
+          }),
         );
       emitSuperseded = jest
         .spyOn(storage, 'emitSuperseded')
@@ -1103,6 +1119,10 @@ describe('Ticket messages & attachments (e2e)', () => {
 
       expect(presigned.uploadUrl).toBeTruthy();
       expect(presigned.objectPath).toBeTruthy();
+      // Relayed exactly: on a real bucket a PUT without them fails.
+      expect(presigned.uploadHeaders).toEqual(
+        signedUploadHeaders('image/png', 2048),
+      );
       expect(presignAttachment).toHaveBeenCalledWith(
         expect.objectContaining({ ticketId: ticket.id, messageId: message.id }),
         expect.anything(),
@@ -1246,7 +1266,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         status.NOT_FOUND,
       );
 
-      expect(resolveReadUrls).not.toHaveBeenCalled();
+      expect(resolveReadUrl).not.toHaveBeenCalled();
     });
 
     it('9. download refuses a BYSTANDER in the same tenant', async () => {
@@ -1277,7 +1297,7 @@ describe('Ticket messages & attachments (e2e)', () => {
       );
 
       expect(result.downloadUrl).toContain('https://signed/');
-      expect(result.expiresAt).toBeDefined();
+      expect(fromProtoTimestamp(result.expiresAt)).toEqual(ADVERTISED);
     });
 
     it('11. download 404s when the OBJECT is gone but the row is not', async () => {
@@ -1286,7 +1306,7 @@ describe('Ticket messages & attachments (e2e)', () => {
       const ticket = await createTicket(fx.prisma, tenant);
       const message = await createMessage(fx.prisma, ticket.id);
       const attachment = await createAttachment(fx.prisma, message.id);
-      resolveReadUrls.mockResolvedValue({});
+      resolveReadUrl.mockResolvedValue(null);
 
       await expectRpc(
         messages.downloadAttachment({ attachmentId: attachment.id }, author()),
@@ -1439,7 +1459,7 @@ describe('Ticket messages & attachments (e2e)', () => {
     beforeEach(() => {
       recordOutcome = jest
         .spyOn(fx.moduleRef.get(LedgerClientService), 'recordOutcome')
-        .mockResolvedValue('ACCEPTED');
+        .mockResolvedValue(Outcome.ACCEPTED);
     });
 
     it('1. records the outcome against the GENERATION the agent sent', async () => {

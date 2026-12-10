@@ -11,9 +11,14 @@ import { useRef, useState, type SubmitEvent } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { andList, calendarDate } from '@/lib/format';
-import { passwordNeeds } from '@/lib/password-rules';
-import { deviceName, signInStep, type SignInStep } from '@/lib/sign-in';
+import {
+  andList,
+  dayDate,
+  passwordNeeds,
+  deviceName,
+  signInStep,
+  type SignInStep,
+} from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { AuthCard } from './auth-card';
 import { Field } from './field';
@@ -254,7 +259,7 @@ function JoinForm({
       </form>
       {expiresAt && (
         <p className="text-sm text-muted-foreground">
-          This invitation expires on {calendarDate(expiresAt)}.
+          This invitation expires on {dayDate(expiresAt)}.
         </p>
       )}
     </AuthCard>

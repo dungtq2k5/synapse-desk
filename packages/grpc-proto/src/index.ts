@@ -35,6 +35,9 @@ export * from './ops-controller';
 export * from './metadata';
 export * from './mappers';
 export * from './pagination';
+export * from './storage-client';
+export * from './auth-reference';
+export * from './grpc-client';
 
 /**
  * The protobuf package every generated module above belongs to.

@@ -8,7 +8,7 @@
  * first frame are the same picture by construction.
  *
  * The world: a low-poly core (an icosahedron, 20 faces) at the origin, two
- * orbit rings in a tilted plane, drifting motes, question shapes travelling in
+ * orbit rings in a tilted plane, drifting motes, question shapes traveling in
  * to the core, a passage card the beam lights, and a person node at the end of
  * a dashed hand-off path. A perspective camera (35° field of view) faces the
  * core. Everything random comes from a fixed seed.

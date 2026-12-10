@@ -5,7 +5,6 @@ import { randomUUID } from 'node:crypto';
 import { CallerContext } from '@synapsedesk/grpc-proto';
 import {
   AiGenerationOutcome,
-  AiGenerationPurpose,
   AiGenerationStatus,
   AiSurface,
   AT_CAP_POLICY,
@@ -14,6 +13,8 @@ import {
   estimateCostMicros,
   QUOTA_ALERT_THRESHOLDS,
   systemContext,
+  type AlertThreshold,
+  type AiModel,
 } from '@synapsedesk/contracts';
 import {
   isSameText,
@@ -32,7 +33,11 @@ export type AiGenerationEntry = {
   /** NULL for system-initiated work — ingestion embeddings, scheduled jobs. */
   userId?: string | null;
   ticketId?: string | null;
-  purpose: AiGenerationPurpose;
+  /**
+   * An `AiGenerationPurpose`, or what rag-service sent when this build doesn't
+   * know it: the row is still recorded, since the money is already spent.
+   */
+  purpose: string;
   modelName: string;
   promptTokens: number;
   completionTokens: number;
@@ -65,7 +70,7 @@ export const BILLED_KEY_INDEX = 'ai_generations_billed_key';
  */
 export function embeddingBillingKey(
   ingestionJobId: string,
-  model: string,
+  model: AiModel,
   firstChunkIndex: number,
 ): string {
   return `embedding:${ingestionJobId}:${model}:${firstChunkIndex}`;
@@ -371,7 +376,7 @@ export class AiLedgerService {
   /**
    * Classifies a draft the agent actually sent — the acceptance loop's close.
    *
-   * The comparison is NORMALISED (NFC, whitespace collapse, trim). Exact
+   * The comparison is NORMALIZED (NFC, whitespace collapse, trim). Exact
    * equality systematically understates acceptance: a rich-text editor adds a
    * trailing newline or emits a decomposed accent, and a draft nobody touched
    * reports as EDITED. That number is the whole justification for the co-pilot,
@@ -456,7 +461,7 @@ export class AiLedgerService {
     previousMicros: bigint,
     currentMicros: bigint,
     limitMicros: bigint,
-  ): number[] {
+  ): AlertThreshold[] {
     if (limitMicros <= 0n) return [];
 
     const percent = (value: bigint) => Number((value * 100n) / limitMicros);

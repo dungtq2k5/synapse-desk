@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { sendFile } from '@/lib/upload';
 import { fail, ok, stubApi, type Reply } from '@/test/api';
 import { AskView, handOffQuestion } from './ask-view';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 const push = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
@@ -65,6 +66,7 @@ function show({
     'POST /api/v1/tickets/attachments/upload-url': ok({
       uploadUrl: 'https://storage.test/put',
       uploadMethod: 'PUT',
+      uploadHeaders: signedUploadHeaders('image/png', 3),
       objectPath: 'organizations/o1/ticket-openings/priya/pending/a.png',
       expiresAt: '2026-10-28T10:00:00Z',
     }),
@@ -240,7 +242,7 @@ describe('Ask', () => {
     expect(
       await screen.findByRole('link', { name: 'Remote Work Policy.pdf' }),
     ).toHaveAttribute('href', '/knowledge/articles/d1');
-    expect(screen.getByText('2 Oct 2026')).toBeInTheDocument();
+    expect(screen.getByText('Oct 2, 2026')).toBeInTheDocument();
   });
 
   it('the first time, and with no documents yet', async () => {

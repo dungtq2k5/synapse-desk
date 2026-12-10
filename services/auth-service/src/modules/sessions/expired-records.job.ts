@@ -48,9 +48,12 @@ export class ExpiredRecordsPruner {
   async prune(): Promise<number> {
     const now = new Date();
 
-    const [sessions, otps, resetTokens] = await Promise.all([
+    const [sessions, devices, otps, resetTokens] = await Promise.all([
       this.prisma.unscoped('cross-tenant job').deviceSession.deleteMany({
         where: { expiresAt: { lt: now } },
+      }),
+      this.prisma.unscoped('cross-tenant job').trustedDevice.deleteMany({
+        where: { trustedUntil: { lt: now } },
       }),
       this.prisma
         .unscoped('cross-tenant job')
@@ -60,12 +63,13 @@ export class ExpiredRecordsPruner {
       }),
     ]);
 
-    const total = sessions.count + otps.count + resetTokens.count;
+    const total =
+      sessions.count + devices.count + otps.count + resetTokens.count;
 
     if (total > 0) {
       this.logger.log(
-        `Pruned ${sessions.count} session(s), ${otps.count} OTP(s), ` +
-          `${resetTokens.count} reset token(s)`,
+        `Pruned ${sessions.count} session(s), ${devices.count} trusted device(s), ` +
+          `${otps.count} OTP(s), ${resetTokens.count} reset token(s)`,
       );
     }
 

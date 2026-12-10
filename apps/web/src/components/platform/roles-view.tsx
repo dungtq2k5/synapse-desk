@@ -6,7 +6,6 @@ import {
   usePermissionsControllerListV1,
   usePlatformControllerListGlobalRolesV1,
   usePlatformControllerGetMetricsV1,
-  type CreateGlobalRoleDtoPermissionCodesItem as PermissionCode,
 } from '@synapsedesk/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { PlusIcon, ShieldIcon, TriangleAlertIcon } from 'lucide-react';
@@ -43,15 +42,24 @@ import {
   PERMISSION_WORDS,
   permissionWords,
   roleDescription,
+  currentCodeCount,
 } from '@/lib/administration';
 import { ConsolePage } from './console-page';
+import {
+  DEFAULT_SEARCH,
+  isPermissionCode,
+  asMember,
+  PERMISSION_CODES,
+} from '@synapsedesk/contracts';
 
 /**
  * The roles every organization has: the system ones and the platform's own.
  * Read-only, plus New global role, which every organization gets at once.
  */
 export function GlobalRolesView() {
-  const roles = usePlatformControllerListGlobalRolesV1({ limit: 100 });
+  const roles = usePlatformControllerListGlobalRolesV1({
+    limit: DEFAULT_SEARCH.MAX_LIMIT,
+  });
   const [creating, setCreating] = useState(false);
   const data = roles.data?.data?.items;
 
@@ -97,7 +105,7 @@ export function GlobalRolesView() {
                       {role.isSystemRole ? <SystemBadge /> : 'Global'}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {role.permissionCodes.length}
+                      {currentCodeCount(role.permissionCodes)}
                     </TableCell>
                     <TableCell className="whitespace-normal text-muted-foreground">
                       {roleDescription(role, 'its organization') ?? '—'}
@@ -121,7 +129,7 @@ export function GlobalRolesView() {
                   {roleDescription(role, 'its organization') ?? '—'}
                 </span>
                 <span className="text-muted-foreground">
-                  {`${role.permissionCodes.length} permissions`}
+                  {`${currentCodeCount(role.permissionCodes)} permissions`}
                 </span>
               </li>
             ))}
@@ -148,6 +156,7 @@ function NewGlobalRoleDialog({
 }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  // Strings: the server may offer a code this build doesn't name yet.
   const [codes, setCodes] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -185,7 +194,11 @@ function NewGlobalRoleDialog({
       await platformControllerCreateGlobalRoleV1({
         name: name.trim(),
         description: description.trim() || undefined,
-        permissionCodes: [...codes] as PermissionCode[],
+        // The request takes today's codes; one this build doesn't know fails
+        // loud here rather than being dropped.
+        permissionCodes: [...codes].map((code) =>
+          asMember(PERMISSION_CODES, code, 'permission code'),
+        ),
       });
       void queryClient.invalidateQueries({
         queryKey: ['/api/v1/platform/roles'],
@@ -209,11 +222,12 @@ function NewGlobalRoleDialog({
   const groups = PERMISSION_GROUPS.map((group) => ({
     group,
     items: offered
+      .map((item) => item.code)
       .filter(
-        (item) =>
-          (PERMISSION_WORDS[item.code]?.group ?? 'Organization') === group,
-      )
-      .map((item) => item.code),
+        (code) =>
+          ((isPermissionCode(code) && PERMISSION_WORDS[code]?.group) ||
+            'Organization') === group,
+      ),
   })).filter((entry) => entry.items.length > 0);
 
   return (
@@ -283,7 +297,7 @@ function NewGlobalRoleDialog({
                     onCheckedChange={(state) => toggle(code, state === true)}
                   />
                   <label htmlFor={`global-${code}`} className="text-sm">
-                    {PERMISSION_WORDS[code]
+                    {isPermissionCode(code) && PERMISSION_WORDS[code]
                       ? permissionWords(code)
                       : (names.get(code) ?? code)}
                   </label>

@@ -1,3 +1,4 @@
+import { type AiModel } from '@synapsedesk/contracts';
 /**
  * @file The embedding capability, as an interface plus a token.
  *
@@ -8,7 +9,7 @@
  * and they still exercise the real batching, the real ledger writes and the
  * real Qdrant upserts.
  *
- * Any substitute must honour this contract completely: same return
+ * Any substitute must honor this contract completely: same return
  * shape, same failure mode, same relationship between input and output length.
  * A fake that returns fewer vectors than it was given texts, or that never
  * throws, makes the pipeline tests pass while the production path is broken in
@@ -64,7 +65,7 @@ export interface EmbeddingClient {
    *   leaves the chunk rows without a `vector_point_id` — recoverable by
    *   re-running, which is why it must throw rather than return empties.
    */
-  embedBatch(texts: string[], model: string): Promise<EmbeddingResult>;
+  embedBatch(texts: string[], model: AiModel): Promise<EmbeddingResult>;
 }
 
 /**

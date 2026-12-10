@@ -1,0 +1,24 @@
+# Leaves the app on Ask, signed in as EMAIL: signs out a session left by an
+# earlier flow first, since it may be another account's.
+appId: com.synapsedesk.mobile
+---
+- launchApp
+# The launch check settles on sign-in or a signed-in screen.
+- extendedWaitUntil:
+    visible:
+      id: sign-in|tab-account
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: tab-account
+    commands:
+      - tapOn:
+          id: tab-account
+      - tapOn:
+          id: sign-out
+      - extendedWaitUntil:
+          visible:
+            id: sign-in
+          timeout: 15000
+- runFlow: credentials.yaml

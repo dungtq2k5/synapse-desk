@@ -10,7 +10,7 @@ import {
 /**
  * `POST /users/:id/lock` with an expiry, tests 7 and 1.
  *
- * The service-side behaviour has its own suite against a real database. What is
+ * The service-side behavior has its own suite against a real database. What is
  * under test here is what only exists at this layer: **the DTO validation**,
  * which is where "a future date is required" is supposed to be enforced,
  * and the pass-through that turns an ISO string into a proto timestamp.

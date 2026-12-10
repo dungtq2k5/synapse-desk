@@ -10,9 +10,10 @@ import {
   packRequestContext,
   fromProtoAiGenerationOutcome,
 } from '@synapsedesk/grpc-proto';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 import { status } from '@grpc/grpc-js';
 import { PrismaService } from '../prisma/prisma.service';
+import { type AiGenerationOutcome } from '@synapsedesk/contracts';
 
 /**
  * The acceptance loop's other end.
@@ -68,7 +69,7 @@ export class LedgerClientService implements OnModuleInit {
     sentText: string,
     ticketId: string,
     context: CallerContext,
-  ): Promise<string | null> {
+  ): Promise<AiGenerationOutcome | null> {
     const result = await this.send(
       generationId,
       resultingMessageId,
@@ -128,16 +129,15 @@ export class LedgerClientService implements OnModuleInit {
       this.logger.error(
         `Could not record the outcome for generation ${generationId}: ${formatErrorMsg(error)}`,
       );
-      const code = (error as { code?: unknown } | null)?.code;
-
-      return { ok: false, code: typeof code === 'number' ? code : null };
+      return { ok: false, code: grpcStatusCodeOf(error) ?? null };
     }
   }
 }
 
 /** One outcome write's result: the outcome, or the gRPC code it failed with. */
 export type OutcomeAttempt =
-  { ok: true; outcome: string | null } | { ok: false; code: number | null };
+  | { ok: true; outcome: AiGenerationOutcome | null }
+  | { ok: false; code: number | null };
 
 /**
  * Whether a failed call is worth trying again: ingestion-service didn't

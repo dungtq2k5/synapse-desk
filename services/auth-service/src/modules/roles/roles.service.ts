@@ -4,7 +4,7 @@ import { status } from '@grpc/grpc-js';
 import {
   AuditAction,
   AuditResourceType,
-  PERMISSION_CODES,
+  isPermissionCode,
   PermissionCode,
   ROLE_SORTABLE_FIELDS,
   SystemRoleName,
@@ -120,7 +120,7 @@ export class RolesService {
   }
 
   // -------------------------------------------------------------------------
-  // Catalogue
+  // Catalog
   // -------------------------------------------------------------------------
 
   /**
@@ -306,12 +306,12 @@ export class RolesService {
   }
 
   /**
-   * The seeded catalogue, grouped by the `target` prefix of the code.
+   * The seeded catalog, grouped by the `target` prefix of the code.
    *
    * No write path at any level — see
    * [ADR 0038](../../../../../docs/decisions/0038-permissions-are-a-compile-time-artifact.md).
    *
-   * Takes no `CallerContext` on purpose: the catalogue is global, so there is
+   * Takes no `CallerContext` on purpose: the catalog is global, so there is
    * no tenant to filter by and a Super Admin with `organizationId: null` reads
    * it like anyone else.
    */
@@ -332,12 +332,10 @@ export class RolesService {
         group: permission.code.split('.')[0],
         // **The table can legitimately hold rows the union does not.** A code
         // removed from `PERMISSION_CODES` is left here on purpose — custom
-        // roles may still reference it — so the catalogue has to say which are
+        // roles may still reference it — so the catalog has to say which are
         // still grantable, or the editor offers one `assertGrantable` will
         // refuse (ADR 0038).
-        isRetired: !PERMISSION_CODES.includes(
-          permission.code as PermissionCode,
-        ),
+        isRetired: !isPermissionCode(permission.code),
       })),
     };
   }
@@ -795,12 +793,13 @@ export class RolesService {
   // -------------------------------------------------------------------------
 
   /** The no-escalation rule, applied to a set of codes. */
-  private assertGrantable(codes: string[], context: CallerContext): string[] {
+  private assertGrantable(
+    codes: string[],
+    context: CallerContext,
+  ): PermissionCode[] {
     const unique = [...new Set(codes)];
 
-    const unknown = unique.filter(
-      (code) => !PERMISSION_CODES.includes(code as PermissionCode),
-    );
+    const unknown = unique.filter((code) => !isPermissionCode(code));
     if (unknown.length > 0) {
       throw new RpcException({
         code: status.INVALID_ARGUMENT,
@@ -817,7 +816,7 @@ export class RolesService {
       });
     }
 
-    return unique;
+    return unique.filter(isPermissionCode);
   }
 
   /** Readable: the caller's own roles plus the global ones. */

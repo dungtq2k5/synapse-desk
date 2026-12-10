@@ -58,7 +58,7 @@ describe('WEBHOOK_ALLOW_PRIVATE_TARGETS is refused outside development', () => {
     ['development', undefined, 'PASS'],
 
     // An unset NODE_ENV lands on the refusing side, which is the safe one. A
-    // rule keyed on an environment variable is only as good as its behaviour
+    // rule keyed on an environment variable is only as good as its behavior
     // when that variable is missing.
     [undefined, 'true', 'FAIL:any.only'],
   ])('NODE_ENV=%s hatch=%s → %s', (nodeEnv, hatch, expected) => {

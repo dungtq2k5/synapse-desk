@@ -4,14 +4,12 @@ import {
   RollupWindow,
   safeTimezone,
   trailingWindow,
+  toIsoDay,
 } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
 import { systemContext } from '@synapsedesk/contracts';
-
-/** How many trailing days a routine run recomputes. */
-const DEFAULT_TRAILING_DAYS = 2;
 
 /** What one rollup run wrote — read by the log line and by the tests. */
 export type RollupOutcome = {
@@ -53,10 +51,7 @@ export class TicketRollupJob {
   ) {}
 
   /** The routine run: the last few local days, for every active tenant. */
-  async run(
-    now: Date = new Date(),
-    days: number = DEFAULT_TRAILING_DAYS,
-  ): Promise<RollupOutcome> {
+  async run(now: Date, days: number): Promise<RollupOutcome> {
     return this.rollup(trailingWindow(now, days));
   }
 
@@ -76,8 +71,8 @@ export class TicketRollupJob {
     organizationId?: string,
   ): Promise<RollupOutcome> {
     this.logger.log(
-      `Backfilling ticket rollups ${fromDay.toISOString().slice(0, 10)} → ` +
-        `${toDay.toISOString().slice(0, 10)}` +
+      `Backfilling ticket rollups ${toIsoDay(fromDay)} → ` +
+        `${toIsoDay(toDay)}` +
         (organizationId ? ` for ${organizationId}` : ''),
     );
 
@@ -111,7 +106,7 @@ export class TicketRollupJob {
       try {
         // Per tenant rather than one statement over all of them, because the
         // timezone is a literal in the date cast and tenants do not share one.
-        // A handful of statements a day is not a cost worth optimising into a
+        // A handful of statements a day is not a cost worth optimizing into a
         // CASE expression nobody can read.
         ticketRows += await this.rollupTickets(
           organizationId,

@@ -1,12 +1,11 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule } from '@nestjs/microservices';
 import {
-  GRPC_CHANNEL_OPTIONS,
-  GRPC_LOADER_OPTIONS,
   NOTIFICATION_GRPC_CLIENT,
   NOTIFICATION_PACKAGE_NAME,
   NOTIFICATION_PROTO_PATHS,
+  grpcClientOptions,
 } from '@synapsedesk/grpc-proto';
 
 /**
@@ -22,16 +21,12 @@ import {
     ClientsModule.registerAsync([
       {
         name: NOTIFICATION_GRPC_CLIENT,
-        useFactory: (configService: ConfigService) => ({
-          transport: Transport.GRPC,
-          options: {
-            package: NOTIFICATION_PACKAGE_NAME,
-            protoPath: NOTIFICATION_PROTO_PATHS,
-            url: configService.getOrThrow<string>('NOTIFICATION_SERVICE_URL'),
-            ...GRPC_CHANNEL_OPTIONS,
-            loader: GRPC_LOADER_OPTIONS,
-          },
-        }),
+        useFactory: (configService: ConfigService) =>
+          grpcClientOptions(
+            NOTIFICATION_PACKAGE_NAME,
+            NOTIFICATION_PROTO_PATHS,
+            configService.getOrThrow<string>('NOTIFICATION_SERVICE_URL'),
+          ),
         inject: [ConfigService],
       },
     ]),

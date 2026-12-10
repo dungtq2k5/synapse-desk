@@ -79,12 +79,12 @@ export class KnowledgeController {
   ) {}
 
   /**
-   * The help centre: every article this caller may read.
+   * The help center: every article this caller may read.
    *
    * **An article is a document that is visible to the caller, `INDEXED`, and
    * not soft-deleted** — not a separate entity, and not a curated subset.
    * There is no publication flag in the schema and inventing one now would
-   * default either to a no-op or to a permanently empty help centre.
+   * default either to a no-op or to a permanently empty help center.
    *
    * **No permission guard, like every route in this file.** `END_USER` holds no
    * permissions at all, and this surface exists for them: it is what someone
@@ -110,7 +110,7 @@ export class KnowledgeController {
    * One article, with a page of its text.
    *
    * The text is the extracted chunks in reading order, not a download URL: a
-   * help centre renders in a browser, and `INDEXED` is exactly the status that
+   * help center renders in a browser, and `INDEXED` is exactly the status that
    * guarantees the chunks exist — a document that parsed to nothing never
    * became an article. The original file is still available through
    * `GET /documents/:id/download` for anyone entitled to it.

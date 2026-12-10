@@ -21,6 +21,7 @@ import {
   toProtoDocumentFileType,
   toProtoDocumentStatus,
   toProtoIngestionJobStatus,
+  fromProtoTimestamp,
 } from '@synapsedesk/grpc-proto';
 import { expectRpc, rpcCode } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
@@ -51,6 +52,7 @@ import { StorageReferenceService } from '../../src/modules/storage-client/storag
 import { DocumentEventPublisher } from '../../src/modules/events/document-event.publisher';
 import { faultInjector } from '@synapsedesk/testing/fault';
 import { PlatformUsageService } from '../../src/modules/platform/platform.service';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * A plan-limit refusal: `RESOURCE_EXHAUSTED` carrying the `[http:402]` marker
@@ -90,7 +92,9 @@ describe('Documents (e2e)', () => {
   let presignDocument: jest.SpyInstance;
   let confirmUpload: jest.SpyInstance;
   let emitSuperseded: jest.SpyInstance;
-  let resolveReadUrls: jest.SpyInstance;
+  let resolveReadUrl: jest.SpyInstance;
+  /** The expiry storage advertises, passed on to the client as it is. */
+  const ADVERTISED = new Date('2030-01-01T00:14:00.000Z');
   let publish: jest.SpyInstance;
 
   let tenant: TenantFixture;
@@ -186,7 +190,7 @@ describe('Documents (e2e)', () => {
     );
     presignDocument = jest.spyOn(storage, 'presignDocument');
     confirmUpload = jest.spyOn(storage, 'confirmUpload');
-    resolveReadUrls = jest.spyOn(storage, 'resolveReadUrls');
+    resolveReadUrl = jest.spyOn(storage, 'resolveReadUrl');
     // Fire-and-forget into NATS, which is not running here — and the ARGUMENT
     // is the assertion, so it must be observed rather than merely silenced.
     emitSuperseded = jest
@@ -212,6 +216,7 @@ describe('Documents (e2e)', () => {
         Promise.resolve({
           uploadUrl: 'https://storage.example/signed-put',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('image/png', 2048),
           objectPath: `organizations/${tenant.organizationId}/documents/${input.documentId}/${faker.string.uuid()}.pdf`,
           expiresAt: new Date(Date.now() + 600_000),
         }),
@@ -220,12 +225,8 @@ describe('Documents (e2e)', () => {
       sizeBytes: 2048,
       contentType: 'application/pdf',
     });
-    resolveReadUrls.mockImplementation((paths: string[]) =>
-      Promise.resolve(
-        Object.fromEntries(
-          paths.map((path) => [path, `https://signed/${path}`]),
-        ),
-      ),
+    resolveReadUrl.mockImplementation((path: string) =>
+      Promise.resolve({ url: `https://signed/${path}`, expiresAt: ADVERTISED }),
     );
 
     tenant = buildTenant();
@@ -245,6 +246,10 @@ describe('Documents (e2e)', () => {
       expect(result.uploadUrl).toBeTruthy();
       expect(result.objectPath).toContain(tenant.organizationId);
       expect(result.expiresAt).toBeDefined();
+      // Relayed exactly: on a real bucket a PUT without them fails.
+      expect(result.uploadHeaders).toEqual(
+        signedUploadHeaders('image/png', 2048),
+      );
     });
 
     it('**1b. a TENANT-NARROWED size limit is enforced, and names the workspace**', async () => {
@@ -371,7 +376,7 @@ describe('Documents (e2e)', () => {
     });
 
     it('**2e. Both owned dimensions are evaluated on a successful presign**', async () => {
-      // Behavioural, and deliberately not a source scan: a scan asserting the
+      // Behavioral, and deliberately not a source scan: a scan asserting the
       // file mentions `limitAlerts.evaluate` is satisfied by ONE of the two
       // call sites, so deleting the storage one leaves it green. Measured —
       // that mutation passed the scan and only this test catches it.
@@ -1096,7 +1101,7 @@ describe('Documents (e2e)', () => {
         status.NOT_FOUND,
       );
 
-      expect(resolveReadUrls).not.toHaveBeenCalled();
+      expect(resolveReadUrl).not.toHaveBeenCalled();
     });
 
     it('2. returns a signed URL for a caller who may see it', async () => {
@@ -1108,11 +1113,11 @@ describe('Documents (e2e)', () => {
       );
 
       expect(result.downloadUrl).toContain('https://signed/');
-      expect(result.expiresAt).toBeDefined();
+      expect(fromProtoTimestamp(result.expiresAt)).toEqual(ADVERTISED);
     });
 
     it('3. 404s when the OBJECT is gone but the row is not', async () => {
-      resolveReadUrls.mockResolvedValue({});
+      resolveReadUrl.mockResolvedValue(null);
       const document = await createDocument(fx.prisma, tenant);
 
       await expectRpc(
@@ -1569,8 +1574,8 @@ describe('Documents (e2e)', () => {
       );
       await documents.downloadDocument({ id: document.id }, manager());
 
-      expect(resolveReadUrls).toHaveBeenLastCalledWith(
-        [document.fileUrl],
+      expect(resolveReadUrl).toHaveBeenLastCalledWith(
+        document.fileUrl,
         expect.anything(),
       );
     });

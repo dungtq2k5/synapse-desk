@@ -25,6 +25,9 @@ export type DependencyProbe = {
  */
 export const READINESS_PROBE_TIMEOUT_MS = 2_000;
 
+// `grpc.health.v1`'s ServingStatus numbers. nest-common can't import
+// grpc-proto's generated enum; grpc-proto's `grpc-health.spec.ts` pins these
+// to it.
 export const SERVING = 1;
 export const NOT_SERVING = 2;
 

@@ -44,6 +44,13 @@ export type JwtPayload = {
  */
 export const REVOKED_SESSION_KEY_PREFIX = 'revoked-session:';
 
+/**
+ * The one algorithm auth-service signs every token with and the gateway
+ * accepts. A verifier that lists any other (or takes it from the token's
+ * header) is open to algorithm confusion.
+ */
+export const JWT_ALGORITHM = 'RS256';
+
 export type TwoFactorJwtPayload = Pick<JwtPayload, 'sub'> & {
   is2faPending: true;
 };
@@ -215,6 +222,9 @@ export const GRPC_CONTEXT_METADATA = {
   ip: 'ip_address',
   userAgent: 'user_agent',
 } as const;
+
+export type GrpcContextMetadataKey =
+  (typeof GRPC_CONTEXT_METADATA)[keyof typeof GRPC_CONTEXT_METADATA];
 
 /**
  * Stand-in for provenance we genuinely do not have — a notification triggered

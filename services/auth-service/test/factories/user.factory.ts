@@ -25,7 +25,7 @@ export function buildUser(
     fullName: faker.person.fullName(),
     // Null by default: it is the Google-sign-in shape, and a test that needs a
     // password must say so — `PATCH /auth/password` refusing a passwordless
-    // account is a documented behaviour, and a factory that always sets a hash
+    // account is a documented behavior, and a factory that always sets a hash
     // would make that test the only one exercising the null branch.
     passwordHash: null,
     isEmailVerified: true,

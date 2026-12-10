@@ -4,8 +4,8 @@
  * Wired in through `customRules` in `.markdownlint-cli2.jsonc`, so it runs in
  * `npm run lint:md` and `npx markdownlint-cli2 --fix` rewrites what it reports.
  *
- * Two spellings only, and the alignment is kept: a centred column stays
- * centred (`:---:`), and every other column becomes left-aligned (`:---`).
+ * Two spellings only, and the alignment is kept: a centered column stays
+ * centered (`:---:`), and every other column becomes left-aligned (`:---`).
  * The dash count is always three. A right-aligned column (`---:`) is not one of
  * the two, so it is reported and fixed to `:---`.
  *
@@ -14,7 +14,7 @@
  */
 
 const LEFT = ':---';
-const CENTRED = ':---:';
+const CENTERED = ':---:';
 
 /** Depth-first over micromark's token tree. */
 const walk = (tokens, visit) => {
@@ -26,7 +26,7 @@ const walk = (tokens, visit) => {
 
 export default {
   names: ['table-delimiter-style'],
-  description: 'Table delimiter cells are `:---` (left) or `:---:` (centred)',
+  description: 'Table delimiter cells are `:---` (left) or `:---:` (centered)',
   tags: ['table'],
   parser: 'micromark',
   function: (params, onError) => {
@@ -45,7 +45,7 @@ export default {
 
         const text = content.text;
         const expected =
-          text.startsWith(':') && text.endsWith(':') ? CENTRED : LEFT;
+          text.startsWith(':') && text.endsWith(':') ? CENTERED : LEFT;
 
         if (text === expected) continue;
 

@@ -141,15 +141,15 @@ describe('auth at the HTTP boundary (e2e)', () => {
       });
     });
 
-    it('9b. an ENROLMENT challenge tells the client to open setup, not to prompt', async () => {
-      // The same cookie means "enter your code" in one case and "enrol now" in
+    it('9b. an ENROLLMENT challenge tells the client to open setup, not to prompt', async () => {
+      // The same cookie means "enter your code" in one case and "enroll now" in
       // the other, and only the server knows which. Collapsing them is what turns
       // `enforce_two_factor` into a tenant-wide lockout.
       fx.stubs.auth.login.mockReturnValue(of(wireLoginTwoFactor(true)));
 
       const res = await anonymousAgent(fx.app)
         .post(`${API}/auth/login`)
-        .send({ email: 'enrol@login.test', password: 'Passw0rd!' });
+        .send({ email: 'enroll@login.test', password: 'Passw0rd!' });
 
       expect(res.body.data).toMatchObject({
         requiresTwoFactor: true,
@@ -214,9 +214,7 @@ describe('auth at the HTTP boundary (e2e)', () => {
         .send({ organizationId: '00000000-0000-4000-8000-000000000001' });
 
       expect(res.status).toBe(200);
-      const [request] = fx.stubs.auth.loginWithTenant.mock.calls[0] as [
-        { tenantSelectionToken: string; organizationId: string },
-      ];
+      const [request] = fx.stubs.auth.loginWithTenant.mock.calls[0];
       expect(request.tenantSelectionToken).toBe('opaque-string-from-leg-one');
 
       // Spent either way: a set of accounts was named and one has been chosen.
@@ -305,10 +303,10 @@ describe('auth at the HTTP boundary (e2e)', () => {
       expect(cookies[REFRESH_COOKIE].value).toBe('');
     });
 
-    // ------------------------------------------------- TwoFactorEnrolmentGuard
+    // ------------------------------------------------- TwoFactorEnrollmentGuard
   });
 
-  describe('TwoFactorEnrolmentGuard', () => {
+  describe('TwoFactorEnrollmentGuard', () => {
     it('2. a full session is admitted to setup and enable', async () => {
       fx.stubs.twoFactor.generateTwoFactor.mockReturnValue(
         of({
@@ -329,7 +327,7 @@ describe('auth at the HTTP boundary (e2e)', () => {
       // The case the remaining-work doc flagged: a tenant turns on
       // `enforce_two_factor`, and a member with no secret gets a challenge
       // cookie and nothing else. Without this door they can neither
-      // authenticate (no code exists) nor enrol (no full session) — a
+      // authenticate (no code exists) nor enroll (no full session) — a
       // permanent lockout with no self-service escape.
       fx.stubs.twoFactor.generateTwoFactor.mockReturnValue(
         of({
@@ -347,7 +345,7 @@ describe('auth at the HTTP boundary (e2e)', () => {
       expect(fx.stubs.twoFactor.generateTwoFactor).toHaveBeenCalled();
     });
 
-    it('3b. the mid-challenge caller can complete enrolment too', async () => {
+    it('3b. the mid-challenge caller can complete enrollment too', async () => {
       fx.stubs.twoFactor.activateTwoFactor.mockReturnValue(
         of({ backupCodes: ['AAAA-1111'] }),
       );
@@ -468,7 +466,7 @@ describe('auth at the HTTP boundary (e2e)', () => {
 
     it('an unknown property is rejected — forbidNonWhitelisted', async () => {
       // The narrow-DTO guarantee: a client cannot smuggle a field the handler
-      // never asked for and hope something downstream honours it.
+      // never asked for and hope something downstream honors it.
       const res = await anonymousAgent(fx.app).post(`${API}/auth/login`).send({
         email: 'strict@login.test',
         password: 'Passw0rd!',

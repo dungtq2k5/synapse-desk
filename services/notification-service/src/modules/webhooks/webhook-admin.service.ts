@@ -9,6 +9,8 @@ import {
   NOTIFICATION_TYPE_VALUES,
   type CallerContext,
   type NotificationType,
+  type NodeEnv,
+  isNotificationType,
 } from '@synapsedesk/contracts';
 import {
   auditChanges,
@@ -243,12 +245,22 @@ export class WebhookAdminService {
     context: CallerContext,
   ): Promise<TestWebhookEndpointResponse> {
     const current = await this.load(endpointId, context);
+    // The first subscribed type this build knows: a stored one can have been
+    // retired by a later build.
+    const type = current.eventTypes.find(isNotificationType);
+    if (!type) {
+      throw new RpcException({
+        code: status.FAILED_PRECONDITION,
+        message:
+          'This endpoint subscribes to no event type this version knows. Edit its event types, then send the test again.',
+      });
+    }
 
     const payload: WebhookEventPayload = {
       id: `test:${current.id}:${Date.now()}`,
       // A real member of the vocabulary, so a receiver's type switch sees a
       // value it will see again. The `data` flag is what marks it synthetic.
-      type: current.eventTypes[0] as NotificationType,
+      type,
       occurredAt: new Date().toISOString(),
       organizationId: current.organizationId,
       resourceType: null,
@@ -292,18 +304,15 @@ export class WebhookAdminService {
   }
 
   /**
-   * The catalogue — what a customer can subscribe to.
+   * The catalog — what a customer can subscribe to.
    *
    * The whole `NotificationType` vocabulary, so "not subscribed" and "never
    * happened" stay distinguishable (known-gap #25, from the provider's side
    * this time).
    */
   listEventTypes(): ListWebhookEventTypesResponse {
-    // Sorted on the DOMAIN value, so the catalogue keeps reading alphabetically
-    // by name rather than by whatever order the enum numbers happen to be in.
-    return {
-      types: [...NOTIFICATION_TYPE_VALUES].sort().map(toProtoNotificationType), // NOSONAR
-    };
+    // The order a person reads them in (contracts), never the enum's numbers.
+    return { types: NOTIFICATION_TYPE_VALUES.map(toProtoNotificationType) };
   }
 
   // ---------------------------------------------------------------- Internals
@@ -358,12 +367,12 @@ export class WebhookAdminService {
     }
 
     // A private IP LITERAL is refusable now, because for a literal there is no
-    // resolution and so no later fact this answer could disagree with. Honours
+    // resolution and so no later fact this answer could disagree with. Honors
     // the same development hatch as the sender, so a dev registering their
     // localhost receiver by address is not refused by the save while allowed
     // by the send.
     const allowPrivate = privateTargetsAllowed({
-      NODE_ENV: this.configService.get<string>('NODE_ENV'),
+      NODE_ENV: this.configService.get<NodeEnv>('NODE_ENV'),
       flag: this.configService.get<string>('WEBHOOK_ALLOW_PRIVATE_TARGETS'),
     });
     const denied = allowPrivate ? null : deniedLiteral(parsed.hostname);
@@ -413,9 +422,7 @@ export class WebhookAdminService {
       });
     }
 
-    return [
-      ...new Set(mapped.map((entry) => entry.domain as NotificationType)),
-    ];
+    return [...new Set(mapped.flatMap((entry) => entry.domain ?? []))];
   }
 }
 

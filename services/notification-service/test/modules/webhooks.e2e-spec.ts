@@ -13,18 +13,19 @@ import {
   AuditAction,
   AuditResourceType,
   NOTIFICATION_TYPES,
+  NOTIFICATION_TYPE_VALUES,
   type NotificationType,
   NotificationPriority,
   type CallerContext,
   type CreateInAppNotificationCommand,
+  WebhookDeliveryStatus,
+  WebhookDisabledCode,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
 import {
   AuditPublisher,
   WEBHOOK_DISABLE_AFTER_FAILURES,
   WEBHOOK_SIGNATURE_HEADER,
-  WebhookDeliveryStatus,
-  WebhookDisabledCode,
   verifyWebhookSignature,
 } from '@synapsedesk/nest-common';
 import { E2eFixture, bootstrapE2eTest } from '../utils/bootstrap';
@@ -458,7 +459,7 @@ describe('Outbound webhooks (e2e)', () => {
       'https://169.254.169.254/hook',
       'https://10.0.0.5/hook',
       'https://[::1]/hook',
-      'https://0177.0.0.1/hook', // octal — canonicalised by the URL parse
+      'https://0177.0.0.1/hook', // octal — canonicalized by the URL parse
     ]) {
       await expectRpc(
         admin.create(
@@ -796,5 +797,48 @@ describe('Outbound webhooks (e2e)', () => {
 
     await expectRpc(admin.get(id, stranger), status.NOT_FOUND);
     await expectRpc(admin.rotateSecret(id, stranger), status.NOT_FOUND);
+  });
+
+  it('8f. **a test send uses the first subscribed type this build knows**', async () => {
+    openHatch();
+    const { id } = await endpointAt();
+    // A type a later build retired sits first, as a stored row can hold it.
+    await fx.prisma.webhookEndpoint.update({
+      where: { id },
+      data: {
+        eventTypes: ['ticket.retired', NOTIFICATION_TYPES.ticketAssigned],
+      },
+    });
+
+    await expect(admin.test(id, context)).resolves.toMatchObject({
+      delivered: true,
+    });
+    expect(received).toHaveLength(1);
+    expect(JSON.parse(received[0].body)).toMatchObject({
+      type: NOTIFICATION_TYPES.ticketAssigned,
+      data: { test: true },
+    });
+  });
+
+  it('8h. **the catalog lists the types in the order a person reads them, not by code**', () => {
+    expect(admin.listEventTypes().types).toEqual(
+      NOTIFICATION_TYPE_VALUES.map(toProtoNotificationType),
+    );
+  });
+
+  it('8g. **a test send with no type this build knows is refused, readably**', async () => {
+    openHatch();
+    const { id } = await endpointAt();
+    await fx.prisma.webhookEndpoint.update({
+      where: { id },
+      data: { eventTypes: ['ticket.retired'] },
+    });
+
+    const refused = admin.test(id, context);
+    await expectRpc(refused, status.FAILED_PRECONDITION);
+    await expect(refused).rejects.toThrow(
+      'This endpoint subscribes to no event type this version knows.',
+    );
+    expect(received).toHaveLength(0);
   });
 });

@@ -12,7 +12,7 @@ import { lastSocket } from '@/test/socket';
 import { NotificationBell } from './bell';
 import { MAX_SELECTION, NotificationFeed } from './feed';
 import { NotificationPreferences } from './preferences';
-import { newer, NotificationsLive } from './store';
+import { NotificationsLive } from './store';
 
 jest.mock('socket.io-client', () => jest.requireActual('@/test/socket'));
 let pathname = '/tickets';
@@ -41,7 +41,8 @@ const notification = (
   groupCount: 1,
   readAt: null,
   archivedAt: null,
-  createdAt: new Date(NOW - 5 * 60_000).toISOString(),
+  // Now, not minutes ago: just after midnight that's yesterday, not Today.
+  createdAt: new Date(NOW).toISOString(),
   ...over,
 });
 
@@ -215,16 +216,6 @@ describe('the bell', () => {
     await waitFor(() => expect(fetched()).toBeGreaterThan(before));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
-  });
-
-  it.each([
-    [undefined, 'b', true],
-    ['b', undefined, true],
-    ['2026-10-24T10:00:00.000001Z', '2026-10-24T10:00:00.000002Z', true],
-    ['2026-10-24T10:00:00.000002Z', '2026-10-24T10:00:00.000001Z', false],
-    ['2026-10-24T10:00:00.000002Z', '2026-10-24T10:00:00.000002Z', false],
-  ])('newer(%s, %s) is %s', (held, incoming, expected) => {
-    expect(newer(held, incoming)).toBe(expected);
   });
 
   it('opens the latest; opening one marks it read, and the badge takes the server’s answer', async () => {
@@ -446,6 +437,40 @@ describe('all notifications', () => {
     await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull());
     expect(MAX_SELECTION).toBe(50);
   });
+
+  it('at the cap, the toolbar says so and the rest can’t be selected', async () => {
+    const many = Array.from({ length: MAX_SELECTION + 1 }, (_, n) =>
+      notification({ id: `n${n}`, title: `Notification ${n}` }),
+    );
+    const { user } = show(<NotificationFeed />, {
+      'GET /api/v1/notifications/unread-count': ok({ count: many.length }),
+      'GET /api/v1/notifications': page(many, null),
+    });
+    await screen.findByText('Notification 0');
+
+    for (let n = 0; n < MAX_SELECTION - 1; n++) {
+      await user.click(
+        screen.getByRole('checkbox', { name: `Select Notification ${n}` }),
+      );
+    }
+    const toolbar = screen.getByRole('toolbar');
+    expect(toolbar).not.toHaveTextContent('You can select up to');
+
+    await user.click(
+      screen.getByRole('checkbox', {
+        name: `Select Notification ${MAX_SELECTION - 1}`,
+      }),
+    );
+    expect(toolbar).toHaveTextContent(
+      `${MAX_SELECTION} selected` +
+        `You can select up to ${MAX_SELECTION} at a time.`,
+    );
+    expect(
+      screen.getByRole('checkbox', {
+        name: `Select Notification ${MAX_SELECTION}`,
+      }),
+    ).toBeDisabled();
+  }, 30_000);
 
   it('empty, and empty under a filter', async () => {
     const { user } = show(<NotificationFeed />, {

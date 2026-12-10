@@ -3,7 +3,7 @@ import { request as httpsRequest } from 'node:https';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { status } from '@grpc/grpc-js';
-import { INGEST_TIMEOUT_MS } from '@synapsedesk/contracts';
+import { INGEST_TIMEOUT_MS, type NodeEnv } from '@synapsedesk/contracts';
 import {
   DeniedTargetError,
   buildGuardedLookup,
@@ -201,7 +201,7 @@ export class RemoteSourceFetcher {
 
   private allowPrivate(): boolean {
     return privateTargetsAllowed({
-      NODE_ENV: this.configService.get<string>('NODE_ENV'),
+      NODE_ENV: this.configService.get<NodeEnv>('NODE_ENV'),
       flag: this.configService.get<string>('INGEST_ALLOW_PRIVATE_SOURCES'),
     });
   }

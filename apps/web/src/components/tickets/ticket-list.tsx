@@ -66,8 +66,11 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useViewer } from '@/hooks/use-viewer';
-import { absoluteTime, relativeTime } from '@/lib/format';
-import { FIRST_PAGE } from '@/lib/tickets';
+import {
+  absoluteTime,
+  FIRST_PAGE,
+  relativeTime,
+} from '@synapsedesk/client-logic';
 import { announce, toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { PriorityBadge, SourceLabel, StatusBadge } from './badges';
@@ -215,7 +218,19 @@ export function TicketList() {
         </div>
       </div>
 
-      <TicketFilters filters={filters} onChange={changeFilters} />
+      <TicketFilters
+        filters={filters}
+        onChange={changeFilters}
+        sort={paging.sortBy ?? 'updatedAt'}
+        onSort={(column) =>
+          setPaging((current) => ({
+            ...current,
+            page: 1,
+            sortBy: column,
+            sortOrder: 'DESC',
+          }))
+        }
+      />
 
       {list.isError && !page ? (
         <Alert variant="destructive">

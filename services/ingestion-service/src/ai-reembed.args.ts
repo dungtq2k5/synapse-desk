@@ -23,10 +23,11 @@ export function parseArgs(argv: string[]): Args {
       continue;
     }
     if (flag !== '--model' && flag !== '--drop') continue;
-    const value = argv[++i] as AiProvider;
-    if (!AI_PROVIDERS.includes(value)) {
+    const given = argv[++i];
+    const value = AI_PROVIDERS.find((provider) => provider === given);
+    if (!value) {
       throw new Error(
-        `${flag} takes ${AI_PROVIDERS.join(' or ')}, not '${value}'.`,
+        `${flag} takes ${AI_PROVIDERS.join(' or ')}, not '${given}'.`,
       );
     }
     args[flag === '--model' ? 'model' : 'drop'] = value;

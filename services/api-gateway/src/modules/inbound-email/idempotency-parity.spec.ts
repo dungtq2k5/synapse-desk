@@ -17,7 +17,7 @@ type Row = {
  * The key is a digest, so any change in how the gateway reads a string — a lone
  * surrogate, a combining mark, a no-break space — is a different key, and a
  * different key means a redelivery after a deploy creates a duplicate ticket
- * instead of being recognised as the same mail. Every row is recomputed from the
+ * instead of being recognized as the same mail. Every row is recomputed from the
  * real private method on every run.
  */
 describe('the idempotency-key parity table', () => {

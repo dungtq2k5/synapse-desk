@@ -1,5 +1,10 @@
 import * as Joi from 'joi';
-import { AI_PROVIDERS, NODE_ENV_OPTIONS } from '@synapsedesk/contracts';
+import { DEFAULT_SHUTDOWN_GRACE_MS } from '@synapsedesk/nest-common';
+import {
+  AI_PROVIDERS,
+  NODE_ENV_OPTIONS,
+  DEFAULT_AI_PROVIDERS,
+} from '@synapsedesk/contracts';
 
 /**
  * Keys in the shared section order (RUNTIME, BUILD, DATA, MESSAGING, PEERS,
@@ -106,7 +111,7 @@ export const envValidationSchema = Joi.object({
   // two models' vectors.
   AI_EMBEDDING_PROVIDER: Joi.string()
     .valid(...AI_PROVIDERS)
-    .default('gemini'),
+    .default(DEFAULT_AI_PROVIDERS.embedding),
 
   // The Ollama server, required while a role says `ollama`.
   OLLAMA_BASE_URL: Joi.string()
@@ -129,22 +134,6 @@ export const envValidationSchema = Joi.object({
 
   // -------------------------------------------------------------- 8 POLICY
 
-  // How long a download URL is ADVERTISED as valid, in seconds.
-  //
-  // storage-service mints the URL and owns its real lifetime
-  // (`READ_URL_TTL_SECONDS`, 900); this service only reports an expiry to the
-  // client. The two are separate settings in separate services and nothing
-  // enforces the relationship, so it is stated here:
-  //
-  //   DOWNLOAD_URL_TTL_SECONDS  <  storage-service's READ_URL_TTL_SECONDS
-  //
-  // Strictly shorter, deliberately. A client refreshing on expiry then does so
-  // just BEFORE the URL dies rather than just after — the failure mode of
-  // getting this backwards is a download that 403s for a URL the client was
-  // told was still good, which reads like a permissions bug rather than a
-  // clock-skew one. The default leaves a 60-second margin.
-  DOWNLOAD_URL_TTL_SECONDS: Joi.number().default(840),
-
   // Mirrors every audit event AuditPublisher sends to the log as well.
   AUDIT_LOG_TO_CONSOLE: Joi.boolean().default(true),
 
@@ -159,5 +148,8 @@ export const envValidationSchema = Joi.object({
 
   // How long readiness is red before the servers stop accepting at shutdown
   // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
-  SHUTDOWN_GRACE_MS: Joi.number().integer().min(0).default(5000),
+  SHUTDOWN_GRACE_MS: Joi.number()
+    .integer()
+    .min(0)
+    .default(DEFAULT_SHUTDOWN_GRACE_MS),
 });

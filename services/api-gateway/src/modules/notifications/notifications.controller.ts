@@ -99,7 +99,7 @@ export class NotificationsController {
 
   @ApiOperation({
     summary:
-      "Full resolved catalogue per (type, channel) — exact match, else ('*', channel), else the hard-coded default",
+      "Full resolved catalog per (type, channel) — exact match, else ('*', channel), else the hard-coded default",
   })
   @ApiWrappedResponse(PreferenceResponseDto, { isArray: true })
   @ApiFilterErrors(['401'])

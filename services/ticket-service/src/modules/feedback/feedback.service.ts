@@ -36,6 +36,7 @@ import { AuthReferenceService } from '../auth-client/auth-reference.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TicketAccessService } from '../ticket-access/ticket-access.service';
 import { AiResponseFeedback, Prisma } from '../../generated/prisma/client';
+import { toIsoDay } from '@synapsedesk/core';
 
 /** The rated message's ticket, as a feedback row names it. */
 type RatedTicket = { id: string; ticketNumber: bigint };
@@ -311,13 +312,13 @@ export class FeedbackService {
     // two instants fall on.
     if (from && to) {
       parseAnalyticsRange(
-        from.toISOString().slice(0, 10),
-        to.toISOString().slice(0, 10),
+        toIsoDay(from),
+        toIsoDay(to),
         await this.authReference.getAnalyticsRangeDays(context),
       );
     }
 
-    // `?searchTerm=` was advertised on this route and honoured by nobody
+    // `?searchTerm=` was advertised on this route and honored by nobody
     // (known-gaps #6). `feedbackText` is the only free-text column, and it is
     // NULLABLE — a rating left without a comment simply does not match, which
     // is correct: a text search is a question about text.
@@ -371,14 +372,15 @@ export class FeedbackService {
    * that one stops a bad row entering through a migration or a psql session.
    */
   private requireRating(rating: number): FeedbackRating {
-    if (!FEEDBACK_RATINGS.includes(rating as FeedbackRating)) {
+    const known = FEEDBACK_RATINGS.find((allowed) => allowed === rating);
+    if (known === undefined) {
       throw new RpcException({
         code: status.INVALID_ARGUMENT,
         message: `A rating must be one of ${FEEDBACK_RATINGS.join(' or ')}`,
       });
     }
 
-    return rating as FeedbackRating;
+    return known;
   }
 
   private normalizeText(text?: string): string | null {

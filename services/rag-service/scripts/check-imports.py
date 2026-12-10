@@ -70,7 +70,7 @@ SCOPES: list[tuple[str, tuple[str, ...]]] = [
 
 
 def normalize(name: str) -> str:
-    """PEP 503 normalisation — `FlashRank` and `flashrank` are one package."""
+    """PEP 503 normalization — `FlashRank` and `flashrank` are one package."""
     return name.lower().replace("_", "-").replace(".", "-")
 
 

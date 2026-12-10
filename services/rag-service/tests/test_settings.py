@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from rag_service.enums import ALL_PURPOSES, ALL_STATUSES
+from rag_service.ledger.quota import COUNTER_TTL_SECONDS
 from rag_service.pricing import MODEL_PRICING
 from rag_service.settings import (
     AI_MODEL_TIERS,
@@ -220,6 +222,7 @@ class TestCrossLanguageContract:
                 "generation_model_by_tier": models["generationModelByTier"],
                 "cheap_model": models["cheapModel"],
                 "embedding_model": models["embeddingModel"],
+                "decision_model": models["decisionModel"],
             }
             for provider, models in contract["modelsByProvider"].items()
         }
@@ -260,6 +263,11 @@ class TestCrossLanguageContract:
         for python_name, ts_name in SETTING_NAMES.items():
             assert RETRIEVAL_DEFAULTS[python_name] == expected[ts_name]
 
+    def test_the_quota_ttl_and_ledger_vocabularies_match_the_contract(self, contract):
+        assert COUNTER_TTL_SECONDS == contract["quotaCounterTtlSeconds"]
+        assert list(ALL_PURPOSES) == contract["aiGeneration"]["purposes"]
+        assert list(ALL_STATUSES) == contract["aiGeneration"]["statuses"]
+
     def test_the_clamps_match_the_contract(self, contract):
         expected = contract["clamps"]
 
@@ -289,6 +297,10 @@ class TestCrossLanguageContract:
                     assert (
                         settings.embedding_model == models[embedding]["embeddingModel"]
                     )
+                    decision = models[generation]["decisionModel"]
+                    assert (
+                        settings.decision.model if settings.decision else None
+                    ) == decision
 
                     for python_name, ts_name in SETTING_NAMES.items():
                         assert getattr(settings, python_name) == pytest.approx(
@@ -306,6 +318,7 @@ class TestCrossLanguageContract:
                 models["cheapModel"],
                 models["embeddingModel"],
                 *models["generationModelByTier"].values(),
+                *([models["decisionModel"]] if models["decisionModel"] else []),
             )
         }
 
@@ -321,3 +334,20 @@ class TestCrossLanguageContract:
         }
 
         assert THINKING_MODELS <= generation
+
+
+class TestCrossLanguagePairs:
+    """Python's halves of the pairs ai-settings.contract.json pins; the
+    TypeScript halves are asserted in ingestion-service and ticket-service."""
+
+    def test_the_query_prefix_matches_the_contract(self, contract):
+        from rag_service.ollama import QUERY_PREFIX
+
+        assert QUERY_PREFIX == contract["embeddingPrefixes"]["query"]
+
+    def test_the_draft_refusal_matches_the_contract(self, contract):
+        from rag_service.server import DRAFT_REFUSAL, DRAFT_REFUSAL_CODE
+
+        refusal = contract["draftRefusal"]
+        assert DRAFT_REFUSAL_CODE.name == refusal["grpcCode"]
+        assert DRAFT_REFUSAL.startswith(f"[http:{refusal['httpStatus']}] ")

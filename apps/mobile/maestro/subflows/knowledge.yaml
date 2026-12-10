@@ -1,0 +1,24 @@
+# Signed in, from any tab: Knowledge lists the organization's articles, and
+# the first opens in the reader, with its date and Download original; Back
+# returns to the list. Search itself isn't run here: its passages need the
+# seed's documents embedded, which a fresh seed doesn't guarantee.
+# A subflow of ask-and-reply, so a run signs in no more often.
+appId: com.synapsedesk.mobile
+---
+- tapOn:
+    id: tab-knowledge
+- extendedWaitUntil:
+    visible:
+      id: article-row
+    timeout: 20000
+- tapOn:
+    id: article-row
+    index: 0
+- extendedWaitUntil:
+    visible: Updated .*
+    timeout: 20000
+- assertVisible:
+    id: download-original
+- tapOn:
+    id: back
+- assertVisible: Articles

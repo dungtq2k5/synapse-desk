@@ -60,12 +60,15 @@ import {
   type OrganizationSortableField,
   type PlanSortableField,
   type UserSortableField,
+  ROLE_SORTABLE_FIELDS,
+  type RoleSortableField,
 } from '@synapsedesk/contracts';
 import { lowerIfString, trimIfString } from '@synapsedesk/core';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
 import { PublishedMatches } from '../../../../common/decorators/published-validators.decorator';
+import { PaginationDto } from '../../../../common/dto/rest/pagination.dto';
 
 export class ListPlatformOrganizationsQueryDto extends OmitType(
   SearchPaginationDto,
@@ -89,6 +92,20 @@ export class ListPlatformOrganizationsQueryDto extends OmitType(
   @ToBoolean()
   @ApiPropertyOptional()
   readonly includeDeleted: boolean = false;
+}
+
+/**
+ * Query parameters for `GET /platform/roles`: pagination and the roles
+ * allowlist auth-service sorts global roles by, the same one `GET /roles` uses.
+ */
+export class ListGlobalRolesQueryDto extends OmitType(PaginationDto, [
+  'sortBy',
+] as const) {
+  @OptionalNonNull()
+  @IsString()
+  @IsIn(ROLE_SORTABLE_FIELDS)
+  @ApiPropertyOptional()
+  readonly sortBy: RoleSortableField = DEFAULT_SEARCH.SORT_BY;
 }
 
 export class ListPlatformUsersQueryDto extends OmitType(SearchPaginationDto, [

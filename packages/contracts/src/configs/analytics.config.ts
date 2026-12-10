@@ -332,12 +332,22 @@ export const ANALYTICS_GRANULARITIES = Object.values(AnalyticsGranularity);
 export const MAX_ANALYTICS_RANGE_DAYS = 400;
 
 /**
+ * A calendar date, `YYYY-MM-DD`.
+ *
+ * Stricter than `@IsISO8601()` on purpose. That accepts a full timestamp, and a
+ * range parameter that quietly accepts one invites a caller to believe it
+ * selects a sub-day window — the series is bucketed by UTC day and no such
+ * window exists. The refusal is at the edge, where the message can say so.
+ */
+export const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
  * The tenant's analytics window, composed against the platform's.
  *
  * **One function, called by BOTH analytics services**, because the failure this
  * limit invites is divergence rather than absence: `ai-analytics.service.ts` and
  * `analytics.service.ts` each guard their own `parseRange`, and a window
- * honoured by one and not the other means the history a tenant can see depends
+ * honored by one and not the other means the history a tenant can see depends
  * on which page they opened. Two correct-looking implementations would each
  * pass their own suite.
  *

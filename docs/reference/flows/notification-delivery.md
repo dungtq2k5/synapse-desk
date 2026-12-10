@@ -63,7 +63,7 @@ This is why `unreadNotificationCount` is a first-class query rather than a `leng
 
 `PreferenceResolver` decides per (user, type, channel) whether to send. Quiet hours are evaluated against the resolved window, and the decision is made **before** the transport is touched — a suppressed notification still gets its row, so the feed is complete even when the phone stayed silent.
 
-The resolver takes `now` as an input rather than reading the clock, which is what makes quiet-hours behaviour testable at a boundary rather than only in the middle of the night.
+The resolver takes `now` as an input rather than reading the clock, which is what makes quiet-hours behavior testable at a boundary rather than only in the middle of the night.
 
 ---
 

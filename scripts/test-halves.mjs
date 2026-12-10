@@ -1,7 +1,7 @@
 /**
- * @file Runs the unit suite as its two halves, one after the other:
- * `test:apps` (the web), then `test:rest` (services, packages, scripts and
- * the harnesses' own units).
+ * @file Runs the unit suite as its three halves, one after the other:
+ * `test:web`, `test:mobile`, then `test:rest` (services, packages, scripts
+ * and the harnesses' own units).
  *
  *   npm test [-- jest args…]
  *
@@ -10,16 +10,17 @@
  * `PATH`. Run directly with `node`, that variable is unset and the script
  * says to use `npm test` instead.
  *
- * **Two processes, because one can't hold both.** Each half runs in-band
- * (one process), and the two module graphs (Next, React and jsdom; Nest)
- * together peaked at 87% of Node's default heap without coverage, and past it
- * with coverage (CI run 47277212417). Apart, each half leaves a wide margin;
- * the `//test` note in `package.json` has the measurements.
+ * **One process per half, because one can't hold them all.** Each half runs
+ * in-band (one process). The web's and the services' module graphs (Next,
+ * React and jsdom; Nest) together peaked at 87% of Node's default heap without
+ * coverage, and past it with coverage (CI run 47277212417). The mobile app's
+ * (React Native) is a third, kept apart from the web's for the same margin.
+ * The `//test` note in `package.json` has each half's measured peak.
  *
- * Extra arguments go to BOTH halves, so `npm test -- tickets` filters each;
- * a half the filter leaves empty passes (`--passWithNoTests`). The second
- * half runs even when the first fails, so one run reports both; the exit code
- * is the first failure's.
+ * Extra arguments go to EVERY half, so `npm test -- tickets` filters each;
+ * a half the filter leaves empty passes (`--passWithNoTests`). Every half
+ * runs even when an earlier one fails, so one run reports all three; the exit
+ * code is the first failure's.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -35,7 +36,7 @@ if (!npm) {
 const args = process.argv.slice(2);
 let failed = 0;
 
-for (const half of ['test:apps', 'test:rest']) {
+for (const half of ['test:web', 'test:mobile', 'test:rest']) {
   const { status, signal } = spawnSync(
     process.execPath,
     [npm, 'run', '--silent', half, '--', ...args],

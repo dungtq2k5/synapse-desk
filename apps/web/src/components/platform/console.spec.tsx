@@ -40,7 +40,7 @@ const HEALTH = {
     job('orphan-step', 'ingestion-service', { health: 'step' }),
   ],
   degraded: true,
-  unavailable: ['notification-service'],
+  unavailable: ['notification-service' as const],
 };
 
 describe('the jobs', () => {
@@ -256,6 +256,26 @@ describe('global roles', () => {
     });
   });
 
+  it('counts only today’s codes a role holds, not a retired one', async () => {
+    stubApi({
+      ...routes(),
+      'GET /api/v1/platform/roles': paged([
+        {
+          id: 'r1',
+          name: 'Auditor',
+          description: 'Reads the audit log.',
+          isSystemRole: false,
+          permissionCodes: ['audit.read', 'ticket.read.old'],
+        },
+      ]),
+    });
+    renderSettings(<GlobalRolesView />);
+    // The table, then the phone list: both say 1.
+    const row = await screen.findByRole('row', { name: /Auditor/ });
+    expect(within(row).getByRole('cell', { name: '1' })).toBeInTheDocument();
+    expect(screen.getByText('1 permissions')).toBeInTheDocument();
+  });
+
   it('offers the server’s codes, in 08’s words, never a retired one', async () => {
     stubApi(routes());
     renderSettings(<GlobalRolesView />);
@@ -334,7 +354,8 @@ describe('the platform’s audit log', () => {
 
     expect(
       await screen.findAllByText(
-        'Job · 1 Oct 2026 – 3 Oct 2026, Northwind Health · 1 organization, 42 rows',
+        // getByText normalizes the page's thin spaces to plain ones.
+        'Job · Oct 1 – 3, 2026, Northwind Health · 1 organization, 42 rows',
       ),
     ).not.toHaveLength(0);
     await user.click(

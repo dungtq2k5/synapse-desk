@@ -43,8 +43,8 @@ describe('A cached route documents itself', () => {
 
   it('**publishes the SAME object the interceptor reads**', () => {
     // One decorator call, two consumers. Publishing a copy would let the
-    // document and the behaviour disagree, which is worse than not publishing
-    // — a client would trust a TTL nothing honours.
+    // document and the behavior disagree, which is worse than not publishing
+    // — a client would trust a TTL nothing honors.
     class Probe {
       @Cacheable({ scope: 'roles', ttlSeconds: 300, varyBy: 'tenant' })
       list(): void {}
@@ -107,7 +107,7 @@ describe('What is cached', () => {
    * `permissions` is the permission REGISTRY: seeded rows, changed by a
    * migration and a deploy rather than by any request. There is no write to hang
    * an eviction on, and its one-hour TTL is bounded by a process that restarts
-   * when the catalogue changes.
+   * when the catalog changes.
    */
   const EVICTION_EXEMPT = new Set(['permissions']);
 
@@ -188,8 +188,8 @@ describe('What is cached', () => {
 
   it('and the exemptions are still exempt for the stated reason', () => {
     // An exemption nobody re-reads becomes an exemption nobody can justify.
-    // `permissions` is the seeded catalogue — it changes on DEPLOY, which
-    // restarts the process and cannot be signalled by any tenant's write. If a
+    // `permissions` is the seeded catalog — it changes on DEPLOY, which
+    // restarts the process and cannot be signaled by any tenant's write. If a
     // runtime writer for it ever appears, this fails and asks the question.
     for (const scope of EVICTION_EXEMPT) {
       expect(evictedScopes().has(scope)).toBe(false);
@@ -215,7 +215,7 @@ describe('A cached route carries no per-request advisory', () => {
    * **Latent today, deliberately pinned anyway.** None of the five `@Cacheable`
    * handlers sets a message or a warning, so nothing is being replayed. The
    * combination is one decorator away, and the interceptor's own docblock
-   * asserted the opposite behaviour for long enough that a GraphQL loader was
+   * asserted the opposite behavior for long enough that a GraphQL loader was
    * built on the wrong sentence — which is the argument for checking rather
    * than describing.
    */

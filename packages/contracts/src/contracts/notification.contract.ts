@@ -9,6 +9,7 @@
  */
 
 import type { InboundRejectionReason } from './inbound-email.contract';
+import type { PermissionCode } from '../configs/rbac.config';
 
 /**
  * Subjects for {@link SendEmailCommand}, {@link SendSmsCommand} and
@@ -21,6 +22,9 @@ export const NOTIFICATION_PATTERNS = {
   /** In-app notifications, the subject notification-service subscribes to. */
   createInApp: 'notification.in_app.create',
 } as const;
+
+export type NotificationPattern =
+  (typeof NOTIFICATION_PATTERNS)[keyof typeof NOTIFICATION_PATTERNS];
 
 /** Which template to render. The value doubles as the discriminant. */
 export enum EmailTemplateName {
@@ -138,7 +142,7 @@ export type EmailContent =
       data: {
         fullName: string;
         /**
-         * One labelled link per tenant that holds this address.
+         * One labeled link per tenant that holds this address.
          *
          * A single-tenant user gets a one-element array.
          */
@@ -275,8 +279,8 @@ export const NOTIFICATION_TYPES = {
   ticketAssigned: 'ticket.assigned',
   ticketReassigned: 'ticket.reassigned',
   ticketEscalated: 'ticket.escalated',
-  ticketMessageCreated: 'ticket.message_created',
   ticketStatusChanged: 'ticket.status_changed',
+  ticketMessageCreated: 'ticket.message_created',
   quotaThreshold: 'quota.threshold',
   /**
    * A LEVEL crossing — seats, storage or document count.
@@ -305,12 +309,36 @@ export const NOTIFICATION_TYPES = {
 export type NotificationType =
   (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
 
-/** Every type, for the preference catalogue and for validation. */
+/**
+ * Every type, in the order a person reads them: by subject (tickets, then AI
+ * and plan limits, then billing, then webhooks), as `NOTIFICATION_TYPES`
+ * declares them. Every list a person sees keeps this order; a type added to
+ * `NOTIFICATION_TYPES` takes its place here by where it is declared.
+ */
 export const NOTIFICATION_TYPE_VALUES: NotificationType[] =
   Object.values(NOTIFICATION_TYPES);
 
+/**
+ * Whether a stored value is a notification type this build knows. A later
+ * build can retire one, so an unknown stored type is expected.
+ *
+ * @example isNotificationType('ticket.assigned') // true
+ */
+export function isNotificationType(value: unknown): value is NotificationType {
+  return (NOTIFICATION_TYPE_VALUES as unknown[]).includes(value);
+}
+
 /** The catch-all key in `notification_preferences` — RDM Table 25. */
 export const PREFERENCE_WILDCARD_TYPE = '*';
+
+/** A preference row's type: one notification type, or every one (`*`). */
+export type PreferenceType = NotificationType | typeof PREFERENCE_WILDCARD_TYPE;
+
+/** Every preference type, the wildcard first. */
+export const PREFERENCE_TYPE_VALUES: readonly PreferenceType[] = [
+  PREFERENCE_WILDCARD_TYPE,
+  ...NOTIFICATION_TYPE_VALUES,
+];
 
 export enum NotificationPriority {
   /**
@@ -388,6 +416,12 @@ export type SendPushCommand = {
     resourceId: string;
     actionUrl: string;
   };
+  /**
+   * Set for a push a later one should replace rather than stack under: the
+   * notification's group key. Sent as Android's collapse key and notification
+   * tag.
+   */
+  collapseKey?: string;
 };
 
 /** RDM Table 24 — the transports a notification can take. */
@@ -504,7 +538,7 @@ export type NotificationAudience =
    * Set `departmentId` to narrow it to one queue — without it, every holder in
    * the tenant is notified.
    */
-  | { kind: 'permission'; permission: string; departmentId?: string }
+  | { kind: 'permission'; permission: PermissionCode; departmentId?: string }
   /** The producer knows exactly who. Every ticket event. */
   | { kind: 'users'; userIds: string[] };
 
@@ -562,7 +596,7 @@ export type CreateInAppNotificationCommand = {
  * Subjects the gateway subscribes to in order to push a notification down a
  * socket.
  *
- * The socket is a delivery optimisation, not a channel of record: write the row
+ * The socket is a delivery optimization, not a channel of record: write the row
  * first and emit fire-and-forget, so a disconnected user still finds the
  * notification on next load.
  */
@@ -574,6 +608,9 @@ export const NOTIFICATION_REALTIME_PATTERNS = {
   /** Read or archived, so a second tab can catch up. */
   read: 'notification.read',
 } as const;
+
+export type NotificationRealtimePattern =
+  (typeof NOTIFICATION_REALTIME_PATTERNS)[keyof typeof NOTIFICATION_REALTIME_PATTERNS];
 
 /** The row, as the SPA needs it — enough to render and deep-link without a fetch. */
 export type NotificationRealtimePayload = {
@@ -592,13 +629,15 @@ export type NotificationRealtimePayload = {
   occurredAt: string;
 };
 
+/** A state change a notification goes through: the client renders them differently. */
+export type NotificationStateChange = 'read' | 'archived';
+
 /** A read/archive state change, fanned to every socket the user has open. */
 export type NotificationReadPayload = {
   recipientId: string;
   /** The rows affected. Empty when the change was "mark everything read". */
   notificationIds: string[];
-  /** `read` or `archived` — the client renders them differently. */
-  change: 'read' | 'archived';
+  change: NotificationStateChange;
   /** The authoritative unread total, so a client never has to compute it. */
   unreadCount: number;
   /**

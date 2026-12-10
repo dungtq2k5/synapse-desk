@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsInt,
@@ -8,9 +8,14 @@ import {
   MaxLength,
   Min,
   MinLength,
+  IsIn,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
+import {
+  DEFAULT_SEARCH,
+  KNOWLEDGE_ARTICLE_SORTABLE_FIELDS,
+  type KnowledgeArticleSortableField,
+} from '@synapsedesk/contracts';
 import { trimIfString } from '@synapsedesk/core';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
 import {
@@ -76,15 +81,24 @@ export class KnowledgeSearchDto {
  * Query for `GET /knowledge/articles`.
  *
  * `sortBy` is overridden because the base default is `createdAt` and the
- * service allowlists `updatedAt` and `title` — left alone, the help centre's
+ * service allowlists `updatedAt` and `title` — left alone, the help center's
  * first page load, which sends no query parameters at all, would 400.
  *
- * `?search=` is HONOURED here, over titles. It is the first thing an end user
+ * `?search=` is HONORED here, over titles. It is the first thing an end user
  * reaches for, and a filter that is advertised and dropped answers a different
  * question than the one asked.
  */
-export class ListKnowledgeArticlesQueryDto extends SearchPaginationDto {
-  override sortBy: string = 'updatedAt';
+export class ListKnowledgeArticlesQueryDto extends OmitType(
+  SearchPaginationDto,
+  ['sortBy'] as const,
+) {
+  @OptionalNonNull()
+  @IsString()
+  @IsIn(KNOWLEDGE_ARTICLE_SORTABLE_FIELDS)
+  // The plugin derives `required` from TypeScript optionality, so a defaulted
+  // field needs this to be documented as optional.
+  @ApiPropertyOptional()
+  readonly sortBy: KnowledgeArticleSortableField = 'updatedAt';
 }
 
 /**

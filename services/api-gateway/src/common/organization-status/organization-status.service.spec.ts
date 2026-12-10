@@ -214,6 +214,21 @@ describe('OrganizationStatusService', () => {
       expect(warnings).toEqual([]);
     });
 
+    it('**a status this build does not know is a miss**, not a cast', async () => {
+      const { service, calls, redis } = serviceWith(() =>
+        Promise.resolve(OrgStatus.ACTIVE),
+      );
+      redis.store.set(
+        KEY,
+        JSON.stringify({ status: 'ARCHIVED', deleted: false }),
+      );
+
+      const { result } = await outcome(() => service.get(ORGANIZATION));
+
+      expect(result).toEqual({ status: OrgStatus.ACTIVE, deleted: false });
+      expect(calls()).toBe(1);
+    });
+
     it('**an unreadable generation asks auth-service, and says so** (known gap 80)', async () => {
       const { service, calls, redis } = serviceWith(() =>
         Promise.resolve(OrgStatus.ACTIVE),

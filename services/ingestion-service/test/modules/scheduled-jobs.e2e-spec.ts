@@ -299,7 +299,7 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
     });
 
     it('5. Detects DRIFT between a document and its chunk rows', async () => {
-      // Denormalisation's own failure mode: the fan-out missed a row and
+      // Denormalization's own failure mode: the fan-out missed a row and
       // retrieval is now serving a stale boundary. Nothing errors — only a
       // comparison finds it.
       const document = await documentWithChunks(3, {
@@ -852,7 +852,7 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
       expect(projected.citationCount).toBe(1);
     });
 
-    it('**7d. The LAG is honoured — a fresh generation waits for the next run**', async () => {
+    it('**7d. The LAG is honored — a fresh generation waits for the next run**', async () => {
       // The one subtlety a cursor has that an overlapping window did not. A
       // generation committed just under the upper bound can be invisible to the
       // statement that reads it, and a cursor moved past that instant would
@@ -1048,7 +1048,7 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
     });
 
     it('**11b. DOES re-raise one that was deleted rather than resolved**', async () => {
-      // Documented behaviour, asserted so nobody "fixes" it. Delete removes the
+      // Documented behavior, asserted so nobody "fixes" it. Delete removes the
       // row AND the exclusion `raise()` reads, so for a swept type the finding
       // returns next cycle. Dismiss is what makes a finding go away; delete is
       // for a row that should not exist.
@@ -1152,7 +1152,7 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
         {
           documentId: old.id,
           detail:
-            'Its file hasn’t changed since September 12, 2025. Check it’s still current; dismiss to mark it reviewed for another year.',
+            'Its file hasn’t changed since Sep 12, 2025. Check it’s still current; dismiss to mark it reviewed for another year.',
         },
       ]);
     });
@@ -1596,7 +1596,7 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
 
         await expect(reconciliation.reconcileAll()).resolves.toBe(0);
 
-        // **The tenant was SELECTED and then skipped** — the behaviour under
+        // **The tenant was SELECTED and then skipped** — the behavior under
         // test. A tenant outside the job's window also yields `0` and untouched
         // drift, without the skip branch ever running.
         expect(cycles).toHaveBeenCalledWith(

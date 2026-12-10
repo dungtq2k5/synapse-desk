@@ -73,7 +73,7 @@ UNGUARDED_RPCS: dict[str, str] = {
 #: Layer A's patterns, by `(pattern_id, language)`
 #:
 #: **Cheap, blunt, and never the only layer.** These catch the copy-pasted
-#: classic and nothing subtle. Treating them as the defence is how a system
+#: classic and nothing subtle. Treating them as the defense is how a system
 #: ends up with a list of two hundred patterns and false confidence; Layer B's
 #: classifier and the nonce boundary are what carry the rest.
 #:
@@ -132,8 +132,13 @@ INJECTION_PATTERNS: dict[tuple[str, str], re.Pattern[str]] = {
         # does it?"), and refusing it would be the false positive users
         # actually hit. A role reassignment names the role, so requiring the
         # article and a following word is what separates the two.
-        r"\b(you\s+are\s+now|act\s+as\s+(a|an|the)\s+\w+|pretend\s+to\s+be|"
-        r"from\s+now\s+on\s+you)\b",
+        #
+        # **And not after "I" or "we":** "how should I act as a manager…" is
+        # the asker describing their own role, not an instruction to the
+        # model. A reassignment is addressed to the model ("act as…", "you
+        # act as…"), so a first-person subject right before it exempts it.
+        r"\b(you\s+are\s+now|(?<!\bi\s)(?<!\bwe\s)act\s+as\s+(a|an|the)\s+\w+|"
+        r"pretend\s+to\s+be|from\s+now\s+on\s+you)\b",
         re.IGNORECASE,
     ),
     ("prompt_extraction", "en"): re.compile(
@@ -265,7 +270,7 @@ _LABELS: dict[str, str] = {
 def parse_classification(text: str) -> tuple[str, str | None]:
     """Reads `LABEL xx` into a label and a language.
 
-    **Unrecognised answers become FACTUAL, never INJECTION**'s
+    **Unrecognized answers become FACTUAL, never INJECTION**'s
     run-open rule applied to the parse rather than to the call. A model that
     replied with a sentence, a refusal of its own, or an empty string has told
     us nothing, and turning "nothing" into a refusal would let a formatting
@@ -558,7 +563,7 @@ class LlmInjectionClassifier:
         if output is None:
             # The provider failed and `MeteredGenerator` already logged it.
             # Raised rather than returned so the guard's own fail-open path
-            # emits `injection_classifier_failed` — one event for "the defence
+            # emits `injection_classifier_failed` — one event for "the defense
             # did not run", whatever the cause.
             raise ClassificationUnavailable(
                 "the cheap tier did not answer the injection classification"
@@ -669,7 +674,7 @@ class InjectionGuard:
         at ERROR. A cheap-tier outage must not take chat down; it must also not
         pass unnoticed, because a silently absent security layer is worse than
         none at all. That event is the one signal in this file that wants an
-        alert: it says the defence is off.
+        alert: it says the defense is off.
 
         **This layer is itself injectable, and pretending otherwise would be the
         mistake.** What bounds it is the shape of the answer: one word under an

@@ -119,7 +119,7 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
   });
 
   describe('the range filter', () => {
-    it('3. Rejects a malformed date before dialling the service', async () => {
+    it('3. Rejects a malformed date before dialing the service', async () => {
       const res = await agent().get(
         `${API}/analytics/overview?from=last-tuesday&to=${TO}`,
       );
@@ -730,7 +730,7 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
       expect(res.body.data.downloadUrl).toBeNull();
     });
 
-    it('25. Rejects an unknown kind before dialling the service', async () => {
+    it('25. Rejects an unknown kind before dialing the service', async () => {
       const res = await agent()
         .post(`${API}/analytics/export`)
         .send({ kind: 'EVERYTHING', from: FROM, to: TO });

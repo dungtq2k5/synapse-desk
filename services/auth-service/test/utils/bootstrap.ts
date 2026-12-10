@@ -8,7 +8,6 @@ import { PrismaService } from '../../src/modules/prisma/prisma.service';
 import { DatabaseSeeder } from '../../src/modules/prisma/database.seeder';
 import { NotificationPublisher } from '../../src/modules/notifications/notification-publisher.service';
 import {
-  avatarObjectPath,
   SystemRoleName,
   FREE_PLAN_SEED,
   SCHEDULER_QUEUE,
@@ -16,6 +15,7 @@ import {
 import { AuditPublisher } from '@synapsedesk/nest-common';
 import { randomUUID } from 'node:crypto';
 import { StorageReferenceService } from '../../src/modules/storage-client/storage-reference.service';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * The global roles the seeder owns — the ONLY `organization_id IS NULL` roles
@@ -81,7 +81,7 @@ export const signedUrlFor = (objectPath: string): string =>
  * Nothing is mocked. That is the point of this layer: the unit layer already
  * proves the service does what it says with a fake repository, and every bug
  * this suite is meant to catch (partial unique indexes, transaction atomicity,
- * `ON DELETE` behaviour, concurrent writes racing to the same constraint) is
+ * `ON DELETE` behavior, concurrent writes racing to the same constraint) is
  * invisible to a mock by construction.
  */
 export async function bootstrapE2eTest(): Promise<E2eFixture> {
@@ -151,11 +151,8 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
         Promise.resolve({
           uploadUrl: 'https://upload.test/signed',
           uploadMethod: 'PUT',
-          objectPath: avatarObjectPath(
-            context.organizationId ?? 'no-tenant',
-            context.sub ?? 'no-actor',
-            `${randomUUID()}.png`,
-          ),
+          uploadHeaders: signedUploadHeaders('image/png', 2048),
+          objectPath: `organizations/${context.organizationId ?? 'no-tenant'}/avatars/${context.sub ?? 'no-actor'}/${randomUUID()}.png`,
           expiresAt: new Date(Date.now() + 15 * 60 * 1000),
         }),
       ),
@@ -220,8 +217,8 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
       prisma.$executeRawUnsafe('DELETE FROM job_runs'),
       prisma.$executeRawUnsafe('DELETE FROM billing_events'),
 
-      // The plan catalogue, child-to-parent. Not tenant data, but it IS test
-      // data now that the catalogue is a table rather than a constant — and a
+      // The plan catalog, child-to-parent. Not tenant data, but it IS test
+      // data now that the catalog is a table rather than a constant — and a
       // surviving row collides on `stripe_product_id` the moment the next test
       // seeds it. `organizations.plan_id` is cleared by the organization sweep
       // below, which runs after these.

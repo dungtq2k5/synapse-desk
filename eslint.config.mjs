@@ -64,6 +64,8 @@ export default defineConfig(
           // `test/system/` is neither an app nor a lib, and the root tsconfig
           // does not include it.
           './test/system/tsconfig.json',
+          // The k6 scripts: k6's types, outside the root program.
+          './test/load/k6/tsconfig.json',
         ],
         tsconfigRootDir: import.meta.dirname,
       },
@@ -120,7 +122,18 @@ export default defineConfig(
     },
   },
   {
-    files: ['apps/web/**/*.spec.{ts,tsx}'],
+    // The mobile client: React Native code, its own program (for the web's
+    // reason above), and React's hook rules.
+    files: ['apps/mobile/**/*.{ts,tsx}'],
+    languageOptions: {
+      sourceType: 'module',
+      parserOptions: { project: ['./apps/mobile/tsconfig.json'] },
+    },
+    plugins: { 'react-hooks': reactHooks },
+    rules: reactHooks.configs.recommended.rules,
+  },
+  {
+    files: ['apps/*/**/*.spec.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-call': 'off',

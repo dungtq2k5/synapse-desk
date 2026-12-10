@@ -1,6 +1,5 @@
 import {
   AuditAction,
-  avatarObjectPath,
   isStorageObjectPath,
   SupersededReason,
 } from '@synapsedesk/contracts';
@@ -17,6 +16,7 @@ import { seedTenantWithUser } from '../factories';
 import { UsersService } from '../../src/modules/users/users.service';
 import { AuthService } from '../../src/modules/auth/auth.service';
 import { FirebaseService } from '../../src/modules/firebase/firebase.service';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * The storage validation checklist — `users.avatar_url` end to end.
@@ -38,7 +38,7 @@ describe('Avatar_url end to end (e2e)', () => {
 
   /** A stored avatar for `userId`, in the shape storage-service would produce. */
   const storedAvatar = (organizationId: string, userId: string) =>
-    avatarObjectPath(organizationId, userId, `${randomUUID()}.png`);
+    `organizations/${organizationId}/avatars/${userId}/${randomUUID()}.png`;
 
   beforeAll(async () => {
     fx = await bootstrapE2eTest();
@@ -51,6 +51,21 @@ describe('Avatar_url end to end (e2e)', () => {
   afterAll(() => fx.close());
 
   // --------------------------------------------------------------- read path
+
+  it('0. a presign relays the headers the upload must send, exactly', async () => {
+    // On a real bucket they include the signed size range, and a PUT without
+    // it fails the signature.
+    const t = await seedTenantWithUser(fx.prisma);
+
+    const presigned = await users.presignAvatarUpload(
+      { contentType: 'image/png', sizeBytes: 2048, originalFileName: 'me.png' },
+      superuser(t),
+    );
+
+    expect(presigned.uploadHeaders).toEqual(
+      signedUploadHeaders('image/png', 2048),
+    );
+  });
 
   describe('the read path resolves paths into URLs', () => {
     it('1. getCurrentUser returns a SIGNED URL, never the object path', async () => {

@@ -3,24 +3,25 @@
 import {
   ticketsControllerPresignOpeningAttachmentV1,
   type PresignAttachmentResponseDto,
-  type UploadAttachmentDtoMimeType,
 } from '@synapsedesk/api-client';
 import {
-  ALLOWED_ATTACHMENT_MIME_TYPES,
-  MAX_ATTACHMENT_BYTES,
-  MAX_ATTACHMENT_FILE_NAME_LENGTH,
-  MAX_ATTACHMENTS_PER_MESSAGE,
-} from '@synapsedesk/contracts';
+  attachmentRoom,
+  refusal,
+  storedName,
+  type AttachmentRefusal,
+  isAttachmentMimeType,
+} from '@synapsedesk/client-logic';
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { announce } from '@/lib/toast';
 import { sendFile } from '@/lib/upload';
+import { type AllowedAttachmentMimeType } from '@synapsedesk/contracts';
 
 export type Attachment = {
   key: string;
   file: File;
   /** The name it's stored under: the file's, shortened to the limit. */
   name: string;
-  state: 'uploading' | 'done' | 'failed' | 'too-large' | 'unsupported';
+  state: 'uploading' | 'done' | 'failed' | AttachmentRefusal;
   percent: number;
   objectPath?: string;
 };
@@ -28,11 +29,9 @@ export type Attachment = {
 /** What the server asks for a file, and how a presign is had for it. */
 export type Presign = (file: {
   fileName: string;
-  mimeType: string;
+  mimeType: AllowedAttachmentMimeType;
   fileSizeBytes: number;
 }) => Promise<PresignAttachmentResponseDto | null | undefined>;
-
-const ALLOWED: ReadonlySet<string> = new Set(ALLOWED_ATTACHMENT_MIME_TYPES);
 
 /**
  * A presign for a ticket that doesn't exist yet: its opening, which Ask and
@@ -42,8 +41,6 @@ export const presignOpening: Presign = async (file) =>
   (
     await ticketsControllerPresignOpeningAttachmentV1({
       ...file,
-      // Checked against the allowlist before any upload (`refusal`).
-      mimeType: file.mimeType as UploadAttachmentDtoMimeType,
     })
   ).data;
 
@@ -78,24 +75,6 @@ function takeOpeningSkipped(ticketId: string): string[] {
   }
 }
 
-/** A name over the limit keeps its extension and loses the middle's end. */
-export function storedName(name: string): string {
-  if (name.length <= MAX_ATTACHMENT_FILE_NAME_LENGTH) return name;
-  const dot = name.lastIndexOf('.');
-  const extension = dot > 0 ? name.slice(dot) : '';
-  return (
-    name.slice(0, MAX_ATTACHMENT_FILE_NAME_LENGTH - extension.length) +
-    extension
-  );
-}
-
-/** Why a file can't be attached, checked before any upload; null when it can. */
-export function refusal(file: File): 'too-large' | 'unsupported' | null {
-  if (!ALLOWED.has(file.type)) return 'unsupported';
-  if (file.size > MAX_ATTACHMENT_BYTES) return 'too-large';
-  return null;
-}
-
 /**
  * Files on their way to a message: each checked, then presigned, sent with
  * the method the presign names, and kept as an object path to bind when the
@@ -119,17 +98,19 @@ export function useAttachments(presign: Presign) {
     async (item: Attachment) => {
       patch(item.key, { state: 'uploading', percent: 0 });
       try {
+        // `refusal` kept every other type from reaching an upload.
+        const mimeType = item.file.type;
+        if (!isAttachmentMimeType(mimeType)) {
+          throw new Error(`Not an attachment type: ${mimeType}`);
+        }
         const signed = await presign({
           fileName: item.name,
-          mimeType: item.file.type,
+          mimeType,
           fileSizeBytes: item.file.size,
         });
         if (!signed) throw new Error('No upload URL');
-        await sendFile(
-          signed.uploadUrl,
-          signed.uploadMethod,
-          item.file,
-          (percent) => patch(item.key, { percent }),
+        await sendFile(signed, item.file, (percent) =>
+          patch(item.key, { percent }),
         );
         patch(item.key, { state: 'done', objectPath: signed.objectPath });
         announce(`${item.name} attached`);
@@ -148,9 +129,8 @@ export function useAttachments(presign: Presign) {
 
   const add = useCallback(
     (files: File[]) => {
-      const room = MAX_ATTACHMENTS_PER_MESSAGE - taken;
       const added = files
-        .slice(0, Math.max(0, room))
+        .slice(0, attachmentRoom(taken))
         .map((file): Attachment => ({
           key: `file-${++counter.current}`,
           file,
@@ -188,7 +168,7 @@ export function useAttachments(presign: Presign) {
     remove,
     retry,
     clear: useCallback(() => setItems([]), []),
-    full: taken >= MAX_ATTACHMENTS_PER_MESSAGE,
+    full: attachmentRoom(taken) === 0,
     uploading: items.some((item) => item.state === 'uploading'),
     /** What the message binds: the files that finished uploading. */
     ready: items

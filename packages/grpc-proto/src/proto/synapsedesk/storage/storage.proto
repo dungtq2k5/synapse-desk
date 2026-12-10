@@ -47,6 +47,11 @@ message PresignUploadResponse {
   // implement signed URLs). Empty from a storage-service that predates it,
   // which means "PUT".
   string upload_method = 4;
+  // The headers the upload must send, exactly as given: Content-Type, and on
+  // a real bucket x-goog-content-length-range ("1,{declared size}"), which is
+  // signed into the URL so Google refuses a larger body before storing it.
+  // The emulator signs nothing, so there it carries Content-Type alone.
+  map<string, string> upload_headers = 5;
 }
 
 message SweepPendingUploadsRequest {
@@ -122,7 +127,12 @@ message GetSignedReadUrlsRequest { repeated string object_paths = 1; }
 
 // Absent key = the object no longer exists. A missing avatar is the caller's
 // rendering decision, not an error for the whole batch.
-message GetSignedReadUrlsResponse { map<string, string> urls_by_path = 1; }
+message GetSignedReadUrlsResponse {
+  map<string, string> urls_by_path = 1;
+  // When a client should treat these URLs as expired: a little before they
+  // stop working, so one refreshing on expiry does it while they still do.
+  google.protobuf.Timestamp expires_at = 2;
+}
 
 service StorageService {
   rpc PresignUpload(PresignUploadRequest) returns (PresignUploadResponse);

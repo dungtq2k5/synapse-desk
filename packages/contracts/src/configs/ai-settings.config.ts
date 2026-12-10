@@ -19,6 +19,11 @@ import type { AiModel, AiProvider } from './ai-models.config';
 export const AI_MODEL_TIERS = ['FAST', 'QUALITY'] as const;
 export type AiModelTier = (typeof AI_MODEL_TIERS)[number];
 
+/** Whether a stored or sent value is a tier this build knows. */
+export function isAiModelTier(value: unknown): value is AiModelTier {
+  return AI_MODEL_TIERS.some((tier) => tier === value);
+}
+
 export const DEFAULT_AI_MODEL_TIER: AiModelTier = 'FAST';
 
 /**
@@ -64,6 +69,11 @@ export type ProviderModels = {
    * each embedding model has its own collection (`collectionAliasFor`).
    */
   embeddingModel: AiModel;
+  /**
+   * Injection Layer B's decision model (rag-service), or `null` where this
+   * provider has none and Layer B asks the cheap model instead.
+   */
+  decisionModel: AiModel | null;
 };
 
 /**
@@ -82,6 +92,7 @@ export const MODELS_BY_PROVIDER: Record<AiProvider, ProviderModels> = {
     },
     cheapModel: 'gemini-3.5-flash-lite',
     embeddingModel: 'gemini-embedding-2',
+    decisionModel: 'gemini-decision-1',
   },
   ollama: {
     generationModelByTier: {
@@ -90,6 +101,7 @@ export const MODELS_BY_PROVIDER: Record<AiProvider, ProviderModels> = {
     },
     cheapModel: 'qwen2.5:3b-instruct-q4_K_M',
     embeddingModel: 'nomic-embed-text:v1.5',
+    decisionModel: null,
   },
 };
 
@@ -117,6 +129,7 @@ export const ALL_CONFIGURED_MODELS: readonly AiModel[] = Object.values(
   ...Object.values(models.generationModelByTier),
   models.cheapModel,
   models.embeddingModel,
+  ...(models.decisionModel ? [models.decisionModel] : []),
 ]);
 
 /**
@@ -232,11 +245,4 @@ export function resolveAiSettings(
       AI_RETRIEVAL_DEFAULTS.coRagMaxRetries,
     ),
   };
-}
-
-/** Narrows an untrusted string to a tier, falling back to the default. */
-export function asAiModelTier(value: string | null | undefined): AiModelTier {
-  return AI_MODEL_TIERS.includes(value as AiModelTier)
-    ? (value as AiModelTier)
-    : DEFAULT_AI_MODEL_TIER;
 }

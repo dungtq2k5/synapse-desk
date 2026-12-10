@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ClientsModule } from '@nestjs/microservices';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuthServiceGrpcClient } from './auth-service-grpc.client';
@@ -11,8 +11,7 @@ import {
   AUTH_GRPC_CLIENT,
   AUTH_PACKAGE_NAME,
   AUTH_PROTO_PATHS,
-  GRPC_CHANNEL_OPTIONS,
-  GRPC_LOADER_OPTIONS,
+  grpcClientOptions,
 } from '@synapsedesk/grpc-proto';
 import { ConfigService } from '@nestjs/config';
 import { PassportModule } from '@nestjs/passport';
@@ -23,8 +22,9 @@ import { Jwt2faStrategy } from '../../strategies/jwt-2fa.strategy';
 import { Jwt2faGuard } from '../../common/guards/jwt-2fa.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { GuestGuard } from '../../common/guards/guest.guard';
-import { TwoFactorEnrolmentGuard } from '../../common/guards/two-factor-enrolment.guard';
+import { TwoFactorEnrollmentGuard } from '../../common/guards/two-factor-enrollment.guard';
 import { RedisModule } from '../../common/redis/redis.module';
+import { JWT_ALGORITHM } from '@synapsedesk/contracts';
 
 @Module({
   imports: [
@@ -40,23 +40,19 @@ import { RedisModule } from '../../common/redis/redis.module';
         publicKey: readFileSync(
           config.getOrThrow<string>('JWT_ACCESS_PUBLIC_KEY_PATH'),
         ),
-        verifyOptions: { algorithms: ['RS256'] },
+        verifyOptions: { algorithms: [JWT_ALGORITHM] },
       }),
       inject: [ConfigService],
     }),
     ClientsModule.registerAsync([
       {
         name: AUTH_GRPC_CLIENT,
-        useFactory: (configService: ConfigService) => ({
-          transport: Transport.GRPC,
-          options: {
-            package: AUTH_PACKAGE_NAME,
-            protoPath: AUTH_PROTO_PATHS,
-            url: configService.getOrThrow<string>('AUTH_SERVICE_URL'),
-            ...GRPC_CHANNEL_OPTIONS,
-            loader: GRPC_LOADER_OPTIONS,
-          },
-        }),
+        useFactory: (configService: ConfigService) =>
+          grpcClientOptions(
+            AUTH_PACKAGE_NAME,
+            AUTH_PROTO_PATHS,
+            configService.getOrThrow<string>('AUTH_SERVICE_URL'),
+          ),
         inject: [ConfigService],
       },
     ]),
@@ -73,7 +69,7 @@ import { RedisModule } from '../../common/redis/redis.module';
     JwtAuthGuard,
     Jwt2faGuard,
     GuestGuard,
-    TwoFactorEnrolmentGuard,
+    TwoFactorEnrollmentGuard,
   ],
   // ClientsModule is re-exported so sibling modules (OtpModule, DepartmentsModule)
   // can inject the same AUTH_GRPC_CLIENT rather than opening a second connection

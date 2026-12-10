@@ -20,7 +20,7 @@
  * The options MUST match `nest-cli.json`'s. Two copies is not ideal and is the
  * lesser evil: the alternative is jest parsing a file the Nest CLI owns, and a
  * drift here is caught by `swagger-plugin.e2e-spec.ts`, which asserts the
- * behaviour both configs exist to produce rather than the configs themselves.
+ * behavior both configs exist to produce rather than the configs themselves.
  */
 
 const swaggerPlugin = require('@nestjs/swagger/plugin');

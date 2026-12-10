@@ -3,6 +3,7 @@ import type Redis from 'ioredis';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { RedisService } from '../redis/redis.service';
+import type { CacheScopeKey } from '../config/cache.config';
 
 /**
  * Every key this service writes begins here, so one `SCAN` can find them all
@@ -52,7 +53,7 @@ export type CacheKeyInput = {
    * `:` nests. `invalidateScope(org, 'analytics')` drops `analytics:overview`
    * and `analytics:agents` and nothing else — see {@link scopePattern}.
    */
-  scope: string;
+  scope: CacheScopeKey;
   /** Everything that changes the answer. Order-insensitive. */
   params?: Record<string, unknown>;
   /**
@@ -289,7 +290,7 @@ export class CacheService {
    */
   async invalidateScope(
     organizationId: string | null,
-    scope: string,
+    scope: CacheScopeKey,
   ): Promise<number> {
     const generation = generationKeys(organizationId, scope).at(-1)!;
     try {
@@ -367,7 +368,7 @@ export class CacheService {
  */
 export function generationKeys(
   organizationId: string | null,
-  scope: string,
+  scope: CacheScopeKey,
 ): string[] {
   const levels = scope.split(':');
   return levels.map(
@@ -441,7 +442,10 @@ function decode<T>(text: string): T {
  * Safe because a scope is a code constant, never user input: a scope carrying
  * `*` or `[` would widen its own pattern, and nothing here is in a position to.
  */
-function scopePattern(organizationId: string | null, scope: string): string {
+function scopePattern(
+  organizationId: string | null,
+  scope: CacheScopeKey,
+): string {
   return `${CACHE_PREFIX}${organizationId ?? NO_TENANT}|${scope}[|:]*`;
 }
 

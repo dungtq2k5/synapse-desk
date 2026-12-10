@@ -33,9 +33,9 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { calendarDate, calendarTime } from '@/lib/format';
-import { deviceName } from '@/lib/sign-in';
+import { dayDate, absoluteTime, deviceName } from '@synapsedesk/client-logic';
 import { leaveFor } from '@/lib/leave';
+import { serverMessage } from '@/components/ticket/use-directory';
 import { toastError } from '@/lib/toast';
 import { SectionCard } from './section-card';
 
@@ -79,8 +79,8 @@ export function SessionsSection() {
       await queryClient.invalidateQueries({
         queryKey: getSessionsControllerListV1QueryKey(),
       });
-    } catch {
-      toastError(failed, 'Check your connection and try again.');
+    } catch (error) {
+      toastError(failed, serverMessage(error));
     }
     setBusy(null);
   };
@@ -94,14 +94,11 @@ export function SessionsSection() {
       leaveFor(
         `/login?signed-out-everywhere=${answer.data?.revokedSessionCount ?? 1}`,
       );
-    } catch {
+    } catch (error) {
       realtime.resume();
       setBusy(null);
       setConfirming(false);
-      toastError(
-        'Couldn’t sign out everywhere',
-        'Check your connection and try again.',
-      );
+      toastError('Couldn’t sign out everywhere', serverMessage(error));
     }
   };
 
@@ -132,14 +129,14 @@ export function SessionsSection() {
                     {session.isTrusted && session.trustedUntil && (
                       <Badge className="bg-accent text-accent-foreground">
                         <ShieldCheckIcon aria-hidden />
-                        Trusted until {calendarDate(session.trustedUntil)}
+                        Trusted until {dayDate(session.trustedUntil)}
                       </Badge>
                     )}
                   </div>
                   <span className="text-muted-foreground">
                     {session.ipAddress} · Signed in{' '}
-                    {calendarTime(session.createdAt)} · Expires{' '}
-                    {calendarDate(session.expiresAt)}
+                    {absoluteTime(session.createdAt)} · Expires{' '}
+                    {dayDate(session.expiresAt)}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">

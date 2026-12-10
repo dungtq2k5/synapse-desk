@@ -5,11 +5,12 @@ import {
   NOTIFICATION_REALTIME_PATTERNS,
   NotificationReadPayload,
   NotificationRealtimePayload,
+  type NotificationRealtimePattern,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg, NATS_CLIENT } from '@synapsedesk/nest-common';
 
 /** What `persist()` decided, so the publisher can pick `created` vs `updated`. */
-type PersistOutcome = {
+export type PersistOutcome = {
   kind: 'created' | 'grouped' | 'duplicate';
   notificationId: string | null;
 };
@@ -76,7 +77,7 @@ export class NotificationRealtimePublisher {
     this.emit(NOTIFICATION_REALTIME_PATTERNS.read, payload);
   }
 
-  private emit(pattern: string, payload: unknown): void {
+  private emit(pattern: NotificationRealtimePattern, payload: unknown): void {
     // `.subscribe()` is mandatory: `emit()` is COLD and nothing is published
     // without it. The classic silent failure with this API, and one that would
     // be invisible here because nothing awaits the result.

@@ -6,6 +6,7 @@ import {
   ROLLUP_TRAILING_DAYS,
   SCHEDULED_JOBS,
   SCHEDULER_QUEUE,
+  type ScheduledJobName,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg, JobRunRecorder } from '@synapsedesk/nest-common';
 import { TicketRollupJob } from '../analytics/ticket-rollup.job';
@@ -105,10 +106,10 @@ export class SchedulerProcessor extends WorkerHost {
     }
   }
 
-  private async analyticsDaily(name: string): Promise<void> {
+  private async analyticsDaily(name: ScheduledJobName): Promise<void> {
     const startedAt = Date.now();
 
-    // Wrapped so a run that never happens is visible as an ageing
+    // Wrapped so a run that never happens is visible as an aging
     // `last_succeeded_at` rather than as silence.
     return this.runs.track(name, async () => {
       try {

@@ -36,7 +36,7 @@ message DepartmentResponse {
 message ListDepartmentsRequest {
   PageRequest page = 1;
 
-  // Honoured only when the caller holds department.delete — the gateway checks
+  // Honored only when the caller holds department.delete — the gateway checks
   // that; this service trusts the flag it is handed.
   bool include_deleted = 2;
 }

@@ -90,7 +90,7 @@ describe('Preferences and quiet hours (e2e)', () => {
     type: NOTIFICATION_TYPES.quotaThreshold,
     audience: {
       kind: 'permission' as const,
-      permission: 'organization.update',
+      permission: 'organization.update' as const,
     },
     eventId: `quota:${ORG}:100`,
     title: 'AI budget 100% used',
@@ -208,7 +208,7 @@ describe('Preferences and quiet hours (e2e)', () => {
     });
   });
 
-  describe('the settings catalogue', () => {
+  describe('the settings catalog', () => {
     it('5. Returns every (type, channel) pair RESOLVED, not the stored rows', async () => {
       // A settings screen built from stored rows shows a new user an empty
       // page, which reads as "notifications are off".

@@ -4,7 +4,12 @@ import {
   type NotificationType,
   type PermissionCode,
   SystemRoleName,
+  isPermissionCode,
+  NOTIFICATION_TYPE_VALUES,
+  isNotificationType,
 } from '@synapsedesk/contracts';
+import { isKeyOf } from './utils';
+import { andList } from '@synapsedesk/client-logic';
 
 /**
  * The words people read for the codes the server speaks: permissions, audit
@@ -107,7 +112,7 @@ export const PERMISSION_WORDS: Record<
  * @example permissionWords('user.lock') // 'Lock and unlock people'
  */
 export function permissionWords(code: string): string {
-  return PERMISSION_WORDS[code as PermissionCode]?.words ?? code;
+  return (isPermissionCode(code) && PERMISSION_WORDS[code]?.words) || code;
 }
 
 /**
@@ -138,7 +143,9 @@ export function roleDescription(
   organization: string,
 ): string | null {
   const words = role.isSystemRole
-    ? SYSTEM_ROLE_WORDS[role.name as SystemRoleName]
+    ? isKeyOf(SYSTEM_ROLE_WORDS, role.name)
+      ? SYSTEM_ROLE_WORDS[role.name]
+      : undefined
     : undefined;
   return words ? words(organization) : role.description;
 }
@@ -219,7 +226,10 @@ export const AUDIT_ACTION_WORDS: Record<AuditAction, string> = {
 
 /** An audit action in words; an unknown code reads as itself. */
 export function auditActionWords(action: string): string {
-  return AUDIT_ACTION_WORDS[action as AuditAction] ?? action;
+  return (
+    (isKeyOf(AUDIT_ACTION_WORDS, action) && AUDIT_ACTION_WORDS[action]) ||
+    action
+  );
 }
 
 /** What an audit entry happened to, in words. */
@@ -249,3 +259,61 @@ export const EVENT_TYPE_WORDS: Record<NotificationType, string> = {
   'billing.plan_changed': 'Plan changed',
   'webhook.endpoint_disabled': 'Webhook endpoint turned off',
 };
+
+/**
+ * Why a role that holds retired permissions can't be saved, in words; null
+ * when it holds none.
+ *
+ * @example retiredText(['ticket.teleport']) // 'This role holds a retired permission (ticket.teleport). Untick it to save; it can’t be granted again.'
+ */
+export function retiredText(codes: readonly string[]): string | null {
+  if (codes.length === 0) return null;
+  const names = andList(codes.map(permissionWords));
+  return codes.length === 1
+    ? `This role holds a retired permission (${names}). Untick it to save; it can’t be granted again.`
+    : `This role holds retired permissions (${names}). Untick them to save; they can’t be granted again.`;
+}
+
+/**
+ * Why a role can't be copied while it holds retired permissions, in words.
+ *
+ * @example copyRetiredText('Night shift', ['ticket.teleport']) // 'Night shift holds a retired permission (ticket.teleport). Remove it from that role first, or start from another role.'
+ */
+export function copyRetiredText(
+  roleName: string,
+  codes: readonly string[],
+): string {
+  const names = andList(codes.map(permissionWords));
+  return codes.length === 1
+    ? `${roleName} holds a retired permission (${names}). Remove it from that role first, or start from another role.`
+    : `${roleName} holds retired permissions (${names}). Remove them from that role first, or start from another role.`;
+}
+
+/** The title of the last group, which holds a role's retired permissions. */
+export const RETIRED_GROUP = 'Retired';
+
+/**
+ * How many of today's permission codes a role holds: a retired one (ADR 0038)
+ * isn't counted.
+ *
+ * @example currentCodeCount(['audit.read', 'ticket.teleport']) // 1
+ */
+export function currentCodeCount(codes: readonly string[]): number {
+  return codes.filter(isPermissionCode).length;
+}
+
+/**
+ * Event types in the order a person reads them, whatever order they were
+ * stored in; one this build doesn't know keeps its place after them.
+ *
+ * @example inReadingOrder(['billing.plan_changed', 'ticket.assigned']) // ['ticket.assigned', 'billing.plan_changed']
+ */
+export function inReadingOrder<T extends string>(
+  types: readonly T[],
+): (NotificationType | T)[] {
+  const stored = new Set<string>(types);
+  return [
+    ...NOTIFICATION_TYPE_VALUES.filter((type) => stored.has(type)),
+    ...types.filter((type) => !isNotificationType(type)),
+  ];
+}

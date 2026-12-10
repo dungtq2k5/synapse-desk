@@ -34,7 +34,7 @@ export type EntitlementsChangedEvent = {
   /**
    * Whose entitlements changed. **Required, and never a wildcard.**
    *
-   * A test asserts the neighbouring tenant's cache survives: a
+   * A test asserts the neighboring tenant's cache survives: a
    * global flush on every webhook is a thundering herd, and webhooks arrive in
    * bursts at exactly the moment the system is least able to absorb one.
    */

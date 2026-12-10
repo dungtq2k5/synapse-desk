@@ -2,6 +2,8 @@
  * @file Timestamp conversions and required-field helpers for the gRPC boundary.
  */
 
+import { toIsoDay } from '@synapsedesk/nest-common';
+
 /** The runtime shape of `google.protobuf.Timestamp` under @grpc/proto-loader. */
 export type ProtoTimestamp = { seconds: number; nanos: number };
 
@@ -86,10 +88,5 @@ export function requireField<T>(
  * is the FORMAT, so that is what the name states.
  */
 export function toIsoDate(date: Date | null): string | undefined {
-  if (!date) return undefined;
-
-  const month = `${date.getUTCMonth() + 1}`.padStart(2, '0');
-  const day = `${date.getUTCDate()}`.padStart(2, '0');
-
-  return `${date.getUTCFullYear()}-${month}-${day}`;
+  return date ? toIsoDay(date) : undefined;
 }

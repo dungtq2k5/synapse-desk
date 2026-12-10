@@ -50,7 +50,7 @@ const baseConfig: Config = {
   // `.spec.ts`.** SWC does not read `tsconfig.build.json`'s spec exclude, so
   // when the services moved to it jest collected `dist/src/**\/*.spec.js`
   // alongside the real suites. The build now ignores specs, so this is the
-  // second line of defence: a stale `dist` must not be able to turn `npm test`
+  // second line of defense: a stale `dist` must not be able to turn `npm test`
   // red for a reason unrelated to the code.
   testPathIgnorePatterns: [
     '/node_modules/',

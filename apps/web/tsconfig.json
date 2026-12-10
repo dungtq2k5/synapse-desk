@@ -20,7 +20,8 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@synapsedesk/testing/upload": ["../../packages/testing/src/upload.ts"]
     }
   },
   "include": [

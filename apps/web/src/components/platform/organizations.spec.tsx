@@ -450,7 +450,7 @@ describe('creating an organization', () => {
     );
 
     expect(
-      screen.getByText('Lowercase letters, digits and hyphens only.'),
+      screen.getByText('Use lowercase letters, numbers and single hyphens.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Enter a number of GB.')).toBeInTheDocument();
     expect(screen.getAllByText('Required.')).toHaveLength(2);
@@ -480,7 +480,9 @@ describe('creating an organization', () => {
       screen.getByRole('button', { name: 'Create organization' }),
     );
     expect(
-      await screen.findByText('Lowercase letters, digits and hyphens only.'),
+      await screen.findByText(
+        'Use lowercase letters, numbers and single hyphens.',
+      ),
     ).toBeInTheDocument();
   });
 

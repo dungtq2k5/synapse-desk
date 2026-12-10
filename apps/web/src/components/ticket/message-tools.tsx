@@ -45,14 +45,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useViewer } from '@/hooks/use-viewer';
 import { announce, toastError } from '@/lib/toast';
-import {
-  AiMessage,
-  PersonEntry,
-  type Perspective,
-  type Skipped,
-} from './entries';
+import { AiMessage, PersonEntry, type Skipped } from './entries';
 import { serverMessage } from './use-directory';
 import { useOpeningSkipped } from './use-attachments';
+import { type Perspective } from '@synapsedesk/client-logic';
 
 /** Past this, a timer can't wait (setTimeout's limit is about 24.8 days). */
 const LONGEST_WAIT = 2 ** 31 - 1;
@@ -342,6 +338,22 @@ function ModeratorMenu({
   );
 }
 
+/**
+ * How long a message stays editable, from its own window (the server's
+ * `MESSAGE_EDIT_WINDOW_MINUTES`, which the client is never sent).
+ *
+ * @example editWindow({ createdAt: '2026-10-10T09:00:00Z', editableUntil: '2026-10-10T09:15:00Z' }) // '15 minutes'
+ */
+function editWindow(
+  message: Pick<MessageResponseDto, 'createdAt' | 'editableUntil'>,
+): string {
+  const minutes = Math.round(
+    (Date.parse(message.editableUntil!) - Date.parse(message.createdAt)) /
+      60_000,
+  );
+  return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+}
+
 /** The message's text as a box: Save, or Cancel (Esc) back to Edit. */
 function Editor({
   ticketId,
@@ -405,7 +417,8 @@ function Editor({
       />
       {tooLate && (
         <p role="alert" className="text-xs text-destructive">
-          You can only edit a message for 15 minutes after sending it.
+          You can only edit a message for {editWindow(message)} after sending
+          it.
         </p>
       )}
       {/* On a phone the buttons come first, on the left, and the keyboard

@@ -40,7 +40,7 @@ sequenceDiagram
 
 **The webhook is a notification, not the mail.** Resend's `email.received` event carries the mail's id and envelope; the body and headers come from a second call the gateway makes with its own key. So the signature protects a small, fixed-shape payload, and the sender-controlled bytes are only ever read from Resend's API — never from the request that woke the handler.
 
-**No application server that takes internet input ever holds an attachment's bytes.** The gateway carries a signed URL; ticket-service authorises the write; storage-service — the one process built for bytes — fetches the file and lands it exactly where a client's presigned upload lands (§7). Anything refused along the way is named in the ticket's note.
+**No application server that takes internet input ever holds an attachment's bytes.** The gateway carries a signed URL; ticket-service authorizes the write; storage-service — the one process built for bytes — fetches the file and lands it exactly where a client's presigned upload lands (§7). Anything refused along the way is named in the ticket's note.
 
 ---
 
@@ -53,7 +53,7 @@ sequenceDiagram
 | gateway — the mapper | `resend-inbound.mapper.ts` | Resend's two objects → one `InboundEmailDto`; the three-way attachment split |
 | gateway — routing | `inbound-email.service.ts` | tenant, sender, thread, idempotency; which attachments are eligible, and the note |
 | gateway — loop guards | same, step 0 | refusing mail that would loop |
-| ticket-service | create/append; `IngestAttachment` | the ticket, the message, the thread; authorising a write under a ticket's prefix |
+| ticket-service | create/append; `IngestAttachment` | the ticket, the message, the thread; authorizing a write under a ticket's prefix |
 | storage-service | `IngestFromUrl`, `remote-source.fetcher.ts` | fetching the bytes through the SSRF guard and landing them under `pending/` |
 | `@synapsedesk/nest-common` | `guarded-target.ts` | the one SSRF control, shared with outbound webhooks |
 | `provision-resend.mjs` | `scripts/` | creating the webhook; reading its signing secret back |
@@ -83,7 +83,7 @@ The sending key and the receiving key are separate by name and by scope on purpo
 
 ## 4. Signing
 
-**Verify the exact bytes, then trust nothing else about the request.** Resend signs with the Standard Webhooks scheme: `svix-id`, `svix-timestamp` and `svix-signature` over `${id}.${timestamp}.${rawBody}`. The gateway hands the SDK the raw body Nest kept (`rawBody: true`), never a re-serialised object — key order, whitespace and number formatting are all free to differ between two `JSON.stringify` calls on structurally equal objects, and a signature over the wrong one verifies locally and fails in production.
+**Verify the exact bytes, then trust nothing else about the request.** Resend signs with the Standard Webhooks scheme: `svix-id`, `svix-timestamp` and `svix-signature` over `${id}.${timestamp}.${rawBody}`. The gateway hands the SDK the raw body Nest kept (`rawBody: true`), never a re-serialized object — key order, whitespace and number formatting are all free to differ between two `JSON.stringify` calls on structurally equal objects, and a signature over the wrong one verifies locally and fails in production.
 
 A missing header is the same 401 as a bad signature. `verify()` throws rather than returning an error, and nothing from a rejected body is logged: an unauthenticated caller wrote every byte of it.
 

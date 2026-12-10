@@ -57,7 +57,7 @@ export class DeliveryRecorder {
   async recordSkipped(
     notificationId: string,
     channel: NotificationChannel,
-    details: { target: string | null; reason: DeliverySkipReason | string },
+    details: { target: string | null; reason: DeliverySkipReason },
     context: CallerContext,
   ): Promise<void> {
     await this.upsert(

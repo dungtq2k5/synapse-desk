@@ -1,7 +1,7 @@
 /**
  * @file `PermissionsApi` — the smallest REST interface in Phase A's
  * remaining batch: one cached, read-only route. Its cache key is shared
- * with the GraphQL permission-catalogue loader (`permission-catalogue.loader.ts`),
+ * with the GraphQL permission-catalog loader (`permission-catalog.loader.ts`),
  * so this row proves the REST route writes and reads that key.
  */
 
@@ -19,7 +19,7 @@ describe('permissions', () => {
   let peers: Peers;
 
   // Not the common `11111111-…`/`22222222-…` fixture ids: this route's cache
-  // entry is DELIBERATELY shared with the GraphQL permission-catalogue
+  // entry is DELIBERATELY shared with the GraphQL permission-catalog
   // loader (see the file docblock), and `graphql-roles-users.contract-spec.ts`
   // already reads/writes that same `(organization, "permissions")` key under
   // those ids. Reusing them here would make this row's "exactly one call"

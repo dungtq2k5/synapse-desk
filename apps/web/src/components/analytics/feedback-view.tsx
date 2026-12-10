@@ -37,7 +37,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { clockTime, dayDate } from '@/lib/format';
+import { clockTime, dayDate } from '@synapsedesk/client-logic';
 import { AnalyticsFrame, DataThrough, useAnalyticsFilters } from './frame';
 
 const PAGE_SIZE = 20;

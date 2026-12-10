@@ -6,8 +6,11 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { FirebaseWebConfig } from '@/lib/firebase-config';
-import { passwordNeeds } from '@/lib/password-rules';
-import { EMAIL, type SignInStep } from '@/lib/sign-in';
+import {
+  passwordNeeds,
+  EMAIL,
+  type SignInStep,
+} from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { AuthCard } from './auth-card';
 import { Field } from './field';

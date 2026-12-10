@@ -71,7 +71,7 @@ describe('the schema contract', () => {
     expect(corpus.length).toBeGreaterThanOrEqual(900);
 
     const offenders = readListed(
-      // Binary and generated artefacts are not worth reading; none of them is
+      // Binary and generated artifacts are not worth reading; none of them is
       // a place a database URL is written by hand.
       corpus.filter((file) =>
         /\.(ts|mjs|js|json|ya?ml|sh|env|md|prisma|py)$/.test(file),
@@ -143,7 +143,7 @@ describe('the schema contract', () => {
     // a method named `applySchemaObjects` existed — equally true of a seeder
     // that calls it from INSIDE the seeding branch, which is the exact defect
     // ADR 0042 removed. Measured then: restoring that defect in auth left this
-    // spec 5/5 green, ticket's behavioural spec green, and auth's own 471-test
+    // spec 5/5 green, ticket's behavioral spec green, and auth's own 471-test
     // suite green. What matters is that nothing conditional stands between the
     // hook and the schema step.
     //
@@ -338,7 +338,7 @@ describe('the schema contract', () => {
       (service) => {
         for (const [entry, call] of [
           ['database-check', /runDatabaseCheck\(\)/],
-          ['schema-apply', /applySchemaObjects\(\)/],
+          ['schema-apply', /runSchemaApply\(/],
         ] as const) {
           const file = `services/${service}/src/${entry}.ts`;
           expect([file, call.test(stripComments(read(file)))]).toEqual([

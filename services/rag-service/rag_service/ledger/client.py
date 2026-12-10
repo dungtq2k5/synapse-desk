@@ -6,7 +6,7 @@ over `AiLedgerService.RecordGeneration`.
 
 **Every write here is shielded from cancellation**, and that is not defensive
 habit: it closes a metering hole that hides inside the metering design. When a
-user cancels a streamed answer, the request task is cancelled, and with
+user cancels a streamed answer, the request task is canceled, and with
 `asyncio.create_task` the cancellation propagates to children — so the ledger
 write is exactly the thing that dies. Partial generation is real spend, and the
 natural implementation is the one that fails to record it.
@@ -76,7 +76,7 @@ class LedgerClient:
         """Schedules the write and returns immediately.
 
         `asyncio.shield` inside the task, not around the caller's await: the
-        point is that cancelling the REQUEST must not cancel this, and shielding
+        point is that canceling the REQUEST must not cancel this, and shielding
         at the call site would only protect a caller that was already waiting.
         """
         task = asyncio.create_task(self._record(entry))
@@ -140,7 +140,7 @@ class LedgerClient:
         whatever is still pending. Verified: with the current form an in-flight
         write completes after the wait returns, and under either
         `asyncio.timeout()` refactor (wrapping a `gather` or awaiting the task)
-        the same write is cancelled.
+        the same write is canceled.
         """
         if not self._pending:
             return

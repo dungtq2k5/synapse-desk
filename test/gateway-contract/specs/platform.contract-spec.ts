@@ -1,6 +1,6 @@
 /**
  * @file `PlatformApi` — 20 Super Admin operations across organizations,
- * cross-tenant users/roles, metrics, finance, and the plan catalogue.
+ * cross-tenant users/roles, metrics, finance, and the plan catalog.
  * Super-admin only, no permission code, for the whole surface — the
  * same door `PlatformJobsApi`/`PlatformAuditLogsApi` already use.
  *
@@ -21,6 +21,7 @@ import { type Gateway, GATEWAY_ENV, startGateway } from '../utils/gateway';
 import { type Peers, startPeers, TEST_KEYS } from '../utils/peers';
 import { readRunState } from '../utils/run-state';
 import { rowFor } from '../utils/pending';
+import { RevenueUnavailableReason } from '@synapsedesk/contracts';
 
 describe('platform', () => {
   let gateway: Gateway;
@@ -526,7 +527,7 @@ describe('platform', () => {
     );
 
     rowFor('Platform')(
-      '**`listGlobalRoles` forwards ONLY `page` — sortBy/searchTerm/organizationId/includeDeleted never reach the peer**',
+      '**`listGlobalRoles` forwards ONLY `page`, sorted by a role column**',
       async () => {
         peers.auth.on('PlatformService/ListGlobalRoles').reply({
           items: [],
@@ -540,17 +541,28 @@ describe('platform', () => {
         });
 
         const response = await new Session(gateway.baseUrl).get(
-          `${API}/platform/roles?page=2&limit=25&sortBy=fullName&sortOrder=DESC&searchTerm=acme&includeDeleted=true&organizationId=cccccccc-0000-4000-8000-cccccccccccc`,
+          `${API}/platform/roles?page=2&limit=25&sortBy=name&sortOrder=DESC`,
           superAdminHeaders(),
         );
 
         expect(response.status).toBe(200);
         const [call] = peers.auth.calls('PlatformService/ListGlobalRoles');
         // The wire request has no field but `page` — asserting the whole
-        // object (not a subset) is what stops "accept and ignore" from
-        // being quietly "improved" into forwarding them.
+        // object (not a subset) is what stops a filter being forwarded that
+        // auth-service doesn't read.
         expect(Object.keys(call.request)).toEqual(['page']);
-        expect(call.request.page).toMatchObject({ page: 2, limit: 25 });
+        expect(call.request.page).toMatchObject({
+          page: 2,
+          limit: 25,
+          sortBy: 'name',
+        });
+
+        // The users' filters this route used to accept and drop are refused.
+        const users = await new Session(gateway.baseUrl).get(
+          `${API}/platform/roles?searchTerm=acme`,
+          superAdminHeaders(),
+        );
+        expect(users.status).toBe(400);
       },
     );
 
@@ -616,8 +628,8 @@ describe('platform', () => {
           dunning: { pastDue: 0, tenants: [] },
           revenue: {
             available: false,
-            unavailableReason: 'Stripe unreachable',
-            excludes: ['annual prices are estimated'],
+            unavailableReason: RevenueUnavailableReason.NO_SNAPSHOT,
+            excludes: ['discounts', 'trials'],
           },
           generatedAt: { seconds: 1_756_684_800, nanos: 0 },
         });
@@ -636,7 +648,8 @@ describe('platform', () => {
               currency: null,
               activeSubscriptions: null,
               computedAt: null,
-              excludes: ['annual prices are estimated'],
+              unavailableReason: RevenueUnavailableReason.NO_SNAPSHOT,
+              excludes: ['discounts', 'trials'],
             },
           },
         });
@@ -692,8 +705,8 @@ describe('platform', () => {
     );
   });
 
-  describe('the plan catalogue', () => {
-    rowFor('Platform')('**`listPlans` reads the catalogue**', async () => {
+  describe('the plan catalog', () => {
+    rowFor('Platform')('**`listPlans` reads the catalog**', async () => {
       peers.auth.on('PlatformService/ListPlans').reply({
         items: [wirePlan('plan-1')],
         meta: {

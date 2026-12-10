@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Creates the Stripe side of the plan catalogue: one Product per plan, one
+ * Creates the Stripe side of the plan catalog: one Product per plan, one
  * Price per billing interval, and one billing portal configuration.
  *
  * **Dry-run unless `--apply`.** Everything this writes is visible to customers
@@ -136,7 +136,7 @@ const say = (line) => console.log(`${apply ? '' : '[dry-run] '}${line}`);
  * **`list`, not `search`.** Stripe's Search API is eventually consistent, so a
  * product created moments ago may be absent from its results — which in an
  * idempotency check reads as "not created yet" and produces a second one. The
- * catalogue is small enough to page through.
+ * catalog is small enough to page through.
  */
 async function ownedProducts() {
   const owned = new Map();

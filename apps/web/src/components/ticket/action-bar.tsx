@@ -44,7 +44,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useViewer } from '@/hooks/use-viewer';
-import { statusMoves, type StatusMove } from '@/lib/tickets';
+import { statusMoves, type StatusMove } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { AssignDialog } from './assign-dialog';
 import { EditDialog } from './edit-dialog';

@@ -37,6 +37,8 @@ import {
   TwoFactorJwtPayload,
   WEB_ROUTES,
   FREE_TIER_ORGANIZATION_GRANTS,
+  MAX_REMEMBERED_ACCOUNTS_PER_BROWSER,
+  JWT_ALGORITHM,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -44,6 +46,7 @@ import {
   isUniqueConstraintViolation,
   normalizeEmail,
   withErrorDetails,
+  stripTrailingSlashes,
 } from '@synapsedesk/core';
 import {
   AuditPublisher,
@@ -57,9 +60,9 @@ import {
   refuseOverAccountCap,
   addDays,
   addMinutes,
-  stripTrailingSlashes,
   generateSecureToken,
   generateUniqueOrganizationSlug,
+  suffixedSlug,
   hashToken,
   maskEmail,
   flattenPermissionCodes,
@@ -314,9 +317,9 @@ export class AuthService {
       });
     } catch (error) {
       this.logger.error(
-        `Registered ${user.created.id} but could not dispatch the verification code: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `Registered ${user.created.id} but could not dispatch the verification code: ${formatErrorMsg(
+          error,
+        )}`,
       );
     }
 
@@ -458,10 +461,7 @@ export class AuthService {
       where: { slug },
       select: { id: true },
     });
-    // 92 + '-' + 6 stays inside the column's 100.
-    return taken
-      ? `${slug.slice(0, 92)}-${randomBytes(3).toString('hex')}`
-      : slug;
+    return taken ? suffixedSlug(slug, randomBytes(3).toString('hex')) : slug;
   }
 
   /**
@@ -649,10 +649,10 @@ export class AuthService {
    * address — the account is usable, just limited.
    */
   async login(
-    loginRequest: LoginRequest,
+    loginRequest: SignIn<LoginRequest>,
     device: RequestOrigin,
   ): Promise<LoginResponse> {
-    const { password, deviceName, deviceToken } = loginRequest;
+    const { password, deviceName } = loginRequest;
     const email = normalizeEmail(loginRequest.email);
 
     // findMany, not findUnique: an address is unique per TENANT now, so one
@@ -717,7 +717,7 @@ export class AuthService {
 
     return this.completeLogin(matched[0], device, {
       deviceName,
-      deviceToken,
+      deviceTokens: deviceTokensOf(loginRequest),
     });
   }
 
@@ -729,7 +729,7 @@ export class AuthService {
    * already matched these specific accounts.
    */
   async loginWithTenant(
-    request: LoginWithTenantRequest,
+    request: SignIn<LoginWithTenantRequest>,
     device: RequestOrigin,
   ): Promise<LoginResponse> {
     let payload: TenantSelectionJwtPayload;
@@ -738,7 +738,7 @@ export class AuthService {
         request.tenantSelectionToken,
         {
           publicKey: this.JWT_2FA_PUBLIC_KEY,
-          algorithms: ['RS256'],
+          algorithms: [JWT_ALGORITHM],
         },
       );
     } catch {
@@ -776,7 +776,7 @@ export class AuthService {
 
     return this.completeLogin(user, device, {
       deviceName: request.deviceName,
-      deviceToken: request.deviceToken,
+      deviceTokens: deviceTokensOf(request),
     });
   }
 
@@ -830,12 +830,12 @@ export class AuthService {
   private async completeLogin(
     user: UserWithAccess,
     device: RequestOrigin,
-    client: { deviceName?: string; deviceToken?: string },
+    client: { deviceName?: string; deviceTokens: string[] },
   ): Promise<LoginResponse> {
     // **Lazy unlock, before the check**.
     //
     // The one place where being locked matters in real time, so the expiry is
-    // honoured the moment the user tries to use it, with no dependency on a
+    // honored the moment the user tries to use it, with no dependency on a
     // job having run. The hourly sweep covers what this cannot: a user whose
     // lock expired but who never attempts a login stays *listed* as locked and
     // excluded from notification audiences until something else notices.
@@ -869,7 +869,7 @@ export class AuthService {
 
     // Two DIFFERENT reasons to challenge, and the client has to tell them apart:
     //   - the user enrolled voluntarily          -> ask for a code
-    //   - the TENANT requires it, user has none  -> send them to enrolment
+    //   - the TENANT requires it, user has none  -> send them to enrollment
     // Collapsing them is what turns `enforce_two_factor` into a tenant-wide
     // lockout: everyone without a secret gets a code prompt for a code that
     // does not exist, and there is no other door.
@@ -880,12 +880,12 @@ export class AuthService {
       (user.isSuperAdmin || user.organization?.enforceTwoFactor === true) &&
       !user.isTwoFactorEnabled;
     const enforces2fa = user.isTwoFactorEnabled || requiresSetup;
+    const trusted =
+      enforces2fa && !user.isSuperAdmin
+        ? await this.findTrustedDevice(user.id, client.deviceTokens)
+        : null;
 
-    if (
-      enforces2fa &&
-      (user.isSuperAdmin ||
-        !(await this.isTrustedDevice(user.id, client.deviceToken)))
-    ) {
+    if (enforces2fa && !trusted) {
       return {
         requiresTwoFactor: true,
         requiresTwoFactorSetup: requiresSetup,
@@ -900,6 +900,9 @@ export class AuthService {
     const session = await this.issueSession(user, {
       name: client.deviceName,
       ...device,
+      // The session names the device it skipped the code on, so removing it
+      // from the sessions list ends that device's trust.
+      trustedDeviceId: trusted?.id,
     });
 
     return {
@@ -925,7 +928,7 @@ export class AuthService {
    * makes `login()`'s OAuth-only guard reject them from the password path.
    */
   async googleSignIn(
-    request: GoogleSignInRequest,
+    request: SignIn<GoogleSignInRequest>,
     device: RequestOrigin,
   ): Promise<LoginResponse> {
     const identity = await this.firebase.verifyGoogleIdToken(request.idToken);
@@ -977,7 +980,7 @@ export class AuthService {
     // Same tail as password login — locked, frozen, 2FA, session.
     return this.completeLogin(user, device, {
       deviceName: request.deviceName,
-      deviceToken: request.deviceToken,
+      deviceTokens: deviceTokensOf(request),
     });
   }
 
@@ -1006,9 +1009,11 @@ export class AuthService {
       });
     if (!session) return { revokedSessionCount: 0 };
 
-    const count = await this.sessionsService.deleteAndMark(
-      request.allDevices ? { userId: session.userId } : { id: session.id },
-    );
+    // One device: the session ends and its device's trust stays, so the next
+    // sign-in there skips the code. Every device: the trust goes too.
+    const count = request.allDevices
+      ? await this.sessionsService.revokeAllForUser(session.userId)
+      : await this.sessionsService.deleteAndMark({ id: session.id });
 
     return { revokedSessionCount: count };
   }
@@ -1021,9 +1026,9 @@ export class AuthService {
    * usually lost the device holding the refresh cookie, so requiring one would
    * fail exactly when it is needed.
    *
-   * Takes device TRUST with it — `revokeAllForUser` deletes the rows, and
-   * `device_token_hash` lives on them. Leaving trust intact would let the thief
-   * skip 2FA on their next login, which defeats the entire purpose.
+   * Takes device TRUST with it — `revokeAllForUser` deletes the user's
+   * trusted devices as well as the sessions. Leaving trust intact would let
+   * the thief skip 2FA on their next login, which defeats the entire purpose.
    */
   async logoutAll(context: CallerContext): Promise<LogoutAllResponse> {
     const userId = requireActor(context);
@@ -1165,9 +1170,7 @@ export class AuthService {
           expiresAt: true,
           rotatedAt: true,
           deviceName: true,
-          isTrusted: true,
-          deviceTokenHash: true,
-          trustedUntil: true,
+          trustedDeviceId: true,
         },
       });
 
@@ -1179,8 +1182,10 @@ export class AuthService {
     }
 
     if (session.rotatedAt) {
-      // Replay of an already-spent token: burn the whole family.
-      await this.sessionsService.deleteAndMark({ familyId: session.familyId });
+      // Replay of an already-spent token: burn the whole family, and the
+      // trust of the device it names. Whoever replayed it likely holds that
+      // device's cookie too, so the next sign-in there asks for the code.
+      await this.sessionsService.revokeFamily(session.familyId);
       this.logger.warn(
         `Refresh token reuse detected for user ${session.userId}; ` +
           `revoked session family ${session.familyId}`,
@@ -1208,8 +1213,9 @@ export class AuthService {
     });
     if (!user || user.isLocked) {
       // Locked or deleted mid-session: the refresh is where that takes effect,
-      // and its access tokens stop now that their families are marked.
-      await this.sessionsService.deleteAndMark({ userId: session.userId });
+      // and its access tokens stop now that their families are marked. Trust
+      // goes with the sessions, as it does wherever every session ends.
+      await this.sessionsService.revokeAllForUser(session.userId);
       throw new RpcException({
         code: status.UNAUTHENTICATED,
         message: 'Account is no longer active',
@@ -1234,11 +1240,10 @@ export class AuthService {
           deviceName: session.deviceName,
           ipAddress: device.ip,
           userAgent: device.userAgent,
-          // Device trust rides along with the family, so refreshing does not
-          // silently re-prompt for 2FA.
-          isTrusted: session.isTrusted,
-          deviceTokenHash: session.deviceTokenHash,
-          trustedUntil: session.trustedUntil,
+          // The link to a remembered device rides along with the family; the
+          // trust itself lives in `trusted_devices`, so nothing unique is
+          // copied and a remembered session refreshes like any other.
+          trustedDeviceId: session.trustedDeviceId,
           expiresAt: addDays(new Date(), this.REFRESH_TOKEN_TTL_DAYS),
         },
       });
@@ -1278,13 +1283,26 @@ export class AuthService {
   async trustDevice(userId: string, deviceSessionId: string): Promise<string> {
     const deviceToken = generateSecureToken();
 
-    await this.prisma.unscoped('before a tenant').deviceSession.update({
-      where: { id: deviceSessionId, userId },
-      data: {
-        isTrusted: true,
-        deviceTokenHash: hashToken(deviceToken),
-        trustedUntil: addDays(new Date(), this.TRUSTED_DEVICE_TTL_DAYS),
-      },
+    // A `trusted_devices` row of its own, which outlives the session: a
+    // sign-out ends the session and keeps the trust. The session names it.
+    await this.prisma.unscoped('before a tenant').$transaction(async (tx) => {
+      const session = await tx.deviceSession.findUniqueOrThrow({
+        where: { id: deviceSessionId, userId },
+        select: { deviceName: true },
+      });
+      const device = await tx.trustedDevice.create({
+        data: {
+          userId,
+          tokenHash: hashToken(deviceToken),
+          deviceName: session.deviceName,
+          trustedUntil: addDays(new Date(), this.TRUSTED_DEVICE_TTL_DAYS),
+        },
+        select: { id: true },
+      });
+      await tx.deviceSession.update({
+        where: { id: deviceSessionId },
+        data: { trustedDeviceId: device.id },
+      });
     });
 
     return deviceToken;
@@ -1300,7 +1318,7 @@ export class AuthService {
    */
   async issueSession(
     user: UserWithAccess,
-    device: RequestOrigin & { name?: string },
+    device: RequestOrigin & { name?: string; trustedDeviceId?: string },
   ): Promise<IssuedSession> {
     const refreshToken = generateSecureToken();
 
@@ -1314,9 +1332,10 @@ export class AuthService {
             deviceName: device.name,
             ipAddress: device.ip,
             userAgent: device.userAgent,
-            // Trust is granted only after a successful 2FA challenge with
-            // explicit consent — never as a side effect of logging in.
-            isTrusted: false,
+            // Set only when the sign-in skipped the code on a remembered
+            // device. Trust itself is granted only after a passed two-step
+            // challenge with explicit consent (`trustDevice`).
+            trustedDeviceId: device.trustedDeviceId,
             expiresAt: addDays(new Date(), this.REFRESH_TOKEN_TTL_DAYS),
           },
           select: { id: true, familyId: true },
@@ -1418,7 +1437,7 @@ export class AuthService {
       return {};
     }
 
-    // ONE email with one labelled link per organization, not N near-identical
+    // ONE email with one labeled link per organization, not N near-identical
     // messages the recipient cannot tell apart.
     this.notifications.sendEmail({
       template: EmailTemplateName.PASSWORD_RESET,
@@ -1563,6 +1582,8 @@ export class AuthService {
         const { count } = await tx.deviceSession.deleteMany({
           where: { userId: record.userId },
         });
+        // Trust lives apart from the sessions now, so it goes on its own.
+        await tx.trustedDevice.deleteMany({ where: { userId: record.userId } });
 
         return { count, families: families.map(({ familyId }) => familyId) };
       });
@@ -1580,28 +1601,41 @@ export class AuthService {
    * attacker-supplied strings, so trusting them would mean anyone who guesses
    * that the victim uses "Chrome on macOS" skips 2FA entirely.
    *
-   * The lookup is a plain indexed read because `deviceTokenHash` is SHA-256 of
-   * the presented value — deterministic, and therefore findable.
+   * The lookup is a plain indexed read because `tokenHash` is SHA-256 of the
+   * presented value — deterministic, and therefore findable. A match is the
+   * device's row, which the new session then names; using it stamps
+   * `lastUsedAt`.
    */
-  private async isTrustedDevice(
+  private async findTrustedDevice(
     userId: string,
-    deviceToken: string | undefined,
-  ): Promise<boolean> {
-    if (!deviceToken) return false;
+    deviceTokens: string[],
+  ): Promise<{ id: string } | null> {
+    if (deviceTokens.length === 0) return null;
 
+    // Matched against THIS user's rows only: another account's token in the
+    // browser's list (or one planted there) counts for nobody but its owner.
     const trusted = await this.prisma
       .unscoped('before a tenant')
-      .deviceSession.findFirst({
+      .trustedDevice.findFirst({
         where: {
           userId,
-          isTrusted: true,
-          deviceTokenHash: hashToken(deviceToken),
+          tokenHash: { in: deviceTokens.map(hashToken) },
           trustedUntil: { gt: new Date() },
         },
         select: { id: true },
       });
+    if (!trusted) return null;
 
-    return Boolean(trusted);
+    // `updateMany`, and its count decides: a device forgotten or pruned between
+    // the find and here is simply not trusted, rather than an update of a
+    // missing row failing the sign-in.
+    const { count } = await this.prisma
+      .unscoped('before a tenant')
+      .trustedDevice.updateMany({
+        where: { id: trusted.id, trustedUntil: { gt: new Date() } },
+        data: { lastUsedAt: new Date() },
+      });
+    return count === 1 ? trusted : null;
   }
 
   /** Shared lookup: unused, unexpired, and belonging to a live account. */
@@ -1662,7 +1696,7 @@ export class AuthService {
       } satisfies TenantSelectionJwtPayload,
       {
         privateKey: this.JWT_2FA_PRIVATE_KEY,
-        algorithm: 'RS256',
+        algorithm: JWT_ALGORITHM,
         expiresIn: this.JWT_TENANT_SELECTION_EXPIRES_IN,
       } as JwtSignOptions,
     );
@@ -1676,7 +1710,7 @@ export class AuthService {
    * verify where an access token is expected. Sharing one pair worked but left
    * the `is2faPending` claim checks load-bearing: one forgotten check anywhere
    * and a half-authenticated caller passes as a complete one. Separate keys make
-   * those checks defence-in-depth instead of the only line of defence, and let
+   * those checks defense-in-depth instead of the only line of defense, and let
    * either pair be rotated without invalidating the other's tokens.
    */
   private generate2faToken(userId: string): string {
@@ -1687,7 +1721,7 @@ export class AuthService {
       } satisfies TwoFactorJwtPayload,
       {
         privateKey: this.JWT_2FA_PRIVATE_KEY,
-        algorithm: 'RS256',
+        algorithm: JWT_ALGORITHM,
         expiresIn: this.JWT_2FA_EXPIRES_IN,
       } as JwtSignOptions,
     );
@@ -1826,4 +1860,34 @@ export class AuthService {
 
     return user;
   }
+}
+
+/**
+ * A sign-in request whose device-token list may be left out. The wire always
+ * carries it (an empty list when the browser remembers nobody); in-process
+ * callers, such as the specs, needn't spell out an empty one.
+ */
+type SignIn<T extends { deviceTokens: string[] }> = Omit<T, 'deviceTokens'> & {
+  deviceTokens?: string[];
+};
+
+/**
+ * The device tokens a sign-in presents: the browser's list (`device_tokens`),
+ * plus the superseded single field a gateway of the previous release still
+ * sends. Deduplicated, and **truncated to the newest
+ * `MAX_REMEMBERED_ACCOUNTS_PER_BROWSER`**: the gateway never sends more, so a
+ * longer list came from somewhere else, and refusing the sign-in would fail a
+ * person over a cookie they can't see; truncating keeps the lookup bounded.
+ *
+ * @example deviceTokensOf({ deviceTokens: ['a', 'b'], deviceToken: 'b' }) // ['a', 'b']
+ */
+export function deviceTokensOf(request: {
+  deviceTokens?: string[];
+  deviceToken?: string;
+}): string[] {
+  const all = [
+    ...(request.deviceTokens ?? []),
+    ...(request.deviceToken ? [request.deviceToken] : []),
+  ].filter((token) => token.length > 0);
+  return [...new Set(all)].slice(-MAX_REMEMBERED_ACCOUNTS_PER_BROWSER);
 }

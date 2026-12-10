@@ -56,7 +56,7 @@ class TestCollection:
     """The preconditions the filter is worthless without."""
 
     async def test_every_filter_field_is_payload_indexed(self, qdrant):
-        # Payload indexes are MANDATORY, not an optimisation.
+        # Payload indexes are MANDATORY, not an optimization.
         # Without them Qdrant cannot estimate filter cardinality and falls back
         # to scanning — which returns correct answers, so nothing fails, and
         # the tenant filter quietly becomes the dominant cost of every query.
@@ -294,7 +294,7 @@ class TestBothRenderingsAgree:
     ):
         # Comparing like with like is only possible because `document_chunks`
         # carries the same four fields the Qdrant payload does. Before that
-        # denormalisation the SQL side was a join through `documents` plus an
+        # denormalization the SQL side was a join through `documents` plus an
         # EXISTS against `department_documents` — structurally a different
         # query, which no test could meaningfully compare against a payload
         # filter.
@@ -585,7 +585,7 @@ class TestTheTwoRenderingsAgree:
     one rendering and not the other.
 
     It is a meaningful comparison ONLY because both sides now read the same four
-    columns. Before the denormalisation, the SQL side was a join through
+    columns. Before the denormalization, the SQL side was a join through
     `documents` plus an `EXISTS` against `department_documents` — a structurally
     different query that no test could line up against a payload filter.
     """

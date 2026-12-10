@@ -14,12 +14,13 @@ import {
   packRequestContext,
   USER_SERVICE_NAME,
   UserServiceClient,
+  readAnalyticsRangeDays,
+  listOrganizationTimezones,
+  assertResolves,
 } from '@synapsedesk/grpc-proto';
 import {
   MAX_ATTACHMENT_BYTES,
-  resolveAnalyticsRangeDays,
   MAX_ATTACHMENTS_PER_MESSAGE,
-  systemContext,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg, requireTenant } from '@synapsedesk/nest-common';
 
@@ -135,7 +136,7 @@ export class AuthReferenceService implements OnModuleInit {
    * **Resolved by the SHARED `resolveAnalyticsRangeDays`, not by arithmetic
    * written here.** `ingestion-service` has the same method for its own
    * analytics surface, and the failure this limit invites is the two disagreeing
-   * — a window honoured on one page and not the other, with each service's own
+   * — a window honored on one page and not the other, with each service's own
    * suite green. Sharing the composition removes the way they could differ;
    * `analytics-window.contract.ts` is what proves they still do not.
    *
@@ -145,25 +146,8 @@ export class AuthReferenceService implements OnModuleInit {
    *
    * @throws RpcException `UNAVAILABLE` when the organization cannot be read.
    */
-  async getAnalyticsRangeDays(context: CallerContext): Promise<number> {
-    try {
-      const organization = await firstValueFrom(
-        this.organizationService
-          .getCurrentOrganization({}, packRequestContext(context))
-          .pipe(timeout(GRPC_DEADLINE_MS)),
-      );
-
-      return resolveAnalyticsRangeDays(organization.maxAnalyticsRangeDays);
-    } catch (error) {
-      this.logger.error(
-        `Could not read the analytics range limit: ${formatErrorMsg(error)}`,
-      );
-
-      throw new RpcException({
-        code: status.UNAVAILABLE,
-        message: 'Could not verify the analytics range limit',
-      });
-    }
+  getAnalyticsRangeDays(context: CallerContext): Promise<number> {
+    return readAnalyticsRangeDays(this.organizationService, context);
   }
 
   /**
@@ -259,7 +243,7 @@ export class AuthReferenceService implements OnModuleInit {
     userId: string,
     context: CallerContext,
   ): Promise<void> {
-    await this.assertResolves(
+    await assertResolves(
       () =>
         firstValueFrom(
           this.userService
@@ -276,7 +260,7 @@ export class AuthReferenceService implements OnModuleInit {
     departmentId: string,
     context: CallerContext,
   ): Promise<void> {
-    await this.assertResolves(
+    await assertResolves(
       () =>
         firstValueFrom(
           this.departmentService
@@ -299,7 +283,7 @@ export class AuthReferenceService implements OnModuleInit {
    * **Returns an empty list rather than throwing when auth-service is
    * unreachable.** Classification is a convenience — the agent routes the
    * ticket either way — and an empty candidate list simply produces no
-   * suggestion. Failing the request would turn a neighbouring service's
+   * suggestion. Failing the request would turn a neighboring service's
    * hiccup into a broken button.
    */
   async listDepartments(
@@ -341,48 +325,6 @@ export class AuthReferenceService implements OnModuleInit {
   }
 
   /**
-   * INVALID_ARGUMENT, not NOT_FOUND.
-   *
-   * The distinction matters at the gateway, which maps them to 400 and 404. A
-   * 404 here would be about the wrong resource: the caller asked to create a
-   * TICKET, and the ticket is not what is missing — a field in their request
-   * names something that does not exist. That is a malformed request, and 400
-   * is what tells them to fix the body rather than the URL.
-   *
-   * An UNREACHABLE peer is deliberately NOT swallowed into the same answer.
-   * "auth-service is down" and "that user does not exist" are different facts,
-   * and reporting the outage as a validation error would send an operator
-   * hunting for a bad id that was fine all along. It fails CLOSED either way —
-   * the write does not happen — but it fails closed with the right reason.
-   */
-  private async assertResolves(
-    call: () => Promise<unknown>,
-    notFoundMessage: string,
-    subject: string,
-  ): Promise<void> {
-    try {
-      await call();
-    } catch (error) {
-      const code = (error as { code?: number })?.code;
-
-      if (code === status.NOT_FOUND || code === status.PERMISSION_DENIED) {
-        throw new RpcException({
-          code: status.INVALID_ARGUMENT,
-          message: notFoundMessage,
-        });
-      }
-
-      this.logger.error(
-        `Could not validate ${subject} against auth-service: ${formatErrorMsg(error)}`,
-      );
-      throw new RpcException({
-        code: status.UNAVAILABLE,
-        message: 'Could not verify the request against the identity service',
-      });
-    }
-  }
-
-  /**
    * Tenant timezones for a set of ids.
    *
    * Called by the daily rollup jobs, which run across every tenant that had
@@ -399,35 +341,9 @@ export class AuthReferenceService implements OnModuleInit {
    * a backfill. Failing the run instead would lose the day's numbers entirely
    * and leave nothing to recompute from until somebody noticed.
    */
-  async listOrganizationTimezones(
+  listOrganizationTimezones(
     organizationIds: string[],
   ): Promise<Map<string, string>> {
-    if (organizationIds.length === 0) return new Map();
-
-    try {
-      const response = await firstValueFrom(
-        this.organizationService
-          // A system caller with no tenant: the lookup crosses tenants, and
-          // auth-service answers only a job.
-          .listOrganizationTimezones(
-            { organizationIds },
-            packRequestContext(systemContext(null)),
-          )
-          .pipe(timeout(GRPC_DEADLINE_MS)),
-      );
-
-      return new Map(
-        response.items
-          .filter((item) => item.timezone)
-          .map((item) => [item.organizationId, item.timezone as string]),
-      );
-    } catch (error) {
-      this.logger.error(
-        `Could not resolve timezones for ${organizationIds.length} tenant(s); ` +
-          `bucketing in UTC: ${formatErrorMsg(error)}`,
-      );
-
-      return new Map();
-    }
+    return listOrganizationTimezones(this.organizationService, organizationIds);
   }
 }

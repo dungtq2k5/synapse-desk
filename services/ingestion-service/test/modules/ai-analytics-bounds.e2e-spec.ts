@@ -17,14 +17,14 @@ import { AuthReferenceService } from '../../src/modules/auth-client/auth-referen
  * The top-N bound on the gRPC side.
  *
  * **This is the door with no `ValidationPipe` in front of it.** The gateway
- * DTOs reject an out-of-range `limit` before dialling, but these methods are
+ * DTOs reject an out-of-range `limit` before dialing, but these methods are
  * reachable from any service over gRPC — where nothing validates and proto3
  * sends `0` for an omitted field. `clampLimit` is the only thing between that
  * and an unbounded `take`.
  *
  * The bounds are read FROM `ANALYTICS_TOP_N` deliberately. A literal `100` here
  * would assert that somebody once typed 100, which is not a property worth
- * protecting; what matters is that the service honours whatever the shared
+ * protecting; what matters is that the service honors whatever the shared
  * constant says.
  */
 describe('The AI analytics top-N bound (e2e)', () => {
@@ -124,7 +124,7 @@ describe('The AI analytics top-N bound (e2e)', () => {
       expect(response.flags).toHaveLength(ANALYTICS_TOP_N.DEFAULT);
     });
 
-    it('3. Honours an in-range limit rather than always defaulting', async () => {
+    it('3. Honors an in-range limit rather than always defaulting', async () => {
       // The complement of test 2, and what stops `clampLimit` from being
       // "return the default, always" — which would pass test 2 on its own.
       await seedFlags(ANALYTICS_TOP_N.DEFAULT + 5);

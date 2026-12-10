@@ -19,8 +19,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { aiMoney, money } from '@/lib/billing';
+import { tierWords } from '@/lib/tier';
 import { count } from '@/lib/platform';
-import { fileSize } from '@/lib/format';
+import { fileSize } from '@synapsedesk/client-logic';
 import { PlanBadges } from './badges';
 import { ConsolePage } from './console-page';
 import { SearchBox, SwitchFilter, Toolbar } from './toolbar';
@@ -40,10 +41,6 @@ export function priceLine(
   const per = price.interval === 'year' ? 'a year' : 'a month';
   return amount ? `${amount} ${per}` : `${price.stripePriceId} ${per}`;
 }
-
-/** A tier in the catalog's words: "Quality" or "Fast". */
-export const tier = (value: string | null | undefined) =>
-  value === 'QUALITY' ? 'Quality' : 'Fast';
 
 /**
  * The catalog: each plan's grants side by side, its prices and subscribers.
@@ -155,7 +152,7 @@ export function PlansView() {
                       {fileSize(plan.maxStorageBytes)}
                     </TableCell>
                     <TableCell>
-                      {`${aiMoney(plan.monthlyAiTokenBudget, 'en-US')} · ${tier(plan.aiModelTier)}`}
+                      {`${aiMoney(plan.monthlyAiTokenBudget, 'en-US')} · ${tierWords(plan.aiModelTier)}`}
                     </TableCell>
                     <TableCell>
                       {`${fileSize(plan.maxDocumentBytes)} · ${fileSize(plan.maxAttachmentBytes)}`}
@@ -181,7 +178,7 @@ export function PlansView() {
                 <PlanName plan={plan} />
                 <Prices plan={plan} />
                 <p className="text-muted-foreground">
-                  {`${count(plan.maxAgentSeats, 'seat')} · ${fileSize(plan.maxStorageBytes)} · ${aiMoney(plan.monthlyAiTokenBudget, 'en-US')} · ${tier(plan.aiModelTier)}`}
+                  {`${count(plan.maxAgentSeats, 'seat')} · ${fileSize(plan.maxStorageBytes)} · ${aiMoney(plan.monthlyAiTokenBudget, 'en-US')} · ${tierWords(plan.aiModelTier)}`}
                 </p>
                 <p className="text-muted-foreground">
                   {count(plan.subscriberCount, 'subscriber')}

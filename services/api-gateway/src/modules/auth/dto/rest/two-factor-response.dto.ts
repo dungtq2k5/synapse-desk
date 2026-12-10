@@ -19,7 +19,7 @@ export class TwoFactorRequiredResponseDto {
    * must, and whose device is never remembered).
    *
    * The client must branch on it: `false` means prompt for a code, `true` means
-   * open the enrolment screen and call `POST /auth/2fa/setup` — which accepts
+   * open the enrollment screen and call `POST /auth/2fa/setup` — which accepts
    * the challenge cookie precisely for this case. Showing a code box here would
    * ask for a code that does not exist yet, which is how a tenant-wide
    * `enforce_two_factor` becomes a tenant-wide lockout.

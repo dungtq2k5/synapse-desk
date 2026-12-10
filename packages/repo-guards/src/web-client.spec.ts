@@ -8,8 +8,9 @@ import { parseEnvFile } from '@synapsedesk/testing/env-file';
 /**
  * The web client's boundaries, read from the files.
  *
- * - **No `fetch(` outside the three fetchers.** The browser fetcher holds the
- *   401 handling, the server fetcher holds `cache: 'no-store'`, and the public
+ * - **No `fetch(` outside the three fetchers.** The session fetcher (the
+ *   browser's, and the mobile app's) holds the 401 handling, the server fetcher
+ *   holds `cache: 'no-store'`, and the public
  *   fetcher holds the cached, cookie-less read; any other caller of `fetch`
  *   would have none of them.
  * - **The generated clients are never committed.** They're generated from the
@@ -30,7 +31,7 @@ describe('the web client', () => {
 
   /** The files allowed to call `fetch` directly. */
   const FETCHERS = new Set([
-    'packages/api-client/src/browser-fetcher.ts',
+    'packages/api-client/src/session-fetcher.ts',
     'apps/web/src/server/server-fetcher.ts',
     // The web server's cached, cookie-less read of a public route.
     'apps/web/src/server/public-fetcher.ts',
@@ -49,7 +50,7 @@ describe('the web client', () => {
     const sources = clientSources();
     // The floor: the scan reads the client at all.
     expect(sources.map(({ path }) => path)).toContain(
-      'packages/api-client/src/browser-fetcher.ts',
+      'packages/api-client/src/session-fetcher.ts',
     );
 
     const offenders = sources

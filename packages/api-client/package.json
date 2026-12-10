@@ -17,7 +17,7 @@
     "@types/node": "^24.13.3",
     "@types/react": "^19.3.0",
     "orval": "8.45.0",
-    "react": "^19.3.1",
+    "react": "^19.3.0",
     "typescript": "^6.0.3"
   },
   "dependencies": {

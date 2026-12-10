@@ -83,7 +83,7 @@ export class InboundRemoteAttachmentDto {
   @MaxLength(MAX_ATTACHMENT_FILE_NAME_LENGTH)
   readonly fileName!: string;
 
-  /** Normalised: parameters stripped, lower-cased. */
+  /** Normalized: parameters stripped, lower-cased. */
   @IsIn([...ALLOWED_ATTACHMENT_MIME_TYPES])
   readonly mimeType!: AllowedAttachmentMimeType;
 
@@ -92,9 +92,6 @@ export class InboundRemoteAttachmentDto {
   @Min(1)
   readonly sizeBytes!: number;
 }
-
-/** A signed source for one remote attachment, fetched once routing has a ticket. */
-export type RemoteAttachmentSource = { sourceUrl: string; expiresAt: Date };
 
 /**
  * One inbound mail, as `InboundEmailService.accept` takes it.
@@ -254,7 +251,7 @@ export class InboundEmailDto {
    * every delivery attempt, so a key built from it changes on each retry and
    * dedups nothing.
    *
-   * Not parsed or normalised: it is hashed, and two deliveries of one message
+   * Not parsed or normalized: it is hashed, and two deliveries of one message
    * carry byte-identical headers. Optional because a sender can omit it.
    */
   @OptionalNonNull()

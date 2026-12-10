@@ -17,15 +17,15 @@ import { requestIp } from '../utils/client-ip';
 export type EnrolleeContext = RequestOrigin & { sub: string };
 
 /**
- * The caller of a 2FA enrolment route, from EITHER identity.
+ * The caller of a 2FA enrollment route, from EITHER identity.
  *
  * `@CurrentUser` cannot be used on these routes: it requires a full
  * `JwtPayload` and throws for a challenge payload — which is the one case
- * enrolment has to serve. Rather than loosening `@CurrentUser` (and with it
+ * enrollment has to serve. Rather than loosening `@CurrentUser` (and with it
  * every route that relies on its strictness), this decorator asks for the
  * narrow thing both identities actually have.
  *
- * Requires `TwoFactorEnrolmentGuard` on the route. Without it `req.user` is
+ * Requires `TwoFactorEnrollmentGuard` on the route. Without it `req.user` is
  * unset and this raises 401 rather than silently yielding an empty subject.
  */
 export const CurrentEnrollee = createParamDecorator(
@@ -35,7 +35,7 @@ export const CurrentEnrollee = createParamDecorator(
 
     if (!sub) {
       throw new UnauthorizedException(
-        'No authenticated caller — is TwoFactorEnrolmentGuard applied to this route?',
+        'No authenticated caller — is TwoFactorEnrollmentGuard applied to this route?',
       );
     }
 

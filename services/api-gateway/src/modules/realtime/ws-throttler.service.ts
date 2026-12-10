@@ -4,6 +4,8 @@ import type Redis from 'ioredis';
 import { Socket } from 'socket.io';
 import { RedisService } from '../../common/redis/redis.service';
 import { socketIp } from '../../common/utils/client-ip';
+import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { type ClientEvent } from '@synapsedesk/contracts';
 
 /**
  * Counts a key once and starts its window on the first hit, in one step, so a
@@ -95,7 +97,7 @@ export class WsThrottlerService {
   /** Counts an event from this socket's verified user; one with no user is refused. */
   allowEvent(
     client: Socket,
-    event: string,
+    event: ClientEvent,
     limit: number,
     ttlMs: number,
   ): Promise<boolean> {
@@ -126,10 +128,6 @@ export class WsThrottlerService {
   }
 
   private storageFailed(message: string, error: unknown): void {
-    this.logger.error(
-      `${message}; allowing it: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
+    this.logger.error(`${message}; allowing it: ${formatErrorMsg(error)}`);
   }
 }

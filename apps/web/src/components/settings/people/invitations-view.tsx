@@ -11,7 +11,6 @@ import { MailIcon, SendIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import {
-  ALL,
   Empty,
   FilterSelect,
   Pagination,
@@ -28,7 +27,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useViewer } from '@/hooks/use-viewer';
-import { dayDate, relativeTime } from '@/lib/format';
+import { dayDate, relativeTime } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { InvitationStatus } from '../badges';
 import { ConfirmDialog } from '../confirm-dialog';
@@ -140,11 +139,7 @@ export function InvitationsView() {
           value={status}
           options={STATUSES}
           onValue={(value) => {
-            setStatus(
-              value === ALL
-                ? undefined
-                : (value as InvitationsControllerListV1Status),
-            );
+            setStatus(value);
             setPage(1);
           }}
         />

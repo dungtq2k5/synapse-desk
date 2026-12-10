@@ -29,7 +29,7 @@ export type Response<T> = {
 export class Session {
   // `readonly` on `cookies` and NOT on `lastSetCookie`, and the asymmetry is
   // the point: the map is mutated and never reassigned, the array is reassigned
-  // per response. The analyser flagged both as one finding; acting on it
+  // per response. The analyzer flagged both as one finding; acting on it
   // wholesale would not compile.
   private readonly cookies = new Map<string, string>();
 
@@ -89,6 +89,19 @@ export class Session {
       : ({} as Envelope<T>);
 
     return { status: response.status, body: parsed };
+  }
+
+  /** A cookie this session holds, as a browser would send it. */
+  cookie(name: string): string | undefined {
+    return this.cookies.get(name);
+  }
+
+  /**
+   * Puts a cookie in this session as if something else had set it: a row
+   * that plants a value in a browser.
+   */
+  setCookie(name: string, value: string): void {
+    this.cookies.set(name, value);
   }
 
   get<T>(path: string) {

@@ -19,7 +19,7 @@ export class JobRunStatusResponseDto {
   /**
    * How this row is doing — see {@link JobHealth} for the five values.
    *
-   * Computed here rather than stored, because the judgement needs the list of
+   * Computed here rather than stored, because the judgment needs the list of
    * jobs this build EXPECTS: a job that has never run has no row, and a reader
    * that only looks at the rows it finds reports nothing wrong.
    */
@@ -34,7 +34,7 @@ export class JobHealthResponseDto {
    */
   degraded!: boolean;
   /** Which legs could not be reached, so a partial answer is legible as one. */
-  unavailable!: string[];
+  unavailable!: GrpcPeer[];
 }
 
 /** What a manual run or backfill produced. */

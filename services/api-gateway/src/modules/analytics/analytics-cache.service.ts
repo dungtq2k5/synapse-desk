@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { toIsoDay } from '@synapsedesk/nest-common';
 import { CacheService } from '../../common/cache/cache.service';
+import { CACHE_SCOPES } from '../../common/config/cache.config';
 
 /**
  * A range including TODAY changes constantly — today's rollup is provisional
@@ -13,15 +14,6 @@ const OPEN_RANGE_TTL_SECONDS = 60;
  * `computedAt` in the key catches that. So this can be long.
  */
 const CLOSED_RANGE_TTL_SECONDS = 24 * 60 * 60;
-
-/**
- * The scope every analytics entry nests under.
- *
- * `analytics:overview`, `analytics:agents`, … so `invalidateTenant` can drop
- * all of them with one scope and reach nothing else — see
- * `CacheService.invalidateScope`.
- */
-const CACHE_SCOPE = 'analytics';
 
 /** What the key is built from. */
 export type CacheKeyInput = {
@@ -116,14 +108,14 @@ export class AnalyticsCacheService {
    * would then all miss at once.
    */
   invalidateTenant(organizationId: string): Promise<number> {
-    return this.cache.invalidateScope(organizationId, CACHE_SCOPE);
+    return this.cache.invalidateScope(organizationId, CACHE_SCOPES.analytics);
   }
 
   /** `{ endpoint, computedAt }` in analytics terms → a generic cache key. */
   private toCacheKey(input: CacheKeyInput) {
     return {
       organizationId: input.organizationId,
-      scope: `${CACHE_SCOPE}:${input.endpoint}`,
+      scope: `${CACHE_SCOPES.analytics}:${input.endpoint}` as const,
       params: input.params,
       // Present only for closed ranges — for an open range the short TTL is the
       // freshness mechanism, and including a constantly-moving timestamp would

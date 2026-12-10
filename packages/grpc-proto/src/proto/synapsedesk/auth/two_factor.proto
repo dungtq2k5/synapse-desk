@@ -5,7 +5,7 @@ package synapsedesk.auth;
 import "google/protobuf/timestamp.proto";
 import "synapsedesk/auth/common.proto";
 
-// TOTP enrolment, the login challenge, and backup codes.
+// TOTP enrollment, the login challenge, and backup codes.
 
 message GenerateTwoFactorRequest {
   string user_id = 1;

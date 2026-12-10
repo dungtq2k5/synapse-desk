@@ -19,7 +19,7 @@
  * whichever replica asks next), failing CLOSED, riding out a peer outage on the last
  * known status but never on none, and that a platform change invalidates the cached
  * decision. The category of EVERY route is held by the table
- * `org-access-routes.json`; these rows prove the behaviour end to end.
+ * `org-access-routes.json`; these rows prove the behavior end to end.
  */
 
 import { status as GrpcStatus } from '@grpc/grpc-js';
@@ -381,7 +381,7 @@ describe('the tenant lifecycle gate', () => {
   );
 
   rowFor('Ops')(
-    '**a decision another replica cached is honoured without asking — the freeze is cluster-wide, in the same shape**',
+    '**a decision another replica cached is honored without asking — the freeze is cluster-wide, in the same shape**',
     async () => {
       tenantIs(OrgStatus.ACTIVE);
       await redis.set(

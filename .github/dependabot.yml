@@ -1,0 +1,128 @@
+# Dependabot: minor and patch updates, weekly, one grouped pull request per
+# ecosystem, into `dev/fullstack`. Nothing merges on its own: every update goes
+# through CI and a person's review.
+#
+# - **Majors are ignored** everywhere: a major is a deliberate batch.
+# - **Cooldown 14 days:** a release is taken only once it's two weeks old.
+# - **Security updates are not configured here.** GitHub opens them against
+#   the default branch (`main`) whatever `target-branch` says, and none of this
+#   file's options (groups, ignores, cooldown) apply to them. A merged security
+#   update means merging `main` back into `dev/fullstack`.
+# - **Python (rag-service) is not here:** `requirements.lock` is a
+#   `uv pip compile --generate-hashes` lock, which Dependabot doesn't document
+#   supporting, and `image-contract.spec.ts` holds every requirement equal to
+#   it. It moves by hand, through `npm run lock:py`.
+version: 2
+
+updates:
+  # The root manifest and lockfile; the workspaces are under it.
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev/fullstack
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      npm:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
+      # Jest 30.5's CommonJS runtime refuses the dynamic `import()` of
+      # `pdfjs-dist`'s ES module, so ingestion's PDF tests fail (the
+      # `//devDependencies` note in package.json).
+      - dependency-name: jest
+        versions: ['>=30.5.0']
+      - dependency-name: jest-environment-jsdom
+        versions: ['>=30.5.0']
+      # A Playwright release re-renders every screen baseline: a deliberate
+      # batch with a re-baseline. The screens' image follows the lockfile's
+      # version (`test/e2e-web/utils/browser-server.ts`).
+      - dependency-name: '@playwright/test'
+      - dependency-name: playwright-core
+      # A new axe release changes what the accessibility rows find, so it moves
+      # deliberately.
+      - dependency-name: '@axe-core/playwright'
+      # One version across the tree, through the root `overrides` (its
+      # `//overrides` note).
+      - dependency-name: '@types/react'
+      - dependency-name: '@types/react-dom'
+      # React Native runs only the React its renderer was built from, so
+      # `react` and `react-dom` move with the Expo SDK (the root `overrides` and
+      # its `//overrides` note), checked against Expo's pin first, even for a
+      # security release.
+      - dependency-name: react
+      - dependency-name: react-dom
+      # `@nestjs/platform-socket.io` pins `socket.io` exactly; it moves with
+      # Nest, and the web's client with it.
+      - dependency-name: socket.io
+      - dependency-name: socket.io-client
+      # `image-contract.spec.ts` ties it to the Dockerfiles' `TURBO_VERSION`.
+      - dependency-name: turbo
+      # The Qdrant server (`qdrant/qdrant` in both compose files) and both
+      # clients (this one and rag-service's `qdrant-client`) move together, by
+      # hand.
+      - dependency-name: '@qdrant/js-client-rest'
+      # stripe-node's minors move the SDK's pinned API version (22.4.0 to
+      # `2026-07-29.dahlia`, 22.6.0 to `2026-08-26.dahlia`).
+      - dependency-name: stripe
+        update-types: [version-update:semver-minor]
+
+  # Every workflow under `.github/workflows`, SHA pins and their version
+  # comments included.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev/fullstack
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      github-actions:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
+
+  # The three Dockerfiles.
+  - package-ecosystem: docker
+    directory: /docker
+    target-branch: dev/fullstack
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      docker:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
+      # The bases, held equal to `.nvmrc` and the Python lock by
+      # `image-contract.spec.ts`: moved by hand with them.
+      - dependency-name: node
+      - dependency-name: python
+
+  # The development stack and the demo.
+  - package-ecosystem: docker-compose
+    directories: [/, /deploy/demo]
+    target-branch: dev/fullstack
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      docker-compose:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
+      # The demo's `tools` image, held equal to `.nvmrc`.
+      - dependency-name: node
+      # The server moves with both clients, by hand (see npm above).
+      - dependency-name: qdrant/qdrant

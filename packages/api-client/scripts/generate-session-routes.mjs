@@ -1,10 +1,10 @@
 /**
  * @file Writes `src/generated/session-routes.ts`: the operations the published
  * document secures with the access cookie alone, as method and path pattern.
- * An operation that also accepts another credential (the 2FA enrolment
+ * An operation that also accepts another credential (the 2FA enrollment
  * routes, which take the sign-in challenge too) is left out.
  *
- * The browser fetcher refreshes on a 401 only for these, because a refresh can
+ * The session fetcher refreshes on a 401 only for these, because a refresh can
  * only help a call the access cookie authorises. A sign-in leg (no security,
  * or the MFA or refresh cookie) that answers 401 is a wrong password or an
  * expired challenge, and refreshing there would send the user away from the

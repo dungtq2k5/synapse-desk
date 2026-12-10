@@ -1,7 +1,11 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
-import { SCHEDULED_JOBS, SCHEDULER_QUEUE } from '@synapsedesk/contracts';
+import {
+  SCHEDULED_JOBS,
+  SCHEDULER_QUEUE,
+  type ScheduledJobStep,
+} from '@synapsedesk/contracts';
 import { JobRunRecorder } from '@synapsedesk/nest-common';
 import { DiscardedDraftSweep } from '../scheduled/discarded-draft.sweep';
 import { QuotaReconciliationJob } from '../scheduled/quota-reconciliation.job';
@@ -118,7 +122,10 @@ export class SchedulerProcessor extends WorkerHost {
     await this.sequence.run({ seedCursor: false });
   }
 
-  private async step(name: string, run: () => Promise<string>): Promise<void> {
+  private async step(
+    name: ScheduledJobStep,
+    run: () => Promise<string>,
+  ): Promise<void> {
     await runStep(this.runs, this.logger, name, run);
   }
 }

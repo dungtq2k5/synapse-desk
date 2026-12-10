@@ -115,6 +115,7 @@ export function toPresignAttachmentResponseDto(
   return {
     uploadUrl: response.uploadUrl,
     uploadMethod: uploadMethodOf(response.uploadMethod),
+    uploadHeaders: response.uploadHeaders,
     objectPath: response.objectPath,
     expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
   };

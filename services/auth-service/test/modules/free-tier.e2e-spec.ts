@@ -252,7 +252,7 @@ describe('The free tier (e2e)', () => {
   it('**The Free plan row exists, and its grants match the constant**', async () => {
     // `planId IS NULL` used to mean both "free" and "grandfathered with numbers
     // nobody chose". With this row, free is a plan — seeded from the same
-    // constant the create paths spread, so the catalogue and the tenants cannot
+    // constant the create paths spread, so the catalog and the tenants cannot
     // disagree about what free is.
     const free = await fx.prisma.subscriptionPlan.findFirstOrThrow({
       where: { name: FREE_TIER_ENTITLEMENTS.displayName, deletedAt: null },

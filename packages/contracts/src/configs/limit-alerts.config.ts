@@ -17,6 +17,11 @@
  * wants the level alarm below.
  */
 
+import {
+  type AlertThreshold,
+  QUOTA_ALERT_THRESHOLDS,
+} from './ai-pricing.config';
+
 /**
  * The dimensions that have an "approaching" state at all.
  *
@@ -50,7 +55,7 @@ export type LimitAlertDimension = (typeof LIMIT_ALERT_DIMENSIONS)[number];
  * A tenant who learns their storage warnings arrive at 80/95/100 and their
  * budget warnings at different numbers has to hold two models of one product.
  */
-export const LIMIT_ALERT_THRESHOLDS = [80, 95, 100] as const;
+export const LIMIT_ALERT_THRESHOLDS = QUOTA_ALERT_THRESHOLDS;
 
 /**
  * How far a level must FALL below a threshold before that threshold re-arms.
@@ -135,7 +140,7 @@ export const INITIAL_LIMIT_ALERT_STATE: LimitAlertState = {
 export function limitThresholdEventId(
   organizationId: string,
   dimension: LimitAlertDimension,
-  threshold: number,
+  threshold: AlertThreshold,
   generation: number,
 ): string {
   return `limit:${organizationId}:${dimension}:${threshold}:${generation}`;
@@ -160,7 +165,7 @@ export function limitThresholdEventId(
 export function evaluateLimitAlert(
   percent: number,
   state: LimitAlertState,
-): { alerts: number[]; state: LimitAlertState } {
+): { alerts: AlertThreshold[]; state: LimitAlertState } {
   // **Clearing happens first**, and the band is what stops a tenant hovering on
   // the boundary alerting on every reading.
   //

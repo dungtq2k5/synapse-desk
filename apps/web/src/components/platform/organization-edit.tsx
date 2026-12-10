@@ -9,7 +9,10 @@ import {
   type SubscriptionPlanResponseDto,
   type UpdatePlatformOrganizationDto,
 } from '@synapsedesk/api-client';
-import { ORGANIZATION_SLUG_PATTERN } from '@synapsedesk/contracts';
+import {
+  ORGANIZATION_SLUG_PATTERN,
+  DEFAULT_SEARCH,
+} from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { TriangleAlertIcon } from 'lucide-react';
 import Link from 'next/link';
@@ -26,7 +29,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { aiMoney } from '@/lib/billing';
-import { fileSize } from '@/lib/format';
+import { fileSize } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { ConsoleCard, ConsolePage } from './console-page';
 import { conflictField } from './organization-create';
@@ -102,7 +105,7 @@ function EditForm({ data }: { data: PlatformOrganizationDetailResponseDto }) {
   const queryClient = useQueryClient();
   const formRef = useRef<HTMLFormElement>(null);
   const plans = usePlatformControllerListPlansV1(
-    { limit: 100, includeInactive: true },
+    { limit: DEFAULT_SEARCH.MAX_LIMIT, includeInactive: true },
     { query: { enabled: Boolean(data.planName) } },
   );
   const plan = plans.data?.data?.items.find(
@@ -123,7 +126,7 @@ function EditForm({ data }: { data: PlatformOrganizationDetailResponseDto }) {
     const found: Errors = {};
     if (!form.name.trim()) found.name = 'Required.';
     if (!ORGANIZATION_SLUG_PATTERN.test(form.slug.trim()))
-      found.slug = 'Lowercase letters, digits and hyphens only.';
+      found.slug = 'Use lowercase letters, numbers and single hyphens.';
     const seats = wholeOf(form.seats);
     const storage = bytesOf(form.storage);
     const ai = microsOf(form.ai);

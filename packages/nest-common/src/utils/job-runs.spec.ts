@@ -13,7 +13,7 @@ import {
  * **The point of the interface.** The shared recorder is exercised here with no
  * Prisma client, no database and no Nest module: the three services differ only
  * in which delegate they bind, and that binding is what their own e2e suites
- * check. This file checks the behaviour, once, where it now lives.
+ * check. This file checks the behavior, once, where it now lives.
  */
 class FakeJobRunStore implements JobRunStore {
   readonly rows = new Map<string, JobRunStatusRow>();
@@ -97,10 +97,10 @@ describe('the shared heartbeat', () => {
   describe('recording', () => {
     it('1. a successful run records a duration and clears the failure count', async () => {
       await expect(
-        recorder.track('rollup', () => Promise.resolve(42)),
+        recorder.track('ticket-rollup', () => Promise.resolve(42)),
       ).resolves.toBe(42);
 
-      const row = store.rows.get('rollup')!;
+      const row = store.rows.get('ticket-rollup')!;
       expect(row.lastSucceededAt).not.toBeNull();
       expect(row.lastDurationMs).not.toBeNull();
       expect(row.consecutiveFailures).toBe(0);
@@ -112,7 +112,9 @@ describe('the shared heartbeat', () => {
       // the run succeeded, so nothing would retry and the state would say
       // "completed" for a job that did nothing.
       await expect(
-        recorder.track('rollup', () => Promise.reject(new Error('boom'))),
+        recorder.track('ticket-rollup', () =>
+          Promise.reject(new Error('boom')),
+        ),
       ).rejects.toThrow('boom');
     });
 
@@ -120,14 +122,16 @@ describe('the shared heartbeat', () => {
       // `lastSucceededAt` is what the staleness alert reads. Clearing it here
       // would turn "broken since Tuesday" into "never ran" and lose the only
       // piece of information worth having.
-      await recorder.track('rollup', () => Promise.resolve(null));
-      const succeededAt = store.rows.get('rollup')!.lastSucceededAt;
+      await recorder.track('ticket-rollup', () => Promise.resolve(null));
+      const succeededAt = store.rows.get('ticket-rollup')!.lastSucceededAt;
 
       await expect(
-        recorder.track('rollup', () => Promise.reject(new Error('boom'))),
+        recorder.track('ticket-rollup', () =>
+          Promise.reject(new Error('boom')),
+        ),
       ).rejects.toThrow();
 
-      const row = store.rows.get('rollup')!;
+      const row = store.rows.get('ticket-rollup')!;
       expect(row.lastSucceededAt).toEqual(succeededAt);
       expect(row.lastError).toContain('boom');
       expect(row.consecutiveFailures).toBe(1);
@@ -139,29 +143,31 @@ describe('the shared heartbeat', () => {
       // read as one.
       for (let attempt = 0; attempt < 3; attempt++) {
         await expect(
-          recorder.track('rollup', () => Promise.reject(new Error('boom'))),
+          recorder.track('ticket-rollup', () =>
+            Promise.reject(new Error('boom')),
+          ),
         ).rejects.toThrow();
       }
-      expect(store.rows.get('rollup')!.consecutiveFailures).toBe(3);
+      expect(store.rows.get('ticket-rollup')!.consecutiveFailures).toBe(3);
 
-      await recorder.track('rollup', () => Promise.resolve(null));
+      await recorder.track('ticket-rollup', () => Promise.resolve(null));
 
-      expect(store.rows.get('rollup')!.consecutiveFailures).toBe(0);
-      expect(store.rows.get('rollup')!.lastError).toBeNull();
+      expect(store.rows.get('ticket-rollup')!.consecutiveFailures).toBe(0);
+      expect(store.rows.get('ticket-rollup')!.lastError).toBeNull();
     });
 
     it('5. a long error is TRUNCATED', async () => {
       // A driver stack trace is kilobytes and the first line is what anybody
       // reads — and this column is read by a dashboard, not a debugger.
       await expect(
-        recorder.track('rollup', () =>
+        recorder.track('ticket-rollup', () =>
           Promise.reject(new Error('x'.repeat(5_000))),
         ),
       ).rejects.toThrow();
 
-      expect(store.rows.get('rollup')!.lastError!.length).toBeLessThanOrEqual(
-        1_000,
-      );
+      expect(
+        store.rows.get('ticket-rollup')!.lastError!.length,
+      ).toBeLessThanOrEqual(1_000);
     });
 
     it('6. **a heartbeat write failure does not fail the job**', async () => {
@@ -171,7 +177,7 @@ describe('the shared heartbeat', () => {
       store.failNextWrite = true;
 
       await expect(
-        recorder.track('rollup', () => Promise.resolve('done')),
+        recorder.track('ticket-rollup', () => Promise.resolve('done')),
       ).resolves.toBe('done');
     });
   });
@@ -180,12 +186,15 @@ describe('the shared heartbeat', () => {
     it('7. returns EVERY row, unjudged', async () => {
       // The staleness decision needs the list of jobs the build EXPECTS,
       // because a job that never ran has no row — so this must not filter.
-      await recorder.track('b-job', () => Promise.resolve(null));
-      await recorder.track('a-job', () => Promise.resolve(null));
+      await recorder.track('pending-sweep', () => Promise.resolve(null));
+      await recorder.track('draft-outcomes', () => Promise.resolve(null));
 
       const rows = await health.list();
 
-      expect(rows.map((row) => row.jobName)).toEqual(['a-job', 'b-job']);
+      expect(rows.map((row) => row.jobName)).toEqual([
+        'draft-outcomes',
+        'pending-sweep',
+      ]);
     });
 
     it('8. an empty table is an empty list, not an error', async () => {
@@ -196,7 +205,7 @@ describe('the shared heartbeat', () => {
     });
 
     it('9. `heartbeats()` yields exactly what checkStaleness consumes', async () => {
-      await recorder.track('rollup', () => Promise.resolve(null));
+      await recorder.track('ticket-rollup', () => Promise.resolve(null));
 
       const [heartbeat] = await health.heartbeats();
 

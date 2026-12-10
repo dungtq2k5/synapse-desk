@@ -13,6 +13,7 @@ import {
 } from '@synapsedesk/grpc-proto';
 import { JwtPayload } from '@synapsedesk/contracts';
 import { socketIp } from '../../common/utils/client-ip';
+import { formatErrorMsg } from '@synapsedesk/nest-common';
 
 /**
  * "May this person watch this ticket?" — asked once, answered once.
@@ -168,9 +169,9 @@ export class TicketAccessService implements OnModuleInit {
       // stale tab, a deleted ticket, a guessed id — and logging every one at
       // warning level would bury the ones that matter.
       this.logger.debug(
-        `Ticket ${ticketId} not readable by ${caller.sub}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `Ticket ${ticketId} not readable by ${caller.sub}: ${formatErrorMsg(
+          error,
+        )}`,
       );
       return null;
     }

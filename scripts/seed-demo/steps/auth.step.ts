@@ -165,7 +165,7 @@ export function planTenant(
     // The last tenant is offboarded, so the platform list has one row its
     // filters must exclude.
     deleted: index > 0 && index === profile.tenants - 1,
-    // One off-catalogue tenant, which every plan-apply projection has to skip.
+    // One off-catalog tenant, which every plan-apply projection has to skip.
     entitlementsPinned: index === 1,
   };
 }
@@ -236,7 +236,7 @@ export async function seedAuth(
   }
 
   // **The platform seed has to have run.** `DatabaseSeeder` writes the
-  // permission catalogue and the global system roles at auth-service's boot,
+  // permission catalog and the global system roles at auth-service's boot,
   // and this seeder grants one of those roles to each tenant's admin. Checked
   // up front with a message that says what to do, because the alternative is
   // `findFirstOrThrow` failing three factories deep with "No record was
@@ -247,7 +247,7 @@ export async function seedAuth(
 
   if (systemRoles === 0) {
     throw new Error(
-      'No global system roles in `roles`. Start auth-service once (`npm run dev`) so its DatabaseSeeder writes the permission catalogue and the system roles, then re-run.',
+      'No global system roles in `roles`. Start auth-service once (`npm run dev`) so its DatabaseSeeder writes the permission catalog and the system roles, then re-run.',
     );
   }
 
@@ -258,12 +258,14 @@ export async function seedAuth(
   // structural — a tenant at exactly its grant plus two pending invites is over
   // its limit before anyone touches it, and nothing would say so.
 
-  // **Hashed once, reused N times.** Every demo user shares one password, and
-  // `BCRYPT_ROUNDS = 12` in the dev env means hashing per user is tens of
-  // seconds of recomputing one string. No exception to the factory rule is
-  // needed: `buildUser` spreads its overrides last, so `createUser` accepts the
-  // digest directly and `createUserWithPassword` — the one that hashes per
-  // call — simply is not the factory to use here.
+  // **Hashed once, reused N times.** Every demo user shares one password, so
+  // one digest serves them all. The seeder loads no `.env`, so the cost is
+  // `BCRYPT_ROUNDS` from the shell, else the factory's 4 (not the dev env's
+  // 12): seeded users sign in faster than a real account does, and bcrypt reads
+  // the cost from the digest, so their sign-in works either way. No exception
+  // to the factory rule is needed: `buildUser` spreads its overrides last, so
+  // `createUser` accepts the digest directly and `createUserWithPassword` — the
+  // one that hashes per call — simply is not the factory to use here.
   const passwordHash = await hashTestPassword(seedPassword());
 
   const tenants: ManifestTenant[] = [];

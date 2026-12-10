@@ -1,13 +1,21 @@
-import { PLAN_LIMIT_DIMENSIONS } from '@synapsedesk/contracts';
+import {
+  PLAN_LIMIT_DIMENSIONS,
+  type OverLimitItem,
+  type PlanLimitDimension,
+} from '@synapsedesk/contracts';
 import { exceedsLimit } from '@synapsedesk/core';
 import type { ApplyPlanResponseDto } from './dto/rest/platform-response.dto';
 import type { UsageLeg } from './platform-usage.client';
+import { overLimitText } from '../billing/plan-change.guard';
 
 /**
  * The dimensions ingestion answers. Everything else in
  * `PLAN_LIMIT_DIMENSIONS` is auth's, and auth already reported its own.
  */
-const INGESTION_DIMENSIONS = ['storage', 'documents'] as const;
+const INGESTION_DIMENSIONS = [
+  'storage',
+  'documents',
+] as const satisfies readonly PlanLimitDimension[];
 
 /**
  * Folds ingestion's usage into the projection auth computed.
@@ -52,14 +60,13 @@ export function enrichWithUsage(
     // report on the current one.
     const storageLimit = afterValue(row.after, 'maxStorageBytes');
     if (storageLimit !== null && exceedsLimit(used.usedBytes, storageLimit)) {
-      overLimit.push(
-        `maxStorageBytes: ${used.usedBytes} used, plan grants ${storageLimit}`,
-      );
-      overLimitItems.push({
+      const item: OverLimitItem = {
         dimension: 'STORAGE',
         inUse: Number(used.usedBytes),
         allowed: storageLimit,
-      });
+      };
+      overLimit.push(overLimitText(item));
+      overLimitItems.push(item);
     }
 
     const documentLimit = afterValue(row.after, 'maxDocumentUploads');
@@ -67,14 +74,13 @@ export function enrichWithUsage(
       documentLimit !== null &&
       exceedsLimit(used.documentCount, documentLimit)
     ) {
-      overLimit.push(
-        `maxDocumentUploads: ${used.documentCount} held, plan grants ${documentLimit}`,
-      );
-      overLimitItems.push({
+      const item: OverLimitItem = {
         dimension: 'DOCUMENTS',
         inUse: used.documentCount,
         allowed: documentLimit,
-      });
+      };
+      overLimit.push(overLimitText(item));
+      overLimitItems.push(item);
     }
 
     return { ...row, overLimit, overLimitItems };

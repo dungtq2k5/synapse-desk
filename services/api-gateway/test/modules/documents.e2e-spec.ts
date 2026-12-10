@@ -31,6 +31,7 @@ import {
   IngestionWaitingReason as ProtoIngestionWaitingReason,
   SortOrder,
 } from '@synapsedesk/grpc-proto';
+import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 
 /**
  * Domain C's document surface at the HTTP boundary.
@@ -195,6 +196,7 @@ describe('Documents at the HTTP boundary (e2e)', () => {
         of({
           uploadUrl: 'https://storage.example/put',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('application/pdf', 4096),
           objectPath: 'organizations/o/documents/d/abc.pdf',
           expiresAt: timestamp(),
         }),
@@ -208,6 +210,10 @@ describe('Documents at the HTTP boundary (e2e)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data.uploadUrl).toBeTruthy();
+      // Relayed exactly: on a real bucket a PUT without them fails.
+      expect(res.body.data.uploadHeaders).toEqual(
+        signedUploadHeaders('application/pdf', 4096),
+      );
     });
 
     it('3. REJECTS a disallowed type before any network call', async () => {
@@ -254,6 +260,7 @@ describe('Documents at the HTTP boundary (e2e)', () => {
         of({
           uploadUrl: 'u',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('application/pdf', 4096),
           objectPath: 'p',
           expiresAt: timestamp(),
         }),
@@ -293,7 +300,7 @@ describe('Documents at the HTTP boundary (e2e)', () => {
       expect(res.status).toBe(429);
     });
 
-    it('6. honours a 402 HINT over the code table, and strips the marker', async () => {
+    it('6. honors a 402 HINT over the code table, and strips the marker', async () => {
       // The AI cap answers 402 Payment Required, which no gRPC code means — so
       // the status rides in the details behind a marker the filter strips. This
       // asserts BOTH halves: that the override wins, and that the marker never
@@ -497,6 +504,7 @@ describe('Documents at the HTTP boundary (e2e)', () => {
         of({
           uploadUrl: 'u',
           uploadMethod: 'PUT',
+          uploadHeaders: signedUploadHeaders('application/pdf', 4096),
           objectPath: 'p',
           expiresAt: timestamp(),
         }),
@@ -1054,7 +1062,7 @@ describe('Documents at the HTTP boundary (e2e)', () => {
 
     it('6. requires document.read', async () => {
       // A flag names somebody's document as stale, unread or redundant. That is
-      // a judgement about their work, and it belongs with the people who curate
+      // a judgment about their work, and it belongs with the people who curate
       // the knowledge base rather than with every member.
       const res = await authenticatedAgent(fx.app, {
         permissionCodes: [],

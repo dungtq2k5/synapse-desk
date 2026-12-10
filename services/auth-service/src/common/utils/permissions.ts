@@ -1,4 +1,4 @@
-import { PermissionCode } from '@synapsedesk/contracts';
+import { isPermissionCode, PermissionCode } from '@synapsedesk/contracts';
 
 /** The minimum a row must expose to be flattened. */
 type RoleWithPermissions = { permissions: { code: string }[] };
@@ -14,6 +14,9 @@ type RoleWithPermissions = { permissions: { code: string }[] };
  *
  * The Set is load-bearing — two roles both granting `ticket.read` would
  * otherwise duplicate it in every token for the user's whole session.
+ *
+ * Retired codes are dropped without a word: a custom role may still hold one
+ * (ADR 0038), and it grants nothing.
  */
 export function flattenPermissionCodes(
   roles: RoleWithPermissions[],
@@ -21,7 +24,9 @@ export function flattenPermissionCodes(
   return [
     ...new Set(
       roles.flatMap((role) =>
-        role.permissions.map((permission) => permission.code as PermissionCode),
+        role.permissions
+          .map((permission) => permission.code)
+          .filter(isPermissionCode),
       ),
     ),
   ];

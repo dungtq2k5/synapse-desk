@@ -4,7 +4,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { Request } from 'express';
 import { readFileSync } from 'node:fs';
-import { TwoFactorJwtPayload } from '@synapsedesk/contracts';
+import { TwoFactorJwtPayload, JWT_ALGORITHM } from '@synapsedesk/contracts';
 
 /**
  * Validates the short-lived challenge token issued by `POST /auth/login` when a
@@ -31,12 +31,12 @@ export class Jwt2faStrategy extends PassportStrategy(Strategy, 'jwt-2fa') {
       secretOrKey: readFileSync(
         configService.getOrThrow<string>('JWT_2FA_PUBLIC_KEY_PATH'),
       ),
-      algorithms: ['RS256'],
+      algorithms: [JWT_ALGORITHM],
     });
   }
 
   validate(payload: TwoFactorJwtPayload): TwoFactorJwtPayload {
-    // Defence in depth now that the keys are separate: an access token cannot
+    // Defense in depth now that the keys are separate: an access token cannot
     // reach this point, because it is signed by a different key. Kept anyway —
     // it costs one comparison and it is what catches a future token minted from
     // the 2FA key for some other purpose.

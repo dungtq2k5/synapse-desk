@@ -19,6 +19,9 @@ import {
   IngestionJobStatus,
   IngestionWaitingReason,
   RESUMABLE_INGESTION_STATUSES,
+  asDocumentFileType,
+  INGESTION_JOB_SORTABLE_FIELDS,
+  asMember,
 } from '@synapsedesk/contracts';
 import { requireTenant } from '@synapsedesk/nest-common';
 import {
@@ -31,10 +34,6 @@ import { documentVisibility } from '../../common/document-visibility';
 import { asConcurrentIngestion } from '../../common/live-ingestion-job';
 import { setStatusUnlessLive } from '../../common/live-version';
 import { toIngestionJobResponse } from './ingestion-job.mapper';
-
-/** What the tenant may sort a job worklist by. */
-// Local rather than in `packages/contracts`: one consumer, and §3.1 says a second has to exist or be imminent before a constant moves.
-const INGESTION_JOB_SORTABLE_FIELDS = ['createdAt', 'status'] as const;
 
 /** The statuses retry accepts once the source's queue entry is discarded. */
 const RETRYABLE_INGESTION_STATUSES = new Set<IngestionJobStatus>([
@@ -61,10 +60,15 @@ function supersededError(successorId: string | null): RpcException {
  * A stored status, as the enum it stands for.
  *
  * `ingestion_jobs.status` is a `VarChar` rather than a Postgres enum
- * (conventions §7.3), so Prisma types it `string` and nothing narrows it back.
+ * (conventions §7.3), so Prisma types it `string`; one this build doesn't know
+ * is an error.
  */
 function statusOf(job: IngestionJob): IngestionJobStatus {
-  return job.status as IngestionJobStatus;
+  return asMember(
+    Object.values(IngestionJobStatus),
+    job.status,
+    'ingestion job status',
+  );
 }
 
 /** What a refused manual retry tells the person who asked for it. */
@@ -271,10 +275,12 @@ export class IngestionJobsService {
       organizationId: retry.organizationId,
       documentId: retry.documentId,
       ingestionJobId: retry.id,
-      // A failed or cancelled update keeps its file pending, so Retry
+      // A failed or canceled update keeps its file pending, so Retry
       // processes the new file again rather than the live one.
       objectPath: document.pendingFileUrl ?? document.fileUrl,
-      fileType: document.pendingFileType ?? document.fileType,
+      fileType: asDocumentFileType(
+        document.pendingFileType ?? document.fileType,
+      ),
       ocrLanguages: document.ocrLanguages,
     });
 
@@ -306,7 +312,7 @@ export class IngestionJobsService {
     await this.prisma.scoped(context).$transaction(async (tx) => {
       // Conditional, and interactive so the throw rolls the document write
       // back: the worker may have completed between the read above and here,
-      // and cancelling a finished job would report an indexed document failed.
+      // and canceling a finished job would report an indexed document failed.
       const { count } = await tx.ingestionJob.updateMany({
         where: {
           id: job.id,
@@ -314,7 +320,7 @@ export class IngestionJobsService {
         },
         data: {
           status: IngestionJobStatus.CANCELLED,
-          errorLog: 'Cancelled',
+          errorLog: 'Canceled',
           waitingReason: null,
           processedAt: new Date(),
         },
@@ -327,17 +333,17 @@ export class IngestionJobsService {
         });
       }
 
-      // `FAILED`, because `DocumentStatus` has no cancelled-shaped member by
+      // `FAILED`, because `DocumentStatus` has no canceled-shaped member by
       // design — the document row says "not indexed", the job row says why. A
       // document with a live version is still indexed, and stays INDEXED.
       await setStatusUnlessLive(tx, job.documentId, DocumentStatus.FAILED);
     });
 
     // Best effort, and after the commit: a stranded job has no queue entry
-    // left to remove and is cancelled all the same.
+    // left to remove and is canceled all the same.
     await this.queue.discard(job.id);
 
-    return { cancelled: true };
+    return { canceled: true };
   }
 
   /**

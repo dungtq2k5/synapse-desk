@@ -51,6 +51,12 @@ describe('Organization slug format (unit)', () => {
     }
   });
 
+  it('**2a. refuses a leading, trailing or doubled hyphen**', () => {
+    for (const slug of ['-acme', 'acme-', 'acme--corp']) {
+      expect([slug, slugErrors(slug)]).toEqual([slug, ['slug']]);
+    }
+  });
+
   it('**2b. and an UPPERCASE slug is normalized, not refused**', () => {
     // A regression the format rule introduced and the first draft did not name.
     //

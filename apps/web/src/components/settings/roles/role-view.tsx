@@ -11,7 +11,6 @@ import {
   useUserAdminControllerListV1,
   type PermissionResponseDto,
   type RoleResponseDto,
-  type RoleResponseDtoPermissionCodesItem as PermissionCode,
 } from '@synapsedesk/api-client';
 import {
   CopyIcon,
@@ -45,6 +44,9 @@ import {
   PERMISSION_WORDS,
   permissionWords,
   roleDescription,
+  retiredText,
+  currentCodeCount,
+  RETIRED_GROUP,
 } from '@/lib/administration';
 import { asSentence } from '@/lib/documents';
 import { toastError } from '@/lib/toast';
@@ -68,6 +70,11 @@ import {
   useRoleCache,
 } from './roles-view';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
+import {
+  isPermissionCode,
+  asMember,
+  PERMISSION_CODES,
+} from '@synapsedesk/contracts';
 
 const NAME_MAX = 100;
 const DESCRIPTION_MAX = 2000;
@@ -290,6 +297,7 @@ function Catalog({ role }: { role: RoleResponseDto }) {
     query: { staleTime: 300_000 },
   });
   const editable = !role.isSystemRole && can('role.permission.assign');
+  // Strings: a role may still hold a retired code (ADR 0038).
   const [ticked, setTicked] = useState<ReadonlySet<string>>(
     () => new Set(role.permissionCodes),
   );
@@ -305,14 +313,31 @@ function Catalog({ role }: { role: RoleResponseDto }) {
 
   const groups = useMemo(() => {
     const items = catalog.data?.data ?? [];
-    return PERMISSION_GROUPS.map((group) => ({
-      group,
-      items: items.filter(
-        (item) =>
-          (PERMISSION_WORDS[item.code]?.group ?? 'Organization') === group,
-      ),
-    })).filter((entry) => entry.items.length > 0);
-  }, [catalog.data]);
+    const current = items.filter((item) => !item.isRetired);
+    // Retired codes the role holds come last, beside the sentence that asks
+    // for them to be unticked; one it doesn't hold can't be ticked, so it isn't
+    // listed. Unticking keeps the row until the save, so nothing jumps.
+    const retired = items.filter(
+      (item) => item.isRetired && role.permissionCodes.includes(item.code),
+    );
+    return [
+      ...PERMISSION_GROUPS.map((group) => ({
+        group,
+        items: current.filter(
+          (item) =>
+            ((isPermissionCode(item.code) &&
+              PERMISSION_WORDS[item.code]?.group) ||
+              'Organization') === group,
+        ),
+      })),
+      { group: RETIRED_GROUP, items: retired },
+    ].filter((entry) => entry.items.length > 0);
+  }, [catalog.data, role.permissionCodes]);
+
+  // A retired code can't be granted again (ADR 0038), so a save that keeps
+  // one would be refused; the person unticks it first.
+  const retired = [...ticked].filter((code) => !isPermissionCode(code));
+  const retiredSentence = retiredText(retired);
 
   const unsaved =
     ticked.size !== role.permissionCodes.length ||
@@ -323,7 +348,11 @@ function Catalog({ role }: { role: RoleResponseDto }) {
     setRefusal(null);
     try {
       await rolesControllerSetPermissionsV1(role.id, {
-        permissionCodes: [...ticked] as PermissionCode[],
+        // Save is disabled while a retired code is ticked, so every code here
+        // is one of today's; one that isn't fails loud.
+        permissionCodes: [...ticked].map((code) =>
+          asMember(PERMISSION_CODES, code, 'permission code'),
+        ),
       });
       void refresh();
       toast.success('Permissions saved.');
@@ -346,7 +375,7 @@ function Catalog({ role }: { role: RoleResponseDto }) {
   return (
     <Section
       title="What it lets people do"
-      lead={`${role.permissionCodes.length} of ${CATALOG_SIZE} permissions.`}
+      lead={`${currentCodeCount(role.permissionCodes)} of ${CATALOG_SIZE} permissions.`}
     >
       {catalog.isError && !catalog.data ? (
         <LoadError
@@ -361,11 +390,16 @@ function Catalog({ role }: { role: RoleResponseDto }) {
             <fieldset key={group} className="rounded-lg border p-4">
               <legend className="sr-only">{group}</legend>
               <p aria-hidden className="mb-3 text-sm font-semibold">
-                {group}{' '}
-                <span className="ml-1 text-xs font-normal text-muted-foreground">
-                  {items.filter((item) => ticked.has(item.code)).length} of{' '}
-                  {items.length}
-                </span>
+                {group}
+                {group !== RETIRED_GROUP && (
+                  <>
+                    {' '}
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">
+                      {items.filter((item) => ticked.has(item.code)).length} of{' '}
+                      {items.length}
+                    </span>
+                  </>
+                )}
               </p>
               <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
                 {items.map((item) => (
@@ -374,7 +408,7 @@ function Catalog({ role }: { role: RoleResponseDto }) {
                     item={item}
                     checked={ticked.has(item.code)}
                     editable={editable}
-                    grantable={can(item.code)}
+                    grantable={isPermissionCode(item.code) && can(item.code)}
                     onChange={(on) => toggle(item.code, on)}
                   />
                 ))}
@@ -384,12 +418,27 @@ function Catalog({ role }: { role: RoleResponseDto }) {
           {refusal && <RefusalAlert refusal={refusal} />}
           {editable && (
             <ClosingActions className="items-center gap-3">
-              {unsaved && (
-                <span className="text-sm text-muted-foreground">
-                  Unsaved changes
+              {retiredSentence ? (
+                <span
+                  id={`retired-${role.id}`}
+                  className="text-sm text-foreground"
+                >
+                  {retiredSentence}
                 </span>
+              ) : (
+                unsaved && (
+                  <span className="text-sm text-muted-foreground">
+                    Unsaved changes
+                  </span>
+                )
               )}
-              <Button disabled={busy || !unsaved} onClick={() => void save()}>
+              <Button
+                disabled={busy || !unsaved || Boolean(retiredSentence)}
+                aria-describedby={
+                  retiredSentence ? `retired-${role.id}` : undefined
+                }
+                onClick={() => void save()}
+              >
                 Save permissions
               </Button>
             </ClosingActions>
@@ -417,27 +466,27 @@ function Permission({
   const reasonId = `${id}-reason`;
   // Unticking is always allowed: it only takes away.
   const disabled = !editable || (!checked && (!grantable || item.isRetired));
+  // Nobody can grant a retired one; its badge says so, not who holds what.
+  const unheld = editable && !grantable && !item.isRetired;
   return (
     <div className="flex items-start gap-2">
       <Checkbox
         id={id}
         checked={checked}
         disabled={disabled}
-        aria-describedby={editable && !grantable ? reasonId : undefined}
+        aria-describedby={unheld ? reasonId : undefined}
         onCheckedChange={(state) => onChange(state === true)}
         className="mt-0.5"
       />
       <div className="flex flex-col gap-0.5">
         <label htmlFor={id} className="text-sm leading-tight">
+          {/* A retired one sits in the Retired group, which says so once. */}
           {permissionWords(item.code)}
-          {item.isRetired && (
-            <span className="ml-2 text-xs text-muted-foreground">Retired</span>
-          )}
         </label>
         <code className="font-mono text-xs text-muted-foreground">
           {item.code}
         </code>
-        {editable && !grantable && (
+        {unheld && (
           <span id={reasonId} className="text-xs text-muted-foreground">
             You don’t hold it, so you can’t grant it.
           </span>

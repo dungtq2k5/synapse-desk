@@ -3,9 +3,11 @@ import {
   useTicketsControllerGetByNumberV1,
   useUserAdminControllerListV1,
   type TicketsControllerListV1Params,
+  type TicketsControllerListV1SortBy,
 } from '@synapsedesk/api-client';
 import {
   ArrowRightIcon,
+  ArrowUpDownIcon,
   CheckIcon,
   SearchIcon,
   Trash2Icon,
@@ -24,7 +26,13 @@ import {
 } from '@/components/ui/select';
 import { Toggle } from '@/components/ui/toggle';
 import { useViewer } from '@/hooks/use-viewer';
-import { PRIORITY_LABEL, SOURCE_LABEL, STATUS_LABEL } from '@/lib/tickets';
+import {
+  PRIORITY_LABEL,
+  SOURCE_LABEL,
+  STATUS_LABEL,
+} from '@synapsedesk/client-logic';
+import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
+import { isKeyOf } from '@/lib/utils';
 
 /** The filters the toolbar sets; one value each, as the API takes them. */
 export type Filters = Pick<
@@ -43,17 +51,33 @@ const NUMBER = /^#?(\d{1,9})$/;
 
 const ALL = 'all';
 
+/** Each column the list sorts by, as the phone's Sort select names it. */
+const SORT_LABEL: Record<TicketsControllerListV1SortBy, string> = {
+  updatedAt: 'Last updated',
+  createdAt: 'Created',
+  resolvedAt: 'Resolved',
+  priority: 'Priority',
+  status: 'Status',
+  ticketNumber: 'Ticket number',
+};
+
 /**
  * The list's toolbar: search, "Assigned to me" and the filters. An end user
  * gets search and Status only. Assignee and Department need their option
  * lists, so they appear only for an agent who may read users and departments.
+ * On a phone, where the table's sortable headers aren't shown, an icon-only
+ * Sort select follows the filters.
  */
 export function TicketFilters({
   filters,
   onChange,
+  sort,
+  onSort,
 }: {
   filters: Filters;
   onChange: (filters: Filters) => void;
+  sort: TicketsControllerListV1SortBy;
+  onSort: (column: TicketsControllerListV1SortBy) => void;
 }) {
   const { user, isAgent, can } = useViewer();
   const [search, setSearch] = useState(filters.searchTerm ?? '');
@@ -72,8 +96,8 @@ export function TicketFilters({
     return () => globalThis.clearTimeout(timer);
   }, [search, filters, onChange]);
 
-  const set = <K extends keyof Filters>(key: K, value: string) =>
-    onChange({ ...filters, [key]: value === ALL ? undefined : value });
+  const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
+    onChange({ ...filters, [key]: value });
   const mine = Boolean(user && filters.assigneeId === user.id);
   const active = Object.values(filters).some((value) => value !== undefined);
 
@@ -150,6 +174,8 @@ export function TicketFilters({
         </>
       )}
 
+      <SortSelect value={sort} onValue={onSort} />
+
       {active && (
         <Button
           variant="ghost"
@@ -166,19 +192,58 @@ export function TicketFilters({
   );
 }
 
-function FilterSelect({
+/** The phone's sort: an icon, named "Sort: {current}". */
+function SortSelect({
+  value,
+  onValue,
+}: {
+  value: TicketsControllerListV1SortBy;
+  onValue: (column: TicketsControllerListV1SortBy) => void;
+}) {
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) => {
+        if (isKeyOf(SORT_LABEL, next)) onValue(next);
+      }}
+    >
+      <SelectTrigger
+        size="sm"
+        aria-label={`Sort: ${SORT_LABEL[value]}`}
+        className="w-auto md:hidden"
+      >
+        <ArrowUpDownIcon aria-hidden />
+      </SelectTrigger>
+      <SelectContent className="shadow-md">
+        {Object.entries(SORT_LABEL).map(([column, text]) => (
+          <SelectItem key={column} value={column}>
+            {text}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function FilterSelect<T extends string>({
   label,
   value,
   options,
   onValue,
 }: {
   label: string;
-  value: string | undefined;
-  options: Record<string, string>;
-  onValue: (value: string) => void;
+  value: T | undefined;
+  options: Readonly<Partial<Record<T, string>>>;
+  /** The option picked, or undefined for All. */
+  onValue: (value: T | undefined) => void;
 }) {
   return (
-    <Select value={value ?? ALL} onValueChange={onValue}>
+    <Select
+      value={value ?? ALL}
+      onValueChange={(next) =>
+        onValue(isKeyOf(options, next) ? next : undefined)
+      }
+    >
       <SelectTrigger size="sm" aria-label={label} className="w-auto gap-2">
         <span className="text-muted-foreground">{label}:</span>
         {/* Named here, not by Radix: its text arrives only once the options
@@ -190,7 +255,7 @@ function FilterSelect({
       </SelectTrigger>
       <SelectContent className="shadow-md">
         <SelectItem value={ALL}>All</SelectItem>
-        {Object.entries(options).map(([key, text]) => (
+        {Object.entries<string | undefined>(options).map(([key, text]) => (
           <SelectItem key={key} value={key}>
             {text}
           </SelectItem>
@@ -205,11 +270,11 @@ function AssigneeFilter({
   onValue,
 }: {
   value: string | undefined;
-  onValue: (value: string) => void;
+  onValue: (value: string | undefined) => void;
 }) {
   // ponytail: the first 100 users; a searchable picker when organizations outgrow it.
   const users = useUserAdminControllerListV1({
-    limit: 100,
+    limit: DEFAULT_SEARCH.MAX_LIMIT,
     sortBy: 'fullName',
     sortOrder: 'ASC',
   });
@@ -231,11 +296,11 @@ function DepartmentFilter({
   onValue,
 }: {
   value: string | undefined;
-  onValue: (value: string) => void;
+  onValue: (value: string | undefined) => void;
 }) {
   // ponytail: the first 100 departments, as for assignees.
   const departments = useDepartmentsControllerListV1({
-    limit: 100,
+    limit: DEFAULT_SEARCH.MAX_LIMIT,
     sortBy: 'name',
     sortOrder: 'ASC',
   });

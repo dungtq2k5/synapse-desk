@@ -18,7 +18,7 @@ describe('the composer', () => {
     return { onSend, onTyping, user: userEvent.setup() };
   };
 
-  it('sends a reply, signalling typing while the agent writes it', async () => {
+  it('sends a reply, signaling typing while the agent writes it', async () => {
     const { onSend, onTyping, user } = setup(true);
 
     await user.type(screen.getByRole('textbox'), 'Thanks, Priya.');

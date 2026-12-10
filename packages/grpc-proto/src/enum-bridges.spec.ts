@@ -33,11 +33,9 @@ import {
   TICKET_PRIORITIES,
   TicketSource,
   TicketStatus,
-} from '@synapsedesk/contracts';
-import {
   WebhookDeliveryStatus,
   WebhookDisabledCode,
-} from '@synapsedesk/nest-common';
+} from '@synapsedesk/contracts';
 import { AnswerStatus as ProtoRagAnswerStatus } from './generated/synapsedesk/rag/rag';
 import { MessageAnswerStatus as ProtoMessageAnswerStatus } from './generated/synapsedesk/ticket/message';
 import {
@@ -368,10 +366,16 @@ describe('every enum bridge round-trips', () => {
       ([, name]) => name,
     );
 
+    // GENDER's domain has `UNSPECIFIED` as a real member on the zero value, so
+    // rule 2 can't hold for it and `fromProtoGender` is total by design.
+    // `mappers.spec.ts` covers its round trip and its refusal instead.
+    const EXEMPT = ['GENDER'];
+
     expect(built.length).toBeGreaterThan(0);
     expect(
       built.filter(
         (name) =>
+          !EXEMPT.includes(name) &&
           !bridges.some(
             ([label]) => label.toLowerCase() === name.toLowerCase(),
           ),
@@ -478,7 +482,7 @@ describe('the two AnswerStatus protos stay aligned', () => {
 
   it('REFUSED is not GREETING, in either proto', () => {
     // The two share a short-circuit in the generator and the whole
-    // point of the member is that they are labelled differently — a refusal
+    // point of the member is that they are labeled differently — a refusal
     // filed as a greeting is wrong in the thread and in the trail.
     expect(AnswerStatus.REFUSED).not.toBe(AnswerStatus.GREETING);
     expect(toProtoRagAnswerStatus(AnswerStatus.REFUSED)).not.toBe(

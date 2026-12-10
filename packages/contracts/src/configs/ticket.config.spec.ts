@@ -3,6 +3,7 @@ import {
   TERMINAL_TICKET_STATUSES,
   TICKET_STATUS_TRANSITIONS,
   TicketStatus,
+  transcriptRole,
 } from './ticket.config';
 
 /**
@@ -136,6 +137,20 @@ describe('the ticket state machine (unit)', () => {
     // not crash and not permit everything.
     expect(canTransition('NONSENSE' as TicketStatus, TicketStatus.OPEN)).toBe(
       false,
+    );
+  });
+});
+
+describe('transcriptRole', () => {
+  it("a person's message is the user's; the AI's and a senderless one are the assistant's", () => {
+    expect(transcriptRole({ isAiGenerated: false, senderId: 'u1' })).toBe(
+      'user',
+    );
+    expect(transcriptRole({ isAiGenerated: true, senderId: 'u1' })).toBe(
+      'assistant',
+    );
+    expect(transcriptRole({ isAiGenerated: false, senderId: null })).toBe(
+      'assistant',
     );
   });
 });

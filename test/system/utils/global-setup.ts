@@ -102,7 +102,7 @@ export default async function globalSetup(): Promise<void> {
   // failure. Measured twice before the guard existed at all: a refusing seeder
   // left seven services running and every port held.
   //
-  // `startStack` also reaps on its own timeout now, so this is defence in
+  // `startStack` also reaps on its own timeout now, so this is defense in
   // depth: whichever line throws, the fleet is gone before jest is.
   try {
     await startStack();
@@ -129,7 +129,7 @@ export default async function globalSetup(): Promise<void> {
  *   No rows in `subscription_plans`. Run `npm run plans:seed:apply` first
  *   No global system roles in `roles`. Start auth-service once …
  *
- * The permission catalogue and the system roles are written by `DatabaseSeeder`
+ * The permission catalog and the system roles are written by `DatabaseSeeder`
  * from `OnApplicationBootstrap`, and a reset leaves the tables empty. So the plan's
  * `db:reset && seed && test` pipeline cannot work in that order after a reset:
  * the seed has nothing to derive from until something has booted.

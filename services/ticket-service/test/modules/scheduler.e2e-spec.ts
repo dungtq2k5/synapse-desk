@@ -7,12 +7,15 @@ import {
   SCHEDULED_JOBS,
   SCHEDULER_QUEUE,
 } from '@synapsedesk/contracts';
-import { JobHealthService, JobRunRecorder } from '@synapsedesk/nest-common';
+import {
+  JobHealthService,
+  JobRunRecorder,
+  SchedulerRegistrar,
+} from '@synapsedesk/nest-common';
 import { E2eFixture, bootstrapE2eTest } from '../utils';
 import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
 import { OutageRetries } from '../../src/modules/scheduler/outage-retries';
 import { StorageReferenceService } from '../../src/modules/storage-client/storage-reference.service';
-import { SchedulerRegistrar } from '../../src/modules/scheduler/scheduler.registrar';
 import { TicketRollupJob } from '../../src/modules/analytics/ticket-rollup.job';
 
 /**
@@ -259,7 +262,7 @@ describe('The scheduler (e2e)', () => {
    * bindings are three chances to wire the wrong one — a mistake that would
    * compile, because every delegate satisfies the interface structurally.
    *
-   * The shared behaviour is covered once, against a fake store, in
+   * The shared behavior is covered once, against a fake store, in
    * `packages/nest-common/src/utils/job-runs.spec.ts`. What is left to check here is
    * only what is local: that a run recorded through the injected recorder lands
    * in this service's own database, in the same failure domain as the work.
@@ -268,10 +271,10 @@ describe('The scheduler (e2e)', () => {
     it('11. a tracked run writes a row readable through this service’s Prisma', async () => {
       const recorder = fx.moduleRef.get(JobRunRecorder);
 
-      await recorder.track('binding-probe', () => Promise.resolve(null));
+      await recorder.track('scope-reconcile', () => Promise.resolve(null));
 
       const row = await fx.prisma.jobRun.findUniqueOrThrow({
-        where: { jobName: 'binding-probe' },
+        where: { jobName: 'scope-reconcile' },
       });
       expect(row.lastSucceededAt).not.toBeNull();
     });
@@ -283,10 +286,10 @@ describe('The scheduler (e2e)', () => {
       const recorder = fx.moduleRef.get(JobRunRecorder);
       const health = fx.moduleRef.get(JobHealthService);
 
-      await recorder.track('binding-probe', () => Promise.resolve(null));
+      await recorder.track('scope-reconcile', () => Promise.resolve(null));
 
       expect((await health.list()).map((row) => row.jobName)).toContain(
-        'binding-probe',
+        'scope-reconcile',
       );
     });
   });

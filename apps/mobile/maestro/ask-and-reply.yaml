@@ -1,0 +1,45 @@
+# Ask a question, see its conversation open with the assistant's answer on
+# its way, then see the support team's reply arrive live (the socket's
+# connection:ready and the ticket's room, end to end), then attach a file to
+# a reply and delete it (subflows/attachments.yaml), then go back and find
+# the request under Requests on the navigation bar; then the next reply's
+# notification, in Alerts (subflows/notifications.yaml); then an article
+# in Knowledge (subflows/knowledge.yaml), the profile
+# (subflows/profile.yaml), and last Security's sessions, ending with Sign out
+# everywhere (subflows/security.yaml). Run by `npm run test:e2e:mobile`,
+# which passes HOOK_URL.
+appId: com.synapsedesk.mobile
+---
+- runFlow: subflows/signed-in.yaml
+- evalScript: ${output.question = 'Where is the expenses policy? Asked from the app at ' + Date.now()}
+- tapOn:
+    id: question
+- inputText: ${output.question}
+# Off the box, as in subflows/credentials.yaml.
+- tapOn: Ask a question
+- tapOn:
+    id: ask
+- extendedWaitUntil:
+    visible:
+      id: ticket-title
+    timeout: 30000
+- assertVisible: Where is the expenses policy?
+- assertVisible: SynapseDesk AI
+- runScript: scripts/agent-reply.js
+- extendedWaitUntil:
+    visible: ${output.reply}
+    timeout: 30000
+- runFlow: subflows/attachments.yaml
+# The header's Back: no heads-up covers it, since a push for the request on
+# screen shows no notification.
+- tapOn:
+    id: back
+- tapOn:
+    id: tab-requests
+- extendedWaitUntil:
+    visible: Where is the expenses policy?
+    timeout: 15000
+- runFlow: subflows/notifications.yaml
+- runFlow: subflows/knowledge.yaml
+- runFlow: subflows/profile.yaml
+- runFlow: subflows/security.yaml

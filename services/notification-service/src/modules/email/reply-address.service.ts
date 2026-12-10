@@ -1,10 +1,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClientGrpc } from '@nestjs/microservices';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
+import { systemContext } from '@synapsedesk/contracts';
 import {
   AUTH_GRPC_CLIENT,
+  GRPC_DEADLINE_MS,
   ORGANIZATION_SERVICE_NAME,
+  packRequestContext,
   type OrganizationServiceClient,
 } from '@synapsedesk/grpc-proto';
 import {
@@ -52,7 +55,12 @@ export class ReplyAddressService {
   ): Promise<string | undefined> {
     try {
       const { inboundToken } = await firstValueFrom(
-        this.client().getInboundToken({ organizationId }),
+        this.client()
+          .getInboundToken(
+            { organizationId },
+            packRequestContext(systemContext(organizationId)),
+          )
+          .pipe(timeout(GRPC_DEADLINE_MS)),
       );
 
       // Email is opt-in per tenant. No token means nobody can write in, so

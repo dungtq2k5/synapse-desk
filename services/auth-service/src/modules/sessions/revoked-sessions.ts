@@ -3,7 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import Redis from 'ioredis';
 import { REVOKED_SESSION_KEY_PREFIX } from '@synapsedesk/contracts';
-import { ShutdownCoordinator, logRedisErrors } from '@synapsedesk/nest-common';
+import {
+  ShutdownCoordinator,
+  logRedisErrors,
+  formatErrorMsg,
+} from '@synapsedesk/nest-common';
 
 /**
  * Tells the gateway a session family is gone, so its access tokens stop
@@ -86,7 +90,7 @@ export class RevokedSessions {
     } catch (error) {
       this.logger.warn(
         `Couldn't mark ${unique.length} revoked session(s) for the gateway; ` +
-          `their access tokens work until they expire: ${String(error)}`,
+          `their access tokens work until they expire: ${formatErrorMsg(error)}`,
       );
     }
   }

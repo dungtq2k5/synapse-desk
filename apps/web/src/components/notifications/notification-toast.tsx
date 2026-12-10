@@ -7,7 +7,7 @@ import {
 import { XIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { notificationHref } from '@/lib/notifications';
+import { notificationHref } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { NotificationAvatar, PriorityLabel } from './notification-item';
 

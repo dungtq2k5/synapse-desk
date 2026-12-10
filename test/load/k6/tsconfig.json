@@ -1,0 +1,17 @@
+{
+  // The k6 scripts: k6's runtime and modules (`@types/k6`), not Node's, so
+  // they are outside the root program and checked here by `typecheck:root`.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "types": ["k6"],
+    "strict": true,
+    "noEmit": true,
+    // k6 resolves a relative import by its file name, extension included.
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true
+  },
+  "include": ["**/*.ts"]
+}

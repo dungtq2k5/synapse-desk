@@ -1,4 +1,9 @@
-import { AnswerStatus, RetrievalDegradation } from '@synapsedesk/contracts';
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  KNOWLEDGE_ASK_STATUSES,
+  RetrievalDegradation,
+  type KnowledgeAskStatus,
+} from '@synapsedesk/contracts';
 import { CitationResponseDto } from '../../../tickets/dto/rest/message-response.dto';
 
 export class RetrievedChunkResponseDto {
@@ -31,15 +36,15 @@ export class KnowledgeSearchResponseDto {
 /**
  * One answer to a one-shot question.
  *
- * `status` is the same `AnswerStatus` a ticket answer carries, and
- * `DOC_MISSING` is the one that matters here: it means nothing in the corpus
- * covers the question, and the content says so explicitly rather than
+ * `DOC_MISSING` is the status that matters here: it means nothing in the
+ * corpus covers the question, and the content says so explicitly rather than
  * improvising. There is no conversation to escalate into on this surface, which
  * is why the status is on the response rather than acted on for the caller.
  */
 export class KnowledgeAskResponseDto {
   content!: string;
-  status!: AnswerStatus;
+  @ApiProperty({ enum: KNOWLEDGE_ASK_STATUSES })
+  status!: KnowledgeAskStatus;
   citations!: CitationResponseDto[];
   /**
    * The `ai_generations` row this answer was billed to.

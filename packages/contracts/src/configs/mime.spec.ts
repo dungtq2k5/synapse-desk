@@ -82,7 +82,7 @@ describe('the MIME lists agree with each other', () => {
     // in both lists takes the bytes path and the stored markdown is never read
     // — confirm pays for the parse, Postgres keeps the result, and the model
     // receives bytes it cannot parse. For `.docx` that is a silent return to
-    // pre-extraction behaviour.
+    // pre-extraction behavior.
     //
     // Empty today. This is the mechanism the docblock claims to have.
     const overlap = (PARSE_ELIGIBLE_MIME_TYPES as readonly string[]).filter(

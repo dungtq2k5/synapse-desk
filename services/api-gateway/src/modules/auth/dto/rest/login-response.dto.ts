@@ -53,5 +53,5 @@ export class TenantSelectionResponseDto {
  * `requiresTwoFactor`. Tenant first, because 2FA policy is per-tenant and
  * therefore unanswerable until the tenant is known.
  */
-export type LoginOutcomeDto =
+export type LoginOutcomeResponseDto =
   LoginResponseDto | TwoFactorRequiredResponseDto | TenantSelectionResponseDto;

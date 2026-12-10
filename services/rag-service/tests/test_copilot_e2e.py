@@ -1,6 +1,6 @@
 """`/knowledge/ask` and the co-pilot's non-drafting surfaces.
 
-The behaviour worth pinning here is not the generation — it is what each surface
+The behavior worth pinning here is not the generation — it is what each surface
 does when it CANNOT answer, and what each one does at the cap. Those differ per
 surface on purpose, and "simplify them to be uniform" is a plausible-sounding
 change that breaks two things at once.
@@ -717,7 +717,7 @@ class TestEveryCopilotPromptIsBounded:
         ids = set(re.findall(r'id="([0-9a-f]{16})"', text))
 
         # One per request, and the same one throughout: two would mean a block
-        # somebody could open with an id the rest of the prompt does not honour.
+        # somebody could open with an id the rest of the prompt does not honor.
         assert len(ids) == 1
 
     @pytest.mark.parametrize("rpc", ["Summarize", "Suggest", "Classify"])

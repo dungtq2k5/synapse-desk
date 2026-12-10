@@ -173,7 +173,7 @@ describe('a paid organization', () => {
       await within(current).findByText('$99.00 per month'),
     ).toBeInTheDocument();
     expect(
-      within(current).getByText('Renews on 1 Nov 2026'),
+      within(current).getByText('Renews on Nov 1, 2026'),
     ).toBeInTheDocument();
     expect(
       within(current).getByText('$10.00 of AI use a month'),
@@ -265,7 +265,7 @@ describe('changing plan', () => {
     });
     expect(
       within(dialog).getByText(
-        'Today you’re charged the difference for the rest of this period, to 1 Nov 2026. After that, Enterprise is $499.00 per month.',
+        'Today you’re charged the difference for the rest of this period, to Nov 1, 2026. After that, Enterprise is $499.00 per month.',
       ),
     ).toBeInTheDocument();
     expect(
@@ -514,7 +514,7 @@ describe('the subscription’s states', () => {
     });
     expect(
       await screen.findByText(
-        'Stripe couldn’t collect $99.00 for 1 Oct 2026. Until it’s paid, Northwind Health is read-only. Pay the invoice on Stripe, or update your card there first.',
+        'Stripe couldn’t collect $99.00 for Oct 1, 2026. Until it’s paid, Northwind Health is read-only. Pay the invoice on Stripe, or update your card there first.',
       ),
     ).toBeInTheDocument();
     expect(
@@ -539,7 +539,7 @@ describe('the subscription’s states', () => {
     expect(await screen.findByText('Canceled')).toBeInTheDocument();
     expect(
       await screen.findByText(
-        'Ends on 1 Nov 2026. After that, Northwind Health is frozen until support restores it.',
+        'Ends on Nov 1, 2026. After that, Northwind Health is frozen until support restores it.',
       ),
     ).toBeInTheDocument();
   });

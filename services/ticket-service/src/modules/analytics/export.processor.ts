@@ -7,8 +7,10 @@ import {
   ExportKind,
   MAX_EXPORT_ROWS,
   systemContext,
+  asMember,
+  zonedParts,
 } from '@synapsedesk/contracts';
-import { safeTimezone } from '@synapsedesk/core';
+import { safeTimezone, toIsoDay } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
@@ -150,16 +152,12 @@ export class ExportProcessor extends WorkerHost {
     rowCount: number;
     rollupComputedAt: Date | null;
   }> {
-    // A VarChar column, compared as a string — see the facade's note.
-    const kind = row.kind;
-    const { header, rows, rollupComputedAt } =
-      kind === String(ExportKind.AGENT_DAILY)
-        ? await this.agentRows(row)
-        : kind === String(ExportKind.TICKET) // NOSONAR
-          ? await this.ticketExportRows(row)
-          : kind === String(ExportKind.AUDIT_LOG) // NOSONAR
-            ? await this.auditLogRows(row)
-            : await this.ticketRows(row);
+    // A VarChar column the facade wrote from a parsed kind: one this build
+    // doesn't know fails the job rather than rendering ticket rows.
+    const { header, rows, rollupComputedAt } = await this.rowsFor(
+      asMember(Object.values(ExportKind), row.kind, 'export kind'),
+      row,
+    );
 
     const provenance = [
       `# synapsedesk analytics export`,
@@ -168,12 +166,29 @@ export class ExportProcessor extends WorkerHost {
       // Absent when the range has no rollup rows at all — which is itself worth
       // saying, because it distinguishes "quiet tenant" from "job never ran".
       `# rollup_computed_at=${rollupComputedAt?.toISOString() ?? 'none'}`,
-      `# range=${iso(row.fromDay)}..${iso(row.toDay)}`,
+      `# range=${toIsoDay(row.fromDay)}..${toIsoDay(row.toDay)}`,
     ].join('\n');
 
     const csv = [provenance, header, ...rows].join('\n');
 
     return { csv, rowCount: rows.length, rollupComputedAt };
+  }
+
+  /** The rows one export kind renders. */
+  private rowsFor(
+    kind: ExportKind,
+    row: ExportRow,
+  ): ReturnType<ExportProcessor['ticketRows']> {
+    switch (kind) {
+      case ExportKind.AGENT_DAILY:
+        return this.agentRows(row);
+      case ExportKind.TICKET:
+        return this.ticketExportRows(row);
+      case ExportKind.AUDIT_LOG:
+        return this.auditLogRows(row);
+      case ExportKind.TICKET_DAILY:
+        return this.ticketRows(row);
+    }
   }
 
   /**
@@ -369,7 +384,7 @@ export class ExportProcessor extends WorkerHost {
       ].join(','),
       rows: stats.map((stat) =>
         [
-          iso(stat.day),
+          toIsoDay(stat.day),
           stat.departmentId ?? '',
           stat.ticketsCreated,
           stat.ticketsResolved,
@@ -422,7 +437,7 @@ export class ExportProcessor extends WorkerHost {
       ].join(','),
       rows: stats.map((stat) =>
         [
-          iso(stat.day),
+          toIsoDay(stat.day),
           stat.agentId,
           stat.assigned,
           stat.resolved,
@@ -457,8 +472,10 @@ export class ExportProcessor extends WorkerHost {
 
     const response = await fetch(presigned.uploadUrl, {
       // PUT to a signed URL; POST to the local Storage emulator.
-      method: presigned.uploadMethod || 'PUT',
-      headers: { 'Content-Type': 'text/csv' },
+      method: presigned.uploadMethod,
+      // As given: on a real bucket they include the signed size range, and a
+      // PUT without it fails the signature.
+      headers: presigned.uploadHeaders,
       body: new Uint8Array(body),
     });
 
@@ -475,11 +492,6 @@ export class ExportProcessor extends WorkerHost {
 
     return presigned.objectPath;
   }
-}
-
-/** A `date` column as `YYYY-MM-DD` — never a locale-formatted string. */
-function iso(day: Date): string {
-  return day.toISOString().slice(0, 10);
 }
 
 function newest(dates: Date[]): Date | null {
@@ -518,31 +530,14 @@ function csvCell(value: string): string {
  * boundary has two.
  */
 function offsetMs(instant: Date, timeZone: string): number {
-  // `en-CA` for the ISO-ordered date, so the parts reassemble unambiguously.
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  const { year, month, day, hour, minute, second } = zonedParts(
+    instant,
     timeZone,
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(instant);
-
-  const at = (type: string) =>
-    Number(parts.find((part) => part.type === type)?.value ?? '0');
+  );
 
   // The same wall-clock reading, interpreted as UTC. The difference from the
   // real instant IS the offset.
-  const asUtc = Date.UTC(
-    at('year'),
-    at('month') - 1,
-    at('day'),
-    at('hour') % 24,
-    at('minute'),
-    at('second'),
-  );
+  const asUtc = Date.UTC(year, month - 1, day, hour, minute, second);
 
   return asUtc - instant.getTime();
 }

@@ -23,6 +23,8 @@ import {
   estimateCostMicros,
   parseOcrLanguages,
   systemContext,
+  type DocumentFileType,
+  type AiModel,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import {
@@ -71,7 +73,7 @@ export type IngestionJobData = {
   documentId: string;
   ingestionJobId: string;
   objectPath: string;
-  fileType: string;
+  fileType: DocumentFileType;
   /**
    * ISO 639-1 codes for OCR.
    *
@@ -132,7 +134,7 @@ class DocumentTooComplex extends Error {
  * is the cheap half of the scanned-PDF detection that OCR would complete.
  */
 class NoExtractableText extends Error {
-  constructor(fileType: string) {
+  constructor(fileType: DocumentFileType) {
     super(
       fileType === 'pdf'
         ? // **The advice changed because the system changed.**
@@ -227,7 +229,7 @@ function errorCodeOf(error: unknown): IngestionErrorCode {
  *   - **The new version is built staged and swapped in at the end.** Every
  *     reader skips staged chunks, so until the swap the document answers from
  *     its live version in full, and a run that stops before it (refused,
- *     deferred, failed, cancelled) leaves that version as it was.
+ *     deferred, failed, canceled) leaves that version as it was.
  *   - **Chunk rows are written BEFORE the Qdrant upsert, and
  *     `vector_point_id` is written back AFTER it.** Reversed, a failed upsert
  *     leaves Postgres claiming vectors that were never stored, and nothing
@@ -307,7 +309,7 @@ export class IngestionProcessor {
         // the tesseract lookup instead would let an unrecognized code drop out
         // of `-l` and OCR the document in English with nothing reporting it.
         // A throw here is a FAILED job carrying the bad code, which is the
-        // same trade `NoExtractableText` makes for the neighbouring case.
+        // same trade `NoExtractableText` makes for the neighboring case.
         //
         // `?? []` is load-bearing on THIS type and dead on the proto message:
         // `IngestionJobData.ocrLanguages` is optional for the pre-field jobs
@@ -487,7 +489,7 @@ export class IngestionProcessor {
         } catch (deferralError) {
           if (deferralError instanceof JobNoLongerRunnableError) {
             this.logger.log(
-              `Ingestion of ${documentId} was cancelled while deferring at the AI cap`,
+              `Ingestion of ${documentId} was canceled while deferring at the AI cap`,
             );
             await this.purgeStaged(data);
 
@@ -1110,7 +1112,7 @@ export class IngestionProcessor {
    */
   private async embedWaitingOutRateLimits(
     texts: string[],
-    model: string,
+    model: AiModel,
     closing?: AbortSignal,
   ): Promise<EmbeddingResult> {
     for (let waits = 0; ; waits += 1) {
@@ -1287,7 +1289,7 @@ export class IngestionProcessor {
  * chunker's `MIN_CHUNK_TOKENS`. So a page in `missing` and absent from
  * `failedPages` falls to the third cause by elimination.
  *
- * Partitioning is also what stops ONE `binary_missing` page from relabelling a
+ * Partitioning is also what stops ONE `binary_missing` page from relabeling a
  * document whose other gaps have nothing to do with the deployment: each cause
  * speaks only for the pages that are actually its own.
  *

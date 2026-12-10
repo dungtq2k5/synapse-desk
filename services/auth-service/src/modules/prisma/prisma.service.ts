@@ -33,6 +33,10 @@ export const TENANT_RULES = {
     kind: 'through',
     where: (organizationId) => ({ user: { organizationId } }),
   },
+  TrustedDevice: {
+    kind: 'through',
+    where: (organizationId) => ({ user: { organizationId } }),
+  },
   TwoFactorBackupCode: {
     kind: 'through',
     where: (organizationId) => ({ user: { organizationId } }),

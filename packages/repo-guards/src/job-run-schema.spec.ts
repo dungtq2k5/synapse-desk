@@ -30,7 +30,7 @@ describe('model JobRun is identical across the three schemas', () => {
   ];
 
   /**
-   * The field lines of `model JobRun`, normalised.
+   * The field lines of `model JobRun`, normalized.
    *
    * Comments (`///` and `//`) are dropped, and runs of whitespace collapse to
    * one space — so `lastError String?` and `lastError  String?` compare equal.

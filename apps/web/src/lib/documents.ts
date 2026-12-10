@@ -5,6 +5,7 @@ import {
   NON_LATIN_OCR_LANGUAGES,
   type AllowedDocumentMimeType,
   type OcrLanguage,
+  RESUMABLE_INGESTION_STATUSES,
 } from '@synapsedesk/contracts';
 import type {
   DocumentFlagResponseDtoFlagType,
@@ -13,11 +14,14 @@ import type {
   DocumentResponseDtoStatus,
   IngestionJobResponseDto,
 } from '@synapsedesk/api-client';
+import { isKeyOf } from './utils';
+import { dayDate, calendarDay } from '@synapsedesk/client-logic';
 
 export type DocumentStatus = NonNullable<DocumentResponseDtoStatus>;
 export type FlagType = NonNullable<DocumentFlagResponseDtoFlagType>;
 export type ErrorCode = NonNullable<IngestionJobResponseDto['errorCode']>;
-export type Stage = 'QUEUED' | 'PARSING' | 'CHUNKING' | 'EMBEDDING';
+/** A job status a document is still being processed in: its stage. */
+export type Stage = `${(typeof RESUMABLE_INGESTION_STATUSES)[number]}`;
 
 export const DOCUMENT_STATUS_LABEL: Record<DocumentStatus, string> = {
   PENDING: 'Pending',
@@ -34,17 +38,17 @@ export const FILE_TYPE_LABEL: Partial<
 /** A stored extension in words: "PDF", "Word"; anything else upper-cased. */
 export function fileTypeLabel(fileType: string): string {
   return (
-    FILE_TYPE_LABEL[fileType as DocumentResponseDtoFileType] ??
+    (isKeyOf(FILE_TYPE_LABEL, fileType) && FILE_TYPE_LABEL[fileType]) ||
     fileType.toUpperCase()
   );
 }
 
-export const STAGES: readonly Stage[] = [
-  'QUEUED',
-  'PARSING',
-  'CHUNKING',
-  'EMBEDDING',
-];
+export const STAGES: readonly Stage[] = RESUMABLE_INGESTION_STATUSES;
+
+/** Whether a job status is a stage: the job is still running. */
+export function isStage(status: string | null | undefined): status is Stage {
+  return STAGES.some((stage) => stage === status);
+}
 
 export const STAGE_LABEL: Record<Stage, string> = {
   QUEUED: 'Queued',
@@ -82,9 +86,6 @@ export function ocrLanguageAllowed(
   );
 }
 
-/** The job statuses a document is still being processed in. */
-export const RUNNING: ReadonlySet<string> = new Set(STAGES);
-
 type WithLatestJob = Pick<DocumentResponseDto, 'status' | 'latestJob'>;
 
 /**
@@ -95,7 +96,7 @@ type WithLatestJob = Pick<DocumentResponseDto, 'status' | 'latestJob'>;
  * @example isWorking({ status: 'INDEXED', latestJob: { status: 'PARSING', … } }) // true
  */
 export function isWorking(document: WithLatestJob | undefined): boolean {
-  return RUNNING.has(document?.latestJob?.status ?? '');
+  return isStage(document?.latestJob?.status);
 }
 
 /** Processing again while it answers from the version it has. */
@@ -154,7 +155,7 @@ export const UPDATE_FAILED = 'Update failed';
 /** What a failed attempt's code means, and what may help. */
 export function failure(
   code: ErrorCode | null,
-  fileType: string,
+  fileType: DocumentResponseDtoFileType,
 ): { sentence: string; retry: boolean; replace: boolean } {
   switch (code) {
     case 'TOO_LONG':
@@ -238,6 +239,13 @@ export const FLAG_TYPE: Record<FlagType, { label: string; sentence: string }> =
     },
   };
 
+/**
+ * The file picker's `accept` for a document, written out rather than derived:
+ * it names `.markdown`, which no MIME type maps back to.
+ */
+export const DOCUMENT_ACCEPT =
+  '.pdf,.docx,.md,.markdown,.txt,application/pdf,text/markdown,text/plain';
+
 /** Where a file goes: one of the accepted types, by its name or its type. */
 const MIME_BY_EXTENSION: Record<string, AllowedDocumentMimeType> = {
   pdf: 'application/pdf',
@@ -266,7 +274,7 @@ export function checkFile(
     };
   }
   if (file.size > MAX_DOCUMENT_BYTES) {
-    return { refusal: 'Larger than 100 MB.' };
+    return { refusal: `Larger than ${MAX_DOCUMENT_BYTES / 1024 / 1024} MB.` };
   }
   return { contentType };
 }
@@ -320,15 +328,10 @@ export function updatedLabel(
 ): string {
   const then = new Date(at);
   if (now.getTime() - then.getTime() < 60_000) return 'Just now';
-  const day = (date: Date) =>
-    new Intl.DateTimeFormat('en-CA', { timeZone }).format(date);
-  if (day(then) === day(now)) return 'Today';
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone,
-  }).format(then);
+  if (calendarDay(then, timeZone) === calendarDay(now, timeZone)) {
+    return 'Today';
+  }
+  return dayDate(then, timeZone);
 }
 
 /** Who can see a document, as the list's Visibility column says it. */

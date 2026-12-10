@@ -1,0 +1,45 @@
+# Signed in, from any tab: Account opens Profile; a typed date of birth makes
+# Back ask first ("Keep editing" stays); Save says Saved. The date is then
+# cleared and saved again, so the requester's profile is as it was (the
+# seed's requester has none). A subflow of ask-and-reply, so a run signs in
+# no more often.
+appId: com.synapsedesk.mobile
+---
+- tapOn:
+    id: tab-account
+- tapOn:
+    id: open-profile
+- extendedWaitUntil:
+    visible: How you appear to your team.
+    timeout: 15000
+- tapOn:
+    id: dob
+- inputText: 03/14/1990
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible: Discard unsaved changes?
+    timeout: 10000
+- tapOn: Keep editing
+- tapOn: Date of birth
+- scrollUntilVisible:
+    element:
+      id: save-profile
+    direction: DOWN
+- tapOn:
+    id: save-profile
+- extendedWaitUntil:
+    visible: Saved
+    timeout: 15000
+- tapOn:
+    id: dob
+- eraseText: 12
+- tapOn: Date of birth
+- tapOn:
+    id: save-profile
+- extendedWaitUntil:
+    visible: Saved
+    timeout: 15000
+- tapOn:
+    id: back
+- assertVisible: Account

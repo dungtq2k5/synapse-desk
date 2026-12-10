@@ -23,7 +23,7 @@ import type {
  * The wire's event types, narrowed to the vocabulary this build can name.
  *
  * Both webhook surfaces answer with one of these lists — an endpoint's
- * subscription, and the catalogue behind `GET /webhook-endpoints/event-types`
+ * subscription, and the catalog behind `GET /webhook-endpoints/event-types`
  * — so it is one function rather than the same chain written twice.
  */
 export function toNotificationTypes(

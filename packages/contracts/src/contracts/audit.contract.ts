@@ -18,6 +18,8 @@ export const AUDIT_PATTERNS = {
   record: 'audit.record',
 } as const;
 
+export type AuditPattern = (typeof AUDIT_PATTERNS)[keyof typeof AUDIT_PATTERNS];
+
 /**
  * What happened, in SCREAMING_SNAKE.
  *
@@ -95,7 +97,7 @@ export enum AuditAction {
   PLATFORM_ORGANIZATION_RESTORED = 'PLATFORM_ORGANIZATION_RESTORED',
   PLATFORM_GLOBAL_ROLE_CREATED = 'PLATFORM_GLOBAL_ROLE_CREATED',
 
-  // The plan catalogue. A `//` and not a docblock: this text is about the GROUP
+  // The plan catalog. A `//` and not a docblock: this text is about the GROUP
   // below it, and a `/** */` here would attach on hover to `PLAN_CREATED` alone
   // — silently claiming to cover four members while documenting one.
   //
@@ -110,7 +112,7 @@ export enum AuditAction {
    * A plan APPLIED to its subscribers — the fan-out, not the edit.
    *
    * Separate from `PLATFORM_PLAN_UPDATED` because they answer different
-   * questions: the update says what the catalogue now sells, the apply says
+   * questions: the update says what the catalog now sells, the apply says
    * whose entitlements were rewritten and when. An edit that was never applied
    * changed nobody, and one row cannot say both.
    */
@@ -171,7 +173,7 @@ export enum AuditResourceType {
   DOCUMENT_FLAG = 'DOCUMENT_FLAG',
   /** An export request — the row, not the file it produces. */
   EXPORT = 'EXPORT',
-  /** A row in the plan catalogue. Owned by no tenant, which is the point. */
+  /** A row in the plan catalog. Owned by no tenant, which is the point. */
   SUBSCRIPTION_PLAN = 'SUBSCRIPTION_PLAN',
   INVITATION = 'INVITATION',
   WEBHOOK_ENDPOINT = 'WEBHOOK_ENDPOINT',

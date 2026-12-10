@@ -21,6 +21,7 @@ import {
 } from './document.config';
 import { MAX_ATTACHMENT_BYTES } from './ticket.config';
 import { MAX_ANALYTICS_RANGE_DAYS } from './analytics.config';
+import { OrgStatus } from './organization.config';
 
 /**
  * The limits a plan apply can put a tenant over.
@@ -164,12 +165,26 @@ export type PlanEntitlements = {
   displayName: string;
 };
 
+/** The grants a plan carries (every entitlement but its display name), in the plan form's order. */
+export const PLAN_GRANT_FIELDS = [
+  'maxAgentSeats',
+  'maxStorageBytes',
+  'monthlyAiTokenBudget',
+  'aiModelTier',
+  'maxDocumentBytes',
+  'maxAttachmentBytes',
+  'maxDocumentUploads',
+  'maxAnalyticsRangeDays',
+] as const satisfies readonly (keyof PlanEntitlements)[];
+
+export type PlanGrantField = (typeof PLAN_GRANT_FIELDS)[number];
+
 /**
  * What a workspace gets with no subscription.
  *
  * **The single definition of the free tier.** It used to be seven `@default()`s
  * on `organizations`, which put the product's free plan in a Prisma file where
- * nothing that reasons about plans could read it — including the catalogue,
+ * nothing that reasons about plans could read it — including the catalog,
  * which could not seed a Free row from a number it could not see.
  *
  * Four of those defaults were literal copies of platform constants. They are
@@ -180,7 +195,7 @@ export type PlanEntitlements = {
  * **The `satisfies` is why this lives beside `PlanEntitlements`.** The free tier
  * becomes a value of the same type a plan grants, so a field added there cannot
  * be forgotten on the free path — which is how the free tier fell out of the
- * catalogue to begin with.
+ * catalog to begin with.
  *
  * **Organization creates spread {@link FREE_TIER_ORGANIZATION_GRANTS}**, not
  * this — `displayName` is a plan's label and `organizations` has no column for
@@ -198,13 +213,13 @@ export const FREE_TIER_ENTITLEMENTS = {
   monthlyAiTokenBudget: 1_000_000n,
   aiModelTier: 'FAST',
 
-  // The ninth field of `PlanEntitlements`, and the one that lets the catalogue
+  // The ninth field of `PlanEntitlements`, and the one that lets the catalog
   // carry a Free row: `plan.name` is what it renders.
   displayName: 'Free',
 
   // **These four EQUAL the platform ceiling, and that is inherited rather than
   // chosen.** They were `@default()`s copied from the constants beside them, so
-  // naming the free tier changed no behaviour — which was the point of the
+  // naming the free tier changed no behavior — which was the point of the
   // change, and leaves the question it exposed still open: "the most the system
   // permits" and "what someone gets for free" are different numbers that
   // currently have the same value.
@@ -331,6 +346,17 @@ export enum BillingEventSource {
 }
 
 /**
+ * Whether a status read back is one this build knows.
+ *
+ * @example isBillingEventStatus('PROCESSED') // true
+ */
+export function isBillingEventStatus(
+  value: string,
+): value is BillingEventStatus {
+  return (Object.values(BillingEventStatus) as string[]).includes(value);
+}
+
+/**
  * What happened to a Stripe webhook the system accepted.
  *
  * `SKIPPED_STALE` is the monotonic guard firing, and seeing it regularly is
@@ -347,7 +373,7 @@ export enum BillingEventStatus {
   /**
    * Recorded and NOT applied — the tenant's entitlements are PINNED.
    *
-   * A Super Admin granted this workspace something off-catalogue, so the
+   * A Super Admin granted this workspace something off-catalog, so the
    * writer must not re-derive its columns from the price on the next routine
    * webhook. Distinct from `SKIPPED_STALE`: that one is an ordering fact about
    * the transport, this one is a deliberate policy about one tenant, and
@@ -367,13 +393,13 @@ export enum BillingEventStatus {
  * built. `incomplete` is deliberately absent: it means checkout has not
  * completed, and a tenant mid-checkout has whatever status they already had.
  */
-export const STRIPE_STATUS_TO_ORG_STATUS: Record<string, string> = {
-  active: 'ACTIVE',
-  trialing: 'ACTIVE',
-  past_due: 'SUSPENDED_PAST_DUE',
-  unpaid: 'SUSPENDED_PAST_DUE',
-  canceled: 'FROZEN',
-  incomplete_expired: 'FROZEN',
+export const STRIPE_STATUS_TO_ORG_STATUS: Partial<Record<string, OrgStatus>> = {
+  active: OrgStatus.ACTIVE,
+  trialing: OrgStatus.ACTIVE,
+  past_due: OrgStatus.SUSPENDED_PAST_DUE,
+  unpaid: OrgStatus.SUSPENDED_PAST_DUE,
+  canceled: OrgStatus.FROZEN,
+  incomplete_expired: OrgStatus.FROZEN,
 };
 
 // ---------------------------------------------------------------- Finance
@@ -398,6 +424,7 @@ export const STRIPE_STATUS_TO_ORG_STATUS: Record<string, string> = {
  * revenue: { estimatedMrr: 249_00, excludes: REVENUE_EXCLUSIONS }
  */
 export const REVENUE_EXCLUSIONS = ['discounts', 'trials', 'past_due'] as const;
+export type RevenueExclusion = (typeof REVENUE_EXCLUSIONS)[number];
 
 /**
  * Why the revenue section has no number.
@@ -508,8 +535,11 @@ export const MAX_FINANCE_RANGE_DAYS = 366;
  * in `details.overLimit[].dimension`. Seats are auth's to count; storage and
  * documents are the gateway's, from ingestion's usage.
  */
-export const OVER_LIMIT_DIMENSIONS = ['SEATS', 'STORAGE', 'DOCUMENTS'] as const;
-export type OverLimitDimension = (typeof OVER_LIMIT_DIMENSIONS)[number];
+export type OverLimitDimension = Uppercase<PlanLimitDimension>;
+export const OVER_LIMIT_DIMENSIONS: readonly OverLimitDimension[] =
+  PLAN_LIMIT_DIMENSIONS.map(
+    (dimension) => dimension.toUpperCase() as OverLimitDimension,
+  );
 
 /** One limit a plan would break, as `details.overLimit` carries it. */
 export interface OverLimitItem {
