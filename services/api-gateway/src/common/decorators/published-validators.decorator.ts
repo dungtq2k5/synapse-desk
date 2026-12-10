@@ -4,13 +4,18 @@ import {
   IsEmail,
   isEmail,
   IsISO8601,
+  isISO8601,
   IsNumberString,
   IsStrongPassword,
   Matches,
   registerDecorator,
   type ValidationOptions,
 } from 'class-validator';
-import { isPlainAddress, PASSWORD_POLICY } from '@synapsedesk/contracts';
+import {
+  ISO_DATE_PATTERN,
+  isPlainAddress,
+  PASSWORD_POLICY,
+} from '@synapsedesk/contracts';
 
 /**
  * Validators that publish what they enforce. Each applies the
@@ -114,6 +119,40 @@ export function PublishedDateTime(): PropertyDecorator {
       pattern: DATE_TIME_PATTERN,
     }),
   );
+}
+
+/**
+ * A calendar day, `YYYY-MM-DD`, published as {@link ISO_DATE_PATTERN}, and
+ * refusing a day the calendar lacks with the same message: the pattern takes
+ * `2026-02-30`, which `new Date()` reads as 2 March.
+ *
+ * @example `@PublishedIsoDay() readonly from!: string;`
+ */
+export function PublishedIsoDay(): PropertyDecorator {
+  const message = '$property must be a date (YYYY-MM-DD)';
+  return applyDecorators(
+    Matches(ISO_DATE_PATTERN, { message }),
+    RealDay(message),
+    ApiProperty({ pattern: ISO_DATE_PATTERN.source }),
+  );
+}
+
+/** The calendar half of {@link PublishedIsoDay}. */
+function RealDay(message: string): PropertyDecorator {
+  return (object, propertyName) =>
+    registerDecorator({
+      name: 'isRealDay',
+      target: object.constructor,
+      propertyName: String(propertyName),
+      validator: {
+        // Not the pattern is `Matches`' complaint: one message per field.
+        validate: (value: unknown) =>
+          typeof value !== 'string' ||
+          !ISO_DATE_PATTERN.test(value) ||
+          isISO8601(value, { strict: true }),
+        defaultMessage: () => message,
+      },
+    });
 }
 
 /** `@IsNumberString()`, published as {@link NUMBER_STRING_PATTERN}. */

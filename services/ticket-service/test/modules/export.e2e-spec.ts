@@ -294,6 +294,16 @@ describe('The analytics export (e2e)', () => {
       expect(await fx.prisma.export.count()).toBe(0);
     });
 
+    it('**2g. a day the calendar lacks is refused, not read as the next month**', async () => {
+      // 30 February is 2 March to `new Date()`: the export would cover days
+      // nobody asked for.
+      await expectRpc(
+        request({ from: '2026-02-30', to: '2026-03-31' }),
+        status.INVALID_ARGUMENT,
+      );
+      expect(await fx.prisma.export.count()).toBe(0);
+    });
+
     it('**2f. an analytics export can’t cover more than the plan’s analytics range; the audit log isn’t held to it**', async () => {
       jest
         .spyOn(fx.moduleRef.get(AuthReferenceService), 'getAnalyticsRangeDays')

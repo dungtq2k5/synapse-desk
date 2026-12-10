@@ -1,6 +1,5 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsObject, IsUUID, IsString } from 'class-validator';
-import { ISO_DATE_PATTERN } from '../../../../common/config/dto.config';
 import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
   AUDIT_ACTIONS,
@@ -12,7 +11,7 @@ import {
 } from '@synapsedesk/contracts';
 import { PaginationDto } from '../../../../common/dto/rest/pagination.dto';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
-import { PublishedMatches } from '../../../../common/decorators/published-validators.decorator';
+import { PublishedIsoDay } from '../../../../common/decorators/published-validators.decorator';
 
 // **No `searchTerm`, and that is the change.**
 //
@@ -75,14 +74,10 @@ export class ListAuditLogsQueryDto extends OmitType(PaginationDto, [
  * alone holds the line.
  */
 export class CreateAuditLogExportDto {
-  @PublishedMatches(ISO_DATE_PATTERN, {
-    message: 'from must be a date (YYYY-MM-DD)',
-  })
+  @PublishedIsoDay()
   readonly from!: string;
 
-  @PublishedMatches(ISO_DATE_PATTERN, {
-    message: 'to must be a date (YYYY-MM-DD)',
-  })
+  @PublishedIsoDay()
   readonly to!: string;
 
   /** `action`, `resourceType`, `userId` — refused per kind at the service. */

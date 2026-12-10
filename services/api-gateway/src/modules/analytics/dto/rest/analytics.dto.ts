@@ -1,7 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsObject, IsUUID, Max, Min } from 'class-validator';
-import { ISO_DATE_PATTERN } from '../../../../common/config/dto.config';
 import {
   EXPORT_KINDS,
   ANALYTICS_GRANULARITIES,
@@ -12,7 +11,7 @@ import {
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
 import {
   PublishedISO8601,
-  PublishedMatches,
+  PublishedIsoDay,
 } from '../../../../common/decorators/published-validators.decorator';
 
 /**
@@ -81,14 +80,10 @@ export class CreateExportDto {
   @IsIn(EXPORT_KINDS)
   readonly kind!: ExportKind;
 
-  @PublishedMatches(ISO_DATE_PATTERN, {
-    message: 'from must be a date (YYYY-MM-DD)',
-  })
+  @PublishedIsoDay()
   readonly from!: string;
 
-  @PublishedMatches(ISO_DATE_PATTERN, {
-    message: 'to must be a date (YYYY-MM-DD)',
-  })
+  @PublishedIsoDay()
   readonly to!: string;
 
   @OptionalNonNull()

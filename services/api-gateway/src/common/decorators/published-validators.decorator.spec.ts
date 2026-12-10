@@ -10,7 +10,12 @@ import {
   NUMBER_STRING_PATTERN,
   PASSWORD_PATTERN,
   PublishedEmail,
+  PublishedIsoDay,
 } from './published-validators.decorator';
+import { CreateExportDto } from '../../modules/analytics/dto/rest/analytics.dto';
+import { AnalyticsRangeArgsGqlDto } from '../../modules/analytics/dto/graphql/analytics-range-args.gql-dto';
+import { CreateAuditLogExportDto } from '../../modules/audit-logs/dto/rest/audit-log.dto';
+import { FinanceEventsQueryDto } from '../../modules/platform/dto/rest/platform.dto';
 
 /** Each published pattern answers as the validator it publishes. */
 describe('the published patterns', () => {
@@ -96,4 +101,73 @@ describe('@PublishedEmail()', () => {
       expect(messages(email)).toEqual(['email must be an email']);
     }
   });
+});
+
+describe('@PublishedIsoDay()', () => {
+  class Body {
+    @PublishedIsoDay()
+    from!: unknown;
+  }
+  const messages = (from: unknown) =>
+    validateSync(Object.assign(new Body(), { from })).flatMap((error) =>
+      Object.values(error.constraints ?? {}),
+    );
+
+  it('**takes a real day, 29 February of a leap year included**', () => {
+    for (const from of ['2026-03-02', '2024-02-29', '2026-12-31']) {
+      expect(messages(from)).toEqual([]);
+    }
+  });
+
+  it('**refuses a day the calendar lacks, which the pattern alone takes**', () => {
+    for (const from of [
+      '2026-02-30',
+      '2026-04-31',
+      '2026-02-29',
+      '2026-13-01',
+    ]) {
+      expect([from, messages(from)]).toEqual([
+        from,
+        ['from must be a date (YYYY-MM-DD)'],
+      ]);
+    }
+  });
+
+  it('**says it once for anything else that is not a day**', () => {
+    for (const from of ['2026-3-2', '2026-03-02T00:00:00Z', 'today', 42]) {
+      expect([from, messages(from)]).toEqual([
+        from,
+        ['from must be a date (YYYY-MM-DD)'],
+      ]);
+    }
+  });
+
+  it.each([
+    ['CreateExportDto', CreateExportDto],
+    ['CreateAuditLogExportDto', CreateAuditLogExportDto],
+    ['FinanceEventsQueryDto', FinanceEventsQueryDto],
+    ['AnalyticsRangeArgsGqlDto', AnalyticsRangeArgsGqlDto],
+  ] as const)(
+    '**%s refuses 30 February in `from` and in `to`**',
+    (_name, Dto) => {
+      const errors = validateSync(
+        Object.assign(new (Dto as new () => object)(), {
+          from: '2026-02-30',
+          to: '2026-04-31',
+        }),
+      );
+      const byField = Object.fromEntries(
+        errors
+          .filter((error) => ['from', 'to'].includes(error.property))
+          .map((error) => [
+            error.property,
+            Object.values(error.constraints ?? {}),
+          ]),
+      );
+      expect(byField).toEqual({
+        from: ['from must be a date (YYYY-MM-DD)'],
+        to: ['to must be a date (YYYY-MM-DD)'],
+      });
+    },
+  );
 });

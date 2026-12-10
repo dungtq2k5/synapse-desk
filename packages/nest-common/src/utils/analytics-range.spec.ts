@@ -1,4 +1,58 @@
-import { parseAnalyticsRange } from './analytics-range';
+import { status } from '@grpc/grpc-js';
+import { RpcException } from '@nestjs/microservices';
+import { parseAnalyticsRange, parseDay } from './analytics-range';
+
+/** The refusal `run` throws, as `[code, message]`. */
+function refusal(run: () => unknown): [number, string] | 'returned' {
+  try {
+    run();
+    return 'returned';
+  } catch (error) {
+    const { code, message } = (error as RpcException).getError() as {
+      code: number;
+      message: string;
+    };
+    return [code, message];
+  }
+}
+
+describe('parseDay', () => {
+  it('is that day at UTC midnight, 29 February of a leap year included', () => {
+    expect(parseDay('2026-03-02', 'from')).toEqual(
+      new Date('2026-03-02T00:00:00.000Z'),
+    );
+    expect(parseDay('2024-02-29', 'from')).toEqual(
+      new Date('2024-02-29T00:00:00.000Z'),
+    );
+  });
+
+  it.each(['2026-02-30', '2026-02-31', '2026-04-31', '2026-02-29'])(
+    '**refuses %s, a day the calendar lacks**, rather than reading it as the next month',
+    (value) => {
+      expect(refusal(() => parseDay(value, 'to'))).toEqual([
+        status.INVALID_ARGUMENT,
+        '`to` is not a real date',
+      ]);
+    },
+  );
+
+  it('refuses a month that does not exist the same way', () => {
+    expect(refusal(() => parseDay('2026-13-01', 'from'))).toEqual([
+      status.INVALID_ARGUMENT,
+      '`from` is not a real date',
+    ]);
+  });
+
+  it.each(['2026-3-2', '2026-03-02T00:00:00Z', '', 'today'])(
+    'refuses %j, not YYYY-MM-DD, naming the field',
+    (value) => {
+      expect(refusal(() => parseDay(value, 'from'))).toEqual([
+        status.INVALID_ARGUMENT,
+        '`from` must be YYYY-MM-DD',
+      ]);
+    },
+  );
+});
 
 describe('parseAnalyticsRange', () => {
   it('3b. **the shared parser actually BOUNDS** — behavior, not a substring', () => {
