@@ -8,6 +8,7 @@ import {
   MAX_EXPORT_ROWS,
   systemContext,
   asMember,
+  zonedParts,
 } from '@synapsedesk/contracts';
 import { safeTimezone, toIsoDay } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
@@ -529,31 +530,14 @@ function csvCell(value: string): string {
  * boundary has two.
  */
 function offsetMs(instant: Date, timeZone: string): number {
-  // `en-CA` for the ISO-ordered date, so the parts reassemble unambiguously.
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  const { year, month, day, hour, minute, second } = zonedParts(
+    instant,
     timeZone,
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(instant);
-
-  const at = (type: string) =>
-    Number(parts.find((part) => part.type === type)?.value ?? '0');
+  );
 
   // The same wall-clock reading, interpreted as UTC. The difference from the
   // real instant IS the offset.
-  const asUtc = Date.UTC(
-    at('year'),
-    at('month') - 1,
-    at('day'),
-    at('hour') % 24,
-    at('minute'),
-    at('second'),
-  );
+  const asUtc = Date.UTC(year, month - 1, day, hour, minute, second);
 
   return asUtc - instant.getTime();
 }

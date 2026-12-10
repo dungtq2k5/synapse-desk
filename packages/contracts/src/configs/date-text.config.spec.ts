@@ -8,6 +8,7 @@ import {
   dayRangeText,
   shortDayText,
   timeText,
+  weekdayDateTimeText,
   zonedParts,
 } from './date-text.config';
 
@@ -62,6 +63,15 @@ describe('how a date and a time are written', () => {
     expect(
       dayRangeText('2025-12-30T12:00:00Z', '2026-01-02T12:00:00Z', 'UTC'),
     ).toBe(`Dec 30, 2025${DASH}Jan 2, 2026`);
+  });
+
+  it('**names the weekday and the zone when a sentence promises a time**', () => {
+    expect(
+      weekdayDateTimeText('2026-10-02T09:12:00Z', 'Asia/Ho_Chi_Minh'),
+    ).toBe('Friday, October 2, 2026 at 4:12 PM GMT+7');
+    expect(weekdayDateTimeText('2026-10-02T09:12:00Z', 'UTC')).toBe(
+      'Friday, October 2, 2026 at 9:12 AM UTC',
+    );
   });
 
   it('writes a moment in the zone it is given', () => {

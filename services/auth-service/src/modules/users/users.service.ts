@@ -51,6 +51,7 @@ import {
   SystemRoleName,
   USER_SORTABLE_FIELDS,
   systemContext,
+  weekdayDateTimeText,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -1466,20 +1467,18 @@ export function lockUntilSentence(
   )}.`;
 }
 
-/** A human-readable instant, always carrying the zone it is expressed in. */
+/**
+ * A human-readable instant, always carrying the zone it is expressed in:
+ * "Friday, October 2, 2026 at 4:12 PM GMT+7".
+ */
 export function formatInZone(instant: Date, zone: string = 'UTC'): string {
   try {
-    return new Intl.DateTimeFormat('en-GB', {
-      dateStyle: 'full',
-      timeStyle: 'short',
-      timeZone: zone,
-      timeZoneName: 'short',
-    }).format(instant);
+    return weekdayDateTimeText(instant, zone);
   } catch {
     // An invalid stored zone must not fail the LOCK — the email is the least
     // important part of that operation. Same reasoning as `safeTimezone` in
-    // the rollup windows: fall back, never throw.
-    return `${instant.toISOString()} (UTC)`;
+    // the rollup windows: fall back to UTC, never throw.
+    return weekdayDateTimeText(instant, 'UTC');
   }
 }
 

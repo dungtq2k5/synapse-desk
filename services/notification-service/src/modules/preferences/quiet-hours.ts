@@ -1,3 +1,5 @@
+import { zonedParts } from '@synapsedesk/contracts';
+
 /**
  * Quiet hours, evaluated in the USER'S timezone.
  *
@@ -36,7 +38,7 @@ export function parseTimeOfDay(value: string | null): number | null {
 /**
  * Minutes since midnight for `instant`, in `timeZone`.
  *
- * `Intl.DateTimeFormat` rather than an offset table: it is the only thing in
+ * `Intl` (through `zonedParts`) rather than an offset table: it is the only thing in
  * the platform that knows a given zone's DST rules on a given date, and quiet
  * hours are precisely the setting where being an hour out twice a year is
  * indistinguishable from a bug.
@@ -47,20 +49,8 @@ export function parseTimeOfDay(value: string | null): number | null {
  */
 export function minutesInZone(instant: Date, timeZone: string | null): number {
   try {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: timeZone ?? 'UTC',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).formatToParts(instant);
-
-    const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? 0);
-    const minute = Number(
-      parts.find((part) => part.type === 'minute')?.value ?? 0,
-    );
-
-    // `en-GB` with hour12:false renders midnight as "24" in some ICU versions.
-    return (hour % 24) * 60 + minute;
+    const { hour, minute } = zonedParts(instant, timeZone ?? 'UTC');
+    return hour * 60 + minute;
   } catch {
     return minutesInZone(instant, 'UTC');
   }

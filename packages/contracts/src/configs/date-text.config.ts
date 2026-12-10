@@ -66,6 +66,21 @@ export const dateTimeSecondsText = writer({
 });
 
 /**
+ * A moment in full with its weekday and the zone it is written in, as a
+ * sentence that promises a time names it (the lock notice).
+ *
+ * @example weekdayDateTimeText('2026-10-02T09:12:00Z', 'Asia/Ho_Chi_Minh') // 'Friday, October 2, 2026 at 4:12 PM GMT+7'
+ */
+export const weekdayDateTimeText = writer({
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  year: 'numeric',
+  ...TIME,
+  timeZoneName: 'short',
+});
+
+/**
  * A month and its year, short on an axis and long in a title.
  *
  * @example monthYearText('2026-09-01T00:00:00Z', 'short', 'UTC') // 'Sep 2026'

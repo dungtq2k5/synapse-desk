@@ -12,6 +12,7 @@ import {
   NEGATIVE_FEEDBACK_MIN_DOWNVOTES,
   UNCITED_MIN_RETRIEVALS,
   systemContext,
+  dateText,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import type { CitedDocumentFeedback } from '@synapsedesk/grpc-proto';
@@ -25,14 +26,9 @@ function daysAgo(days: number): Date {
   return new Date(Date.now() - days * DAY_MS);
 }
 
-/** A date as a flag's sentence names it: "September 12, 2025". */
+/** A date as a flag's sentence names it: "Sep 12, 2025". */
 function longDate(date: Date): string {
-  return date.toLocaleDateString('en-US', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+  return dateText(date, 'UTC');
 }
 
 /**

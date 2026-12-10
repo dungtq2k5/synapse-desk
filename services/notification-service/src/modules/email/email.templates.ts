@@ -4,6 +4,7 @@ import {
   EmailContent,
   MAX_PASSWORD_ACCOUNTS_PER_ADDRESS,
   WEB_ROUTES,
+  dateTimeText,
 } from '@synapsedesk/contracts';
 
 /** Everything a template needs that comes from config rather than the event. */
@@ -287,6 +288,9 @@ function invitation(
   data: Data<EmailTemplateName.INVITATION>,
   branding: TemplateBranding,
 ): RenderedEmail {
+  // Auth sends the moment; the invitee has no account yet, so no zone is
+  // known: it is written in UTC and says so.
+  const expires = `${dateTimeText(data.expiresAt, 'UTC')} UTC`;
   const roles = data.roleNames.length
     ? ` as ${data.roleNames.map(esc).join(', ')}`
     : '';
@@ -302,11 +306,11 @@ function invitation(
        <strong>${esc(data.organizationName)}</strong> on ${esc(branding.appName)}${roles}.</p>
        <p style="margin:0;">Accepting creates your account and signs you in — there is no separate registration step.</p>
        ${button(data.acceptUrl, 'Accept invitation')}
-       <p style="margin:16px 0 0;color:#6b7280;font-size:13px;">This invitation expires on ${esc(data.expiresAt)}. If you were not expecting it, you can ignore this email — nothing happens until you accept.</p>`,
+       <p style="margin:16px 0 0;color:#6b7280;font-size:13px;">This invitation expires on ${esc(expires)}. If you were not expecting it, you can ignore this email — nothing happens until you accept.</p>`,
     ),
     text:
       `${data.inviterName} invited you to join ${data.organizationName} on ${branding.appName}${roles}.\n` +
-      `${data.acceptUrl}\n\nExpires ${data.expiresAt}.`,
+      `${data.acceptUrl}\n\nExpires ${expires}.`,
   };
 }
 

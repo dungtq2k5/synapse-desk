@@ -1,3 +1,5 @@
+import { zonedParts } from '@synapsedesk/contracts';
+
 /**
  * The window a daily rollup job runs over.
  *
@@ -39,9 +41,9 @@ export function safeTimezone(timezone: string | null | undefined): string {
   if (!timezone) return DEFAULT_ROLLUP_TIMEZONE;
 
   try {
-    // Constructing the formatter is the check: `Intl` throws `RangeError` on an
-    // unknown zone and accepts exactly the set Postgres does.
-    new Intl.DateTimeFormat('en-GB', { timeZone: timezone });
+    // Reading a moment in the zone is the check: `Intl` throws `RangeError` on
+    // an unknown zone and accepts exactly the set Postgres does.
+    zonedParts(0, timezone);
 
     return timezone;
   } catch {
