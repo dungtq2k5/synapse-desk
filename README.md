@@ -5,7 +5,7 @@ An enterprise AI helpdesk: a knowledge base your users can ask questions of, and
 
 Documents are uploaded, parsed, chunked and embedded; questions are answered by a retrieval pipeline that cites the chunks it used, refuses when the corpus does not support an answer, and hands off to a human agent when it should. Everything is multi-tenant, every AI call is metered against a plan, and inbound email becomes a ticket in the same thread the web UI writes to.
 
-This repository holds the seven backend services, the web client (`apps/web`), and the manifests to run them.
+This repository holds the seven backend services, the web client (`apps/web`), the Android app (`apps/mobile`), and the manifests to run them.
 
 ## Contents
 
@@ -14,6 +14,7 @@ This repository holds the seven backend services, the web client (`apps/web`), a
 - [Documentation](#documentation)
 - [Setup, from A to Z](#setup-from-a-to-z)
 - [The web client](#the-web-client)
+- [The mobile app](#the-mobile-app)
 - [Running the tests](#running-the-tests)
 - [Docker images](#docker-images)
 - [Kubernetes](#kubernetes)
@@ -39,6 +40,7 @@ A Turborepo monorepo in three parts: `apps/` holds the clients, `services/` hold
 | Client | Port | What it is |
 | :--- | :--- | :--- |
 | [`apps/web`](apps/web/) | `5173` | Next.js (App Router), shadcn/ui on Tailwind CSS. It renders pages and calls the gateway's public API, nothing else — see [The web client](#the-web-client) |
+| [`apps/mobile`](apps/mobile/) | — | The Android app for the end user: Expo (React Native), NativeWind. It calls the same public API and socket as the web — see [The mobile app](#the-mobile-app) |
 
 | Service | Port | Speaks | Owns |
 | :--- | :--- | :--- | :--- |
@@ -52,8 +54,10 @@ A Turborepo monorepo in three parts: `apps/` holds the clients, `services/` hold
 
 | Also | What it is |
 | :--- | :--- |
-| [`packages/api-client`](packages/api-client/) | Browser-safe: the web's REST client, **generated** from `docs/reference/openapi.json` by Orval, and its fetcher |
-| [`packages/contracts`](packages/contracts/) | Browser-safe: event names and shapes, enum values, limits, permission codes |
+| [`packages/api-client`](packages/api-client/) | Browser-safe: the clients' REST client, **generated** from `docs/reference/openapi.json` by Orval, and the session fetcher the web and the app share |
+| [`packages/client-logic`](packages/client-logic/) | Browser- and Hermes-safe pure logic the web and the app share: the thread, ticket labels, password rules, relative times, attachment checks |
+| [`packages/design-tokens`](packages/design-tokens/) | The Figma design tokens as JSON, read by the web's token build and the app's theme; never hand-edited |
+| [`packages/contracts`](packages/contracts/) | Browser-safe: event names and shapes, enum values, limits, permission codes, and the one module that writes every date and time a person reads |
 | [`packages/core`](packages/core/) | Browser-safe pure functions: email normalization, masking, limit comparison, job staleness |
 | [`packages/nest-common`](packages/nest-common/) | Server code the Node services share: NATS and JetStream, publishers, tenant scope, the SSRF guard |
 | [`packages/grpc-proto`](packages/grpc-proto/) | The `.proto` files and their generated types |
@@ -277,15 +281,30 @@ Two things only `--apply` does, and the portal depends on the first: it creates 
 
 In the cluster the Ingress sends `/api`, `/graphql` and `/socket.io` to the gateway and everything else to `web` (`k8s/ingress.yaml`); `docker/web.Dockerfile` builds the image from Next's standalone output.
 
+## The mobile app
+
+`apps/mobile` is the end user's product on Android: ask the assistant, follow requests and their threads, attach files, read the knowledge base, get push notifications, and manage the account (profile, password, two-step, sessions). Agents and administrators use the web. There is no iOS build and no store release yet.
+
+[**`apps/mobile/README.md`**](apps/mobile/README.md) owns how to build and run it. In short:
+
+- **An Expo development build** (React Native on Hermes, Expo Router), styled with NativeWind from the same design tokens as the web.
+- **The same API as the web, and nothing private:** the generated `@synapsedesk/api-client` over REST, one Socket.IO client for live updates, and the session kept in the cookie jar, refreshed by the session fetcher the web uses. The logic both clients need lives in `@synapsedesk/client-logic`, so a rule changes once.
+- **Sign-in** by email and password, Google, and two-step; **push** through Firebase Cloud Messaging, sent by notification-service.
+- **It reads two origins and one file:** `GATEWAY_URL`, `WEB_URL`, and a `google-services.json` each developer downloads, which is private and gitignored.
+- **It is not started by `npm run dev`.** Metro and the build are their own commands, in its README.
+
 ## Running the tests
 
 ```sh
 npm test                 # unit, every workspace, in three halves: the web, the mobile app, then the rest
 npm run test:py          # pytest, rag-service
+npm run test:e2e:mobile  # the app's Maestro flows, on the one device adb sees
 npm run check            # lint, lint:py, format:check, typecheck, typecheck:py
 ```
 
 Tests print their results, not the services' logs. When a failure needs the logs, `TEST_LOGS=1 npm test` brings them back.
+
+`test:e2e:mobile` starts nothing: the dev stack, Metro and the installed app come first, and it isn't part of CI (it needs an emulator). [`apps/mobile/README.md`](apps/mobile/README.md) says how to run it.
 
 CI's `sonar` job sends each analysis to SonarCloud, with one coverage report merged from the unit, service e2e, web e2e and Python jobs. It waits for the quality gate, and fails when new code is under 90% covered. It runs on pushes to `main` only, SonarCloud's main branch: the organization's plan analyzes no other branch, so a pull request gets its result after it merges. `sonar-project.properties` says what is analyzed and what counts toward coverage.
 

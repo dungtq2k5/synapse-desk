@@ -254,7 +254,13 @@ describe('Webhook endpoints at the HTTP boundary (e2e)', () => {
         throwError(() => grpcError(GrpcStatus.NOT_FOUND, 'not found')),
       );
 
-      await reader().get(`${API}/webhook-endpoints/${endpointId}`).expect(404);
+      const response = await reader().get(
+        `${API}/webhook-endpoints/${endpointId}`,
+      );
+
+      // The peer's sentence, through the gateway's "!".
+      expect(response.status).toBe(404);
+      expect(response.body.error).toBe('not found!');
     });
 
     it('5. a non-UUID id never reaches the peer', async () => {
@@ -302,13 +308,19 @@ describe('Webhook endpoints at the HTTP boundary (e2e)', () => {
         of({ endpoint: undefined, secret: 'whsec_orphan' }),
       );
 
-      await writer()
+      const response = await writer()
         .post(`${API}/webhook-endpoints`)
         .send({
           url: 'https://example.test/hooks',
           eventTypes: [NOTIFICATION_TYPES.ticketAssigned],
-        })
-        .expect(500);
+        });
+
+      expect(response.status).toBe(500);
+      expect(response.body.error).toBe(
+        'notification-service answered without the endpoint!',
+      );
+      // The secret of an endpoint that can't be shown never reaches the caller.
+      expect(JSON.stringify(response.body)).not.toContain('whsec_orphan');
     });
 
     it('**3. PATCH distinguishes "leave the types" from "replace them"**', async () => {

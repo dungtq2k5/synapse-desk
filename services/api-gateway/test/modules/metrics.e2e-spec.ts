@@ -66,8 +66,12 @@ describe('Metrics', () => {
     //
     // Both spellings, because the route could plausibly have been mounted
     // either inside or outside the API prefix.
-    await request(fx.app.getHttpServer()).get('/metrics').expect(404);
-    await request(fx.app.getHttpServer()).get(`${API}/metrics`).expect(404);
+    for (const path of ['/metrics', `${API}/metrics`]) {
+      const response = await request(fx.app.getHttpServer()).get(path);
+
+      expect(response.status).toBe(404);
+      expect(response.text).not.toContain('http_requests_total');
+    }
   });
 
   it('and it IS reachable on the internal listener', async () => {

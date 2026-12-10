@@ -147,6 +147,11 @@ test('Rotate secret: the old one works 24 more hours', async ({ page }) => {
 });
 
 test('the new secret, once: when the old one stops', async ({ page }) => {
+  // The note names a moment 24 hours from now. Frozen, so its words (and so
+  // where its lines break) are the same on every run: a masked note still let
+  // a wrapped line's first glyph show one pixel outside the mask, differently
+  // by the hour of the run.
+  await page.clock.setFixedTime(new Date('2026-10-19T09:00:00Z'));
   await open(page, '/settings/webhooks/w-slack', {
     'POST /webhook-endpoints/w-slack/rotate-secret': ok({
       endpoint: ENDPOINTS[0],
@@ -157,9 +162,12 @@ test('the new secret, once: when the old one stops', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Rotate secret' }).click();
   await page.getByRole('button', { name: 'Rotate secret' }).click();
   await expect(page.getByText('New signing secret')).toBeVisible();
-  const note = page.getByText(/The old secret keeps working until/);
-  await expect(note).toBeVisible();
-  await look(page, 'webhook-new-secret', { viewportOnly: true, mask: [note] });
+  await expect(
+    page.getByText(
+      'The old secret keeps working until Oct 20, 2026, 9:00 AM, so update the receiver before then.',
+    ),
+  ).toBeVisible();
+  await look(page, 'webhook-new-secret', { viewportOnly: true });
 });
 
 test('an endpoint whose URL is one long token', async ({ page }) => {

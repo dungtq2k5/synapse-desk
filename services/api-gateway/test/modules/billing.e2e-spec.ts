@@ -135,12 +135,14 @@ describe('Billing at the gateway (e2e)', () => {
         ),
       );
 
-      await request(fx.app.getHttpServer())
+      const response = await request(fx.app.getHttpServer())
         .post(`${API}/webhooks/stripe`)
         .set('Content-Type', 'application/json')
         .set('stripe-signature', 't=1,v1=wrong')
-        .send('{"id":"evt_bad"}')
-        .expect(400);
+        .send('{"id":"evt_bad"}');
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('Stripe signature verification failed!');
     });
   });
 
@@ -154,12 +156,15 @@ describe('Billing at the gateway (e2e)', () => {
         of({ status: 'PROCESSED' }),
       );
 
-      await request(fx.app.getHttpServer())
+      const response = await request(fx.app.getHttpServer())
         .post(`${API}/webhooks/stripe`)
         .set('Content-Type', 'application/json')
         .set('stripe-signature', 't=1,v1=x')
-        .send('{"id":"evt_noauth"}')
-        .expect(200);
+        .send('{"id":"evt_noauth"}');
+
+      expect(response.status).toBe(200);
+      expect(response.body.data.status).toBe('PROCESSED');
+      expect(fx.stubs.billing.handleStripeWebhook).toHaveBeenCalledTimes(1);
     });
 
     it('9. Reaches its handler even when the tenant lifecycle gate would refuse', async () => {
@@ -179,12 +184,14 @@ describe('Billing at the gateway (e2e)', () => {
         of({ status: 'PROCESSED' }),
       );
 
-      await request(fx.app.getHttpServer())
+      const response = await request(fx.app.getHttpServer())
         .post(`${API}/webhooks/stripe`)
         .set('Content-Type', 'application/json')
         .set('stripe-signature', 't=1,v1=x')
-        .send('{"id":"evt_frozen"}')
-        .expect(200);
+        .send('{"id":"evt_frozen"}');
+
+      expect(response.status).toBe(200);
+      expect(fx.stubs.billing.handleStripeWebhook).toHaveBeenCalledTimes(1);
     });
 
     it('Survives a burst that would trip per-tenant rate limiting', async () => {
@@ -194,14 +201,19 @@ describe('Billing at the gateway (e2e)', () => {
         of({ status: 'PROCESSED' }),
       );
 
+      const statuses: number[] = [];
       for (let attempt = 0; attempt < 25; attempt += 1) {
-        await request(fx.app.getHttpServer())
+        const response = await request(fx.app.getHttpServer())
           .post(`${API}/webhooks/stripe`)
           .set('Content-Type', 'application/json')
           .set('stripe-signature', 't=1,v1=x')
-          .send(`{"id":"evt_burst_${attempt}"}`)
-          .expect(200);
+          .send(`{"id":"evt_burst_${attempt}"}`);
+        statuses.push(response.status);
       }
+
+      // Every one answered and every one reached the writer: none throttled.
+      expect(statuses).toEqual(Array.from({ length: 25 }, () => 200));
+      expect(fx.stubs.billing.handleStripeWebhook).toHaveBeenCalledTimes(25);
     });
 
     it('Answers 200 for an event the writer could not apply', async () => {
@@ -227,9 +239,12 @@ describe('Billing at the gateway (e2e)', () => {
 
   describe('/billing', () => {
     it('Requires authentication', async () => {
-      await request(fx.app.getHttpServer())
-        .get(`${API}/billing/subscription`)
-        .expect(401);
+      const response = await request(fx.app.getHttpServer()).get(
+        `${API}/billing/subscription`,
+      );
+
+      expect(response.status).toBe(401);
+      expect(response.body.error).toBe('Unauthorized!');
     });
 
     it('Requires organization.read for the subscription read', async () => {
