@@ -33,11 +33,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  calendarDate,
-  calendarTime,
-  deviceName,
-} from '@synapsedesk/client-logic';
+import { dayDate, absoluteTime, deviceName } from '@synapsedesk/client-logic';
 import { leaveFor } from '@/lib/leave';
 import { serverMessage } from '@/components/ticket/use-directory';
 import { toastError } from '@/lib/toast';
@@ -133,14 +129,14 @@ export function SessionsSection() {
                     {session.isTrusted && session.trustedUntil && (
                       <Badge className="bg-accent text-accent-foreground">
                         <ShieldCheckIcon aria-hidden />
-                        Trusted until {calendarDate(session.trustedUntil)}
+                        Trusted until {dayDate(session.trustedUntil)}
                       </Badge>
                     )}
                   </div>
                   <span className="text-muted-foreground">
                     {session.ipAddress} · Signed in{' '}
-                    {calendarTime(session.createdAt)} · Expires{' '}
-                    {calendarDate(session.expiresAt)}
+                    {absoluteTime(session.createdAt)} · Expires{' '}
+                    {dayDate(session.expiresAt)}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">

@@ -76,7 +76,10 @@ describe('the export', () => {
 
     expect(await screen.findByText('Your export is ready')).toBeInTheDocument();
     expect(
-      screen.getByText('Oct 1, 2026 – Oct 14, 2026 · All departments'),
+      screen.getByText(
+        // getByText normalizes the page's thin spaces to plain ones.
+        'Oct 1 – 14, 2026 · All departments',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download CSV' })).toBeVisible();
   });

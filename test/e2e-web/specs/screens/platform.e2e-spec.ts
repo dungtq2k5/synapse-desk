@@ -141,7 +141,7 @@ test.describe('Overview', () => {
     await expect(
       page.getByText('31 active · 4 setting up · 3 past due · 2 frozen'),
     ).toBeVisible();
-    await expect(page.getByText('Past due since 14 Oct 2026')).toBeVisible();
+    await expect(page.getByText('Past due since Oct 14, 2026')).toBeVisible();
     await expect(
       page.getByText(
         /^In the last 30 days: 14 new subscriptions, 27 changes, 3 cancellations and 5 failed payments\. 2 organizations offboarded in this range are currently offboarded\.$/,
@@ -214,7 +214,7 @@ test.describe('Organizations', () => {
   test('Show offboarded adds them, each dated', async ({ page }) => {
     await open(page, '/platform/organizations', 'Organizations');
     await page.getByLabel('Show offboarded').click();
-    await expect(page.getByText('Left 2 Oct 2026').first()).toBeVisible();
+    await expect(page.getByText('Left Oct 2, 2026').first()).toBeVisible();
     await look(page, 'platform-organizations-offboarded');
   });
 
@@ -293,10 +293,10 @@ test.describe('An organization', () => {
     [
       'org-bluebird',
       'Bluebird Logistics',
-      'Past due since 14 Oct 2026.',
+      'Past due since Oct 14, 2026.',
       'past-due',
     ],
-    ['org-lumen', 'Lumen Schools', 'Frozen since 20 Oct 2026.', 'frozen'],
+    ['org-lumen', 'Lumen Schools', 'Frozen since Oct 20, 2026.', 'frozen'],
   ] as const) {
     test(`${file}: ${name}`, async ({ page }) => {
       await open(page, `/platform/organizations/${id}`, name, {
@@ -460,7 +460,7 @@ test.describe('An organization', () => {
       },
     );
     await expect(
-      page.getByText('Northwind Health was offboarded on 22 Oct 2026'),
+      page.getByText('Northwind Health was offboarded on Oct 22, 2026'),
     ).toBeVisible();
     await look(page, 'platform-organization-offboarded');
   });
@@ -758,7 +758,7 @@ test.describe('People, roles, jobs and audit', () => {
     await dialog.getByLabel('To').fill('2026-10-21');
     await dialog
       .getByLabel('Reason')
-      .fill('Ticket import on 30 Sept arrived after the daily run.');
+      .fill('Ticket import on Sep 30 arrived after the daily run.');
     await expect(
       dialog.getByText('Backfill the analytics rollup'),
     ).toBeVisible();

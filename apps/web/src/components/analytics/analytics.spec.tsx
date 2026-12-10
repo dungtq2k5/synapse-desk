@@ -159,7 +159,9 @@ describe('the Analytics frame', () => {
   it('applies a preset from the range picker, and locks those past the plan', async () => {
     open(<OverviewView />, {}, READER, 30);
     await user().click(
-      await screen.findByRole('button', { name: /20 Sept – 19 Oct 2026/ }),
+      await screen.findByRole('button', {
+        name: /Sep 20\u2009–\u2009Oct 19, 2026/,
+      }),
     );
     const presets = await screen.findByRole('listbox', { name: 'Presets' });
     const locked = within(presets).getByRole('option', {
@@ -185,16 +187,18 @@ describe('the Analytics frame', () => {
   it('picks a custom range on the calendar', async () => {
     open(<OverviewView />);
     await user().click(
-      await screen.findByRole('button', { name: /20 Sept – 19 Oct 2026/ }),
+      await screen.findByRole('button', {
+        name: /Sep 20\u2009–\u2009Oct 19, 2026/,
+      }),
     );
     const month = await screen.findByRole('group', { name: 'October 2026' });
     await user().click(
-      within(month).getByRole('button', { name: /^5 October/ }),
+      within(month).getByRole('button', { name: /^October 5,/ }),
     );
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
     fireEvent.keyDown(month, { key: 'ArrowRight' });
     await user().click(
-      within(month).getByRole('button', { name: /^12 October/ }),
+      within(month).getByRole('button', { name: /^October 12,/ }),
     );
     await user().click(screen.getByRole('button', { name: 'Previous month' }));
     expect(
@@ -215,7 +219,7 @@ describe('Overview', () => {
     open(<OverviewView />);
     expect(await screen.findByText('Tickets created')).toBeInTheDocument();
     expect(
-      await screen.findByText('Data through 19 Oct 2026'),
+      await screen.findByText('Data through Oct 19, 2026'),
     ).toBeInTheDocument();
     for (const title of [
       'Volume',
@@ -442,7 +446,7 @@ describe('AI usage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('$4.59 of $10.00')).toBeInTheDocument();
     expect(
-      screen.getByText('The allowance resets on 1 Nov 2026.'),
+      screen.getByText('The allowance resets on Nov 1, 2026.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Where it goes: by purpose')).toBeInTheDocument();
   });
@@ -627,7 +631,7 @@ describe('Export', () => {
       await screen.findByRole('button', { name: 'Try again' }),
     );
     expect(
-      await screen.findByText(/Data computed 20 Oct 2026/),
+      await screen.findByText(/Data computed Oct 20, 2026/),
     ).toBeInTheDocument();
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
   });

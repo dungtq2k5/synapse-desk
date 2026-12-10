@@ -836,26 +836,33 @@ function Processing({
       {jobs.length > 0 && (
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">History</h3>
-          <Table>
+          {/* At the phone width the columns are fixed (Started 96, Result 100,
+              then Finished, 12 px apart) and a time wraps after its year, so
+              the table never scrolls sideways. */}
+          <Table className="max-md:table-fixed [&_td]:max-md:whitespace-normal [&_td]:max-md:pl-0 [&_th]:max-md:pl-0">
             <TableHeader>
               <TableRow>
-                <TableHead>Started</TableHead>
-                <TableHead>Result</TableHead>
-                <TableHead>Finished</TableHead>
+                <TableHead className="max-md:w-[108px] max-md:pr-3">
+                  Started
+                </TableHead>
+                <TableHead className="max-md:w-[112px] max-md:pr-3">
+                  Result
+                </TableHead>
+                <TableHead className="max-md:pr-0">Finished</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {[...jobs].reverse().map((job) => (
                 <TableRow key={job.id}>
-                  <TableCell>
+                  <TableCell className="max-md:pr-3">
                     <time dateTime={job.createdAt}>
                       {absoluteTime(job.createdAt)}
                     </time>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="max-md:pr-3">
                     <JobResult status={job.status} />
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="text-muted-foreground max-md:pr-0">
                     {job.processedAt ? (
                       <time dateTime={job.processedAt}>
                         {absoluteTime(job.processedAt)}

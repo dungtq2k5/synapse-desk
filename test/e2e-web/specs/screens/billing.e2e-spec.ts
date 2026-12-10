@@ -72,7 +72,7 @@ const card = (page: Page, name: string | RegExp) =>
 test.describe('the page', () => {
   test('Pro, paid monthly, for an Org Admin', async ({ page }) => {
     await open(page);
-    await expect(page.getByText('Renews on 1 Nov 2026')).toBeVisible();
+    await expect(page.getByText('Renews on Nov 1, 2026')).toBeVisible();
     await expect(card(page, 'Pro, your current plan')).toContainText(
       'Current plan',
     );
@@ -493,7 +493,7 @@ test.describe('the Stripe round trip', () => {
         cancelAtPeriodEnd: true,
       }),
     });
-    await expect(page.getByText(/Ends on 1 Nov 2026/)).toBeVisible();
+    await expect(page.getByText(/Ends on Nov 1, 2026/)).toBeVisible();
     await look(page, 'ends-on');
   });
 

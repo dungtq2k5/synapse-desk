@@ -33,7 +33,7 @@ describe('statuses', () => {
   it('says what each status does, past due with its date', () => {
     expect(consequence('ACTIVE')).toBe('Everything works for its people.');
     expect(consequence('SUSPENDED_PAST_DUE', '2026-10-14T09:00:00Z')).toMatch(
-      /Billing still works, so it can pay\. Past due since 14 Oct 2026\.$/,
+      /Billing still works, so it can pay\. Past due since Oct 14, 2026\.$/,
     );
     expect(consequence('SUSPENDED_PAST_DUE')).toMatch(/so it can pay\.$/);
     expect(consequence('OFFBOARDED')).toMatch(/^Closed: nobody can sign in/);
@@ -104,7 +104,7 @@ describe('jobs', () => {
         'Northwind Health',
       ),
     ).toBe(
-      '1 Oct 2026 – 21 Oct 2026, Northwind Health · 1 organization, 1 row',
+      'Oct 1\u2009–\u200921, 2026, Northwind Health · 1 organization, 1 row',
     );
     expect(jobDetails(null)).toBe('');
   });

@@ -20,6 +20,7 @@ import {
   type Tenant,
 } from '../utils/screens/tenant';
 import { api, clearThrottles, totp } from '../utils/support';
+import { dateText } from '@synapsedesk/contracts';
 
 /**
  * Analytics end to end: the journey's own organization, its rollups
@@ -33,15 +34,7 @@ test.describe.configure({ mode: 'serial' });
 const DAY = 86_400_000;
 const iso = (offset: number) =>
   new Date(Date.now() + offset * DAY).toISOString().slice(0, 10);
-const longDay = (day: string) =>
-  new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
-    .format(new Date(`${day}T00:00:00Z`))
-    .replace('Sep ', 'Sept ');
+const longDay = (day: string) => dateText(`${day}T00:00:00Z`, 'UTC');
 
 let t: Tenant;
 let organizationId: string;

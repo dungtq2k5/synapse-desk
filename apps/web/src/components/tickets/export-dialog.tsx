@@ -35,8 +35,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { calendarDate } from '@synapsedesk/client-logic';
 import { announce, toastError } from '@/lib/toast';
+import { dateRangeText } from '@synapsedesk/contracts';
 
 /** The latest export, kept so reopening the dialog after a reload resumes it. */
 const STORED = 'synapsedesk.ticket-export';
@@ -102,9 +102,7 @@ export function ExportButton() {
     : null;
   const running = status === 'PENDING';
 
-  const range = started
-    ? `${calendarDate(started.from, 'UTC')} – ${calendarDate(started.to, 'UTC')}`
-    : '';
+  const range = started ? dateRangeText(started.from, started.to, 'UTC') : '';
   const department = started?.departmentId
     ? (departments.names.get(started.departmentId) ?? 'Unknown department')
     : 'All departments';

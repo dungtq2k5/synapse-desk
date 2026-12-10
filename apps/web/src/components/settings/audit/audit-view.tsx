@@ -70,7 +70,7 @@ import {
 } from '@/components/ui/table';
 import { useViewer } from '@/hooks/use-viewer';
 import { RESOURCE_TYPE_WORDS, auditActionWords } from '@/lib/administration';
-import { dayDate, fileSize, logTime } from '@synapsedesk/client-logic';
+import { fileSize, logTime, absoluteTime } from '@synapsedesk/client-logic';
 import { useStoredExport } from '@/lib/stored-export';
 import { cn, isKeyOf } from '@/lib/utils';
 import { announce } from '@/lib/toast';
@@ -84,6 +84,7 @@ import {
   SettingsFrame,
 } from '../settings-frame';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
+import { dateRangeText, dateTimeSecondsText } from '@synapsedesk/contracts';
 
 const PAGE_SIZE = 20;
 /**
@@ -113,13 +114,9 @@ export function rangeBounds(
   return { from: start, to: now };
 }
 
-/** "1 Oct – 18 Oct 2026". */
+/** "Oct 1 – 18, 2026": the two days as one range. */
 export function rangeLabel(from: Date | string, to: Date | string): string {
-  const short = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-  });
-  return `${short.format(new Date(from))} – ${dayDate(to)}`;
+  return dateRangeText(from, to);
 }
 
 type Filters = {
@@ -471,8 +468,19 @@ function Entries({
 }
 
 /** A recorded value in words; a byte count (a `…Bytes…` field) as a size. */
+/** An ISO instant, as the services record a moment in an entry's metadata. */
+const ISO_INSTANT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
 const show = (value: unknown, key = ''): string => {
   if (value === null || value === undefined || value === '') return '—';
+  // A moment (`lockedUntil`, `expiresAt`) is written as a person reads one.
+  if (
+    typeof value === 'string' &&
+    /(At|Until)$/.test(key) &&
+    ISO_INSTANT.test(value)
+  )
+    return absoluteTime(value);
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (typeof value === 'number' && /Bytes/.test(key)) return fileSize(value);
   if (Array.isArray(value))
@@ -564,10 +572,8 @@ function EntrySheet({
               <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm [&>dd]:min-w-0 [&>dd]:wrap-anywhere">
                 <dt className="text-muted-foreground">When</dt>
                 <dd>
-                  {dayDate(entry.createdAt)},{' '}
-                  {new Date(entry.createdAt).toLocaleTimeString('en-GB', {
-                    hourCycle: 'h23',
-                  })}
+                  {/* The exact moment is the point here: with its seconds. */}
+                  {dateTimeSecondsText(entry.createdAt)}
                 </dd>
                 <dt className="text-muted-foreground">Who</dt>
                 <dd>{actorWords(entry)}</dd>

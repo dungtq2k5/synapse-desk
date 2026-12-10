@@ -652,7 +652,7 @@ describe('one document', () => {
     const details = await screen.findByRole('region', { name: 'Details' });
     expect(within(details).getByText('Uploaded')).toBeInTheDocument();
     expect(within(details).queryByText('Uploaded by')).not.toBeInTheDocument();
-    expect(within(details).getByText('12 Sept 2026')).toBeInTheDocument();
+    expect(within(details).getByText('Sep 12, 2026')).toBeInTheDocument();
   });
 
   it('a reader without document.read gets "Document not found"', async () => {
@@ -885,7 +885,7 @@ describe('a flag', () => {
 
     expect(
       await screen.findByText(
-        'Dismissed by someone on 15 Oct 2026: “Still current.”',
+        'Dismissed by someone on Oct 15, 2026: “Still current.”',
       ),
     ).toBeInTheDocument();
   });
@@ -909,7 +909,7 @@ describe('a flag', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Resolved when the file was replaced, 15 Oct 2026.'),
+      screen.getByText('Resolved when the file was replaced, Oct 15, 2026.'),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Dismiss' }),

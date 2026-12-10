@@ -21,7 +21,7 @@ describe('dayHeading', () => {
   it.each([
     ['2026-10-16T01:00:00Z', 'Today'],
     ['2026-10-15T23:00:00Z', 'Yesterday'],
-    ['2026-10-14T09:00:00Z', '14 Oct'],
+    ['2026-10-14T09:00:00Z', 'Oct 14'],
   ])('%s → %s', (at, heading) => {
     expect(dayHeading(at, now, 'UTC')).toBe(heading);
   });

@@ -12,6 +12,7 @@ import {
   type AuditResourceType,
   type OverLimitItem,
   type OverLimitDimension,
+  dateRangeText,
 } from '@synapsedesk/contracts';
 import { dayDate, andList } from '@synapsedesk/client-logic';
 import { gb, mb } from './bytes';
@@ -342,7 +343,7 @@ export function jobDetails(
   const parts: string[] = [];
   if (typeof metadata?.from === 'string' && typeof metadata.to === 'string') {
     parts.push(
-      `${dayDate(metadata.from)} – ${dayDate(metadata.to)}${organizationName ? `, ${organizationName}` : ''}`,
+      `${dateRangeText(metadata.from, metadata.to)}${organizationName ? `, ${organizationName}` : ''}`,
     );
   }
   if (typeof metadata?.tenants === 'number') {

@@ -2,6 +2,7 @@ import type { NotificationResponseDto } from '@synapsedesk/api-client';
 import {
   NOTIFICATION_TYPE_VALUES,
   type NotificationType,
+  shortDayText,
 } from '@synapsedesk/contracts';
 import { calendarDay } from './format';
 
@@ -111,7 +112,7 @@ export function notificationHref(actionUrl: string | null): string | null {
 
 /**
  * The day heading a notification sits under: "Today", "Yesterday", then
- * "14 Oct".
+ * "Oct 14".
  *
  * @example dayHeading('2026-10-16T08:00:00Z', new Date('2026-10-16T12:00:00Z'), 'UTC') // 'Today'
  */
@@ -124,11 +125,7 @@ export function dayHeading(
   const day = calendarDay(new Date(at), timeZone);
   if (day === calendarDay(now, timeZone)) return 'Today';
   if (day === calendarDay(yesterday, timeZone)) return 'Yesterday';
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    timeZone,
-  }).format(new Date(at));
+  return shortDayText(at, timeZone);
 }
 
 /**

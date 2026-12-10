@@ -6,7 +6,7 @@ import {
   twoFactorAuthControllerRegenerateBackupCodesV1,
   useTwoFactorAuthControllerGetBackupCodesStatusV1,
 } from '@synapsedesk/api-client';
-import { calendarDate } from '@synapsedesk/client-logic';
+import { dayDate } from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
@@ -170,7 +170,7 @@ function BackupCodesRow({
         counts
           ? `${counts.remaining} of ${counts.remaining + counts.used} left${
               counts.expiresAt
-                ? ` · They expire on ${calendarDate(counts.expiresAt)}.`
+                ? ` · They expire on ${dayDate(counts.expiresAt)}.`
                 : '.'
             }`
           : '…'

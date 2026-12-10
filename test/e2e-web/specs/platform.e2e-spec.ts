@@ -167,7 +167,7 @@ test('freeze an organization with a reason, its member is signed out, then make 
   await expect(
     page.getByText(/^\d+ sessions? were signed out\.$/),
   ).toBeVisible();
-  await expect(page.getByText(/Frozen since \d+ \w+ 2026\./)).toBeVisible();
+  await expect(page.getByText(/Frozen since \w+ \d+, 2026\./)).toBeVisible();
   await expect(
     page.getByRole('region', { name: 'Platform actions on it' }),
   ).toContainText('Changed its status: Active → Frozen');
@@ -449,7 +449,7 @@ test('run a job and backfill a range, each with a reason: both are in the audit 
     .filter({ hasText: 'Recomputed a job’s range' })
     .first();
   await expect(backfilled).toContainText('Ana Ruiz');
-  await expect(backfilled).toContainText('1 Oct 2026 – 3 Oct 2026');
+  await expect(backfilled).toContainText('Oct 1 – 3, 2026');
   await expect(backfilled).toContainText(
     'An import arrived after the daily run.',
   );

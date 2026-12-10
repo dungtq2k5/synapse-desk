@@ -59,9 +59,8 @@ import {
 } from '@/lib/administration';
 import {
   andList,
-  calendarDate,
-  clockTime,
   dayDate,
+  absoluteTime,
   isoDate,
   relativeTime,
   usDate,
@@ -157,9 +156,7 @@ function Person({ summary }: { summary: UserSummaryResponseDto }) {
           <PersonStatus
             deleted={deleted}
             locked={user.isLocked}
-            lockedUntil={
-              user.lockedUntil ? calendarDate(user.lockedUntil) : null
-            }
+            lockedUntil={user.lockedUntil ? dayDate(user.lockedUntil) : null}
           />
           <TwoStep on={user.isTwoFactorEnabled} />
         </div>
@@ -660,7 +657,7 @@ function Security({
             <p className="flex items-center gap-2 text-sm font-medium">
               <LockIcon aria-hidden className="size-4" />
               {user.lockedUntil
-                ? `Locked until ${calendarDate(user.lockedUntil)}, ${clockTime(user.lockedUntil)}`
+                ? `Locked until ${absoluteTime(user.lockedUntil)}`
                 : 'Locked until someone unlocks them'}
             </p>
             {can('user.lock') && !own && (
