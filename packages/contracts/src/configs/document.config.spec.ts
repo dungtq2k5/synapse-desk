@@ -1,4 +1,9 @@
-import { asDocumentFileType } from './document.config';
+import {
+  asDocumentFileType,
+  isOcrLanguage,
+  OCR_LANGUAGES,
+  parseOcrLanguages,
+} from './document.config';
 import {
   AI_GENERATION_PURPOSES,
   AI_GENERATION_STATUSES,
@@ -47,5 +52,34 @@ describe('ledger values sent by another service', () => {
     );
     expect(isAiGenerationStatus('success')).toBe(false);
     expect(isAiGenerationPurpose('')).toBe(false);
+  });
+});
+
+describe('the OCR languages a caller may ask for', () => {
+  it('knows every supported code, and refuses a wrong case or an unknown code', () => {
+    for (const code of OCR_LANGUAGES) expect(isOcrLanguage(code)).toBe(true);
+    for (const code of ['EN', 'Vi', 'eng', 'chi_sim', 'xx', '']) {
+      expect(isOcrLanguage(code)).toBe(false);
+    }
+  });
+
+  it('passes a plain language list through in order, empty included', () => {
+    expect(parseOcrLanguages(['vi', 'en'])).toEqual(['vi', 'en']);
+    expect(parseOcrLanguages([...OCR_LANGUAGES])).toEqual([...OCR_LANGUAGES]);
+    expect(parseOcrLanguages([])).toEqual([]);
+  });
+
+  it('refuses anything that is not a plain language list, naming every bad code', () => {
+    // The shape ingestion's OCR spec feeds it: a code carrying a shell command
+    // must never reach tesseract's `-l`.
+    expect(() => parseOcrLanguages(['eng; touch /tmp/pwned'])).toThrow(
+      /^Unsupported OCR language\(s\): eng; touch \/tmp\/pwned$/,
+    );
+    expect(() => parseOcrLanguages(['vi', 'VI', 'en+fr'])).toThrow(
+      /^Unsupported OCR language\(s\): VI, en\+fr$/,
+    );
+    expect(() => parseOcrLanguages(['en', ''])).toThrow(
+      /^Unsupported OCR language\(s\): $/,
+    );
   });
 });
