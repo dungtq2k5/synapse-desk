@@ -188,6 +188,25 @@ describe('scopedArgs', () => {
       ).toBe(status.INTERNAL);
     });
 
+    it('**createManyAndReturn** stamps every row, as createMany does', () => {
+      // Its own row: refusing a foreign tenant above would also pass for an
+      // operation this client did not know at all.
+      expect(
+        scopedArgs(
+          'Ticket',
+          tenant,
+          'createManyAndReturn',
+          { data: [{ a: 1 }, { a: 2 }] },
+          ORG,
+        ),
+      ).toEqual({
+        data: [
+          { a: 1, organizationId: ORG },
+          { a: 2, organizationId: ORG },
+        ],
+      });
+    });
+
     it('**upsert** filters the where and stamps the create', () => {
       expect(
         scopedArgs(
@@ -267,6 +286,19 @@ describe('scopedArgs', () => {
         ORG,
       ),
     ).toEqual({
+      where: { id: ID, AND: [{ ticket: { organizationId: ORG } }] },
+    });
+  });
+
+  it('**a child table’s upsert** finds its row through the parent, and creates as written', () => {
+    const args = {
+      where: { id: ID },
+      create: { ticketId: ID, content: 'x' },
+      update: { content: 'y' },
+    };
+
+    expect(scopedArgs('TicketMessage', through, 'upsert', args, ORG)).toEqual({
+      ...args,
       where: { id: ID, AND: [{ ticket: { organizationId: ORG } }] },
     });
   });

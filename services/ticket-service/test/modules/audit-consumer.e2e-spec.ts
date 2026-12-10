@@ -13,6 +13,7 @@ import {
   RecordAuditCommand,
 } from '@synapsedesk/contracts';
 import {
+  AuditPublisher,
   createNatsTransport,
   ensureStream,
   JETSTREAM_CONNECTION,
@@ -23,6 +24,7 @@ import { AuditConsumer } from '../../src/modules/audit/audit.consumer';
 import { AppModule } from '../../src/app.module';
 import { PrismaService } from '../../src/modules/prisma/prisma.service';
 import { faultInjector } from '@synapsedesk/testing/fault';
+import { callerContext, superAdminContext } from '@synapsedesk/testing/context';
 import { stopWorkers } from '../utils';
 
 /**
@@ -354,6 +356,62 @@ describe('AuditConsumer over NATS (e2e)', () => {
     const row = await prisma.auditLog.findFirstOrThrow();
     expect(row.organizationId).toBeNull();
     expect(row.userId).toBe(command.userId);
+  });
+
+  it("**a tenant's act is stored under its organization and a platform act under none, through the real publisher**", async () => {
+    // The publisher's stamp, not a hand-built command: what `AuditPublisher`
+    // files an event under is what a tenant's audit log will show.
+    const commands: RecordAuditCommand[] = [];
+    const audit = new AuditPublisher(
+      {
+        publish: (_pattern: string, command: RecordAuditCommand) =>
+          commands.push(command),
+      } as unknown as ConstructorParameters<typeof AuditPublisher>[0],
+      { get: () => false } as unknown as ConfigService,
+    );
+    const tenant = faker.string.uuid();
+    audit.record(callerContext({ organizationId: tenant }), {
+      action: AuditAction.USER_CREATED,
+      resourceType: AuditResourceType.USER,
+      resourceId: faker.string.uuid(),
+    });
+    audit.record(superAdminContext(), {
+      action: AuditAction.PLATFORM_ORGANIZATION_CREATED,
+      resourceType: AuditResourceType.ORGANIZATION,
+      resourceId: tenant,
+      organizationId: null,
+    });
+
+    for (const command of commands) {
+      expect(
+        await publishAndWait(
+          command,
+          async () =>
+            (await prisma.auditLog.count({
+              where: { eventId: command.eventId },
+            })) === 1,
+        ),
+      ).toBe(true);
+    }
+
+    const filed = await prisma.auditLog.findMany({
+      select: { action: true, organizationId: true },
+      orderBy: { action: 'asc' },
+    });
+    expect(filed).toEqual([
+      {
+        action: AuditAction.PLATFORM_ORGANIZATION_CREATED,
+        organizationId: null,
+      },
+      { action: AuditAction.USER_CREATED, organizationId: tenant },
+    ]);
+    // So the tenant's own trail holds its act and not the platform's.
+    expect(
+      await prisma.auditLog.findMany({
+        where: { organizationId: tenant },
+        select: { action: true },
+      }),
+    ).toEqual([{ action: AuditAction.USER_CREATED }]);
   });
 
   it('a system actor with NO userId is stored, not rejected', async () => {
