@@ -13,5 +13,12 @@ describe('assertTablesExist', () => {
     await expect(
       assertTablesExist(db(['tickets']), ['tickets']),
     ).resolves.toBeUndefined();
+    // Each table is found among several, not only when it is the one row.
+    await expect(
+      assertTablesExist(db(['tickets', 'ticket_messages']), [
+        'tickets',
+        'ticket_messages',
+      ]),
+    ).resolves.toBeUndefined();
   });
 });
