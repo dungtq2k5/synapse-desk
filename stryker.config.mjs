@@ -34,8 +34,7 @@ const PACKAGES = {
     ],
     floor: 80,
   },
-  // No floor until its first scores are final.
-  core: { reads: [], floor: null },
+  core: { reads: [], floor: 90 },
 };
 
 const name = process.env.MUTATION_PACKAGE;
