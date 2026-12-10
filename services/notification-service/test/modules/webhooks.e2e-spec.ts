@@ -1,4 +1,7 @@
 import { createServer, type Server } from 'node:https';
+
+/** The module object itself, whose `request` the sender reads at call time. */
+const https = jest.requireActual<typeof import('node:https')>('node:https');
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -302,14 +305,40 @@ describe('Outbound webhooks (e2e)', () => {
 
     sender.resolver = undefined;
 
-    // The control: one PUBLIC address in the same arrangement is not refused
-    // by the guard (it fails later, on the connection — which proves the
-    // refusal above came from the check, not from the socket).
-    sender.resolver = ((_host: string, _opts: unknown, cb: never) =>
-      (cb as (e: null, a: { address: string; family: number }[]) => void)(
-        null,
-        [{ address: '203.0.113.7', family: 4 }],
-      )) as never;
+    // The control: one PUBLIC address in the same arrangement passes the
+    // guard, which proves the refusals above came from the check. No packet
+    // leaves: the socket is destroyed at its `lookup` event, which Node emits
+    // with the address it is about to connect to and before it connects.
+    let resolutions = 0;
+    sender.resolver = ((_host: string, _opts: unknown, cb: never) => {
+      resolutions += 1;
+      // Answered on a later turn, as DNS is: the socket's `lookup` listener
+      // is attached by then.
+      setImmediate(() =>
+        (cb as (e: null, a: { address: string; family: number }[]) => void)(
+          null,
+          [{ address: '8.8.8.8', family: 4 }],
+        ),
+      );
+    }) as never;
+    const connectedTo: string[] = [];
+    const realRequest = https.request;
+    const request = jest
+      .spyOn(https, 'request')
+      .mockImplementation((...args: Parameters<typeof https.request>) => {
+        const sent = realRequest(...args);
+        sent.on('socket', (socket) =>
+          socket.on('lookup', (_error: unknown, address: string) => {
+            connectedTo.push(address);
+            socket.destroy(
+              Object.assign(new Error('refused by the test'), {
+                code: 'ECONNREFUSED',
+              }),
+            );
+          }),
+        );
+        return sent;
+      });
 
     const control = await sender.send(
       {
@@ -328,11 +357,20 @@ describe('Outbound webhooks (e2e)', () => {
         data: {},
       },
     );
+    request.mockRestore();
 
     expect(control.delivered).toBe(false);
     expect(control.delivered ? '' : control.error).not.toContain(
       'not a public address',
     );
+    // Our refusal at `lookup`, not a real connection's failure: nothing left.
+    expect(control.delivered ? '' : control.error).toContain(
+      'refused by the test',
+    );
+    // The socket was handed the address the guard judged, from the one
+    // resolution: pinned, never resolved a second time.
+    expect(connectedTo).toEqual(['8.8.8.8']);
+    expect(resolutions).toBe(1);
 
     sender.resolver = undefined;
   }, 30_000);
@@ -342,7 +380,8 @@ describe('Outbound webhooks (e2e)', () => {
       (cb as (e: null, a: { address: string; family: number }[]) => void)(
         null,
         [
-          { address: '203.0.113.7', family: 4 },
+          // Public, and no connection happens: the private member refuses the lot.
+          { address: '8.8.8.8', family: 4 },
           { address: '10.0.0.5', family: 4 },
         ],
       )) as never;
@@ -382,9 +421,11 @@ describe('Outbound webhooks (e2e)', () => {
     let resolverInvoked = false;
     sender.resolver = ((_host: string, _opts: unknown, cb: never) => {
       resolverInvoked = true;
+      // Never called: a literal host skips resolution, so no connection
+      // happens to this address either.
       (cb as (e: null, a: { address: string; family: number }[]) => void)(
         null,
-        [{ address: '203.0.113.7', family: 4 }],
+        [{ address: '8.8.8.8', family: 4 }],
       );
     }) as never;
 
