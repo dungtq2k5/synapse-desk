@@ -35,7 +35,7 @@
     "lock:py": "cd services/rag-service && uv pip compile requirements.txt --generate-hashes --universal --python-version 3.12 -o requirements.lock",
     "test:py": "cd services/rag-service && .venv/bin/pytest -q",
     "test:py:watch": "cd services/rag-service && .venv/bin/pytest -q -x --ff",
-    "//mutation": "StrykerJS mutation testing of one package's Jest suite (stryker.config.mjs): the report in reports/mutation/<package>/index.html. A heavy run: nothing else running. Not part of `npm test` or `check`.",
+    "//mutation": "StrykerJS mutation testing of one package's Jest suite (stryker.config.mjs): the report in reports/mutation/<package>/index.html. A heavy run: nothing else running. Not part of `npm test` or `check`. Clear reports/mutation/<package>/incremental.json when `mutate` changes: a file taken out of it keeps its old mutants in the report and its totals. Run with `--force` (`npm run mutation:<package> -- --force`) after spec files are added or moved: the incremental result under-reports kills then.",
     "mutation:contracts": "dotenv -v MUTATION_PACKAGE=contracts -- stryker run",
     "mutation:client-logic": "dotenv -v MUTATION_PACKAGE=client-logic -- stryker run",
     "eval:rag": "cd services/rag-service && .venv/bin/python eval/run.py",
