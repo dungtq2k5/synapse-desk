@@ -1,6 +1,3 @@
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-
 /**
  * StrykerJS mutation testing for ONE package's Jest suite, named by
  * `MUTATION_PACKAGE` (the `mutation:<package>` scripts set it).
@@ -13,6 +10,10 @@ import { join } from 'node:path';
  *
  * @example MUTATION_PACKAGE=contracts npx stryker run
  */
+
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
 /**
  * Each package: what its suite reads outside its own directory (the sandbox
  * allowlist), and its floor, the score under which a run fails (Stryker's
@@ -23,6 +24,8 @@ const PACKAGES = {
   contracts: { reads: [], floor: 85 },
   // Its password-rules spec reads the gateway's published schema.
   'client-logic': { reads: ['/docs/reference/openapi.json'], floor: 80 },
+  // No floor until its first scores are final.
+  core: { reads: [], floor: null },
 };
 
 const name = process.env.MUTATION_PACKAGE;
