@@ -1,4 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { RpcException } from '@nestjs/microservices';
+import { status } from '@grpc/grpc-js';
 import type { StoragePurpose } from '@synapsedesk/contracts';
 import Redis from 'ioredis';
 import { ShutdownCoordinator } from '@synapsedesk/nest-common';
@@ -56,6 +58,8 @@ export type PendingUpload = {
  */
 @Injectable()
 export class PendingUploadStore {
+  private readonly logger = new Logger(PendingUploadStore.name);
+
   constructor(
     @Inject(STORAGE_REDIS) private readonly redis: Redis,
     coordinator: ShutdownCoordinator,
@@ -83,14 +87,30 @@ export class PendingUploadStore {
     const raw = await this.redis.get(this.key(objectPath));
     if (!raw) return null;
 
+    // Only `put` writes these, so a value that isn't a record is our bug or
+    // Redis corruption: refused, logged, never read as absent (which would
+    // tell the uploader the upload does not exist).
+    let record: unknown;
     try {
-      return JSON.parse(raw) as PendingUpload;
+      record = JSON.parse(raw);
     } catch {
-      // A corrupt value is treated as absent. The caller's confirm then fails
-      // closed with NOT_FOUND, which is the safe direction — the alternative is
-      // a 500 that tells them to retry into the same broken record.
-      return null;
+      record = undefined;
     }
+    if (
+      typeof record !== 'object' ||
+      record === null ||
+      (record as { objectPath?: unknown }).objectPath !== objectPath
+    ) {
+      this.logger.error(
+        `The pending upload record ${this.key(objectPath)} is unreadable`,
+      );
+      throw new RpcException({
+        code: status.INTERNAL,
+        message: `The pending upload record ${this.key(objectPath)} is unreadable`,
+      });
+    }
+
+    return record as PendingUpload;
   }
 
   /**

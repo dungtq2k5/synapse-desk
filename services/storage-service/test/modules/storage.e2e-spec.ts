@@ -406,6 +406,36 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       );
     });
 
+    it.each([
+      ['not JSON', '{not json'],
+      ['JSON null', 'null'],
+      [
+        'a record for another path',
+        '{"objectPath":"organizations/x/avatars/y/z.png"}',
+      ],
+    ])(
+      '**3a. refuses a pending record that is %s**, INTERNAL naming the key, never NOT_FOUND',
+      async (_, value) => {
+        // Only `put` writes the record, so an unreadable one is our bug or
+        // Redis corruption; NOT_FOUND would tell the uploader something false.
+        const presigned = await presignAndUpload();
+        const key = `storage:pending:${presigned.objectPath}`;
+        await fx.redis.set(key, value);
+
+        const confirm = storage.confirmUpload(
+          { objectPath: presigned.objectPath, expectedPurposes: [] },
+          caller(),
+        );
+
+        await expectRpc(confirm, status.INTERNAL);
+        await expect(confirm).rejects.toMatchObject({
+          error: expect.objectContaining({
+            message: `The pending upload record ${key} is unreadable`,
+          }),
+        });
+      },
+    );
+
     it('4. answers NOT_FOUND across TENANTS', async () => {
       // The actual authorization check the pending record exists for. NOT_FOUND rather than
       // PERMISSION_DENIED: confirming that the path exists is itself the leak.
