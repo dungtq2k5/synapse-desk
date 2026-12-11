@@ -291,6 +291,43 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       expect(result.objectPath).not.toContain('//');
     });
 
+    it('**10c. a document is held to the document cap, not the attachment one**', async () => {
+      // 50 MB: over an attachment's limit, under a document's. A document
+      // policy that borrowed the attachment cap would refuse it.
+      const result = await storage.presignUpload(
+        avatarRequest({
+          purpose: ProtoStoragePurpose.STORAGE_PURPOSE_DOCUMENT,
+          ownerId: faker.string.uuid(),
+          contentType: 'application/pdf',
+          sizeBytes: 50 * 1024 * 1024,
+          originalFileName: 'handbook.pdf',
+        }),
+        caller(),
+      );
+
+      expect(result.objectPath).toMatch(
+        new RegExp(`^organizations/${organizationId}/documents/`),
+      );
+    });
+
+    it('**10d. an export lands under its own prefix**, apart from documents', async () => {
+      // The prefix is what the retention and pending sweeps select by.
+      const result = await storage.presignUpload(
+        avatarRequest({
+          purpose: ProtoStoragePurpose.STORAGE_PURPOSE_EXPORT,
+          ownerId: faker.string.uuid(),
+          contentType: 'text/csv',
+          sizeBytes: 2048,
+          originalFileName: 'tickets.csv',
+        }),
+        caller(),
+      );
+
+      expect(result.objectPath).toMatch(
+        new RegExp(`^organizations/${organizationId}/exports/`),
+      );
+    });
+
     it('10b. refuses a secondary owner on a purpose with nowhere to put it', async () => {
       // The half of the old check that still means something. Accepting it
       // would discard the caller's id silently, which is worse than refusing:
