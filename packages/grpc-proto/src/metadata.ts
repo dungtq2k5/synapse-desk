@@ -1,4 +1,5 @@
-import { Metadata } from '@grpc/grpc-js';
+import { Metadata, status } from '@grpc/grpc-js';
+import { RpcException } from '@nestjs/microservices';
 import {
   GRPC_CONTEXT_METADATA,
   type CallerContext,
@@ -106,15 +107,13 @@ export function unpackCallerContext(metadata?: Metadata): CallerContext {
       readOne(metadata, GRPC_CONTEXT_METADATA.organizationId) || null,
     isSuperAdmin:
       readOne(metadata, GRPC_CONTEXT_METADATA.isSuperAdmin) === 'true',
-    departmentIds: readJson<string[]>(
+    departmentIds: readStringList(
       metadata,
       GRPC_CONTEXT_METADATA.departmentIds,
-      [],
     ),
-    permissionCodes: readJson<PermissionCode[]>(
+    permissionCodes: readStringList<PermissionCode>(
       metadata,
       GRPC_CONTEXT_METADATA.permissionCodes,
-      [],
     ),
     isEmailVerified:
       readOne(metadata, GRPC_CONTEXT_METADATA.isEmailVerified) === 'true',
@@ -129,26 +128,37 @@ export function readOne(
 }
 
 /**
- * Malformed JSON yields the fallback rather than throwing.
+ * A list of strings packed as JSON. Absent is empty; present but not a JSON
+ * list of strings is refused, INTERNAL naming the key.
  *
- * These values are produced by our own gateway, so bad JSON means a bug on our
- * side, not hostile input — but an exception here would surface as an opaque
- * INTERNAL on an unrelated RPC. An empty permission list fails closed, which is
- * the safe direction.
+ * Only `packRequestContext` writes these, so a malformed value is our own bug
+ * or tampering. Read as an empty list it would hide as a 403 with no reason
+ * anywhere; refused, it fails the call that carries it, and any test.
  */
-function readJson<T>(
+function readStringList<T extends string = string>(
   metadata: Metadata | undefined,
   key: GrpcContextMetadataKey,
-  fallback: T,
-): T {
+): T[] {
   const raw = readOne(metadata, key);
-  if (!raw) return fallback;
+  if (!raw) return [];
 
+  let value: unknown;
   try {
-    return JSON.parse(raw) as T;
+    value = JSON.parse(raw);
   } catch {
-    return fallback;
+    value = undefined;
   }
+  if (
+    !Array.isArray(value) ||
+    !value.every((item) => typeof item === 'string')
+  ) {
+    throw new RpcException({
+      code: status.INTERNAL,
+      message: `The ${key} metadata is not a JSON list of strings`,
+    });
+  }
+
+  return value as T[];
 }
 
 function isRequestContext(
