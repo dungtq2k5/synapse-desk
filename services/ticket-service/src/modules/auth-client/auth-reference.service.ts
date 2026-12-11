@@ -317,8 +317,10 @@ export class AuthReferenceService implements OnModuleInit {
         name: department.name,
       }));
     } catch (error) {
-      this.logger.warn(
-        `Could not list departments for classification: ${formatErrorMsg(error)}`,
+      // An error, not a warning: classification then routes without the
+      // departments, and a run of misrouted tickets should be traceable here.
+      this.logger.error(
+        `Could not list departments for classification in organization ${context.organizationId}: ${formatErrorMsg(error)}`,
       );
 
       return [];
