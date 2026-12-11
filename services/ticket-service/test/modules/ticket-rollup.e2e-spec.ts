@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   AuditAction,
   AuditResourceType,
@@ -748,6 +749,33 @@ describe('The ticket rollup (e2e)', () => {
       const mine = await analytics.getOverview(range, context());
 
       expect(mine.dataThrough).toBeUndefined();
+    });
+
+    it('27a. **agent stats count the range’s days, both ends included, and nothing outside**', async () => {
+      // A bucket the day before and the day after each carry a number no
+      // in-range sum could reach, so dropping either bound shows.
+      const agentId = randomUUID();
+      for (const [day, assigned] of [
+        ['2026-02-28', 100],
+        ['2026-03-01', 1],
+        ['2026-03-31', 10],
+        ['2026-04-01', 1000],
+      ] as const) {
+        await fx.prisma.agentDailyStat.create({
+          data: {
+            organizationId: tenant.organizationId,
+            agentId,
+            day: new Date(`${day}T00:00:00.000Z`),
+            assigned,
+          },
+        });
+      }
+
+      const agents = await analytics.getAgentStats(range, context());
+
+      expect(agents.items).toEqual([
+        expect.objectContaining({ agentId, assigned: 11 }),
+      ]);
     });
   });
 
