@@ -46,7 +46,7 @@ Which is why the sequence carries an instruction for a job that does not exist y
 
 `chunk-usage-projection` **adds** to `document_chunks.retrieval_count` / `citation_count`, so it cannot recompute; it takes a **cursor** instead. `project(until)` reads `projection_cursors` for its lower bound and writes the new bound last, inside the same transaction as the counters, so every generation is counted by exactly one run. `until` lags `now` by `PROJECTION_LAG_MS` so a row committed a moment after the statement began is picked up next night rather than skipped forever — the one subtlety a cursor has that a window did not.
 
-**It refuses to run without a cursor.** Seeding one means resetting every chunk counter, and that `UPDATE` row-locks the table every upload writes to, which is not something the 02:00 job should do to a live system. The step fails with `ProjectionCursorMissingError` until the operator runs, once per database:
+**It refuses to run without a cursor.** Seeding one means resetting every chunk counter, and that `UPDATE` row-locks the table every upload writes to, which is not something the 02:00 job should do to a live system. A brand-new database is seeded by the schema step: when there is no cursor, no generation and no chunk usage, there is nothing to reset, so `db:apply` (and production's migrate init container) writes the cursor an empty ledger's backfill would, and a second apply changes nothing. A database that already holds generations or chunk usage gets no cursor from the schema step; its step fails with `ProjectionCursorMissingError` until the operator runs, once for that database:
 
 ```sh
 npm run projection:backfill -w @synapsedesk/ingestion-service
@@ -100,7 +100,7 @@ It needs `METRICS_HOST = 0.0.0.0` in `services/api-gateway/.env`: the listener d
 | **Three replicas** | one schedule | Stable `jobId`; the repeat lives in Redis, not in the process |
 | **Deploy during a run** | the job is redelivered | BullMQ redelivery — safe: the rollup recomputes, the projection resumes from its cursor |
 | **A step throws** | **later steps still run** — `step()` catches and logs, it does not rethrow | One bad tenant must not cost the night's rollup. The cost is that `document-flags` may compute against counters the projection did not write this run — stale, not wrong, and the next run closes the gap |
-| **No projection cursor** | `chunk-usage-projection` fails every night with `ProjectionCursorMissingError`; the other steps run | Run `projection:backfill` once for that database — see above |
+| **No projection cursor** | `chunk-usage-projection` fails every night with `ProjectionCursorMissingError`; the other steps run | A database that held data before it was ever backfilled (a new one is seeded by the schema step). Run `projection:backfill` once for that database — see above |
 | **Redis flushed** | every repeat entry is gone until a process re-registers | Boot re-registers; a flush between deploys is a gap nothing reports |
 | **A job is added** | compile error until cron, sequence and owner exist | Three `satisfies Record<…>` over one key set |
 | **A job is added, alerts not regenerated** | it runs, unalerted | The generator is manual — see above |
@@ -115,6 +115,6 @@ It needs `METRICS_HOST = 0.0.0.0` in `services/api-gateway/.env`: the listener d
 | A job ran twice | a second repeat entry — usually a deploy that changed the `jobId` |
 | A daily figure is stale but its sibling is fresh | both dailies run at `0 2 * * *`, so this is a failure, not a lag |
 | A step's heartbeat is stale while its siblings are fresh | that step threw; the others ran anyway — read its `job_runs.last_error` |
-| `chunk-usage-projection` fails nightly with `ProjectionCursorMissingError` | the database was never backfilled — run `projection:backfill` once |
+| `chunk-usage-projection` fails nightly with `ProjectionCursorMissingError` | the database held generations or chunk usage before it was ever backfilled, so the schema step did not seed it — run `projection:backfill` once |
 | Alerts never fire | is Prometheus running (`--profile observability`)? Is the target `UP` on `/targets` — if `DOWN`, `METRICS_HOST` is loopback. Does `/rules` show 18? A `rule_files` path that matches nothing loads zero rules and logs success |
 | Alerts are a job short | regenerate, and build `packages/contracts` first (the generator reads its `dist`) |
