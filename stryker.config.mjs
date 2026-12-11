@@ -180,11 +180,60 @@ const PACKAGES = {
       '/packages/nest-common/src',
       '/packages/grpc-proto/src',
     ],
+    // Each works only against Postgres, NATS, Redis, BullMQ or a booted app;
+    // the e2e spec named beside it fails when the file is flipped by hand.
     skip: [
       // The Prisma client, generated from the schema: not code this repo writes.
       'generated/**',
+      // The process entrypoint only: booted by test/system's spawn of
+      // `start:prod` and CI's images and stack jobs.
+      'main.ts',
+      // One call into nest-common each, run by `db:apply`.
+      'database-check.ts',
+      'schema-apply.ts',
+      // Boot wiring, the shutdown order and the probes: test/lifecycle.e2e-spec.
+      'create-app.ts',
+      'modules/ops/ops.module.ts',
+      // messages.e2e-spec.
+      'modules/messages/messages.service.ts',
+      'modules/ticket-access/ticket-access.service.ts',
+      'modules/ai-client/ledger-client.service.ts',
+      // tickets.e2e-spec.
+      'modules/tickets/tickets.service.ts',
+      // tickets, messages and assignments e2e specs.
+      'modules/events/ticket-event.publisher.ts',
+      // export.e2e-spec, tenant-probe.e2e-spec.
+      'modules/analytics/export.processor.ts',
+      'modules/analytics/export.service.ts',
+      // tenant-probe.e2e-spec, scheduler.e2e-spec, ticket-rollup.e2e-spec.
+      'modules/analytics/analytics.service.ts',
+      'modules/analytics/ticket-rollup.job.ts',
+      'modules/scheduler/scheduler.processor.ts',
+      // feedback.e2e-spec.
+      'modules/feedback/feedback.service.ts',
+      // ai.e2e-spec.
+      'modules/ai/ai.service.ts',
+      // ai-attachments, opening-attachments, attachment-binding e2e specs.
+      'modules/ai-attachments/ai-attachment.service.ts',
+      'modules/attachment-binder/attachment-binder.ts',
+      'modules/scheduler/outage-retries.ts',
+      // assignments.e2e-spec.
+      'modules/assignments/assignments.service.ts',
+      // audit-consumer.e2e-spec, audit-read.e2e-spec.
+      'modules/audit/audit.consumer.ts',
+      'modules/audit/audit-read.service.ts',
+      // The tenant rules: scoped-client.e2e-spec, one row per rule.
+      'modules/prisma/prisma.service.ts',
+      // schema-objects.e2e-spec.
+      'modules/prisma/database.seeder.ts',
+      // Generated from the schema by db:generate.
+      'modules/prisma/relations.generated.ts',
+      // Nest module wiring.
+      '**/*.module.ts',
     ],
-    floor: null,
+    // 98.1% at its final run; what survives is log text and equivalents in
+    // the refusal readers and the citation guard.
+    floor: 95,
   },
 };
 

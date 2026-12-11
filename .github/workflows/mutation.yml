@@ -36,6 +36,7 @@ jobs:
             grpc-proto,
             storage-service,
             notification-service,
+            ticket-service,
           ]
     steps:
       - uses: actions/checkout@v7
@@ -44,6 +45,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --ignore-scripts
+
+      # The gitignored Prisma clients the service suites load, as the unit job
+      # generates them.
+      - run: npm run db:generate
 
       # The unit job's reason, narrowed: client-logic's suite imports the
       # generated API client, which resolves to its built `dist`.
@@ -65,6 +70,8 @@ jobs:
         run: npm run mutation:storage-service -- --force --concurrency 4
       - if: matrix.package == 'notification-service'
         run: npm run mutation:notification-service -- --force --concurrency 4
+      - if: matrix.package == 'ticket-service'
+        run: npm run mutation:ticket-service -- --force --concurrency 4
 
       - uses: actions/upload-artifact@v7
         if: always()
