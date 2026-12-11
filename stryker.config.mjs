@@ -173,6 +173,19 @@ const PACKAGES = {
     // equivalents in the cursor and quiet-hours guards.
     floor: 85,
   },
+  'ticket-service': {
+    dir: 'services/ticket-service',
+    reads: [
+      '/packages/core/src',
+      '/packages/nest-common/src',
+      '/packages/grpc-proto/src',
+    ],
+    skip: [
+      // The Prisma client, generated from the schema: not code this repo writes.
+      'generated/**',
+    ],
+    floor: null,
+  },
 };
 
 const name = process.env.MUTATION_PACKAGE;
