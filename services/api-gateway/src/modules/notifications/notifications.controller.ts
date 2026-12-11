@@ -70,7 +70,7 @@ export class NotificationsController {
       'Cursor-paginated feed (?type=&unreadOnly=false&cursor=), 20/page, newest first',
   })
   @ApiWrappedResponse(NotificationFeedResponseDto)
-  @ApiFilterErrors(['401'])
+  @ApiFilterErrors(['400', '401'])
   @Get()
   list(
     @CurrentUser() context: RequestContext,

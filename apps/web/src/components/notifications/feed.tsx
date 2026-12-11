@@ -1,10 +1,16 @@
 'use client';
 
 import {
+  ApiError,
   notificationsControllerListV1,
   type NotificationResponseDto,
 } from '@synapsedesk/api-client';
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import {
   ArchiveIcon,
   BellOffIcon,
@@ -39,7 +45,7 @@ import {
   typesFor,
 } from '@synapsedesk/client-logic';
 import type { NotificationType } from '@synapsedesk/contracts';
-import { announce } from '@/lib/toast';
+import { announce, toastError } from '@/lib/toast';
 import { actorName } from './bell';
 import { NotificationItem } from './notification-item';
 import { NOTIFICATIONS, useNotificationActions, useUnreadCount } from './store';
@@ -73,8 +79,10 @@ export function NotificationFeed() {
   const [filters, setFilters] = useState<Filters>({});
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
 
+  const queryClient = useQueryClient();
+  const feedKey = [NOTIFICATIONS, 'feed', filters];
   const feed = useInfiniteQuery({
-    queryKey: [NOTIFICATIONS, 'feed', filters],
+    queryKey: feedKey,
     queryFn: async ({ pageParam, signal }) => {
       const answer = await notificationsControllerListV1(
         {
@@ -94,6 +102,38 @@ export function NotificationFeed() {
     placeholderData: keepPreviousData,
   });
   const items = feed.data?.pages.flatMap((page) => page.items);
+
+  /**
+   * The next page, and what a failure says. A 400 on a page request is the
+   * feed refusing the cursor it was sent (one it did not issue): the list is
+   * reloaded from the top and replaced, never appended to. Anything else is a
+   * failed action, said as one, and never "more loaded".
+   */
+  const loadMore = async () => {
+    const result = await feed.fetchNextPage();
+    if (!result.isError) {
+      const added = result.data?.pages.at(-1)?.items.length ?? 0;
+      announce(`${added} more loaded`);
+      return;
+    }
+    if (result.error instanceof ApiError && result.error.status === 400) {
+      queryClient.setQueryData<InfiniteData<unknown, string | undefined>>(
+        feedKey,
+        (data) =>
+          data && {
+            pages: data.pages.slice(0, 1),
+            pageParams: data.pageParams.slice(0, 1),
+          },
+      );
+      await feed.refetch();
+      announce('The list was out of date, so it was reloaded from the top');
+      return;
+    }
+    toastError('Couldn’t load more notifications', 'Try again in a moment.', {
+      label: 'Try again',
+      onClick: () => void loadMore(),
+    });
+  };
   const filtered = Object.keys(filters).length > 0;
   const unreadIds = (items ?? []).filter((n) => !n.readAt).map((n) => n.id);
 
@@ -349,12 +389,7 @@ export function NotificationFeed() {
               size="sm"
               className="self-center"
               disabled={feed.isFetchingNextPage}
-              onClick={() =>
-                void feed.fetchNextPage().then((result) => {
-                  const added = result.data?.pages.at(-1)?.items.length ?? 0;
-                  announce(`${added} more loaded`);
-                })
-              }
+              onClick={() => void loadMore()}
             >
               Load more
             </Button>
