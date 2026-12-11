@@ -1482,7 +1482,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
         .map((request) => `${request.method} ${request.path}`);
     };
 
-    const refused = async (
+    const expectRefused = async (
       attempt: Promise<unknown>,
       code: status,
     ): Promise<void> => {
@@ -1502,7 +1502,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
       openHatch();
       source.route('/file.png', { body: PNG_BYTES });
 
-      await refused(
+      await expectRefused(
         ingest({ contentType: 'image/jpeg' }),
         status.INVALID_ARGUMENT,
       );
@@ -1512,7 +1512,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
       openHatch();
       source.route('/empty.txt', { body: '' });
 
-      await refused(
+      await expectRefused(
         ingest({
           contentType: 'text/plain',
           sourceUrl: source.url('/empty.txt'),
@@ -1541,7 +1541,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
         setTimeout(() => response.end(Buffer.alloc(8_000, 0x20)), 300);
       });
 
-      await refused(
+      await expectRefused(
         ingest({
           contentType: 'application/pdf',
           sizeBytes: 100,
@@ -1564,7 +1564,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
         }, 200);
       });
 
-      await refused(
+      await expectRefused(
         ingest({
           contentType: 'application/pdf',
           sizeBytes: 100,
@@ -1583,7 +1583,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
       openHatch();
       source.route('/file.png', { body: PNG_BYTES });
 
-      await refused(
+      await expectRefused(
         ingest({ sizeBytes: 5_000, maxBytes: 1_000 }),
         status.INVALID_ARGUMENT,
       );
@@ -1594,7 +1594,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
       openHatch();
       source.route('/file.png', { body: PNG_BYTES });
 
-      await refused(
+      await expectRefused(
         ingest({
           sizeBytes: MAX_ATTACHMENT_BYTES + 1,
           maxBytes: MAX_ATTACHMENT_BYTES * 10,
@@ -1607,7 +1607,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
     it('a 404 source is FAILED_PRECONDITION', async () => {
       openHatch();
 
-      await refused(
+      await expectRefused(
         ingest({ sourceUrl: source.url('/missing.png') }),
         status.FAILED_PRECONDITION,
       );
@@ -1620,7 +1620,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
       source.route('/c', { status: 302, headers: { location: '/file.png' } });
       source.route('/file.png', { body: PNG_BYTES });
 
-      await refused(
+      await expectRefused(
         ingest({ sourceUrl: source.url('/a') }),
         status.FAILED_PRECONDITION,
       );
@@ -1634,7 +1634,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
         headers: { location: `http://localhost:${source.port}/file.png` },
       });
 
-      await refused(
+      await expectRefused(
         ingest({ sourceUrl: source.url('/a') }),
         status.INVALID_ARGUMENT,
       );
@@ -1651,7 +1651,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
         setTimeout(() => response.destroy(), 2_000);
       });
 
-      await refused(
+      await expectRefused(
         ingest({
           contentType: 'application/pdf',
           sizeBytes: 100,

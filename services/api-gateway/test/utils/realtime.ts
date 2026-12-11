@@ -377,14 +377,16 @@ export function waitForMatchingEvent<T = unknown>(
 }
 
 /**
- * Resolves TRUE if the event does NOT arrive within the window.
+ * Resolves TRUE if the event does NOT arrive within the window, FALSE the
+ * moment it does. It never rejects, so it asserts nothing on its own (hence
+ * not named `expect…`): a row awaits it inside `expect(…).resolves.toBe(true)`.
  *
  * The negative case needs its own helper because "assert nothing happened"
  * cannot be written as an assertion on a value — it can only be written as a
  * wait that completes. Kept short deliberately: this runs on every isolation
  * test, and a long window is dead time in the suite.
  */
-export function expectNoEvent(
+export function noEventWithin(
   socket: ClientSocket,
   event: string,
   windowMs = 500,
@@ -410,9 +412,9 @@ export function expectNoEvent(
  * (a presence room hears every member's own `online`), where silence about a
  * subject is the claim, not silence altogether.
  *
- * @example await expect(expectNoMatchingEvent(s, 'presence', (f) => f.data.userId === id)).resolves.toBe(true);
+ * @example await expect(noMatchingEventWithin(s, 'presence', (f) => f.data.userId === id)).resolves.toBe(true);
  */
-export function expectNoMatchingEvent<T = unknown>(
+export function noMatchingEventWithin<T = unknown>(
   socket: ClientSocket,
   event: string,
   matches: (frame: T) => boolean,
