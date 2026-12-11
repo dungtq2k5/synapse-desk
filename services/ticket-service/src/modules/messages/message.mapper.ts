@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
   AttachmentResponse,
   MessageCitations,
@@ -10,6 +11,8 @@ import {
   Prisma,
   TicketMessage,
 } from '../../generated/prisma/client';
+
+const logger = new Logger('MessageMapper');
 
 export type MessageWithAttachments = TicketMessage & {
   attachments?: MessageAttachment[];
@@ -66,7 +69,7 @@ export function toMessageResponse(
     // message must stay visible.
     excludedFromAiContext: message.excludedFromAiContext,
     answerStatus: toProtoMessageAnswerStatus(message.answerStatus),
-    citations: fromStoredCitations(message.citations),
+    citations: fromStoredCitations(message.citations, message.id),
   };
 }
 
@@ -127,16 +130,34 @@ export function toStoredCitations(
  * Returns `undefined` for a NULL column (a human message, or an AI row written
  * before citations were stored) and `{ items: [] }` for an answer that cited
  * nothing. An entry that is not a {@link StoredCitation} is dropped rather
- * than filled in.
+ * than filled in, and named in an error with the message id, as is a column
+ * that holds something other than a list.
  *
  * @example
- * fromStoredCitations(null); // undefined
- * fromStoredCitations([]);   // { items: [] }
+ * fromStoredCitations(null, messageId); // undefined
+ * fromStoredCitations([], messageId);   // { items: [] }
  */
 export function fromStoredCitations(
   value: Prisma.JsonValue | null,
+  messageId: string,
 ): MessageCitations | undefined {
-  if (!Array.isArray(value)) return undefined;
+  if (value === null) return undefined;
+  // Only `toStoredCitations` writes this column, so anything else is our bug
+  // or corruption: named in an error, and left out as it always was, so the
+  // message still renders.
+  if (!Array.isArray(value)) {
+    logger.error(
+      `Message ${messageId} has citations that are not a list: ${JSON.stringify(value)}`,
+    );
+    return undefined;
+  }
+  for (const entry of value) {
+    if (!isStoredCitation(entry)) {
+      logger.error(
+        `Message ${messageId} has an unreadable citation, left out: ${JSON.stringify(entry)}`,
+      );
+    }
+  }
 
   return {
     items: value.filter(isStoredCitation).map((citation) => ({
