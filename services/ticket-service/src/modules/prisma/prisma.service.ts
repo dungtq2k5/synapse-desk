@@ -9,6 +9,7 @@ import {
   ShutdownCoordinator,
 } from '@synapsedesk/nest-common';
 import { Prisma, PrismaClient } from '../../generated/prisma/client';
+import { AMBIGUOUS, RELATIONS } from './relations.generated';
 
 /**
  * How each model reaches its tenant. `satisfies` holds it complete: a new
@@ -91,7 +92,13 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
    * @example await this.prisma.scoped(context).ticket.findMany()
    */
   scoped(context: CallerContext) {
-    return this.$extends(tenantExtension(TENANT_RULES, context));
+    return this.$extends(
+      tenantExtension(
+        TENANT_RULES,
+        { relations: RELATIONS, ambiguous: AMBIGUOUS },
+        context,
+      ),
+    );
   }
 
   /**

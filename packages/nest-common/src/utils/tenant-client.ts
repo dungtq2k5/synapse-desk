@@ -208,6 +208,284 @@ export function scopedArgs(
   });
 }
 
+/** One relation field: the model it reaches, and if it holds a list. */
+export type TenantRelation = { model: string; list: boolean };
+
+/**
+ * Every model's relation fields, as a service's generated `RELATIONS`
+ * writes them: `{ User: { roles: { model: 'Role', list: true } } }`.
+ */
+export type TenantRelations = Readonly<
+  Record<string, Readonly<Record<string, TenantRelation>>>
+>;
+
+/**
+ * A service's generated schema facts: its `RELATIONS`, and its `AMBIGUOUS`
+ * models, those with a column named `data` or `where`.
+ */
+export type TenantSchema = {
+  relations: TenantRelations;
+  ambiguous: Readonly<Record<string, readonly string[]>>;
+};
+
+/** What the nested walk needs besides the tenant. */
+type Scope = TenantSchema & {
+  rules: TenantRules;
+  organizationId: string;
+};
+
+const WRITE_OPERATIONS = new Set([
+  'create',
+  'createMany',
+  'createManyAndReturn',
+  'update',
+  'updateMany',
+  'updateManyAndReturn',
+  'upsert',
+]);
+
+/**
+ * The args with every NESTED write that reaches a tenant's rows scoped too.
+ *
+ * The extension sees only the top-level query, so a nested write is walked
+ * here, at every depth, through the service's relation map:
+ *
+ * - a nested `create`, `createMany` or `connectOrCreate`'s `create` on a
+ *   tenant model is stamped with the tenant, or refused when it names another;
+ * - a nested `connect`, `set`, `disconnect`, `update`, `updateMany`,
+ *   `delete`, `deleteMany`, `upsert` or `connectOrCreate`'s `where` gets the
+ *   target's tenant filter, so another tenant's id is not found rather than
+ *   linked;
+ * - a key this walk doesn't know, on a relation, is refused.
+ *
+ * Pure, like {@link scopedArgs}.
+ *
+ * @example scopedNested('User', 'update', { where: { id }, data: { roles: { connect: [{ id: roleId }] } } }, scope)
+ * // data.roles.connect[0] is { id: roleId, AND: [{ OR: [{ organizationId: org }, { organizationId: null }] }] }
+ */
+export function scopedNested(
+  model: string,
+  operation: string,
+  args: unknown,
+  scope: TenantScope,
+): unknown {
+  if (!WRITE_OPERATIONS.has(operation) || !isObject(args)) return args;
+
+  if (operation === 'upsert') {
+    return {
+      ...args,
+      create: walkData(model, args.create, scope),
+      update: walkData(model, args.update, scope),
+    };
+  }
+  if (!('data' in args)) return args;
+  const data = Array.isArray(args.data)
+    ? args.data.map((row) => walkData(model, row, scope))
+    : walkData(model, args.data, scope);
+  return { ...args, data };
+}
+
+/** The scope {@link scopedNested} takes. */
+export type TenantScope = Scope;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function each<T>(value: unknown, map: (one: unknown) => T): T | T[] {
+  return Array.isArray(value) ? value.map(map) : map(value);
+}
+
+/** One row's write data, its relation fields scoped. */
+function walkData(model: string, data: unknown, scope: Scope): unknown {
+  if (!isObject(data)) return data;
+  const relations = scope.relations[model] ?? {};
+
+  return Object.fromEntries(
+    Object.entries(data).map(([key, value]) => {
+      const relation = relations[key];
+      return relation && value !== undefined
+        ? [key, walkRelation(model, key, relation, value, scope)]
+        : [key, value];
+    }),
+  );
+}
+
+/** A relation field's nested operations, each scoped to the target's rule. */
+function walkRelation(
+  model: string,
+  field: string,
+  relation: TenantRelation,
+  value: unknown,
+  scope: Scope,
+): unknown {
+  const target = relation.model;
+  const rule = scope.rules[target];
+  if (!rule) {
+    throw new RpcException({
+      code: status.INTERNAL,
+      message: `No tenant rule for model ${target}: add it to the service's rule table`,
+    });
+  }
+  // A shape this walk can't read is refused, never passed on unscoped.
+  const object = (one: unknown): Record<string, unknown> => {
+    if (isObject(one)) return one;
+    throw new RpcException({
+      code: status.INTERNAL,
+      message: `The tenant-scoped client can't read the nested write on ${model}.${field}`,
+    });
+  };
+  const filter = filterFor(rule, scope.organizationId);
+  const where = (one: unknown) =>
+    filter ? withFilter(object(one), filter) : object(one);
+  const create = (one: unknown) =>
+    walkData(target, createRow(target, rule, object(one), scope), scope);
+
+  return Object.fromEntries(
+    Object.entries(object(value)).map(([operation, given]) => {
+      switch (operation) {
+        case 'create':
+          return [operation, each(given, create)];
+        case 'createMany': {
+          // Not an object: no `data`, and its first row is refused below.
+          const many = isObject(given) ? given : {};
+          return [
+            operation,
+            {
+              ...many,
+              data: each(many.data, (one) =>
+                createRow(target, rule, object(one), scope),
+              ),
+            },
+          ];
+        }
+        case 'connectOrCreate':
+          return [
+            operation,
+            each(given, (one) => {
+              const item = object(one);
+              return {
+                ...item,
+                where: where(item.where),
+                create: create(item.create),
+              };
+            }),
+          ];
+        case 'connect':
+        case 'set':
+        case 'disconnect':
+        case 'delete':
+        case 'deleteMany':
+          // `true` on a to-one relation names the one row already linked.
+          return [
+            operation,
+            typeof given === 'boolean' ? given : each(given, where),
+          ];
+        case 'update':
+        case 'updateMany':
+          return [
+            operation,
+            each(given, (one) =>
+              updateOne(
+                target,
+                relation.list,
+                operation,
+                object(one),
+                filter,
+                scope,
+              ),
+            ),
+          ];
+        case 'upsert':
+          return [
+            operation,
+            each(given, (one) => {
+              const item = object(one);
+              return {
+                ...item,
+                ...(filter && (relation.list || item.where !== undefined)
+                  ? {
+                      where: withFilter(
+                        isObject(item.where) ? item.where : {},
+                        filter,
+                      ),
+                    }
+                  : {}),
+                create: create(item.create),
+                update: walkData(target, item.update, scope),
+              };
+            }),
+          ];
+        default:
+          throw new RpcException({
+            code: status.INTERNAL,
+            message: `The tenant-scoped client doesn't know the nested ${operation} on ${model}.${field}`,
+          });
+      }
+    }),
+  );
+}
+
+/** A nested create's row: a tenant model's stamped, a tenant's refused. */
+function createRow(
+  target: string,
+  rule: TenantRule,
+  row: unknown,
+  scope: Scope,
+): unknown {
+  if (rule.kind === 'self') {
+    throw new RpcException({
+      code: status.INTERNAL,
+      message: `A tenant-scoped client can't create a ${target}: use the platform's unscoped client`,
+    });
+  }
+  if (rule.kind !== 'tenant' && rule.kind !== 'tenantOrGlobal') return row;
+  // A row that names its tenant through the relation, not the column, is
+  // held by that relation's own filter; adding the column would mix the two
+  // input forms Prisma refuses together.
+  const throughRelation = Object.entries(scope.relations[target] ?? {}).some(
+    ([field, relation]) =>
+      isObject(row) &&
+      row[field] !== undefined &&
+      scope.rules[relation.model]?.kind === 'self',
+  );
+  return throughRelation ? row : stamped(target, row, scope.organizationId);
+}
+
+/** A nested update: its `where` filtered, its data walked further. */
+function updateOne(
+  target: string,
+  list: boolean,
+  operation: string,
+  one: Record<string, unknown>,
+  filter: object | null,
+  scope: Scope,
+): unknown {
+  // A list relation's update names its row; a to-one's may be the bare data.
+  if (!list && operation === 'update' && scope.ambiguous[target]?.length) {
+    // `{ data: … }` is both the wrapped form and an update of the column.
+    throw new RpcException({
+      code: status.INTERNAL,
+      message: `The tenant-scoped client can't tell the nested update on ${target} apart from its ${scope.ambiguous[target].join(', ')} column: update ${target} at the top level`,
+    });
+  }
+  const wrapped =
+    list ||
+    operation === 'updateMany' ||
+    ('data' in one &&
+      Object.keys(one).every((key) => key === 'data' || key === 'where'));
+  const where = isObject(one.where) ? one.where : {};
+  const data = wrapped ? one.data : one;
+  return {
+    ...(filter
+      ? { where: withFilter(where, filter) }
+      : wrapped && one.where
+        ? { where }
+        : {}),
+    data: operation === 'updateMany' ? data : walkData(target, data, scope),
+  };
+}
+
 type QueryInput = {
   model?: string;
   operation: string;
@@ -224,10 +502,15 @@ type QueryInput = {
  * Admin is refused (`FAILED_PRECONDITION`, "use the platform API"), and so is
  * a job with no tenant. Cross-tenant work goes through `unscoped(reason)`.
  *
- * @example this.$extends(tenantExtension(TENANT_RULES, context))
+ * @example this.$extends(tenantExtension(TENANT_RULES, { relations: RELATIONS, ambiguous: AMBIGUOUS }, context))
  */
-export function tenantExtension(rules: TenantRules, context: CallerContext) {
+export function tenantExtension(
+  rules: TenantRules,
+  schema: TenantSchema,
+  context: CallerContext,
+) {
   const organizationId = requireTenant(context);
+  const scope: Scope = { ...schema, rules, organizationId };
 
   return {
     name: 'tenant-scope',
@@ -235,12 +518,17 @@ export function tenantExtension(rules: TenantRules, context: CallerContext) {
       $allModels: {
         $allOperations({ model, operation, args, query }: QueryInput) {
           return query(
-            scopedArgs(
+            scopedNested(
               model ?? '?',
-              rules[model ?? ''],
               operation,
-              args,
-              organizationId,
+              scopedArgs(
+                model ?? '?',
+                rules[model ?? ''],
+                operation,
+                args,
+                organizationId,
+              ),
+              scope,
             ),
           );
         },

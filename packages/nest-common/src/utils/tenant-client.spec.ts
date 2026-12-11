@@ -13,6 +13,7 @@ const OTHER = 'bbbbbbbb-0000-4000-8000-bbbbbbbbbbbb';
 const ID = 'cccccccc-0000-4000-8000-cccccccccccc';
 
 const tenant: TenantRule = { kind: 'tenant' };
+const NO_SCHEMA = { relations: {}, ambiguous: {} };
 const through: TenantRule = {
   kind: 'through',
   where: (organizationId) => ({ ticket: { organizationId } }),
@@ -336,7 +337,11 @@ describe('tenantExtension', () => {
   const rules: TenantRules = { Ticket: tenant };
   const run = (context: CallerContext) => {
     const query = jest.fn((args: unknown) => Promise.resolve(args));
-    void tenantExtension(rules, context).query.$allModels.$allOperations({
+    void tenantExtension(
+      rules,
+      NO_SCHEMA,
+      context,
+    ).query.$allModels.$allOperations({
       model: 'Ticket',
       operation: 'findMany',
       args: { where: {} },
@@ -363,6 +368,7 @@ describe('tenantExtension', () => {
       code(() =>
         tenantExtension(
           rules,
+          NO_SCHEMA,
           member({ isSuperAdmin: true, organizationId: null }),
         ),
       ),
@@ -370,15 +376,19 @@ describe('tenantExtension', () => {
   });
 
   it('**refuses a system caller with no tenant**: it must use the unscoped client', () => {
-    expect(code(() => tenantExtension(rules, systemContext(null)))).toBe(
-      status.FAILED_PRECONDITION,
-    );
+    expect(
+      code(() => tenantExtension(rules, NO_SCHEMA, systemContext(null))),
+    ).toBe(status.FAILED_PRECONDITION);
   });
 
   it('**refuses a caller with no identity**', () => {
     expect(
       code(() =>
-        tenantExtension(rules, member({ sub: null, organizationId: null })),
+        tenantExtension(
+          rules,
+          NO_SCHEMA,
+          member({ sub: null, organizationId: null }),
+        ),
       ),
     ).toBe(status.UNAUTHENTICATED);
   });
