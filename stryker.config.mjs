@@ -80,6 +80,17 @@ const PACKAGES = {
     // 96.7% at its final run; what survives is log text and equivalents.
     floor: 95,
   },
+  // A service: its own directory, and the shared packages its suite maps to
+  // source.
+  'storage-service': {
+    dir: 'services/storage-service',
+    reads: [
+      '/packages/core/src',
+      '/packages/nest-common/src',
+      '/packages/grpc-proto/src',
+    ],
+    floor: null,
+  },
 };
 
 const name = process.env.MUTATION_PACKAGE;
@@ -89,13 +100,15 @@ if (!(name in PACKAGES)) {
   );
 }
 const reports = `reports/mutation/${name}`;
+/** Where the target lives: a package by default, or a service's `dir`. */
+const dir = PACKAGES[name].dir ?? `packages/${name}`;
 const keep = [
   '/package.json',
   '/tsconfig.json',
   '/jest.config.base.ts',
   '/jest.vm-modules.ts',
   '/packages/testing/src',
-  `/packages/${name}`,
+  `/${dir}`,
   // Every package's own suite maps `@synapsedesk/contracts` to its source.
   '/packages/contracts/src',
   ...PACKAGES[name].reads,
@@ -106,7 +119,7 @@ export default {
   testRunner: 'jest',
   jest: {
     projectType: 'custom',
-    configFile: `packages/${name}/jest.config.ts`,
+    configFile: `${dir}/jest.config.ts`,
   },
   // `jest.vm-modules.ts` refuses to start Jest without it.
   testRunnerNodeArgs: ['--experimental-vm-modules'],
@@ -118,12 +131,10 @@ export default {
   maxTestRunnerReuse: 50,
   concurrency: 2,
   mutate: [
-    `packages/${name}/src/**/*.ts`,
-    `!packages/${name}/src/**/*.spec.ts`,
-    `!packages/${name}/src/**/index.ts`,
-    ...(PACKAGES[name].skip ?? []).map(
-      (file) => `!packages/${name}/src/${file}`,
-    ),
+    `${dir}/src/**/*.ts`,
+    `!${dir}/src/**/*.spec.ts`,
+    `!${dir}/src/**/index.ts`,
+    ...(PACKAGES[name].skip ?? []).map((file) => `!${dir}/src/${file}`),
   ],
   // Everything is ignored, then the paths in `keep` are let back in (Stryker
   // re-includes their parent directories by itself).
@@ -131,6 +142,7 @@ export default {
     '/*',
     '/packages/*',
     '/packages/testing/*',
+    '/services/*',
     '/docs/*',
     '/docs/reference/*',
     ...keep.map((path) => `!${path}`),
