@@ -53,8 +53,8 @@ export async function readAnalyticsRangeDays(
 
 /**
  * Each tenant's IANA timezone, for bucketing by local day. A tenant without
- * one is absent, and a failed call answers an empty map (logged): the caller
- * buckets in UTC, which a backfill repairs.
+ * one is absent. A failed call is UNAVAILABLE (logged), never an empty map: a
+ * rollup or export that went on would bucket every tenant in UTC and keep it.
  *
  * @example await listOrganizationTimezones(organizations, [orgId]) // Map { orgId => 'Asia/Ho_Chi_Minh' }
  */
@@ -83,11 +83,14 @@ export async function listOrganizationTimezones(
     );
   } catch (error) {
     logger.error(
-      `Could not resolve timezones for ${organizationIds.length} tenant(s); ` +
-        `bucketing in UTC: ${formatErrorMsg(error)}`,
+      `Could not resolve timezones for ${organizationIds.length} tenant(s): ` +
+        formatErrorMsg(error),
     );
 
-    return new Map();
+    throw new RpcException({
+      code: status.UNAVAILABLE,
+      message: 'Could not resolve the tenants’ time zones',
+    });
   }
 }
 

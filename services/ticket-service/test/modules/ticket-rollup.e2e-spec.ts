@@ -16,6 +16,8 @@ import { TicketRollupJob } from '../../src/modules/analytics/ticket-rollup.job';
 import { AnalyticsService } from '../../src/modules/analytics/analytics.service';
 import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
+import { throwError } from 'rxjs';
+import { listOrganizationTimezones as sharedTimezones } from '@synapsedesk/grpc-proto';
 
 /**
  * The daily rollup.
@@ -803,6 +805,38 @@ describe('The ticket rollup (e2e)', () => {
         where: { jobName: SCHEDULED_JOBS.ANALYTICS_DAILY },
       });
       expect(heartbeat.lastSucceededAt).not.toBeNull();
+    });
+
+    it('**29a. with auth down, the scheduled run FAILS and writes no buckets**', async () => {
+      // The shared lookup over a client whose call fails, as an auth outage
+      // does: no empty map, so no tenant is bucketed in UTC and kept.
+      listOrganizationTimezones.mockImplementation((ids: string[]) =>
+        sharedTimezones(
+          {
+            listOrganizationTimezones: () =>
+              throwError(() =>
+                Object.assign(new Error('auth down'), { code: 14 }),
+              ),
+          } as never,
+          ids,
+        ),
+      );
+      await createTicket(fx.prisma, tenant, { createdAt: hoursAgo(30) });
+
+      await expect(
+        scheduler.process({
+          name: SCHEDULED_JOBS.ANALYTICS_DAILY,
+          data: {},
+        } as never),
+      ).rejects.toMatchObject({ error: expect.objectContaining({ code: 14 }) });
+
+      await expect(fx.prisma.ticketDailyStat.count()).resolves.toBe(0);
+      await expect(fx.prisma.agentDailyStat.count()).resolves.toBe(0);
+      const heartbeat = await fx.prisma.jobRun.findUniqueOrThrow({
+        where: { jobName: SCHEDULED_JOBS.ANALYTICS_DAILY },
+      });
+      expect(heartbeat.lastSucceededAt).toBeNull();
+      expect(heartbeat.consecutiveFailures).toBe(1);
     });
 
     it('30. **WITHOUT the run, the same endpoint answers zero and says so**', async () => {

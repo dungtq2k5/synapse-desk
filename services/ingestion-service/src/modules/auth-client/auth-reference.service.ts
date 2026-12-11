@@ -356,10 +356,11 @@ export class AuthReferenceService implements OnModuleInit {
    * ordinary race, and the caller already has to handle a tenant that never set
    * a timezone — one code path for both.
    *
-   * An outage returns an EMPTY map rather than throwing: every tenant then
-   * buckets in UTC for that run, which is wrong for some of them and fixable by
-   * a backfill. Failing the run instead would lose the day's numbers entirely
-   * and leave nothing to recompute from until somebody noticed.
+   * An outage throws UNAVAILABLE rather than answering an empty map, so the
+   * run fails and is recorded as failed, and writes nothing. Nothing is lost:
+   * the rollup rebuilds its days from the source rows, so the next run within
+   * the trailing window recomputes them, and a backfill covers a longer gap.
+   * An empty map would have bucketed every tenant in UTC and kept it.
    */
   listOrganizationTimezones(
     organizationIds: string[],
@@ -377,11 +378,9 @@ export class AuthReferenceService implements OnModuleInit {
    * fixes nothing.
    *
    * **So this returns an empty map on failure and the caller SKIPS those
-   * tenants**, which is the opposite of `listOrganizationTimezones` directly
-   * above. The asymmetry is the point: a missing timezone gives a slightly
-   * wrong bucket that a backfill repairs, while a missing cycle start gives a
-   * confidently wrong counter that nothing repairs — and skipping leaves the
-   * existing drift for the next hourly run to correct.
+   * tenants**: a missing cycle start would give a confidently wrong counter
+   * that nothing repairs, and skipping leaves the existing drift for the next
+   * hourly run to correct.
    */
   async listOrganizationCycles(
     organizationIds: string[],
