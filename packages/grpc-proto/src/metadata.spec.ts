@@ -4,7 +4,11 @@ import {
   GRPC_CONTEXT_METADATA,
   type CallerContext,
 } from '@synapsedesk/contracts';
-import { packRequestContext, unpackCallerContext } from './metadata';
+import {
+  packRequestContext,
+  unpackCallerContext,
+  unpackRequestOrigin,
+} from './metadata';
 
 const member: CallerContext = {
   ip: '10.0.0.1',
@@ -75,5 +79,113 @@ describe('the caller context across a hop: the two lists', () => {
       status.INTERNAL,
       'The department_ids metadata is not a JSON list of strings',
     ]);
+  });
+});
+
+describe('the caller context across a hop: who is calling', () => {
+  it('**a member arrives as the same member**', () => {
+    expect(unpackCallerContext(packRequestContext(member))).toEqual(member);
+  });
+
+  it('**a system caller arrives with no user**, however its context reads', () => {
+    const unpacked = unpackCallerContext(
+      packRequestContext({ ...member, sub: 'u-ignored', isSystem: true }),
+    );
+
+    expect(unpacked.isSystem).toBe(true);
+    expect(unpacked.sub).toBeNull();
+    expect(unpacked.organizationId).toBe('org-1');
+  });
+
+  it('a Super Admin arrives with no tenant and the flag', () => {
+    const unpacked = unpackCallerContext(
+      packRequestContext({
+        ...member,
+        organizationId: null,
+        isSuperAdmin: true,
+      }),
+    );
+
+    expect(unpacked.organizationId).toBeNull();
+    expect(unpacked.isSuperAdmin).toBe(true);
+    expect(unpacked).not.toHaveProperty('isSystem');
+  });
+
+  it('**an origin alone carries no identity**: no user, no tenant, nothing granted', () => {
+    const metadata = packRequestContext({ ip: '10.0.0.9', userAgent: 'curl' });
+
+    expect(unpackRequestOrigin(metadata)).toEqual({
+      ip: '10.0.0.9',
+      userAgent: 'curl',
+    });
+    expect(unpackCallerContext(metadata)).toEqual({
+      ip: '10.0.0.9',
+      userAgent: 'curl',
+      sub: null,
+      organizationId: null,
+      isSuperAdmin: false,
+      departmentIds: [],
+      permissionCodes: [],
+      isEmailVerified: false,
+    });
+  });
+
+  it('reads no metadata at all as no one', () => {
+    expect(unpackCallerContext(undefined)).toEqual({
+      ip: '',
+      userAgent: '',
+      sub: null,
+      organizationId: null,
+      isSuperAdmin: false,
+      departmentIds: [],
+      permissionCodes: [],
+      isEmailVerified: false,
+    });
+  });
+});
+
+describe('what the packed metadata leaves out', () => {
+  const keys = (context: object) =>
+    Object.keys(packRequestContext(context as CallerContext).getMap()).sort();
+
+  it('**a system call sends no user id**, which a peer would read as the text "null"', () => {
+    expect(
+      packRequestContext({ ...member, sub: null, isSystem: true }).get(
+        GRPC_CONTEXT_METADATA.userId,
+      ),
+    ).toEqual([]);
+  });
+
+  it('a context with no user and not the system sends no user id', () => {
+    expect(
+      packRequestContext({ ...member, sub: null }).get(
+        GRPC_CONTEXT_METADATA.userId,
+      ),
+    ).toEqual([]);
+  });
+
+  it('a Super Admin sends no tenant, rather than an empty or "null" one', () => {
+    expect(
+      packRequestContext({
+        ...member,
+        organizationId: null,
+        isSuperAdmin: true,
+      }).get(GRPC_CONTEXT_METADATA.organizationId),
+    ).toEqual([]);
+  });
+
+  it('a context that says isSystem: false is a user, not the system', () => {
+    const unpacked = unpackCallerContext(
+      packRequestContext({ ...member, isSystem: false } as never),
+    );
+
+    expect(unpacked).not.toHaveProperty('isSystem');
+    expect(unpacked.sub).toBe('u-1');
+  });
+
+  it('**an origin alone packs only its address and agent**', () => {
+    expect(keys({ ip: '10.0.0.9', userAgent: 'curl' })).toEqual(
+      [GRPC_CONTEXT_METADATA.ip, GRPC_CONTEXT_METADATA.userAgent].sort(),
+    );
   });
 });
