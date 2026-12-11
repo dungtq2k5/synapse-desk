@@ -208,4 +208,46 @@ describe('the account emails', () => {
       expect(joined.text).toContain('registration');
     });
   });
+
+  it('**an organization link expiring in one day says “1 day”**, otherwise days', () => {
+    const created = (expiresInDays: number) =>
+      render({
+        template: EmailTemplateName.ORGANIZATION_CREATED,
+        data: {
+          fullName: 'Ada',
+          organizationName: 'Acme',
+          setPasswordUrl: 'https://app.example.test/set',
+          expiresInDays,
+        },
+      });
+
+    expect(created(1).text).toContain('expires in 1 day.');
+    expect(created(1).html).toContain('expires in 1 day.');
+    expect(created(3).text).toContain('expires in 3 days.');
+  });
+
+  it('**an invitation names the roles it grants**, and none when it grants none', () => {
+    const invite = (roleNames: string[]) =>
+      render({
+        template: EmailTemplateName.INVITATION,
+        data: {
+          organizationName: 'Acme',
+          inviterName: 'Maya',
+          roleNames,
+          acceptUrl: 'https://app.example.test/accept',
+          expiresAt: '2026-12-20T00:00:00.000Z',
+          origin,
+        },
+      });
+
+    expect(invite(['Agent', '<Admin>']).html).toContain(
+      'on SynapseDesk as Agent, &lt;Admin&gt;.',
+    );
+    expect(invite(['Agent', 'Admin']).text).toContain(
+      'Maya invited you to join Acme on SynapseDesk as Agent, Admin.',
+    );
+    expect(invite([]).text).toContain(
+      'Maya invited you to join Acme on SynapseDesk.\n',
+    );
+  });
 });

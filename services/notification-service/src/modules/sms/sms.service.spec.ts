@@ -42,6 +42,38 @@ describe('SmsService', () => {
     );
   });
 
+  it.each([
+    [
+      'no account',
+      { TWILIO_AUTH_TOKEN: 'token', TWILIO_AUTH_PHONE: '+15550000000' },
+    ],
+    [
+      'no token',
+      { TWILIO_SID: `AC${'0'.repeat(32)}`, TWILIO_AUTH_PHONE: '+15550000000' },
+    ],
+    [
+      'no number',
+      { TWILIO_SID: `AC${'0'.repeat(32)}`, TWILIO_AUTH_TOKEN: 'token' },
+    ],
+  ])('**is off with %s**: all three are needed', async (_, twilio) => {
+    const sms = new SmsService(config({ APP_NAME: 'SynapseDesk', ...twilio }));
+
+    await expect(sms.send(command)).rejects.toThrow('Twilio is not configured');
+  });
+
+  it('says nothing about configuration when all three are set', () => {
+    new SmsService(
+      config({
+        APP_NAME: 'SynapseDesk',
+        TWILIO_SID: `AC${'0'.repeat(32)}`,
+        TWILIO_AUTH_TOKEN: 'token',
+        TWILIO_AUTH_PHONE: '+15550000000',
+      }),
+    );
+
+    expect(Logger.prototype.warn).not.toHaveBeenCalled();
+  });
+
   it('**sends the verification code from the configured number**', async () => {
     const sms = new SmsService(
       config({

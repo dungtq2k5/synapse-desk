@@ -89,9 +89,20 @@ describe('the auth reference', () => {
         listUsersByIds: down,
       });
 
+      const cause = expect.objectContaining({ message: '14 UNAVAILABLE' });
       await expect(
         reference.listPermissionHolders('o1', 'department.read'),
-      ).rejects.toThrow("Could not resolve 'department.read' holders for o1");
+      ).rejects.toMatchObject({
+        message: expect.stringContaining(
+          "Could not resolve 'department.read' holders for o1",
+        ),
+        cause,
+      });
+      await expect(
+        reference.listUsersByIds('o1', ['u1']),
+      ).rejects.toMatchObject({
+        cause,
+      });
       await expect(
         reference.listUsersByIds('o1', ['u1', 'u2']),
       ).rejects.toThrow('Could not resolve 2 recipient(s) for o1');

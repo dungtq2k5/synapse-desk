@@ -14,6 +14,10 @@ describe('the notification-service env rules', () => {
     expect(
       failure({ RESEND_API_KEY: 're_abc' }, 'RESEND_API_KEY'),
     ).toBeUndefined();
+    // The prefix, not merely somewhere in the key.
+    expect(
+      failure({ RESEND_API_KEY: 'sk_re_abc' }, 'RESEND_API_KEY'),
+    ).toBeDefined();
   });
 
   it('accepts blank Twilio settings: SMS is then off', () => {
