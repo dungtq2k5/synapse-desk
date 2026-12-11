@@ -77,7 +77,8 @@ const PACKAGES = {
       // test tooling, which those suites exercise, not shipped behavior.
       'testing/**',
     ],
-    floor: null,
+    // 96.7% at its final run; what survives is log text and equivalents.
+    floor: 95,
   },
 };
 
