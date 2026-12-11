@@ -66,6 +66,19 @@ const PACKAGES = {
     // gRPC health probes, which only a service e2e exercises.
     floor: 80,
   },
+  // Its source imports nest-common, which imports core; its suite maps both
+  // to source.
+  'grpc-proto': {
+    reads: ['/packages/nest-common/src', '/packages/core/src'],
+    skip: [
+      // Generated from the .proto files by ts-proto: not code this repo writes.
+      'generated/**',
+      // Fixtures and probes other suites run (pageRequest, the tenant probe):
+      // test tooling, which those suites exercise, not shipped behavior.
+      'testing/**',
+    ],
+    floor: null,
+  },
 };
 
 const name = process.env.MUTATION_PACKAGE;
