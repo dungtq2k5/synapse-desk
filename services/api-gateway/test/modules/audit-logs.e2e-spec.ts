@@ -66,6 +66,17 @@ describe('Audit logs at the HTTP boundary (e2e)', () => {
       fx.stubs.audit.listAuditLogs.mockReturnValue(
         of({ items: [wireLog()], meta: wirePage([]).meta }),
       );
+      // Names are row 2b's; here they only have to answer.
+      fx.stubs.organization.resolveTenantAuditNames.mockReturnValue(
+        of({
+          users: {},
+          departments: {},
+          roles: {},
+          invitations: {},
+          organizations: {},
+          plans: {},
+        }),
+      );
 
       const res = await authenticatedAgent(fx.app, {
         permissionCodes: ['audit.read'],
@@ -343,6 +354,9 @@ describe('Audit logs at the HTTP boundary (e2e)', () => {
           items: [wireLog({ organizationId: undefined })],
           meta: wirePage([]).meta,
         }),
+      );
+      fx.stubs.platform.resolveAuditNames.mockReturnValue(
+        of({ users: {}, organizations: {}, plans: {} }),
       );
 
       const res = await authenticatedAgent(fx.app, {

@@ -16,6 +16,7 @@ import {
   readAnalyticsRangeDays,
   listOrganizationTimezones,
   assertResolves,
+  notInWorkspace,
 } from '@synapsedesk/grpc-proto';
 import {
   DEFAULT_AI_MODEL_TIER,
@@ -83,7 +84,7 @@ export class AuthReferenceService implements OnModuleInit {
               .getDepartment({ id: departmentId }, packRequestContext(context))
               .pipe(timeout(GRPC_DEADLINE_MS)),
           ),
-        `No department with id '${departmentId}' in this workspace`,
+        notInWorkspace('department', departmentId),
         `department ${departmentId}`,
       );
     }

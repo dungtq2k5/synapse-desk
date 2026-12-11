@@ -95,6 +95,20 @@ export async function listOrganizationTimezones(
 }
 
 /**
+ * The refusal for an id this tenant doesn't hold: the same sentence whether
+ * the id is another tenant's or nobody's, so it tells the caller nothing
+ * about other tenants. Pass it to {@link assertResolves}.
+ *
+ * @example notInWorkspace('user', id) // "No user with id '…' in this workspace"
+ */
+export function notInWorkspace(thing: string, id: string): string {
+  return `No ${thing} with id '${id}' in this workspace`;
+}
+
+/** {@link notInWorkspace}'s sentence, for the cross-tenant probe to recognize. */
+export const NOT_IN_WORKSPACE = /^No [a-z]+ with id '[^']*' in this workspace$/;
+
+/**
  * Runs an auth-service lookup that only has to succeed: NOT_FOUND or
  * PERMISSION_DENIED becomes INVALID_ARGUMENT with the caller's message (the id
  * isn't one this tenant has), and anything else is UNAVAILABLE (logged).

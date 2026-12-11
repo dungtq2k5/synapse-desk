@@ -17,6 +17,7 @@ import {
   readAnalyticsRangeDays,
   listOrganizationTimezones,
   assertResolves,
+  notInWorkspace,
 } from '@synapsedesk/grpc-proto';
 import {
   MAX_ATTACHMENT_BYTES,
@@ -250,7 +251,7 @@ export class AuthReferenceService implements OnModuleInit {
             .getUser({ id: userId }, packRequestContext(context))
             .pipe(timeout(GRPC_DEADLINE_MS)),
         ),
-      `No user with id '${userId}' in this workspace`,
+      notInWorkspace('user', userId),
       `user ${userId}`,
     );
   }
@@ -267,7 +268,7 @@ export class AuthReferenceService implements OnModuleInit {
             .getDepartment({ id: departmentId }, packRequestContext(context))
             .pipe(timeout(GRPC_DEADLINE_MS)),
         ),
-      `No department with id '${departmentId}' in this workspace`,
+      notInWorkspace('department', departmentId),
       `department ${departmentId}`,
     );
   }

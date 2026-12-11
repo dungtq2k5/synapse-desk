@@ -230,6 +230,10 @@ describe('AI route rate limiting (e2e)', () => {
       }),
     );
 
+    // The usage page also asks ingestion for the storage figure.
+    fx.stubs.document.getStorageUsage.mockReturnValue(
+      of({ usedBytes: 0, limitBytes: 1024, documentCount: 0 }),
+    );
     const agent = authenticatedAgent(fx.app, {
       permissionCodes: ['organization.read'],
     });
@@ -244,6 +248,8 @@ describe('AI route rate limiting (e2e)', () => {
       statuses.push(response.status);
     }
 
-    expect(statuses.every((code) => code !== 429)).toBe(true);
+    // Served every time, not merely never 429: a route failing behind the
+    // throttler would pass a 429 check too.
+    expect(new Set(statuses)).toEqual(new Set([200]));
   });
 });

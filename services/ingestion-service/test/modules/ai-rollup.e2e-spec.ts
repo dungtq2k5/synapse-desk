@@ -94,12 +94,16 @@ describe('The AI generation rollup (e2e)', () => {
       ),
     );
     await generation({ createdAt: new Date(Date.now() - 30 * 60 * 60 * 1000) });
+    // A backfilled deployment's cursor, so the only step failing is this one.
+    await fx.prisma.projectionCursor.create({
+      data: { name: 'chunk-usage-projection', until: new Date() },
+    });
 
     const outcome = await fx.moduleRef
       .get(LedgerDailySequence)
       .run({ seedCursor: false });
 
-    expect(outcome.failed).toContain('ai-generation-rollup');
+    expect(outcome.failed).toEqual(['ai-generation-rollup']);
     await expect(fx.prisma.aiGenerationDailyStat.count()).resolves.toBe(0);
     const step = await fx.prisma.jobRun.findUniqueOrThrow({
       where: { jobName: 'ai-generation-rollup' },

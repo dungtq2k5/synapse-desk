@@ -1264,32 +1264,43 @@ describe('Billing and entitlements (e2e)', () => {
       );
     });
 
-    it('1b. Writes NO entitlement change while creating a checkout session', async () => {
-      // The confirmation-before-grant rule. Stripe is unconfigured in this
-      // suite, so the call fails at the SDK — and the assertion that matters is
-      // that the organization row is untouched either way.
+    it('**1b. Writes NO entitlement change while creating a checkout session**', async () => {
+      // The confirmation-before-grant rule: a checkout session is only a
+      // Stripe page. Driven through a session Stripe really issues (stubbed),
+      // so the row proves the success path writes nothing, rather than a call
+      // that died at the SDK writing nothing because nothing ran.
       const organization = await subscribedOrganization('cus_nograntyet');
       const before = await fx.prisma.organization.findUniqueOrThrow({
         where: { id: organization.id },
       });
+      const create = jest
+        .fn()
+        .mockResolvedValue({ url: 'https://checkout.test/s' });
+      jest
+        .spyOn(stripe, 'api', 'get')
+        .mockReturnValue({ checkout: { sessions: { create } } } as never);
 
-      await billing
-        .createCheckoutSession(
+      await expect(
+        billing.createCheckoutSession(
           {
             priceId: PRO,
             successUrl: 'https://app.test/ok',
             cancelUrl: 'https://app.test/no',
           },
           memberContext({ id: 'u', organizationId: organization.id }),
-        )
-        .catch(() => undefined);
+        ),
+      ).resolves.toEqual({ url: 'https://checkout.test/s' });
 
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          customer: 'cus_nograntyet',
+          line_items: [{ price: PRO, quantity: 1 }],
+        }),
+      );
       const after = await fx.prisma.organization.findUniqueOrThrow({
         where: { id: organization.id },
       });
-      expect(after.maxAgentSeats).toBe(before.maxAgentSeats);
-      expect(after.aiModelTier).toBe(before.aiModelTier);
-      expect(after.stripeSubscriptionId).toBe(before.stripeSubscriptionId);
+      expect(after).toEqual(before);
     });
 
     it('3. Cannot reach another tenant’s billing', async () => {

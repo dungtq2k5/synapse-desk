@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { PERMISSION_CODES } from '@synapsedesk/contracts';
 import { pageRequest } from '@synapsedesk/grpc-proto/testing/page';
 import {
+  scopedAuth,
+  type Holdings,
+} from '@synapsedesk/grpc-proto/testing/scoped-auth';
+import {
   CLEAN,
   controllerCall,
   type IdTakingMethod,
@@ -25,6 +29,7 @@ import {
 import { DocumentsGrpcController } from '../../src/modules/documents/documents-grpc.controller';
 import { AiLedgerGrpcController } from '../../src/modules/ai-ledger/ai-ledger-grpc.controller';
 import { PlatformGrpcController } from '../../src/modules/platform/platform-grpc.controller';
+import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
 
 /**
  * **The cross-tenant probe**: every RPC that takes an id, called by tenant
@@ -48,9 +53,26 @@ describe('Cross-tenant probe: ingestion-service (e2e)', () => {
 
   type A = Awaited<ReturnType<typeof seedA>>;
 
+  /**
+   * What each tenant holds, as auth-service knows it. auth-service isn't
+   * running here, and a call that dies on it answers the same for A's ids and
+   * missing ones, which the probe would read as clean without reaching the
+   * check; `scopedAuth` answers as auth scopes them instead.
+   */
+  const holdings: Holdings = new Map([
+    [
+      B.organizationId,
+      { users: new Set([B.userId]), departments: new Set([B.departmentId]) },
+    ],
+  ]);
+
   /** Tenant A with one of everything this service stores. */
   async function seedA() {
     const tenant = buildTenant();
+    holdings.set(tenant.organizationId, {
+      users: new Set([tenant.userId]),
+      departments: new Set([tenant.departmentId, tenant.otherDepartmentId]),
+    });
     const document = await createScopedDocument(
       fx.prisma,
       tenant,
@@ -235,6 +257,18 @@ describe('Cross-tenant probe: ingestion-service (e2e)', () => {
       AiLedgerService: fx.moduleRef.get(AiLedgerGrpcController),
       IngestionPlatformService: fx.moduleRef.get(PlatformGrpcController),
     };
+
+    const authReference = fx.moduleRef.get(AuthReferenceService);
+    Reflect.set(
+      authReference,
+      'departmentService',
+      scopedAuth(holdings).departmentService,
+    );
+    // The quota is the caller's own organization's, by construction: it only
+    // has to answer.
+    jest
+      .spyOn(authReference, 'getStorageLimitBytes')
+      .mockResolvedValue(1024 * 1024 * 1024);
   });
 
   afterAll(async () => fx.close());

@@ -1,5 +1,13 @@
 import request from 'supertest';
-import { API, E2eFixture, bootstrapE2eTest } from '../utils';
+import { of, throwError } from 'rxjs';
+import { status as GrpcStatus } from '@grpc/grpc-js';
+import { grpcError, wirePage } from '../fixtures/wire';
+import {
+  API,
+  E2eFixture,
+  authenticatedAgent,
+  bootstrapE2eTest,
+} from '../utils';
 
 /**
  * The CORS policy, exercised with an `Origin` header.
@@ -136,15 +144,26 @@ describe('CORS (e2e)', () => {
     // front end cannot see it. A fresh email per run keeps the login bucket —
     // `ip:<ip>|acct:<email>` in Redis, for 15 minutes — this run's own.
     const email = `cors-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`; // NOSONAR
+    // A wrong password, as auth-service answers it: a 401 the throttler
+    // counts, rather than an unstubbed call failing as a 500.
+    fx.stubs.auth.login.mockReturnValue(
+      throwError(() =>
+        grpcError(GrpcStatus.UNAUTHENTICATED, 'Invalid credentials'),
+      ),
+    );
     const login = () =>
       request(fx.app.getHttpServer())
         .post(`${API}/auth/login`)
         .set('Origin', ORIGIN)
         .send({ email, password: 'not-the-password' });
 
+    // A general route that exists and is throttled. `/api/v1/health` was a
+    // 404, which the throttler never sees, and the real `/health` probes skip
+    // it.
+    fx.stubs.department.listDepartments.mockReturnValue(of(wirePage([])));
     const responses = [
-      await request(fx.app.getHttpServer())
-        .get(`${API}/health`)
+      await authenticatedAgent(fx.app, { permissionCodes: ['department.read'] })
+        .get(`${API}/departments`)
         .set('Origin', ORIGIN),
     ];
     for (let attempt = 0; attempt < 6; attempt++) responses.push(await login());
@@ -169,7 +188,17 @@ describe('CORS (e2e)', () => {
     expect(unreadable).toEqual([]);
     // The floor: the requests above did exercise a named tier and a refusal,
     // so an empty `unreadable` is not a throttler that wrote nothing.
-    expect(responses.at(-1)?.status).toBe(429);
+    // The general route was throttled, so it had headers to expose.
+    expect(
+      Object.keys(responses[0].headers).filter((h) =>
+        h.startsWith('x-ratelimit-'),
+      ),
+    ).not.toEqual([]);
+    expect(responses.map(({ status }) => status)).toEqual([
+      200,
+      ...Array.from({ length: 5 }, () => 401),
+      429,
+    ]);
     expect([...sent]).toEqual(
       expect.arrayContaining([
         'x-ratelimit-remaining-authtier',
