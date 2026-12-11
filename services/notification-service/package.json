@@ -15,7 +15,7 @@
     "clean": "rimraf dist *.tsbuildinfo"
   },
   "dependencies": {
-    "@grpc/grpc-js": "^1.14.6",
+    "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
     "@nats-io/transport-node": "^3.5.0",
     "@nestjs/bullmq": "^12.0.2",
@@ -30,15 +30,15 @@
     "@synapsedesk/core": "*",
     "@synapsedesk/grpc-proto": "*",
     "@synapsedesk/nest-common": "*",
-    "bullmq": "^6.5.0",
+    "bullmq": "^6.7.10",
     "dotenv": "^17.4.2",
     "firebase-admin": "^14.5.1",
-    "ioredis": "^6.0.0",
+    "ioredis": "^6.1.0",
     "joi": "^18.3.2",
     "reflect-metadata": "^0.2.2",
-    "resend": "^6.34.1",
+    "resend": "^6.40.1",
     "rxjs": "^7.8.2",
-    "twilio": "^6.2.0"
+    "twilio": "^6.3.1"
   },
   "devDependencies": {
     "@faker-js/faker": "^10.5.0",
