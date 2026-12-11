@@ -26,6 +26,14 @@ const config: Config = {
     // module of `packages/testing` the web's specs use.
     '^@synapsedesk/testing/upload$':
       '<rootDir>/../../packages/testing/src/upload.ts',
+    // The shared packages from source, as every other project resolves them:
+    // their built `dist/` is whatever was last built, so a spec here would test
+    // old code after a source edit with no build in between. The API client
+    // stays on its build: it is generated.
+    '^@synapsedesk/contracts$':
+      '<rootDir>/../../packages/contracts/src/index.ts',
+    '^@synapsedesk/client-logic$':
+      '<rootDir>/../../packages/client-logic/src/index.ts',
     // See src/test/firebase.ts.
     '^firebase/(app|auth)$': '<rootDir>/src/test/firebase.ts',
     // See src/test/next-themes.tsx.

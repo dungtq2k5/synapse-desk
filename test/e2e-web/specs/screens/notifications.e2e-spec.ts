@@ -23,7 +23,12 @@ import {
  * the gateway's frames into the page's own socket.
  */
 
-const NOW = Date.now();
+/**
+ * The moment every fixture time is counted back from, fixed rather than the
+ * run's own: the feed's day headings older than yesterday read a date, and
+ * the page's clock is frozen here too (see "all notifications").
+ */
+const NOW = Date.parse('2026-12-10T15:00:00Z');
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 const DAY = 24 * 60;
 
@@ -279,7 +284,7 @@ const live = (over: object) => ({
   actionUrl: '/tickets/1052',
   groupKey: null,
   groupCount: 1,
-  occurredAt: new Date().toISOString(),
+  occurredAt: new Date(NOW).toISOString(),
   ...over,
 });
 
@@ -287,13 +292,6 @@ const bell = (page: Page) =>
   page.getByRole('button', { name: /^Notifications/ });
 const panel = (page: Page) =>
   page.getByRole('dialog', { name: 'Notifications' });
-/**
- * Day headings older than yesterday read a date, which moves every day. By tag
- * rather than role: an open menu hides the rest of the page from the
- * accessibility tree, and the date with it.
- */
-const datedHeadings = (page: Page) =>
-  page.locator('h2').filter({ hasText: /^\d{1,2} [A-Z][a-z]{2}$/ });
 /** The page's own alert: Next.js's route announcer is an `alert` too. */
 const alert = (page: Page) => page.getByRole('main').getByRole('alert');
 /** Radix's modal menus hide the page and trap focus; axe sees only the hiding. */
@@ -567,6 +565,9 @@ test.describe('where a notification leads', () => {
 
 test.describe('all notifications', () => {
   test.beforeEach(async ({ page }) => {
+    // The page's today is the fixtures' NOW, so the day headings older than
+    // yesterday read the same dates on every run, and the frames show them.
+    await page.clock.setFixedTime(NOW);
     const { maya } = await tenant('bell');
     await signInAs(page, maya);
   });
@@ -578,7 +579,7 @@ test.describe('all notifications', () => {
     ).toBeVisible();
   };
   const shot = (page: Page, name: string, extra: object = {}) =>
-    look(page, name, { mask: [datedHeadings(page)], ...extra });
+    look(page, name, extra);
 
   test('the feed by day, with Load more', async ({ page }) => {
     let first = true;

@@ -22,6 +22,26 @@ describe('titleFrom', () => {
     expect(title.endsWith('word')).toBe(true);
     expect(titleFrom('x'.repeat(300))).toHaveLength(255);
   });
+
+  it('keeps a three-character question as its title', () => {
+    expect(titleFrom('Hi!')).toBe('Hi!');
+  });
+
+  it('keeps a question of exactly 255 characters whole', () => {
+    const question = `${'word '.repeat(50)}abcde`;
+    expect(question).toHaveLength(255);
+    expect(titleFrom(question)).toBe(question);
+  });
+
+  it('cuts after a word that ends exactly at 255, not before it', () => {
+    const words = `${'word '.repeat(50)}abcde`;
+    expect(titleFrom(`${words} more words follow`)).toBe(words);
+  });
+
+  it('cuts a long sentence at the word boundary, never inside a word', () => {
+    const question = `${'word '.repeat(50)}abcdefgh tail`;
+    expect(titleFrom(question)).toBe(`${'word '.repeat(50).trim()}`);
+  });
 });
 
 describe('statusMoves', () => {
@@ -42,6 +62,28 @@ describe('statusMoves', () => {
       ['Close…', 'close', 'ticket.resolve'],
       ['Reopen…', 'reopen', 'ticket.update'],
     ]);
+  });
+
+  it('each target goes through its own route, needs its permission, and names the ticket', () => {
+    const byTarget = new Map<string, ReturnType<typeof statusMoves>[number]>(
+      Object.keys(TICKET_STATUS_TRANSITIONS).flatMap((from) =>
+        statusMoves(
+          from as keyof typeof TICKET_STATUS_TRANSITIONS,
+          TICKET_STATUS_TRANSITIONS,
+        ).map((move) => [`${from}→${move.to}`, move] as const),
+      ),
+    );
+    const at = (key: string) => {
+      const move = byTarget.get(key);
+      if (!move) throw new Error(`no move ${key}`);
+      return [move.route, move.permission, move.title(42).includes('#42')];
+    };
+    expect(at('OPEN→RESOLVED')).toEqual(['resolve', 'ticket.resolve', true]);
+    expect(at('OPEN→CLOSED')).toEqual(['close', 'ticket.resolve', true]);
+    expect(at('OPEN→ESCALATED')).toEqual(['escalate', null, true]);
+    expect(at('OPEN→PENDING_AGENT')).toEqual(['status', 'ticket.update', true]);
+    expect(at('NEW→OPEN')).toEqual(['status', 'ticket.update', true]);
+    expect(at('RESOLVED→OPEN')).toEqual(['reopen', 'ticket.update', true]);
   });
 
   it('every status offers exactly the moves the server allows', () => {

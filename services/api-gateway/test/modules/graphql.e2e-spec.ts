@@ -1865,6 +1865,22 @@ describe('The GraphQL surface (e2e)', () => {
       expect(fx.stubs.document.listDocumentsByIds).toHaveBeenCalledTimes(1);
     });
 
+    it('3a. **a day the calendar lacks is refused at the edge**, naming the field', async () => {
+      const dialed = fx.stubs.ledger.getKnowledgeGaps.mock.calls.length;
+      const response = await agent()
+        .post('/graphql')
+        .send({
+          query: `{ analyticsKnowledgeGaps(from: "2026-02-30", to: "2026-03-09") {
+            emptyRetrievalRate { rate }
+          } }`,
+        });
+
+      expect(JSON.stringify(response.body.errors)).toContain(
+        'from must be a date (YYYY-MM-DD)',
+      );
+      expect(fx.stubs.ledger.getKnowledgeGaps.mock.calls.length).toBe(dialed);
+    });
+
     it('4. **the chart series stay OUT of the schema**', () => {
       // The other half of the rule: `deflection`, `volume`, `satisfaction`,
       // `response-times` and `ai-usage` are buckets and numbers with no entity

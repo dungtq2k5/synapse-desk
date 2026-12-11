@@ -37,8 +37,9 @@ from importlib.metadata import distributions
 
 SERVICE_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
-#: Modules that are ours, so no distribution owns them.
-FIRST_PARTY = {"rag_service", "tests"}
+#: Modules that are ours, so no distribution owns them. `eval` is the eval
+#: scripts' shared helpers (`eval/paths.py`), imported by the scripts and tests.
+FIRST_PARTY = {"rag_service", "tests", "eval"}
 
 #: Never scanned. `generated/` is protoc output, rewritten on every
 #: `npm run proto:generate`, and its imports are the protobuf runtime's problem.

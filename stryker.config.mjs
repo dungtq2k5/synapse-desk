@@ -1,0 +1,132 @@
+/**
+ * StrykerJS mutation testing for ONE package's Jest suite, named by
+ * `MUTATION_PACKAGE` (the `mutation:<package>` scripts set it).
+ *
+ * Stryker runs from the repository root because the package's Jest config
+ * reaches up to `jest.config.base.ts` and `packages/testing`; `ignorePatterns`
+ * copies only what the suite reads into the sandbox. The sandbox lives outside
+ * the checkout, in `~/.cache/synapsedesk-stryker`, so Syncthing never sees the
+ * copies. Reports, and the incremental file, go to `reports/mutation/<package>/`.
+ *
+ * @example MUTATION_PACKAGE=contracts npx stryker run
+ */
+
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+/**
+ * Each package: what its suite reads outside its own directory (the sandbox
+ * allowlist), what it does not mutate beyond specs and barrels, with the
+ * reason beside it, and its floor, the score under which a run fails (Stryker's
+ * `thresholds.break`). A floor sits just under the last measured score and
+ * only ever goes up.
+ */
+const PACKAGES = {
+  contracts: { reads: [], floor: 85 },
+  // Its password-rules spec reads the gateway's published schema.
+  'client-logic': {
+    reads: ['/docs/reference/openapi.json'],
+    skip: [
+      // A table of footer copy with no logic: every mutant is a copy change.
+      // Each sentence is asserted where it is rendered, in the web's
+      // ticket-view spec.
+      'answer-footer.ts',
+    ],
+    floor: 80,
+  },
+  core: { reads: [], floor: 90 },
+  // Its source imports `@synapsedesk/core`, which its suite maps to source.
+  'nest-common': {
+    reads: ['/packages/core/src'],
+    // Each works only against live infrastructure, so a unit row would mock
+    // the thing it tests; the e2e beside it is what exercises it.
+    skip: [
+      // A pull-consumer loop on live JetStream: ticket's audit-consumer and
+      // notification's jetstream-bootstrap e2e.
+      'jetstream/jetstream-consumer.ts',
+      // Creates and updates streams on live NATS: the same two e2e.
+      'jetstream/jetstream-bootstrap.ts',
+      // Nest module wiring over a NATS connection: every service's boot.
+      'jetstream/jetstream.module.ts',
+      // Discovery and BullMQ close on destroy: ticket's lifecycle e2e, a real
+      // shutdown.
+      'shutdown/shutdown.module.ts',
+      // Boots an app context and runs the schema step: `db:apply` in every
+      // e2e setup.
+      'utils/schema-apply.ts',
+      // BullMQ repeatable jobs on Redis: the auth, ingestion and ticket
+      // scheduler e2e.
+      'scheduler/scheduler.registrar.ts',
+      // A Redis generation store and a JetStream publish around contracts'
+      // unit-tested evaluateLimitAlert: ingestion's limit-alert-redis e2e
+      // fails when its alert condition is flipped (checked by hand).
+      'utils/limit-alert-publisher.ts',
+    ],
+    // 83.5% at its first full run; what survives is mostly the database and
+    // gRPC health probes, which only a service e2e exercises.
+    floor: 80,
+  },
+};
+
+const name = process.env.MUTATION_PACKAGE;
+if (!(name in PACKAGES)) {
+  throw new Error(
+    `MUTATION_PACKAGE must be one of ${Object.keys(PACKAGES).join(', ')}, not "${name}"`,
+  );
+}
+const reports = `reports/mutation/${name}`;
+const keep = [
+  '/package.json',
+  '/tsconfig.json',
+  '/jest.config.base.ts',
+  '/jest.vm-modules.ts',
+  '/packages/testing/src',
+  `/packages/${name}`,
+  // Every package's own suite maps `@synapsedesk/contracts` to its source.
+  '/packages/contracts/src',
+  ...PACKAGES[name].reads,
+];
+
+/** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
+export default {
+  testRunner: 'jest',
+  jest: {
+    projectType: 'custom',
+    configFile: `packages/${name}/jest.config.ts`,
+  },
+  // `jest.vm-modules.ts` refuses to start Jest without it.
+  testRunnerNodeArgs: ['--experimental-vm-modules'],
+  coverageAnalysis: 'perTest',
+  // A fresh worker every 50 mutants. With perTest coverage the Jest runner
+  // keeps each test file's realm alive after it finishes (stryker-js#6253), so
+  // one worker grew past 4 GB over a run; restarting it bounds that growth
+  // (at 100, two workers still reached 2 GB each).
+  maxTestRunnerReuse: 50,
+  concurrency: 2,
+  mutate: [
+    `packages/${name}/src/**/*.ts`,
+    `!packages/${name}/src/**/*.spec.ts`,
+    `!packages/${name}/src/**/index.ts`,
+    ...(PACKAGES[name].skip ?? []).map(
+      (file) => `!packages/${name}/src/${file}`,
+    ),
+  ],
+  // Everything is ignored, then the paths in `keep` are let back in (Stryker
+  // re-includes their parent directories by itself).
+  ignorePatterns: [
+    '/*',
+    '/packages/*',
+    '/packages/testing/*',
+    '/docs/*',
+    '/docs/reference/*',
+    ...keep.map((path) => `!${path}`),
+    'dist',
+  ],
+  tempDirName: join(homedir(), '.cache', 'synapsedesk-stryker'),
+  incremental: true,
+  incrementalFile: `${reports}/incremental.json`,
+  thresholds: { break: PACKAGES[name].floor },
+  reporters: ['html', 'json', 'clear-text', 'progress'],
+  htmlReporter: { fileName: `${reports}/index.html` },
+  jsonReporter: { fileName: `${reports}/mutation.json` },
+};

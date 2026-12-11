@@ -13,9 +13,10 @@ import { IsFutureDate } from '../../common/decorators/is-future-date.decorator';
 /**
  * A table of inputs and answers for the validators the gateway's DTOs use.
  *
- * `InboundEmailDto` checks `from` with `@IsEmail()` and `receivedAt` with
- * `@IsISO8601({ strict: true })`, and the other columns are the password, phone,
- * numeric-code and lock-date rules. Their answers come from `validator.js` and
+ * `InboundEmailDto` checks `from` with `@PublishedEmail()` (`@IsEmail()` plus
+ * `isPlainAddress`) and `receivedAt` with `@IsISO8601({ strict: true })`, and
+ * the other columns are the password, phone, numeric-code and lock-date rules.
+ * Their answers come from `validator.js` and
  * `libphonenumber`, so a dependency upgrade that changes what a field accepts is
  * a red row here rather than a silent change at the door.
  *

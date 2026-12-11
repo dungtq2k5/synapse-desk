@@ -935,6 +935,19 @@ Applies to documentation as much as to tests: `docs/reference/flows/` carries th
 
 ---
 
+### 13.10 Mutation testing — do the rows notice a changed line
+
+`npm run mutation:<package>` (StrykerJS, `stryker.config.mjs`) runs one package's own Jest suite against every small edit of its source and lists the edits no row noticed. It covers `contracts`, `client-logic`, `core` and `nest-common`; the weekly `mutation.yml` workflow runs each in full and fails one under its floor.
+
+1. **Read a survivor before writing a row for it.** It is one of: a weak or missing test; an equivalent edit nothing can observe; noise (a log sentence, UI copy, unit arithmetic); dead code; a real bug; or code another suite asserts. Only the first gets a row here. Dead code is deleted, and a bug is fixed in its own commit with a row that fails without the fix.
+2. **A row asserts behavior a caller can see.** Never write a row whose only purpose is to restate a constant so a mutant dies; leave it a survivor.
+3. **If writing the row shows the code is wrong at that edge, stop.** Do not assert the wrong behavior to raise the score.
+4. **What is left out of `mutate` carries its reason in the config**, and for code only a service e2e exercises, the name of that suite, checked by flipping a condition by hand and watching the suite fail. No `Stryker disable` comments in source.
+5. **A floor sits just under the last measured score and only goes up.**
+6. **It is a heavy run**: nothing else running, and available memory checked first. Use `--force` after spec files are added or moved, and clear `reports/mutation/<package>/incremental.json` when `mutate` changes; the incremental result is wrong in both cases.
+
+Mutation testing does not replace sabotage. Guards, e2e rows and screen baselines are still proven by breaking the thing they protect by hand and restoring it by hash.
+
 ## 14. Definition of Done (pre-PR checklist)
 
 ### 14.0 Run the machine checks first

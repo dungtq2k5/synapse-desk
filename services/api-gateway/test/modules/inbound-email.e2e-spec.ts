@@ -273,6 +273,21 @@ describe('The inbound email webhook (e2e)', () => {
       expect(grpcCalls()).toEqual([]);
     });
 
+    it('**a quoted local part naming another domain is 200 `invalid_payload`, and provisions nobody**', async () => {
+      // An evil.example mailbox that a domain split read as the tenant's own
+      // allowed domain: no sender lookup, no user, no ticket.
+      const { body, headers } = deliver(
+        plainEmail({ from: '"x@acme.test@"@evil.example' }),
+      );
+
+      const response = await post(body, headers).expect(200);
+
+      expect(response.body.data.outcome).toBe(
+        ResendWebhookOutcome.INVALID_PAYLOAD,
+      );
+      expect(grpcCalls()).toEqual([]);
+    });
+
     it('**a Message-ID longer than its column is refused here, not by Postgres**', async () => {
       // `inbound_emails.message_id` is `VarChar(255)` and half of a unique
       // index. A longer value would pass the endpoint and fail the INSERT with

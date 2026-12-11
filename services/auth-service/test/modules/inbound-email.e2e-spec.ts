@@ -207,6 +207,22 @@ describe('Inbound email resolution (e2e)', () => {
       ).toBe(0);
     });
 
+    it('4b. **a quoted local part naming the allowed domain creates no user**', async () => {
+      // An evil.example mailbox that a first-`@` split read as acme.test.
+      const tenant = await seedTenantWithUser(fx.prisma, {
+        organization: { allowedEmailDomains: ['acme.test'] },
+      });
+      const email = '"x@acme.test@"@evil.example';
+
+      const resolved = await users.resolveInboundSender({
+        organizationId: tenant.org.id,
+        email,
+      });
+
+      expect(resolved).toEqual({ created: false });
+      expect(await fx.prisma.user.count({ where: { email } })).toBe(0);
+    });
+
     it('5. **and it creates no ORGANIZATION either**', async () => {
       // The runtime half of the static guard. Self-signup's no-match branch
       // creates a tenant and an Org Admin; this path must not, and counting

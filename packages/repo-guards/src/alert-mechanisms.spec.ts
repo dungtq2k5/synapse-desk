@@ -1,10 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  LIMIT_ALERT_DIMENSIONS,
-  limitThresholdEventId,
-} from '@synapsedesk/contracts';
-import { quotaThresholdEventId } from '@synapsedesk/contracts';
+import { LIMIT_ALERT_DIMENSIONS } from '@synapsedesk/contracts';
 
 /**
  * Two alert mechanisms, and the properties that keep them apart.
@@ -16,37 +12,6 @@ import { quotaThresholdEventId } from '@synapsedesk/contracts';
  */
 describe('The two alert mechanisms', () => {
   const REPO = join(__dirname, '../../..');
-
-  it('3. **The AI budget still deduplicates by CYCLE, untouched**', () => {
-    // Behavior, not a source check: the budget's id must change when the
-    // cycle rolls and must not otherwise. Routing it through the level alarm
-    // would give it a generation that only moves on recovery — and a budget
-    // never "recovers", it resets.
-    const january = new Date('2026-01-01T00:00:00.000Z');
-    const february = new Date('2026-02-01T00:00:00.000Z');
-
-    expect(quotaThresholdEventId('org-1', january, 80)).toBe(
-      quotaThresholdEventId('org-1', january, 80),
-    );
-    expect(quotaThresholdEventId('org-1', january, 80)).not.toBe(
-      quotaThresholdEventId('org-1', february, 80),
-    );
-    // And it carries no generation — the two id shapes are distinguishable on
-    // sight, which is what stops a reader assuming one mechanism.
-    expect(quotaThresholdEventId('org-1', january, 80)).not.toContain('limit:');
-  });
-
-  it('**…and the two id shapes never collide**', () => {
-    // They land in one column, `notifications.event_id`, under one unique
-    // index. A shared shape would let a budget alert suppress a storage alert.
-    const ids = new Set([
-      quotaThresholdEventId('org-1', new Date('2026-01-01T00:00:00.000Z'), 80),
-      limitThresholdEventId('org-1', 'storage', 80, 0),
-      limitThresholdEventId('org-1', 'seats', 80, 0),
-    ]);
-
-    expect(ids.size).toBe(3);
-  });
 
   it('6. **Every dimension derives its id through ONE function**', () => {
     // The durable guard is a PARTIAL index — `WHERE event_id IS NOT NULL` — so

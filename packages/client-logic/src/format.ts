@@ -109,8 +109,12 @@ export function logTime(
  */
 export function fileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  if (bytes < 1024 ** 3) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  // Each unit is chosen by the number it would SHOW: a size that rounds to
+  // 1024 of one unit reads as 1 of the next, never "1024 KB".
+  const kb = Math.round(bytes / 1024);
+  if (kb < 1024) return `${kb} KB`;
+  const mb = (bytes / 1024 ** 2).toFixed(1);
+  if (Number(mb) < 1024) return `${mb} MB`;
   return `${Number((bytes / 1024 ** 3).toFixed(1))} GB`;
 }
 

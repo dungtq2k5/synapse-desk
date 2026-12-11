@@ -67,6 +67,8 @@ SERVICE_ROOT = EVAL_DIR.parent
 
 sys.path.insert(0, str(SERVICE_ROOT))
 
+from eval.paths import inside_working_directory  # noqa: E402
+
 load_dotenv(SERVICE_ROOT / ".env")
 
 from rag_service.config import load_config  # noqa: E402
@@ -617,7 +619,7 @@ async def main() -> int:  # NOSONAR
     parser = argparse.ArgumentParser(description="Run the RAG eval golden set.")
     parser.add_argument(
         "--baseline",
-        type=Path,
+        type=inside_working_directory,
         default=EVAL_DIR / "baseline.json",
         help="Previous run to diff against.",
     )

@@ -9,6 +9,7 @@ import {
   limitThresholdEventId,
 } from './limit-alerts.config';
 import { PLAN_LIMIT_DIMENSIONS } from './billing.config';
+import { quotaThresholdEventId } from './ai-pricing.config';
 
 /**
  * The hysteresis rule, which is the whole of this phase's real decision.
@@ -89,6 +90,39 @@ describe('The level alarm', () => {
     expect(recovered.state.generation).toBe(1);
     expect(recovered.state.level).toBe(0);
     expect(evaluateLimitAlert(80, recovered.state).alerts).toEqual([80]);
+  });
+
+  it('4b. A partial recovery re-arms only the threshold it fell clear of', () => {
+    // From 100% down to 89%: clear of 100 (by the band), still inside the band
+    // of 95 and 80. One new generation; 95 and 80 stay raised, so climbing back
+    // alerts for 100 alone.
+    const full = evaluateLimitAlert(100, INITIAL_LIMIT_ALERT_STATE);
+    const dipped = evaluateLimitAlert(89, full.state);
+
+    expect(dipped).toEqual({ alerts: [], state: { level: 95, generation: 1 } });
+    expect(evaluateLimitAlert(100, dipped.state).alerts).toEqual([100]);
+  });
+
+  it('4b2. A partial recovery counts AT the band edge, as a full one does', () => {
+    // 100 clears at exactly 100 - band (90), not only below it: the reading of
+    // 90 re-arms 100 while 95 and 80 stay raised.
+    const full = evaluateLimitAlert(100, INITIAL_LIMIT_ALERT_STATE);
+    const atEdge = evaluateLimitAlert(
+      100 - LIMIT_ALERT_HYSTERESIS_BAND,
+      full.state,
+    );
+
+    expect(atEdge).toEqual({ alerts: [], state: { level: 95, generation: 1 } });
+  });
+
+  it("4c. Keeps each tenant's and each dimension's state apart", () => {
+    const keys = new Set([
+      limitAlertStateKey('org-1', 'seats'),
+      limitAlertStateKey('org-1', 'storage'),
+      limitAlertStateKey('org-2', 'seats'),
+    ]);
+
+    expect(keys.size).toBe(3);
   });
 
   it('5. **Every dimension derives its id the same way**', () => {
@@ -192,5 +226,19 @@ describe('The level alarm', () => {
     expect([...LIMIT_ALERT_DIMENSIONS].sort()).toEqual(
       [...PLAN_LIMIT_DIMENSIONS].sort(),
     );
+  });
+});
+
+describe('The two alert mechanisms', () => {
+  it('**…and the two id shapes never collide**', () => {
+    // They land in one column, `notifications.event_id`, under one unique
+    // index. A shared shape would let a budget alert suppress a storage alert.
+    const ids = new Set([
+      quotaThresholdEventId('org-1', new Date('2026-01-01T00:00:00.000Z'), 80),
+      limitThresholdEventId('org-1', 'storage', 80, 0),
+      limitThresholdEventId('org-1', 'seats', 80, 0),
+    ]);
+
+    expect(ids.size).toBe(3);
   });
 });

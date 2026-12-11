@@ -1,4 +1,11 @@
-import { dayHeading, newer, notificationHref } from './notifications';
+import { NOTIFICATION_TYPE_VALUES } from '@synapsedesk/contracts';
+import {
+  dayHeading,
+  newer,
+  notificationHref,
+  priorityLabel,
+  typesFor,
+} from './notifications';
 
 describe('notificationHref', () => {
   it.each([
@@ -11,6 +18,10 @@ describe('notificationHref', () => {
     ['/\\evil.example', null],
     ['https://evil.example/tickets/1', null],
     ['javascript:alert(1)', null],
+    ['/tickets/1042/edit', '/tickets/1042/edit'],
+    ['/tickets/1042?tab=x', '/tickets/1042?tab=x'],
+    ['/help/tickets/5', '/help/tickets/5'],
+    ['/a//b', '/a//b'],
   ])('%j → %j', (actionUrl, href) => {
     expect(notificationHref(actionUrl)).toBe(href);
   });
@@ -36,5 +47,29 @@ describe('newer', () => {
     ['2026-10-24T10:00:00.000002Z', '2026-10-24T10:00:00.000002Z', false],
   ])('newer(%s, %s) is %s', (held, incoming, expected) => {
     expect(newer(held, incoming)).toBe(expected);
+  });
+});
+
+describe('typesFor', () => {
+  it('a person hears about the ticket types only; an administrator about every type, in order', () => {
+    const everyone = typesFor(false);
+    expect(everyone.length).toBeGreaterThan(0);
+    expect(everyone.every((type) => type.startsWith('ticket.'))).toBe(true);
+    expect(everyone).toEqual(
+      NOTIFICATION_TYPE_VALUES.filter((type) => type.startsWith('ticket.')),
+    );
+    expect(typesFor(true)).toEqual(NOTIFICATION_TYPE_VALUES);
+  });
+});
+
+describe('priorityLabel', () => {
+  it('names a critical and a high priority, differently, and nothing below', () => {
+    const critical = priorityLabel('CRITICAL');
+    const high = priorityLabel('HIGH');
+    expect(critical).toBeTruthy();
+    expect(high).toBeTruthy();
+    expect(critical).not.toBe(high);
+    expect(priorityLabel('NORMAL')).toBeNull();
+    expect(priorityLabel('LOW')).toBeNull();
   });
 });

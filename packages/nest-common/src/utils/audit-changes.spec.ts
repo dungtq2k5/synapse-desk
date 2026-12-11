@@ -28,6 +28,19 @@ describe('auditChanges', () => {
     expect(() => JSON.stringify(changes)).not.toThrow();
   });
 
+  it('records a Date as its ISO string, and a list item by item', () => {
+    const changes = auditChanges(
+      { trialEndsAt: new Date('2026-04-01T00:00:00.000Z'), limits: [1n, 2n] },
+      { trialEndsAt: null, limits: [] },
+      { trialEndsAt: new Date('2026-04-01T00:00:00.000Z'), limits: [1n, 2n] },
+    );
+
+    expect(changes).toEqual({
+      before: { trialEndsAt: null, limits: [] },
+      after: { trialEndsAt: '2026-04-01T00:00:00.000Z', limits: [1, 2] },
+    });
+  });
+
   it('names a personal field that changed, without its value', () => {
     const changes = auditChanges(
       { fullName: 'Ada L', dob: new Date('1990-01-02'), gender: 'FEMALE' },

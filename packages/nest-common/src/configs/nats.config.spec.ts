@@ -71,6 +71,14 @@ describe('assertDurableStore', () => {
     );
   });
 
+  it('3a. reads a `jetstream` block with no `config` as no JetStream, not a TypeError', async () => {
+    global.fetch = varz({ jetstream: {} });
+
+    await expect(assertDurableStore('http://nats:8222')).rejects.toThrow(
+      /reports no JetStream config/,
+    );
+  });
+
   it('4. refuses when the monitoring port cannot be read', async () => {
     // Not "assume it is fine": an unreadable broker is an unverified one, and
     // the whole point is to not start against an unverified store.

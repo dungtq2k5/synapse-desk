@@ -967,7 +967,8 @@ export class InboundEmailService implements OnModuleInit {
       .getOrThrow<string>('EMAIL_SENDER')
       .toLowerCase();
 
-    return extractEmailAddress(from) === extractEmailAddress(sender);
+    const address = extractEmailAddress(from);
+    return address !== null && address === extractEmailAddress(sender);
   }
 
   /** `Auto-Submitted` / `Precedence` — the headers a machine sets. */

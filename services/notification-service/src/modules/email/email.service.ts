@@ -88,7 +88,8 @@ export class EmailService implements OnModuleInit {
       supportEmail: this.configService.getOrThrow<string>('SUPPORT_EMAIL'),
     };
 
-    const domain = extractEmailDomain(extractEmailAddress(this.sender));
+    const address = extractEmailAddress(this.sender);
+    const domain = address === null ? null : extractEmailDomain(address);
     if (!domain) {
       throw new Error(
         `EMAIL_SENDER has no domain to build a Message-ID from: ${this.sender}`,

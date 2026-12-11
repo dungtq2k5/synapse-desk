@@ -48,6 +48,9 @@ describe('storageClientError', () => {
     ).toMatchObject({
       code: 5,
     });
+    expect(
+      storageClientError({ code: 3, details: 'bad path' }).getError(),
+    ).toMatchObject({ code: 3 });
     expect(storageClientError({ code: 13 }).getError()).toMatchObject({
       code: 14,
     });

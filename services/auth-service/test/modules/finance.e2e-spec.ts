@@ -337,6 +337,14 @@ describe('Finance (e2e)', () => {
         status.INVALID_ARGUMENT,
       );
 
+      // A day the calendar lacks is refused, not read as 2 March.
+      for (const range of [
+        { from: '2026-02-30', to: '2026-03-31' },
+        { from: '2026-03-01', to: '2026-04-31' },
+      ]) {
+        await expectRpc(finance.listEvents(range), status.INVALID_ARGUMENT);
+      }
+
       // **No `expect(MAX_FINANCE_RANGE_DAYS).toBe(366)` here.** That asserts a
       // constant equals its own literal: the only edit that reddens it is
       // changing the constant, and the repair is to change the number to match.

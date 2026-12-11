@@ -117,6 +117,7 @@ deploy
 /test
 # Local and CI output, all gitignored.
 ci-artifacts
+reports
 coverage-e2e
 pytest.xml
 **/.swc

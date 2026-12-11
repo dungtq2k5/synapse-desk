@@ -1,4 +1,8 @@
-import { ShutdownCoordinator } from './shutdown.coordinator';
+import {
+  DRAINING_SERVER_OPTIONS,
+  draining,
+  ShutdownCoordinator,
+} from './shutdown.coordinator';
 
 describe('ShutdownCoordinator', () => {
   it('runs the phases in their order, whatever order they were registered in', async () => {
@@ -76,5 +80,36 @@ describe('ShutdownCoordinator', () => {
     await coordinator.run();
 
     expect(runs).toBe(1);
+  });
+});
+
+describe('a zero grace period', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('**closes the servers at once, setting no timer**', async () => {
+    jest.useFakeTimers();
+    const coordinator = new ShutdownCoordinator(0);
+    coordinator.register('readiness', 'ready', () => undefined);
+    coordinator.register('accepting', 'grpc', () => undefined);
+
+    // With fake timers, any wait would hang here until advanced.
+    await coordinator.run();
+
+    expect(jest.getTimerCount()).toBe(0);
+    expect(coordinator.completed).toEqual([
+      'readiness:ready',
+      'accepting:grpc',
+    ]);
+  });
+});
+
+describe('draining', () => {
+  it('adds the graceful-shutdown options to a transport, keeping its own', () => {
+    expect(
+      draining({ transport: 'nats', options: { servers: ['nats://x'] } }),
+    ).toEqual({
+      transport: 'nats',
+      options: { servers: ['nats://x'], ...DRAINING_SERVER_OPTIONS },
+    });
   });
 });

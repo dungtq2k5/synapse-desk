@@ -1,4 +1,9 @@
-import { SCHEDULED_JOBS, SCHEDULER_QUEUE } from './scheduler.config';
+import {
+  jobsOwnedBy,
+  SCHEDULED_JOBS,
+  SCHEDULER_QUEUE,
+  type SchedulerService,
+} from './scheduler.config';
 
 /**
  * The queue names are per service — the cheap guard from the shared-queue bug.
@@ -71,5 +76,17 @@ describe('SCHEDULER_QUEUE', () => {
         [],
       );
     }
+  });
+});
+
+describe('jobsOwnedBy', () => {
+  it('hands every scheduled job to exactly one service', () => {
+    // A job no registrar walks never runs; one two registrars walk runs twice.
+    const owned = (Object.keys(SCHEDULER_QUEUE) as SchedulerService[]).flatMap(
+      (service) => jobsOwnedBy(service),
+    );
+
+    expect(owned).toHaveLength(Object.values(SCHEDULED_JOBS).length);
+    expect(new Set(owned)).toEqual(new Set(Object.values(SCHEDULED_JOBS)));
   });
 });

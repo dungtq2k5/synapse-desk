@@ -4,12 +4,15 @@ import {
   AtCapAction,
   assertPricingTableCovers,
   estimateCostMicros,
+  LOCAL_ENERGY_PRICE_MICROS_PER_KWH,
+  LOCAL_MODEL_CPU,
   MODEL_PRICING,
   pricingFor,
   QUOTA_ALERT_THRESHOLDS,
   quotaCounterKey,
   quotaThresholdEventId,
 } from './ai-pricing.config';
+import { AI_MODELS, type AiModel } from './ai-models.config';
 import {
   EMBEDDING_MODEL,
   GENERATION_MODEL_BY_TIER,
@@ -27,6 +30,30 @@ import {
  *     implementation in Python and the two must agree byte for byte.
  */
 describe('the model pricing table (unit)', () => {
+  it('prices each local model by the energy its CPU burns, as the formula says', () => {
+    const micros = (tokensPerSecond: number): number =>
+      Math.ceil(
+        (((LOCAL_MODEL_CPU.watts / 1000) * (1_000_000 / tokensPerSecond)) /
+          3600) *
+          LOCAL_ENERGY_PRICE_MICROS_PER_KWH,
+      );
+    const speeds: Partial<
+      Record<AiModel, { prompt: number; completion?: number }>
+    > = LOCAL_MODEL_CPU.tokensPerSecond;
+    let local = 0;
+    for (const model of AI_MODELS) {
+      const speed = speeds[model];
+      if (!speed) continue;
+      local += 1;
+      expect(MODEL_PRICING[model]).toEqual({
+        promptMicrosPerMillion: micros(speed.prompt),
+        completionMicrosPerMillion:
+          speed.completion === undefined ? 0 : micros(speed.completion),
+      });
+    }
+    expect(local).toBe(3);
+  });
+
   it('fails at STARTUP for an unpriced model', () => {
     // Not at first use, when it would meter as free and report a tenant
     // comfortably under budget while they spent freely.
@@ -116,6 +143,22 @@ describe('the model pricing table (unit)', () => {
     // One token at 100,000 micros/million is 0.1 micros — which must not floor
     // to zero, or a million single-token calls would be free.
     expect(estimateCostMicros(GENERATION_MODEL_BY_TIER.FAST, 1, 0)).toBe(1n);
+  });
+
+  it('charges exactly the per-million rates for a million tokens each way', () => {
+    const model = GENERATION_MODEL_BY_TIER.QUALITY;
+    const { promptMicrosPerMillion, completionMicrosPerMillion } =
+      pricingFor(model);
+
+    expect(estimateCostMicros(model, 1_000_000, 0)).toBe(
+      BigInt(promptMicrosPerMillion),
+    );
+    expect(estimateCostMicros(model, 0, 1_000_000)).toBe(
+      BigInt(completionMicrosPerMillion),
+    );
+    expect(estimateCostMicros(model, 2_000_000, 3_000_000)).toBe(
+      BigInt(2 * promptMicrosPerMillion + 3 * completionMicrosPerMillion),
+    );
   });
 
   it('charges nothing for a zero-token call', () => {
@@ -255,5 +298,26 @@ describe('the at-cap policy table (unit)', () => {
     expect(AT_CAP_POLICY[AiSurface.KNOWLEDGE_ASK].action).toBe(
       AtCapAction.REFUSE,
     );
+  });
+});
+
+describe('The two alert mechanisms', () => {
+  it('3. **The AI budget still deduplicates by CYCLE, untouched**', () => {
+    // Behavior, not a source check: the budget's id must change when the
+    // cycle rolls and must not otherwise. Routing it through the level alarm
+    // would give it a generation that only moves on recovery — and a budget
+    // never "recovers", it resets.
+    const january = new Date('2026-01-01T00:00:00.000Z');
+    const february = new Date('2026-02-01T00:00:00.000Z');
+
+    expect(quotaThresholdEventId('org-1', january, 80)).toBe(
+      quotaThresholdEventId('org-1', january, 80),
+    );
+    expect(quotaThresholdEventId('org-1', january, 80)).not.toBe(
+      quotaThresholdEventId('org-1', february, 80),
+    );
+    // And it carries no generation — the two id shapes are distinguishable on
+    // sight, which is what stops a reader assuming one mechanism.
+    expect(quotaThresholdEventId('org-1', january, 80)).not.toContain('limit:');
   });
 });

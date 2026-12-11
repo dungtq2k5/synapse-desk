@@ -30,17 +30,18 @@ import {
   toSearchFilter,
 } from '@synapsedesk/grpc-proto';
 import {
+  asMember,
   AuditAction,
   AuditResourceType,
   EmailTemplateName,
   INVITATION_SORTABLE_FIELDS,
   InvitationStatus,
+  isPlainAddress,
   OrgStatus,
   RequestOrigin,
-  WEB_ROUTES,
-  systemContext,
   RESTRICTING_ORG_STATUSES,
-  asMember,
+  systemContext,
+  WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import {
   isUniqueConstraintViolation,
@@ -338,7 +339,7 @@ export class InvitationsService {
       );
 
       let reason: string | undefined;
-      if (!isEmail(email)) {
+      if (!isEmail(email) || !isPlainAddress(email)) {
         reason = 'Not a valid email address';
       } else if (seen.has(email)) {
         reason = 'Duplicated within this batch';

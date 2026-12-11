@@ -213,6 +213,10 @@ describe('JetStream retry constants (unit)', () => {
       expect(captures('notification.email.send', 'notification.created')).toBe(
         false,
       );
+      // A wildcard is a prefix up to its dot; an exact pattern is exact.
+      expect(captures('notification.>', 'notify.created')).toBe(false);
+      expect(captures('notification.>', 'notification')).toBe(false);
+      expect(captures('audit.record', 'audit.records')).toBe(false);
     });
 
     it('no stream declares `*`, which `captures` cannot match', () => {

@@ -63,6 +63,9 @@ describe('EMAIL', () => {
     ['maya@acme..test', false],
     ['maya@acme.test.', false],
     ['maya@.acme.test', false],
+    ['a b@acme.test', false],
+    // A quoted local part: the server refuses it, so the field does too.
+    ['"maya"@acme.test', false],
   ])('%s: %s', (address, valid) => {
     expect(EMAIL.test(address)).toBe(valid);
   });
@@ -110,6 +113,11 @@ describe('deviceName', () => {
         'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1',
       ),
     ).toBe('Safari on iOS');
+    expect(
+      deviceName(
+        'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+      ),
+    ).toBe('Firefox on Linux');
     expect(deviceName('curl/8')).toBe('Browser');
   });
 

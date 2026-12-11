@@ -1,16 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  IsEmail,
-  IsNotEmpty,
-  IsString,
-  IsUUID,
-  MaxLength,
-} from 'class-validator';
+import { IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
 import { MAX_DEVICE_NAME_LENGTH } from '../../../../common/config/dto.config';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
+import { PublishedEmail } from '../../../../common/decorators/published-validators.decorator';
 
 export class LoginDto {
-  @IsEmail()
+  @PublishedEmail()
   readonly email!: string;
 
   @IsNotEmpty()

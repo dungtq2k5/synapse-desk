@@ -4,7 +4,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
-  IsEmail,
   IsIn,
   IsInt,
   IsObject,
@@ -33,6 +32,7 @@ import {
 import { IsPresentButNullable } from '../../../../common/decorators/is-nullable.decorator';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
 import {
+  PublishedEmail,
   PublishedISO8601,
   PublishedMatches,
 } from '../../../../common/decorators/published-validators.decorator';
@@ -135,7 +135,7 @@ export class InboundEmailDto {
    * domain decides whether an account may be provisioned, and a
    * malformed value would make that check meaningless rather than merely ugly.
    */
-  @IsEmail()
+  @PublishedEmail()
   @MaxLength(MAX_EMAIL_ADDRESS_LENGTH)
   readonly from!: string;
 

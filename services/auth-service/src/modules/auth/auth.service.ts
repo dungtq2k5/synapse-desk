@@ -29,16 +29,17 @@ import {
   AuditAction,
   AuditResourceType,
   EmailTemplateName,
+  FREE_TIER_ORGANIZATION_GRANTS,
+  isPlainAddress,
+  JWT_ALGORITHM,
   JwtPayload,
+  MAX_REMEMBERED_ACCOUNTS_PER_BROWSER,
   OrgStatus,
   RequestOrigin,
   SystemRoleName,
   TenantSelectionJwtPayload,
   TwoFactorJwtPayload,
   WEB_ROUTES,
-  FREE_TIER_ORGANIZATION_GRANTS,
-  MAX_REMEMBERED_ACCOUNTS_PER_BROWSER,
-  JWT_ALGORITHM,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -257,7 +258,12 @@ export class AuthService {
     // The conflict check has MOVED into the transaction below. It cannot run
     // here any more: "is this address taken?" is only answerable once the
     // tenant is known, and the tenant is resolved inside that transaction.
-    const emailDomain = extractEmailDomain(email);
+    // The address decides the tenant a sign-up joins, so it is held to the
+    // plain shape here too, not only at the gateway: a quoted local part can
+    // carry an `@` that makes another company's domain appear to be its own.
+    const emailDomain = isPlainAddress(email)
+      ? extractEmailDomain(email)
+      : null;
     if (!emailDomain) {
       throw new RpcException({
         code: status.INVALID_ARGUMENT,
@@ -932,7 +938,11 @@ export class AuthService {
     device: RequestOrigin,
   ): Promise<LoginResponse> {
     const identity = await this.firebase.verifyGoogleIdToken(request.idToken);
-    const emailDomain = extractEmailDomain(identity.email);
+    // Held to the plain shape for the same reason as `register`: this path
+    // never passes through the gateway's DTOs.
+    const emailDomain = isPlainAddress(identity.email)
+      ? extractEmailDomain(identity.email)
+      : null;
     if (!emailDomain) {
       throw new RpcException({
         code: status.INVALID_ARGUMENT,

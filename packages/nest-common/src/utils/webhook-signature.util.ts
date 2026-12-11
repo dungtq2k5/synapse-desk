@@ -1,11 +1,8 @@
 /**
- * Constant-time comparison and HMAC verification for webhook signatures.
+ * Constant-time comparison for signatures and digests.
  *
- * **Here rather than in a service, because the gateway needs it too.**
- * `safeCompareHex` lived only in `services/auth-service/src/common/utils/crypto.ts`,
- * which is where Stripe's signature is checked; the inbound-email route
- * verifies at the EDGE, and a gateway cannot import a service's private
- * utility.
+ * **Here rather than in a service**, so every service that checks a digest
+ * uses the one implementation a shared package can give it.
  *
  * **The alternative was writing a second one**, and that is the failure this
  * placement exists to avoid: a re-implemented constant-time compare is
@@ -13,7 +10,7 @@
  * or `Buffer.compare` on unequal lengths — is the wrong one and looks right.
  */
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 
 /**
  * Constant-time comparison of two hex digests.
@@ -32,29 +29,4 @@ export function safeCompareHex(a: string, b: string): boolean {
   if (left.length !== right.length || left.length === 0) return false;
 
   return timingSafeEqual(left, right);
-}
-
-/**
- * Verifies an HMAC-SHA256 signature over the EXACT bytes received.
- *
- * **`payload` must be the raw body, never a re-serialized object**
- * and the trap is worth restating at the one place both webhooks reach.
- * A JSON parser deserializes and re-serializes: different key order, different
- * whitespace, a different digest, and verification fails for every request
- * forever while passing every local test that builds the body itself.
- *
- * Returns `false` for a malformed signature rather than throwing. A caller
- * answering 401 wants a boolean; an exception here would surface as a 500,
- * which tells the sender to retry a request that can never succeed.
- */
-export function verifyHmacSignature(
-  payload: Buffer,
-  signature: string,
-  secret: string,
-): boolean {
-  if (!signature || !secret) return false;
-
-  const expected = createHmac('sha256', secret).update(payload).digest('hex');
-
-  return safeCompareHex(signature, expected);
 }
