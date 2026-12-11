@@ -117,7 +117,7 @@ The defaults are container credentials for a stack listening on localhost. Leave
 docker compose up -d --wait
 ```
 
-`--wait` waits only for services that declare a healthcheck. All eight in the default set do — Prometheus sits behind the `observability` profile and is not started by this command.
+`--wait` waits only for services that declare a healthcheck. All nine in the default set do (`nats-test` is the e2e suites' own broker, on 24222, cleared at every run; the services themselves use `nats`) — Prometheus sits behind the `observability` profile and is not started by this command.
 
 #### Optional: Prometheus, to read the alert rules
 
@@ -317,6 +317,8 @@ End-to-end suites need the stack up and their own databases, made by the same sc
 npm run db:reset -- --test-only   # once, or after a migration you can't apply in place
 npm run test:e2e         # six suites, sequential
 ```
+
+Each suite runs on its own NATS broker (`nats-test`, which every `.env.test` names) and clears it first (`npm run nats:reset:test`), so it never reads, consumes or deletes anything on the dev stack's broker.
 
 With `E2E_COVERAGE_DIR` set, each Node e2e suite also writes `<dir>/<service>/lcov.info`, with paths relative to the repository.
 

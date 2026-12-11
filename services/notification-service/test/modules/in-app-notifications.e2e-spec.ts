@@ -532,15 +532,20 @@ describe('In-app notification delivery (e2e)', () => {
       // nothing consumes those webhooks yet.
       await inApp.deliver(quotaAlert(100));
 
-      const [delivery] = await fx.prisma.notificationDelivery.findMany({
+      const deliveries = await fx.prisma.notificationDelivery.findMany({
         where: { channel: NotificationChannel.EMAIL },
       });
 
-      expect(delivery.status).toBe(DeliveryStatus.SENT);
-      expect(delivery.providerMessageId).toBe('<sent-1@synapsedesk>');
+      // One per recipient, in no particular order: the query has none.
       // The address AT SEND TIME, snapshotted — preserved if the user later
       // changes it, so the record still says where the mail actually went.
-      expect(delivery.target).toBe(ADMINS[0].email);
+      expect(deliveries.map(({ target }) => target).sort()).toEqual(
+        ADMINS.map(({ email }) => email).sort(),
+      );
+      for (const delivery of deliveries) {
+        expect(delivery.status).toBe(DeliveryStatus.SENT);
+        expect(delivery.providerMessageId).toBe('<sent-1@synapsedesk>');
+      }
     });
 
     it('19. Records FAILED with the error when the transport throws', async () => {

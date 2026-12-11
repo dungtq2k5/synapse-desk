@@ -725,7 +725,7 @@ const module: TestingModule = await Test.createTestingModule({
 
 ### 13.3 E2E (auth-service) — real Postgres, reset between tests
 
-**Point at a dedicated test database, never the dev one.** `services/auth-service/.env.test` sets `DATABASE_URL` to a separate database. A suite that can reach the developer's own data is one typo away from truncating it.
+**Point at a dedicated test database, never the dev one.** `services/auth-service/.env.test` sets `DATABASE_URL` to a separate database. A suite that can reach the developer's own data is one typo away from truncating it. The same holds for the broker: every `.env.test` sets `NATS_URL` to `nats-test` (port 24222), the e2e suites' own throwaway broker, which each run clears first; a suite on the dev broker consumes the dev stack's messages and deletes its durables.
 
 ```ts
 export async function bootstrapE2eTest(): Promise<E2eFixture> {
@@ -773,7 +773,7 @@ Rules that hold for both:
 1. **Run it in `beforeEach`, not `afterEach`** — a failure's data survives for inspection instead of being erased by the next passing test.
 2. **`RESTART IDENTITY`** where you truncate — irrelevant to `gen_random_uuid()` keys, but stops silent id drift the moment any table gets a sequence.
 3. **Rows that are not tenant data still leak between tests.** `job_runs` carries `consecutive_failures` forward; `billing_events` survives an org delete via `ON DELETE SetNull` and re-collides on event id. Clear both explicitly.
-4. **Never point a suite at the dev database.** `.env.test` sets a separate `DATABASE_URL`.
+4. **Never point a suite at the dev database or the dev broker.** `.env.test` sets a separate `DATABASE_URL` and `NATS_URL`.
 
 **Every domain gets a factory, not inline object literals** — one file per entity, `test/factories/<entity>.factory.ts`:
 

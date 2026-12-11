@@ -281,11 +281,13 @@ describe('Sessions (e2e)', () => {
       await fx.prisma.deviceSession.delete({ where: { id: gone.session.id } });
       const request = { sessionId: gone.session.id, refreshToken: '' };
 
+      // Each started when awaited: both started at once left the second's
+      // rejection unhandled while the first was awaited.
       for (const call of [
-        sessions.revokeSession(request, own(t)),
-        sessions.revokeSessionTrust(request, own(t)),
+        () => sessions.revokeSession(request, own(t)),
+        () => sessions.revokeSessionTrust(request, own(t)),
       ]) {
-        await expect(call).rejects.toMatchObject({
+        await expect(call()).rejects.toMatchObject({
           error: {
             code: status.NOT_FOUND,
             message: 'That session has already ended.',
