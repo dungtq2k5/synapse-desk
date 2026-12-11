@@ -768,7 +768,7 @@ jobs:
       - name: tests
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: npm run test:py -- --junitxml=pytest.xml -rs --cov=rag_service --cov-report=xml:coverage.xml
+        run: npm run test:py -- --junitxml=pytest.xml -rs --cov=rag_service --cov=eval --cov-report=xml:coverage.xml
 
       # **The half that works with or without a key.** A test that quietly
       # stops running is the vacuity class arriving through a skip rather than
