@@ -377,10 +377,10 @@ export class AuthReferenceService implements OnModuleInit {
    * never reads, while the real key keeps its drift. The sweep logs success and
    * fixes nothing.
    *
-   * **So this returns an empty map on failure and the caller SKIPS those
-   * tenants**: a missing cycle start would give a confidently wrong counter
-   * that nothing repairs, and skipping leaves the existing drift for the next
-   * hourly run to correct.
+   * **So a tenant missing from the answer is SKIPPED by the caller**, never
+   * guessed at, and a failed call throws UNAVAILABLE rather than answering an
+   * empty map: the run is recorded as failed instead of as a success that
+   * reconciled nobody, and the next hourly run corrects the drift.
    */
   async listOrganizationCycles(
     organizationIds: string[],
@@ -406,11 +406,13 @@ export class AuthReferenceService implements OnModuleInit {
     } catch (error) {
       this.logger.error(
         `Could not resolve billing cycles for ${organizationIds.length} ` +
-          `tenant(s); SKIPPING reconciliation this run rather than ` +
-          `reconciling against a guess: ${formatErrorMsg(error)}`,
+          `tenant(s): ${formatErrorMsg(error)}`,
       );
 
-      return new Map();
+      throw new RpcException({
+        code: status.UNAVAILABLE,
+        message: 'Could not resolve the tenants’ billing cycles',
+      });
     }
   }
 }

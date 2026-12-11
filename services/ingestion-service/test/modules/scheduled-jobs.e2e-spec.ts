@@ -46,6 +46,9 @@ import {
 import { IngestionQueueService } from '../../src/modules/ingestion/ingestion-queue.service';
 import { QuotaCounterService } from '../../src/modules/ai-ledger/quota-counter.service';
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
+import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
+import { throwError } from 'rxjs';
+import { SCHEDULED_JOBS } from '@synapsedesk/contracts';
 import { faultInjector } from '@synapsedesk/testing/fault';
 
 describe('The fan-out and the scheduled jobs (e2e)', () => {
@@ -1574,6 +1577,61 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
         await expect(
           counter.spentMicros(other.organizationId, FIRST_CYCLE),
         ).resolves.toBe(0n);
+      });
+
+      it('**22a. with auth down, the hourly quota-reconcile step is recorded as FAILED** and touches no counter', async () => {
+        // The real lookup over a client whose call fails, as an auth outage
+        // does. An empty map here used to skip everyone and record a success.
+        await spend(
+          tenant.organizationId,
+          25n,
+          new Date(FIRST_CYCLE.getTime() + HOUR),
+        );
+        await counter.charge(tenant.organizationId, FIRST_CYCLE, 999n);
+        const authReference = fx.moduleRef.get(AuthReferenceService);
+        const healthy: unknown = Reflect.get(
+          authReference,
+          'organizationService',
+        );
+        Reflect.set(authReference, 'organizationService', {
+          listOrganizationCycles: () =>
+            throwError(() =>
+              Object.assign(new Error('auth down'), { code: 14 }),
+            ),
+        });
+        // The real method, whatever an earlier row's spy left in its place.
+        jest
+          .spyOn(authReference, 'listOrganizationCycles')
+          .mockImplementation((ids) =>
+            AuthReferenceService.prototype.listOrganizationCycles.call(
+              authReference,
+              ids,
+            ),
+          );
+        const before = await fx.prisma.jobRun.findUnique({
+          where: { jobName: 'quota-reconcile' },
+        });
+        try {
+          await fx.moduleRef.get(SchedulerProcessor).process({
+            name: SCHEDULED_JOBS.LEDGER_HOURLY,
+            data: {},
+          } as never);
+        } finally {
+          Reflect.set(authReference, 'organizationService', healthy);
+        }
+
+        // Failed once more, and no success recorded by this run.
+        const step = await fx.prisma.jobRun.findUniqueOrThrow({
+          where: { jobName: 'quota-reconcile' },
+        });
+        expect(step.consecutiveFailures).toBe(
+          (before?.consecutiveFailures ?? 0) + 1,
+        );
+        expect(step.lastSucceededAt).toEqual(before?.lastSucceededAt ?? null);
+        expect(step.lastError).toContain('billing cycles');
+        await expect(
+          counter.spentMicros(tenant.organizationId, FIRST_CYCLE),
+        ).resolves.toBe(999n);
       });
 
       it('22. **SKIPS a tenant whose cycle cannot be resolved**, rather than guessing', async () => {
