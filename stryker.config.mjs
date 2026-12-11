@@ -115,6 +115,19 @@ const PACKAGES = {
     // hop and Firebase's SDK start-up, which the storage e2e drives.
     floor: 85,
   },
+  'notification-service': {
+    dir: 'services/notification-service',
+    reads: [
+      '/packages/core/src',
+      '/packages/nest-common/src',
+      '/packages/grpc-proto/src',
+    ],
+    skip: [
+      // The Prisma client, generated from the schema: not code this repo writes.
+      'generated/**',
+    ],
+    floor: null,
+  },
 };
 
 const name = process.env.MUTATION_PACKAGE;

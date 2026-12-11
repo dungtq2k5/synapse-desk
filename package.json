@@ -42,6 +42,7 @@
     "mutation:nest-common": "dotenv -v MUTATION_PACKAGE=nest-common -- stryker run",
     "mutation:grpc-proto": "dotenv -v MUTATION_PACKAGE=grpc-proto -- stryker run",
     "mutation:storage-service": "dotenv -v MUTATION_PACKAGE=storage-service -- stryker run",
+    "mutation:notification-service": "dotenv -v MUTATION_PACKAGE=notification-service -- stryker run",
     "eval:rag": "cd services/rag-service && .venv/bin/python eval/run.py",
     "//ai:reembed": "Builds or updates one embedding model's Qdrant collection from `document_chunks` and points its alias at it. The switch from A to B: (1) `ai:reembed -- --model B` with everything running; (2) stop rag-service and ingestion-service (`docker compose stop -t 120 …`); (3) once both have exited and their gRPC ports are free, `ai:reembed -- --model B` again; (4) flip AI_EMBEDDING_PROVIDER to B in both and start them. Refuses the active collection unless `--services-stopped`. Idempotent; charges no tenant. `--drop <provider>` deletes a model's collection once nothing uses it.",
     "ai:reembed": "npm run ai:reembed -w @synapsedesk/ingestion-service --",
