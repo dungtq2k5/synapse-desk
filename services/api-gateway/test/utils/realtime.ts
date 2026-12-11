@@ -403,3 +403,33 @@ export function expectNoEvent(
     socket.once(event, handler);
   });
 }
+
+/**
+ * Resolves `true` if no `event` frame that `matches` arrives within the window,
+ * `false` the moment one does. For a room that carries other traffic by design
+ * (a presence room hears every member's own `online`), where silence about a
+ * subject is the claim, not silence altogether.
+ *
+ * @example await expect(expectNoMatchingEvent(s, 'presence', (f) => f.data.userId === id)).resolves.toBe(true);
+ */
+export function expectNoMatchingEvent<T = unknown>(
+  socket: ClientSocket,
+  event: string,
+  matches: (frame: T) => boolean,
+  windowMs = 500,
+): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      socket.off(event, handler);
+      resolve(true);
+    }, windowMs);
+
+    const handler = (frame: T) => {
+      if (!matches(frame)) return;
+      clearTimeout(timer);
+      socket.off(event, handler);
+      resolve(false);
+    };
+    socket.on(event, handler);
+  });
+}

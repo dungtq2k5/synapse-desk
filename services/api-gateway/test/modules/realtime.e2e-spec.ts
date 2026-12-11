@@ -29,6 +29,7 @@ import {
   bootstrapRealtimeTest,
   buildJwtPayload,
   expectNoEvent,
+  expectNoMatchingEvent,
   signAccessToken,
   signTwoFactorToken,
   waitForEvent,
@@ -608,7 +609,7 @@ describe('the real-time relay (e2e)', () => {
       const silence = expectNoEvent(requester, REALTIME_EVENTS.messageNew);
       await fx.publish(internalNote());
 
-      await silence;
+      await expect(silence).resolves.toBe(true);
     });
 
     it('2. the same note DOES reach an agent', async () => {
@@ -671,7 +672,7 @@ describe('the real-time relay (e2e)', () => {
       await fx.publish(event);
 
       expect((await delivered).messageId).toBe(event.messageId);
-      await silence;
+      await expect(silence).resolves.toBe(true);
     });
   });
 
@@ -1456,7 +1457,7 @@ describe('the real-time relay (e2e)', () => {
       subject.complete();
 
       await done;
-      await silence;
+      await expect(silence).resolves.toBe(true);
     });
 
     it('4. **cancel UNSUBSCRIBES the gRPC call** rather than muting the socket', async () => {
@@ -1524,7 +1525,7 @@ describe('the real-time relay (e2e)', () => {
       expect(fx.stubs.ticket.escalateTicket).toHaveBeenCalledTimes(1);
       // Not persisted as a message either — there is no answer to store.
       expect(fx.stubs.message.appendAiMessage).not.toHaveBeenCalled();
-      await noError;
+      await expect(noError).resolves.toBe(true);
     });
 
     it('**a refused question is appended and NOT escalated**', async () => {
@@ -1563,7 +1564,7 @@ describe('the real-time relay (e2e)', () => {
       });
       expect(fx.stubs.ticket.escalateTicket).not.toHaveBeenCalled();
       expect(fx.stubs.message.appendAiMessage).toHaveBeenCalledTimes(1);
-      await noError;
+      await expect(noError).resolves.toBe(true);
     });
 
     it('7. **an error mid-stream persists NOTHING** — never a partial row', async () => {
@@ -1734,7 +1735,7 @@ describe('the real-time relay (e2e)', () => {
       await fx.publish(editEvent(true));
 
       await seen;
-      await silence;
+      await expect(silence).resolves.toBe(true);
     });
 
     it('2. a PUBLIC edit reaches the requester', async () => {
@@ -1780,7 +1781,7 @@ describe('the real-time relay (e2e)', () => {
       await fx.publish(redactEvent(true));
 
       await seen;
-      await silence;
+      await expect(silence).resolves.toBe(true);
     });
   });
 
@@ -1821,7 +1822,7 @@ describe('the real-time relay (e2e)', () => {
       await fx.publishOn(DOCUMENT_PATTERNS.indexed, indexed());
 
       await seen;
-      await silence;
+      await expect(silence).resolves.toBe(true);
     });
 
     it('2. an ORG-WIDE one reaches the whole tenant', async () => {
@@ -1872,7 +1873,7 @@ describe('the real-time relay (e2e)', () => {
       });
 
       expect((await seen).reason).toContain('No extractable text');
-      await silence;
+      await expect(silence).resolves.toBe(true);
     });
 
     it('4. **sockets join `dept:` rooms from the JWT claim at connection**', async () => {
@@ -2056,20 +2057,29 @@ describe('the real-time relay (e2e)', () => {
     it('4. **a heartbeat with NO state change emits no frame**', async () => {
       // Otherwise every agent gets N frames per minute per peer carrying no
       // information — the cost scales with the square of the team, for nothing.
-      const user = await fx.connectClient({
-        sub: faker.string.uuid(),
-        organizationId,
-      });
+      const userId = faker.string.uuid();
+      const user = await fx.connectClient({ sub: userId, organizationId });
       const watcher = await fx.connectClient({ organizationId });
+      // Matched on the user: the watcher also hears its own `online`.
+      const aboutUser = (frame: WirePresence) => frame.data.userId === userId;
 
+      const busy = waitForMatchingEvent<WirePresence>(
+        watcher,
+        REALTIME_EVENTS.presence,
+        (frame) => aboutUser(frame) && frame.data.state === 'busy',
+      );
       await setPresence(user, 'busy');
-      await waitForEvent(watcher, REALTIME_EVENTS.presence);
+      await busy;
 
       // The same state again — a heartbeat, in the shape clients actually send.
-      const silence = expectNoEvent(watcher, REALTIME_EVENTS.presence);
+      const silence = expectNoMatchingEvent<WirePresence>(
+        watcher,
+        REALTIME_EVENTS.presence,
+        aboutUser,
+      );
       await setPresence(user, 'busy');
 
-      await silence;
+      await expect(silence).resolves.toBe(true);
     });
 
     it('5. presence reaches the org room and NEVER another tenant', async () => {
@@ -2093,12 +2103,18 @@ describe('the real-time relay (e2e)', () => {
         REALTIME_EVENTS.presence,
         (frame) => frame.data.userId === userId,
       );
-      const silence = expectNoEvent(stranger, REALTIME_EVENTS.presence);
+      // The stranger hears its own `online` in its own room; what must never
+      // reach it is a frame about `user`.
+      const silence = expectNoMatchingEvent<WirePresence>(
+        stranger,
+        REALTIME_EVENTS.presence,
+        (frame) => frame.data.userId === userId,
+      );
 
       await setPresence(user, 'away');
 
       expect((await seen).data.state).toBe('away');
-      await silence;
+      await expect(silence).resolves.toBe(true);
     });
 
     it('6. **TWO INSTANCES agree on one user`s presence**', async () => {
@@ -2152,7 +2168,7 @@ describe('the real-time relay (e2e)', () => {
         userId: authorId,
         isTyping: true,
       });
-      await echo;
+      await expect(echo).resolves.toBe(true);
     });
 
     it('2. ten frames in a burst relay ONCE — the storm guard', async () => {
@@ -2210,7 +2226,7 @@ describe('the real-time relay (e2e)', () => {
       const silence = expectNoEvent(elsewhere, REALTIME_EVENTS.typing);
       typist.emit(CLIENT_EVENTS.typingStart, ticketId);
 
-      await silence;
+      await expect(silence).resolves.toBe(true);
     });
 
     it('5. a socket that never JOINED the room relays nothing', async () => {
@@ -2227,7 +2243,7 @@ describe('the real-time relay (e2e)', () => {
       const silence = expectNoEvent(watcher, REALTIME_EVENTS.typing);
       stranger.emit(CLIENT_EVENTS.typingStart, ticketId);
 
-      await silence;
+      await expect(silence).resolves.toBe(true);
     });
   });
 
