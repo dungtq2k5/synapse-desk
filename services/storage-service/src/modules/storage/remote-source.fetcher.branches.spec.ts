@@ -149,4 +149,36 @@ describe('RemoteSourceFetcher.open', () => {
       expect(failed.resume).toHaveBeenCalled();
     },
   );
+
+  it.each([300, 399])(
+    '**follows a %i that names a location**',
+    async (code) => {
+      const hop = jest
+        .spyOn(fetcher, 'requestHop')
+        .mockResolvedValueOnce(
+          answer(code, 'https://example.test/next').response,
+        )
+        .mockResolvedValueOnce(answer(200).response);
+
+      await fetcher.open(new URL('https://example.test/f'));
+
+      expect(hop).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each([
+    [400, 'https://example.test/next'],
+    [300, undefined],
+  ])(
+    '**refuses a %i**, location %s, rather than following or returning it',
+    async (code, location) => {
+      jest
+        .spyOn(fetcher, 'requestHop')
+        .mockResolvedValueOnce(answer(code, location).response);
+
+      expect(
+        await refusal(fetcher.open(new URL('https://example.test/f'))),
+      ).toEqual([status.FAILED_PRECONDITION, `The source answered ${code}`]);
+    },
+  );
 });

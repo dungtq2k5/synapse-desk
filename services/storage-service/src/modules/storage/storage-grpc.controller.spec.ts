@@ -21,6 +21,7 @@ describe('StorageGrpcController', () => {
     ingestFromUrl: jest.fn().mockResolvedValue('ingested'),
     getSignedReadUrls: jest.fn().mockResolvedValue('signed'),
     sweepPendingUploads: jest.fn().mockResolvedValue('swept'),
+    downloadObject: jest.fn().mockReturnValue('stream'),
   };
   const controller = new StorageGrpcController(
     storage as unknown as StorageService,
@@ -49,6 +50,16 @@ describe('StorageGrpcController', () => {
       );
     },
   );
+
+  it('**streams a download with the caller unpacked**', () => {
+    const request = { objectPath: 'o/f.txt' };
+
+    expect(controller.downloadObject(request, metadata)).toBe('stream');
+    expect(storage.downloadObject).toHaveBeenCalledWith(
+      request,
+      expect.objectContaining({ sub: 'u-1', organizationId: 'org-1' }),
+    );
+  });
 
   it('sweeps with the request alone: a system job, no caller', async () => {
     const request = { olderThanSeconds: 3600 };

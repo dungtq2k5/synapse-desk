@@ -44,6 +44,15 @@ describe('content signatures, by type', () => {
     expect(matchesDeclaredType(head, type)).toBe(false);
   });
 
+  it('accepts a head exactly as long as the signature', () => {
+    expect(
+      matchesDeclaredType(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        'image/png',
+      ),
+    ).toBe(true);
+  });
+
   it('refuses a head shorter than the signature', () => {
     expect(
       matchesDeclaredType(Buffer.from([0x89, 0x50, 0x4e]), 'image/png'),
@@ -155,6 +164,12 @@ describe('content signatures, by type', () => {
       expect(matchesDeclaredType(box(1, 'isom', ['heic']), 'image/heic')).toBe(
         true,
       );
+    });
+
+    it('accepts a box exactly as long as size, type and major brand', () => {
+      expect(
+        matchesDeclaredType(box(12, 'heic').subarray(0, 12), 'image/heic'),
+      ).toBe(true);
     });
 
     it('refuses a box that is not ftyp', () => {
