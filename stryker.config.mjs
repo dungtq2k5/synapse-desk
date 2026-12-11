@@ -122,11 +122,56 @@ const PACKAGES = {
       '/packages/nest-common/src',
       '/packages/grpc-proto/src',
     ],
+    // Each works only against Postgres, NATS, Redis, BullMQ, FCM or a booted
+    // app; the e2e spec named beside it fails when the file is flipped by hand.
     skip: [
       // The Prisma client, generated from the schema: not code this repo writes.
       'generated/**',
+      // The process entrypoint only: booted by test/system's spawn of
+      // `start:prod` and CI's images and stack jobs.
+      'main.ts',
+      // One call into nest-common each, run by `db:apply`:
+      // database-check.e2e-spec, and CI's db:apply step.
+      'database-check.ts',
+      'schema-apply.ts',
+      // Boot wiring, the shutdown order and the probes: test/lifecycle.e2e-spec.
+      'create-app.ts',
+      'modules/ops/ops.module.ts',
+      // preferences.e2e-spec.
+      'modules/deliveries/delivery-recorder.service.ts',
+      'modules/preferences/preference-resolver.service.ts',
+      'modules/preferences/preferences.service.ts',
+      // feed.e2e-spec, inbound-thread.e2e-spec.
+      'modules/feed/feed.service.ts',
+      'modules/feed/inbound-thread.service.ts',
+      // push.e2e-spec.
+      'modules/feed/notifications-grpc.controller.ts',
+      'modules/push/device-token.service.ts',
+      'modules/push/firebase-messaging.service.ts',
+      // in-app-notifications.e2e-spec.
+      'modules/in-app/in-app-notification.service.ts',
+      'modules/notifications.controller.ts',
+      'modules/prisma/database.seeder.ts',
+      // ticket-notifications.e2e-spec.
+      'modules/in-app/ticket-notification.consumer.ts',
+      'modules/realtime/notification-realtime.publisher.ts',
+      // inbound-rejection.e2e-spec.
+      'modules/inbound-email/inbound-rejection.consumer.ts',
+      // The tenant rules: scoped-client.e2e-spec.
+      'modules/prisma/prisma.service.ts',
+      // webhooks.e2e-spec.
+      'modules/webhooks/webhook-admin.service.ts',
+      'modules/webhooks/webhook-delivery.processor.ts',
+      'modules/webhooks/webhook-dispatch.service.ts',
+      'modules/webhooks/webhook-sender.service.ts',
+      // Generated from the schema by db:generate.
+      'modules/prisma/relations.generated.ts',
+      // Nest module wiring.
+      '**/*.module.ts',
     ],
-    floor: null,
+    // 89.5% at its final run; what survives is email copy, log text and
+    // equivalents in the cursor and quiet-hours guards.
+    floor: 85,
   },
 };
 
