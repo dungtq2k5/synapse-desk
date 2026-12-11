@@ -240,6 +240,66 @@ describe('EmailService (Resend)', () => {
     );
   });
 
+  describe('what a failure and a success say', () => {
+    it('**a failure names the template, recipient, provider error and status**', async () => {
+      send.mockResolvedValue({
+        data: null,
+        error: error({
+          name: 'validation_error',
+          statusCode: 422,
+          message: 'bad to',
+        }),
+      });
+
+      await expect(build().send(command)).rejects.toThrow(
+        'Permanent failure sending WELCOME email to ada@acme.test: validation_error (422) bad to',
+      );
+    });
+
+    it('a failure with no status says so', async () => {
+      send.mockResolvedValue({
+        data: null,
+        error: error({
+          name: 'application_error',
+          statusCode: null,
+          message: 'fetch failed',
+        }),
+      });
+
+      await expect(build().send(command)).rejects.toThrow(
+        'Retryable failure sending WELCOME email to ada@acme.test: application_error (no status) fetch failed',
+      );
+    });
+
+    it('a success logs the template, recipient, our id and Resend’s', async () => {
+      send.mockResolvedValue({ data: { id: 'resend-9' }, error: null });
+
+      const { messageId } = await build().send(command);
+
+      expect(Logger.prototype.log).toHaveBeenCalledWith(
+        `Sent WELCOME email to ada@acme.test (${messageId}, resend resend-9)`,
+      );
+    });
+  });
+
+  it.each([
+    ['no address', 'SynapseDesk'],
+    ['an address with no domain', '"SynapseDesk" <noreply@>'],
+  ])(
+    '**refuses to start with an EMAIL_SENDER that has %s**, naming it',
+    (_, sender) => {
+      expect(
+        () =>
+          new EmailService({
+            getOrThrow: (key: string) =>
+              key === 'EMAIL_SENDER' ? sender : env[key],
+          } as unknown as ConfigService),
+      ).toThrow(
+        `EMAIL_SENDER has no domain to build a Message-ID from: ${sender}`,
+      );
+    },
+  );
+
   describe('the pure parts', () => {
     it('the key is template/sendId, plus the recipient on a fan-out', () => {
       expect(idempotencyKeyFor(command)).toBe(`WELCOME/${command.sendId}`);
