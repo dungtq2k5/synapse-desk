@@ -1,4 +1,5 @@
 import {
+  ApiError,
   notificationsControllerListV1,
   type NotificationResponseDto,
 } from '@synapsedesk/api-client';
@@ -9,7 +10,12 @@ import {
   typesFor,
 } from '@synapsedesk/client-logic';
 import type { NotificationType } from '@synapsedesk/contracts';
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
   ArchiveIcon,
@@ -71,9 +77,12 @@ export function NotificationFeed() {
   const [filters, setFilters] = useState<Filters>({});
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [choosingType, setChoosingType] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
 
+  const queryClient = useQueryClient();
+  const feedKey = [NOTIFICATIONS, 'feed', filters];
   const feed = useInfiniteQuery({
-    queryKey: [NOTIFICATIONS, 'feed', filters],
+    queryKey: feedKey,
     queryFn: async ({ pageParam, signal }) => {
       const answer = await notificationsControllerListV1(
         { limit: PAGE, ...filters, cursor: pageParam },
@@ -88,12 +97,51 @@ export function NotificationFeed() {
     placeholderData: keepPreviousData,
   });
   const items = feed.data?.pages.flatMap((page) => page.items);
+
+  /**
+   * The next page, and what a failure says. A 400 on a page request is the
+   * feed refusing the cursor it was sent (one it didn't issue): the list is
+   * cut to its first page and read again, never appended to. Anything else,
+   * that reread failing included, is a failed action, said in one line, and
+   * never "more loaded".
+   */
+  const loadMore = async () => {
+    setMoreFailed(false);
+    const result = await feed.fetchNextPage();
+    if (!result.isError) {
+      const added = result.data?.pages.at(-1)?.items.length ?? 0;
+      AccessibilityInfo.announceForAccessibility(`${added} more loaded`);
+      return;
+    }
+    if (result.error instanceof ApiError && result.error.status === 400) {
+      queryClient.setQueryData<InfiniteData<unknown, string | undefined>>(
+        feedKey,
+        (data) =>
+          data && {
+            pages: data.pages.slice(0, 1),
+            pageParams: data.pageParams.slice(0, 1),
+          },
+      );
+      const reread = await feed.refetch();
+      if (!reread.isError) {
+        AccessibilityInfo.announceForAccessibility(
+          'The list was out of date, so it was reloaded from the top',
+        );
+        return;
+      }
+    }
+    setMoreFailed(true);
+    AccessibilityInfo.announceForAccessibility(
+      'Couldn’t load more notifications',
+    );
+  };
   const filtered = Object.keys(filters).length > 0;
   const unreadIds = (items ?? []).filter((n) => !n.readAt).map((n) => n.id);
 
   const change = (next: Filters) => {
     setFilters(next);
     setSelected(new Set());
+    setMoreFailed(false);
   };
   const toggle = useCallback(
     (id: string, on: boolean) =>
@@ -324,22 +372,20 @@ export function NotificationFeed() {
               </View>
             ))}
           </View>
+          {moreFailed && (
+            <Text role="alert" className="text-center text-sm text-destructive">
+              Couldn’t load more notifications. Try again in a moment.
+            </Text>
+          )}
           {feed.hasNextPage ? (
             <Button
               variant="outline"
               size="sm"
               className="self-center"
               disabled={feed.isFetchingNextPage}
-              onPress={() =>
-                void feed.fetchNextPage().then((result) => {
-                  const added = result.data?.pages.at(-1)?.items.length ?? 0;
-                  AccessibilityInfo.announceForAccessibility(
-                    `${added} more loaded`,
-                  );
-                })
-              }
+              onPress={() => void loadMore()}
             >
-              <Text>Load more</Text>
+              <Text>{moreFailed ? 'Try again' : 'Load more'}</Text>
             </Button>
           ) : (
             <Text className="text-center text-sm text-muted-foreground">
