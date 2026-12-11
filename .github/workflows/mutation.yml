@@ -27,7 +27,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [contracts, client-logic, core, nest-common, grpc-proto]
+        package:
+          [
+            contracts,
+            client-logic,
+            core,
+            nest-common,
+            grpc-proto,
+            storage-service,
+          ]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -52,6 +60,8 @@ jobs:
         run: npm run mutation:nest-common -- --force --concurrency 4
       - if: matrix.package == 'grpc-proto'
         run: npm run mutation:grpc-proto -- --force --concurrency 4
+      - if: matrix.package == 'storage-service'
+        run: npm run mutation:storage-service -- --force --concurrency 4
 
       - uses: actions/upload-artifact@v7
         if: always()

@@ -89,7 +89,31 @@ const PACKAGES = {
       '/packages/nest-common/src',
       '/packages/grpc-proto/src',
     ],
-    floor: null,
+    // Each works only against the bucket, Redis, NATS or a booted app; the
+    // suite named beside it fails when the file is flipped by hand.
+    skip: [
+      // The process entrypoint only: booted by test/system's spawn of
+      // `start:prod` and CI's images and stack jobs.
+      'main.ts',
+      // Boot wiring and the shutdown order: test/lifecycle.e2e-spec.
+      'create-app.ts',
+      // The readiness probes' wiring: test/lifecycle.e2e-spec.
+      'modules/ops/ops.module.ts',
+      // Bucket orchestration over the emulator, its path and size rules
+      // private to it: storage.e2e-spec.
+      'modules/storage/storage.service.ts',
+      // The per-purpose policy table it reads: storage.e2e-spec.
+      'common/purpose-registry.ts',
+      // The pending-upload record in Redis: storage.e2e-spec.
+      'modules/storage/pending-upload.store.ts',
+      // A NATS consumer deleting from the bucket: delete-consumer.e2e-spec.
+      'modules/delete-consumer/delete.consumer.ts',
+      // Nest module wiring.
+      '**/*.module.ts',
+    ],
+    // 85.6% at its final run; what survives is the fetcher's real-socket
+    // hop and Firebase's SDK start-up, which the storage e2e drives.
+    floor: 85,
   },
 };
 
