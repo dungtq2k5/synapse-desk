@@ -7,7 +7,9 @@ import {
   TicketStatus,
   ticketMessageGroupKey,
 } from '@synapsedesk/contracts';
+import { Logger } from '@nestjs/common';
 import { compareAlphabetically } from '@synapsedesk/core';
+import { throwError } from 'rxjs';
 import { bootstrapE2eTest, E2eFixture } from '../utils/bootstrap';
 import { failNextCreate } from '../utils/scoped-fault';
 import { TicketNotificationConsumer } from '../../src/modules/in-app/ticket-notification.consumer';
@@ -540,16 +542,42 @@ describe('Ticket notifications (e2e)', () => {
       }
     });
 
-    it('23. Swallows a delivery failure rather than crashing the consumer', async () => {
-      // An `@EventPattern` handler that throws gives core NATS nowhere to put
-      // the failure — no reply channel, no redelivery — so the rejection
-      // surfaces as an unhandled rejection and takes the process down, losing
-      // every other queued notification.
-      listUsersByIds.mockRejectedValue(new Error('auth-service is down'));
+    it('**23. An auth outage is logged as an error and dropped, never crashing the consumer**', async () => {
+      // An `@EventPattern` handler on core NATS has no redelivery, so the
+      // lookup's throw is caught at the consumer's boundary. Driven through the
+      // real lookup against a gRPC client that fails.
+      const authReference = fx.moduleRef.get(AuthReferenceService);
+      const real = Reflect.get(authReference, 'userService') as unknown;
+      Reflect.set(authReference, 'userService', {
+        listUsersByIds: () => throwError(() => new Error('14 UNAVAILABLE')),
+      });
+      listUsersByIds.mockImplementation(function (
+        this: AuthReferenceService,
+        ...args: Parameters<AuthReferenceService['listUsersByIds']>
+      ) {
+        return AuthReferenceService.prototype.listUsersByIds.apply(this, args);
+      });
+      const error = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
 
-      await expect(
-        consumer.messageCreated(messageEvent()),
-      ).resolves.toBeUndefined();
+      try {
+        await expect(
+          consumer.messageCreated(messageEvent()),
+        ).resolves.toBeUndefined();
+
+        expect(error).toHaveBeenCalledWith(
+          expect.stringMatching(
+            new RegExp(
+              `^Could not notify for ${TICKET_PATTERNS.messageCreated}: Could not resolve 1 recipient\\(s\\) for ${ORG}`,
+            ),
+          ),
+        );
+        await expect(fx.prisma.notification.count()).resolves.toBe(0);
+      } finally {
+        error.mockRestore();
+        Reflect.set(authReference, 'userService', real);
+      }
     });
 
     it('24. Sends NO email for a NORMAL ticket notification', async () => {

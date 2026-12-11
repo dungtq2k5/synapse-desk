@@ -33,6 +33,7 @@ import {
 } from '@synapsedesk/nest-common';
 import { E2eFixture, bootstrapE2eTest } from '../utils/bootstrap';
 import { InAppNotificationService } from '../../src/modules/in-app/in-app-notification.service';
+import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
 import { WebhookAdminService } from '../../src/modules/webhooks/webhook-admin.service';
 import { WebhookDeliveryProcessor } from '../../src/modules/webhooks/webhook-delivery.processor';
 import { WebhookSenderService } from '../../src/modules/webhooks/webhook-sender.service';
@@ -121,6 +122,12 @@ describe('Outbound webhooks (e2e)', () => {
     processor = fx.moduleRef.get(WebhookDeliveryProcessor);
     sender = fx.moduleRef.get(WebhookSenderService);
     config = fx.moduleRef.get(ConfigService);
+
+    // auth-service is not running for this suite, and no row here is about
+    // people: an empty audience leaves only the webhook half of `deliver`.
+    const authReference = fx.moduleRef.get(AuthReferenceService);
+    jest.spyOn(authReference, 'listUsersByIds').mockResolvedValue([]);
+    jest.spyOn(authReference, 'listPermissionHolders').mockResolvedValue([]);
 
     // **The REAL worker is connected to the test Redis, and it races these
     // tests.** Measured: one attempt produced two identical POSTs — the suite

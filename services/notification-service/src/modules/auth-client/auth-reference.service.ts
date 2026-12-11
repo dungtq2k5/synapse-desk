@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ClientGrpc } from '@nestjs/microservices';
 import { firstValueFrom, timeout } from 'rxjs';
 import {
@@ -26,8 +26,6 @@ import {
  */
 @Injectable()
 export class AuthReferenceService implements OnModuleInit {
-  private readonly logger = new Logger(AuthReferenceService.name);
-
   private userService!: UserServiceClient;
 
   constructor(@Inject(AUTH_GRPC_CLIENT) private readonly client: ClientGrpc) {}
@@ -38,18 +36,14 @@ export class AuthReferenceService implements OnModuleInit {
   }
 
   /**
-   * The recipients, or an EMPTY LIST when auth-service cannot be reached.
+   * The recipients, or a throw when auth-service cannot be reached.
    *
-   * Empty rather than throwing, and the direction is deliberate: a consumer
-   * that threw would leave the NATS handler rejecting, and core NATS has no
-   * redelivery — so the notification would be lost either way, but the log
-   * would blame the message rather than the outage. An empty audience is
-   * logged loudly and the event is dropped with a reason.
-   *
-   * This is the OPPOSITE of the entitlement read, which fails closed. The rule
-   * is what the failure costs: an unreadable BUDGET must not be treated as
-   * unlimited, because that spends money. An unresolvable AUDIENCE costs one
-   * notification.
+   * Never an empty audience on failure: that would drop the notification as
+   * if nobody held the permission. Both callers handle the throw. Under the
+   * JetStream `PullConsumerRunner` (`notifications.controller`) it is a retry:
+   * the message is redelivered on the backoff and parked in its DLQ, logged as
+   * an error, once the budget is spent. The core-NATS ticket consumer has no
+   * redelivery and catches it at its boundary, logging the loss as an error.
    */
   async listPermissionHolders(
     organizationId: string,
@@ -69,11 +63,10 @@ export class AuthReferenceService implements OnModuleInit {
 
       return response.items.map(toNotificationRecipient);
     } catch (error) {
-      this.logger.error(
+      throw new Error(
         `Could not resolve '${permissionCode}' holders for ${organizationId}: ${formatErrorMsg(error)}`,
+        { cause: error },
       );
-
-      return [];
     }
   }
 
@@ -85,7 +78,7 @@ export class AuthReferenceService implements OnModuleInit {
    * `ticket.read`?" instead would notify every agent in the tenant that one of
    * them got a ticket.
    *
-   * Same empty-on-failure posture as above, and for the same reason.
+   * Throws on failure, as above, and for the same reason.
    */
   async listUsersByIds(
     organizationId: string,
@@ -112,11 +105,10 @@ export class AuthReferenceService implements OnModuleInit {
 
       return response.items.map(toNotificationRecipient);
     } catch (error) {
-      this.logger.error(
+      throw new Error(
         `Could not resolve ${userIds.length} recipient(s) for ${organizationId}: ${formatErrorMsg(error)}`,
+        { cause: error },
       );
-
-      return [];
     }
   }
 }
