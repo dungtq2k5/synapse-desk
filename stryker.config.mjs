@@ -21,6 +21,84 @@ import { join } from 'node:path';
  * `thresholds.break`). A floor sits just under the last measured score and
  * only ever goes up.
  */
+// ingestion-service's reads and skips, shared by its four matrix entries.
+const INGESTION_READS = [
+  '/packages/core/src',
+  '/packages/nest-common/src',
+  '/packages/grpc-proto/src',
+  // office-zip.spec reads a real Word file the demo seeder uploads.
+  '/scripts/seed-demo/fixtures/new-starter-guide.docx',
+];
+
+// Each works only against Postgres, Qdrant, NATS, Redis, BullMQ or a
+// booted app; the e2e spec named beside it fails when the file is flipped
+// by hand.
+const INGESTION_SKIP = [
+  // The Prisma client, generated from the schema: not code this repo writes.
+  'generated/**',
+  // The process entrypoint only: booted by test/system's spawn of
+  // `start:prod` and CI's images and stack jobs.
+  'main.ts',
+  // One call into nest-common each, run by `db:apply`.
+  'database-check.ts',
+  'schema-apply.ts',
+  // Operator scripts with no harness: only `npm run ai:reembed` and
+  // `npm run projection:backfill` run them (a known gap).
+  'ai-reembed.ts',
+  'projection-backfill.ts',
+  // Boot wiring, the shutdown order and the probes: test/lifecycle.e2e-spec.
+  'create-app.ts',
+  'modules/ops/ops.module.ts',
+  // limit-alert-redis.e2e-spec.
+  'modules/limit-alerts/limit-alerts.module.ts',
+  'modules/ai-ledger/quota-alert.service.ts',
+  // documents.e2e-spec.
+  'modules/documents/documents.service.ts',
+  // ingestion-pipeline.e2e-spec.
+  'modules/ingestion/ingestion.processor.ts',
+  'modules/ingestion/conflict-check-queue.service.ts',
+  // conflict-check.e2e-spec.
+  'modules/ingestion/conflict-check.service.ts',
+  // scheduled-jobs.e2e-spec, scheduler.e2e-spec.
+  'modules/scheduled/document-flag-writer.ts',
+  'modules/ingestion/ingestion-reconcile.sweep.ts',
+  'modules/ingestion/scope-reconcile.sweep.ts',
+  'modules/ingestion/scope-writer.service.ts',
+  'modules/ingestion/ingestion-queue.service.ts',
+  'modules/ingestion/scope-fanout-queue.service.ts',
+  'modules/scheduled/quota-reconciliation.job.ts',
+  'modules/scheduled/discarded-draft.sweep.ts',
+  'modules/scheduler/scheduler.processor.ts',
+  // ai-ledger.e2e-spec.
+  'modules/ai-ledger/ai-ledger.service.ts',
+  'modules/ai-ledger/quota-counter.service.ts',
+  // projection-cursor-seed.e2e-spec.
+  'modules/scheduled/chunk-usage.projection.ts',
+  'modules/prisma/database.seeder.ts',
+  // ingestion-jobs.e2e-spec.
+  'modules/ingestion-jobs/ingestion-jobs.service.ts',
+  // document-flags.e2e-spec.
+  'modules/document-flags/document-flags.service.ts',
+  // knowledge-articles.e2e-spec.
+  'modules/knowledge-articles/knowledge-articles.service.ts',
+  // conflict-check.e2e-spec, ai-rollup.e2e-spec.
+  'modules/scheduler/ledger-daily.sequence.ts',
+  // ai-rollup.e2e-spec.
+  'modules/analytics/ai-generation-rollup.job.ts',
+  // platform-usage.e2e-spec.
+  'modules/platform/platform.service.ts',
+  // ai-analytics-bounds.e2e-spec (both range bounds and each list).
+  'modules/analytics/ai-analytics.service.ts',
+  // The tenant rules and the alarm generation: scoped-client.e2e-spec,
+  // one row per rule.
+  'modules/prisma/prisma.service.ts',
+  'modules/limit-alerts/generation.store.ts',
+  // Generated from the schema by db:generate.
+  'modules/prisma/relations.generated.ts',
+  // Nest module wiring.
+  '**/*.module.ts',
+];
+
 const PACKAGES = {
   contracts: { reads: [], floor: 85 },
   // Its password-rules spec reads the gateway's published schema.
@@ -235,6 +313,53 @@ const PACKAGES = {
     // the refusal readers and the citation guard.
     floor: 95,
   },
+  'ingestion-service': {
+    dir: 'services/ingestion-service',
+    reads: INGESTION_READS,
+    skip: [
+      ...INGESTION_SKIP,
+      // Its own matrix entries, by directory and then by file: one job could
+      // not hold the parsers' specs.
+      'modules/ingestion/**',
+    ],
+    // 88.8% at its final run (concurrency 1).
+    floor: 85,
+  },
+  // The document pipeline's directory, split out of `ingestion-service`: its
+  // specs open real PDF, Office and OCR fixtures, and alone take most of the
+  // service's run.
+  'ingestion-service-ingestion': {
+    only: ['modules/ingestion/**'],
+    dir: 'services/ingestion-service',
+    reads: INGESTION_READS,
+    skip: [
+      ...INGESTION_SKIP,
+      // Their own matrix entries: the specs that reach them run real PDF and
+      // OCR fixtures, and each alone fills a job's budget.
+      'modules/ingestion/document-parser.service.ts',
+      'modules/ingestion/ocr.service.ts',
+    ],
+    // 92.9% at its final run (concurrency 1).
+    floor: 90,
+  },
+  // The parser alone: its specs parse real PDF, Office and spreadsheet files.
+  'ingestion-service-parser': {
+    only: ['modules/ingestion/document-parser.service.ts'],
+    dir: 'services/ingestion-service',
+    reads: INGESTION_READS,
+    skip: INGESTION_SKIP,
+    // 71.6% at its final run (concurrency 1).
+    floor: 68,
+  },
+  // OCR alone: its specs run the real pdftoppm and tesseract.
+  'ingestion-service-ocr': {
+    only: ['modules/ingestion/ocr.service.ts'],
+    dir: 'services/ingestion-service',
+    reads: INGESTION_READS,
+    skip: INGESTION_SKIP,
+    // 85.2% at its final run (concurrency 1).
+    floor: 82,
+  },
 };
 
 const name = process.env.MUTATION_PACKAGE;
@@ -275,7 +400,9 @@ export default {
   maxTestRunnerReuse: 50,
   concurrency: 2,
   mutate: [
-    `${dir}/src/**/*.ts`,
+    // `only` narrows an entry to part of its source, for a target split into
+    // CI matrix entries; each part keeps its own report and floor.
+    ...(PACKAGES[name].only ?? ['**/*.ts']).map((glob) => `${dir}/src/${glob}`),
     `!${dir}/src/**/*.spec.ts`,
     `!${dir}/src/**/index.ts`,
     ...(PACKAGES[name].skip ?? []).map((file) => `!${dir}/src/${file}`),

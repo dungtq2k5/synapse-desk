@@ -37,6 +37,10 @@ jobs:
             storage-service,
             notification-service,
             ticket-service,
+            ingestion-service,
+            ingestion-service-ingestion,
+            ingestion-service-parser,
+            ingestion-service-ocr,
           ]
     steps:
       - uses: actions/checkout@v7
@@ -72,6 +76,16 @@ jobs:
         run: npm run mutation:notification-service -- --force --concurrency 4
       - if: matrix.package == 'ticket-service'
         run: npm run mutation:ticket-service -- --force --concurrency 4
+      # Two workers, not four: an ingestion worker reaches ~5 GB (the parsers,
+      # OCR and tokenizer load into it), and the runner has 16.
+      - if: matrix.package == 'ingestion-service'
+        run: npm run mutation:ingestion-service -- --force --concurrency 2
+      - if: matrix.package == 'ingestion-service-ingestion'
+        run: npm run mutation:ingestion-service-ingestion -- --force --concurrency 2
+      - if: matrix.package == 'ingestion-service-parser'
+        run: npm run mutation:ingestion-service-parser -- --force --concurrency 2
+      - if: matrix.package == 'ingestion-service-ocr'
+        run: npm run mutation:ingestion-service-ocr -- --force --concurrency 2
 
       - uses: actions/upload-artifact@v7
         if: always()
