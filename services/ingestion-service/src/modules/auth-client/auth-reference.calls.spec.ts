@@ -143,18 +143,16 @@ describe('AuthReferenceService (ingestion): the lookups', () => {
     );
   });
 
-  it('an unreadable tier falls back to the default, warned', async () => {
-    const warn = jest
-      .spyOn(Logger.prototype, 'warn')
+  it('**an unreadable tier falls back to the default, logged as an error naming the tenant**', async () => {
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => {});
 
     await expect(
       build({ getCurrentOrganization: down }).getAiModelTier(context),
     ).resolves.toBe('FAST');
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining(
-        'Could not read the AI tier; falling back to FAST: down',
-      ),
+    expect(error).toHaveBeenCalledWith(
+      'Could not read the AI tier for organization org-1; falling back to FAST: down!',
     );
   });
 

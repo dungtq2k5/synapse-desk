@@ -337,8 +337,10 @@ export class AuthReferenceService implements OnModuleInit {
         fromProtoAiModelTier(organization.aiModelTier) ?? DEFAULT_AI_MODEL_TIER
       );
     } catch (error) {
-      this.logger.warn(
-        `Could not read the AI tier; falling back to ${DEFAULT_AI_MODEL_TIER}: ${formatErrorMsg(error)}`,
+      // An error, not a warning: the tenant is then served the default tier's
+      // model, and a run of answers from the wrong model should be traceable.
+      this.logger.error(
+        `Could not read the AI tier for organization ${context.organizationId}; falling back to ${DEFAULT_AI_MODEL_TIER}: ${formatErrorMsg(error)}`,
       );
 
       return DEFAULT_AI_MODEL_TIER;
