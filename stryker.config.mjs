@@ -251,6 +251,83 @@ const PACKAGES = {
     // equivalents in the cursor and quiet-hours guards.
     floor: 85,
   },
+  'auth-service': {
+    dir: 'services/auth-service',
+    reads: [
+      '/packages/core/src',
+      '/packages/nest-common/src',
+      '/packages/grpc-proto/src',
+    ],
+    // Each works only against Postgres, Redis, NATS, BullMQ or a booted app;
+    // the e2e spec named beside it fails when the file is flipped by hand.
+    skip: [
+      // The Prisma client, generated from the schema: not code this repo writes.
+      'generated/**',
+      // The process entrypoint only: booted by test/system's spawn of
+      // `start:prod` and CI's images and stack jobs.
+      'main.ts',
+      // One call into nest-common each, run by `db:apply`.
+      'database-check.ts',
+      'schema-apply.ts',
+      // An operator script with no harness: only `npm run allowlists:clean`
+      // runs it; the e2e calls the service it wires directly.
+      'allowlist-cleanup.ts',
+      // Boot wiring, the shutdown order and the probes: test/lifecycle.e2e-spec.
+      'create-app.ts',
+      'modules/ops/ops.module.ts',
+      'modules/finance/finance.module.ts',
+      'modules/limit-alerts/limit-alerts.module.ts',
+      // auth.e2e-spec, sessions.e2e-spec.
+      'modules/auth/auth.service.ts',
+      'modules/sessions/sessions.service.ts',
+      'modules/sessions/revoked-sessions.ts',
+      // two-factor.e2e-spec.
+      'modules/auth/two-factor-auth.service.ts',
+      // users.e2e-spec, temporary-lock.e2e-spec.
+      'modules/users/users.service.ts',
+      'modules/users/expired-lock.sweep.ts',
+      // organizations.e2e-spec, inbound-token.e2e-spec, allowlist-cleanup.e2e-spec.
+      'modules/organizations/organizations.service.ts',
+      'modules/organizations/allowlist-cleanup.service.ts',
+      // roles.e2e-spec, departments.e2e-spec.
+      'modules/roles/roles.service.ts',
+      'modules/departments/departments.service.ts',
+      // platform.e2e-spec.
+      'modules/platform/platform.service.ts',
+      // invitations.e2e-spec, otp.e2e-spec.
+      'modules/invitations/invitations.service.ts',
+      'modules/otp/otp.service.ts',
+      // billing, plan-admin and plan-change e2e specs.
+      'modules/billing/plan-admin.service.ts',
+      'modules/billing/plan-change.service.ts',
+      'modules/billing/entitlement-writer.service.ts',
+      'modules/billing/billing.service.ts',
+      'modules/billing/dunning.service.ts',
+      'modules/billing/billing-event.publisher.ts',
+      'modules/billing/plan-catalog.service.ts',
+      'modules/billing/plan-assignment.ts',
+      // finance.e2e-spec.
+      'modules/finance/finance.service.ts',
+      'modules/finance/billing-snapshot.store.ts',
+      'modules/finance/billing-snapshot.job.ts',
+      // scheduler.e2e-spec, otp.e2e-spec.
+      'modules/sessions/expired-records.job.ts',
+      'modules/scheduler/scheduler.processor.ts',
+      // limit-alert-redis.e2e-spec.
+      'modules/limit-alerts/generation.store.ts',
+      // bootstrap, free-tier, plan-admin and schema-objects e2e specs.
+      'modules/prisma/database.seeder.ts',
+      // The tenant rules: scoped-client.e2e-spec, one row per rule.
+      'modules/prisma/prisma.service.ts',
+      // Generated from the schema by db:generate.
+      'modules/prisma/relations.generated.ts',
+      // Nest module wiring.
+      '**/*.module.ts',
+    ],
+    // 91.1% at its final run (concurrency 1); what survives is the public
+    // email-domain list and Prisma include literals only a query reads.
+    floor: 88,
+  },
   'ticket-service': {
     dir: 'services/ticket-service',
     reads: [

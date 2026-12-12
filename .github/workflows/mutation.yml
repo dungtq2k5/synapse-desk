@@ -37,6 +37,7 @@ jobs:
             storage-service,
             notification-service,
             ticket-service,
+            auth-service,
             ingestion-service,
             ingestion-service-ingestion,
             ingestion-service-parser,
@@ -76,6 +77,9 @@ jobs:
         run: npm run mutation:notification-service -- --force --concurrency 4
       - if: matrix.package == 'ticket-service'
         run: npm run mutation:ticket-service -- --force --concurrency 4
+      # Two workers: an auth worker reaches ~4 GB, and the runner has 16.
+      - if: matrix.package == 'auth-service'
+        run: npm run mutation:auth-service -- --force --concurrency 2
       # Two workers, not four: an ingestion worker reaches ~5 GB (the parsers,
       # OCR and tokenizer load into it), and the runner has 16.
       - if: matrix.package == 'ingestion-service'

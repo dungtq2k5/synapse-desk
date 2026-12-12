@@ -43,6 +43,7 @@
     "mutation:grpc-proto": "dotenv -v MUTATION_PACKAGE=grpc-proto -- stryker run",
     "mutation:storage-service": "dotenv -v MUTATION_PACKAGE=storage-service -- stryker run",
     "mutation:notification-service": "dotenv -v MUTATION_PACKAGE=notification-service -- stryker run",
+    "mutation:auth-service": "dotenv -v MUTATION_PACKAGE=auth-service -- stryker run",
     "mutation:ticket-service": "dotenv -v MUTATION_PACKAGE=ticket-service -- stryker run",
     "mutation:ingestion-service": "dotenv -v MUTATION_PACKAGE=ingestion-service -- stryker run",
     "mutation:ingestion-service-ingestion": "dotenv -v MUTATION_PACKAGE=ingestion-service-ingestion -- stryker run",
