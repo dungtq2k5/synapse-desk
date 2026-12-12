@@ -261,6 +261,38 @@ describe('The entity cache (e2e)', () => {
     });
   });
 
+  describe('how long an entity is kept', () => {
+    it('**a loaded user is cached for at most five minutes**', async () => {
+      // docs/reference/caching.md: "`ENTITY_TTL_SECONDS` is five minutes, and
+      // for two known paths it is the mechanism rather than the backstop."
+      // For those paths (an accepted invitation, a Super Admin writing into a
+      // tenant) nothing evicts, so this expiry IS the staleness bound.
+      const ticketId = faker.string.uuid();
+      const assigneeId = faker.string.uuid();
+      fx.stubs.ticket.getTicket.mockReturnValue(
+        of(wireTicket(ticketId, assigneeId)),
+      );
+      fx.stubs.user.listUsersByIds.mockReturnValue(
+        of({ items: [], summaries: [wireSummary(assigneeId, 'Ada')] }),
+      );
+
+      await gql(`{ ticket(id: "${ticketId}") { assignee { id } } }`).expect(
+        200,
+      );
+
+      const redis = fx.app.get(RedisService).client;
+      const keys = (await redis.keys('*')).filter((key) =>
+        key.includes(`entity:user:${assigneeId}`),
+      );
+      expect(keys).not.toHaveLength(0);
+      for (const key of keys) {
+        const ttl = await redis.ttl(key);
+        expect(ttl).toBeGreaterThan(5 * 60 - 10);
+        expect(ttl).toBeLessThanOrEqual(5 * 60);
+      }
+    });
+  });
+
   describe('an admin edit of a user, by id in the route', () => {
     it('**`PATCH /users/:id` evicts that user: the ticket shows the assignee’s new name**', async () => {
       const ticketId = faker.string.uuid();

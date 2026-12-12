@@ -885,6 +885,19 @@ describe('Tickets at the HTTP boundary (e2e)', () => {
       expect(request.readAt?.seconds).toBe(Math.floor(readAt.getTime() / 1000));
     });
 
+    it('**a readAt with no offset is refused, saying an offset is needed**', async () => {
+      // A time without an offset doesn't say which instant it is.
+      const res = await authenticatedAgent(fx.app, { permissionCodes: [] })
+        .post(`${API}/tickets/${ticketId}/read`)
+        .send({ readAt: '2026-08-21T10:00:00' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe(
+        'readAt must be a date-time with an offset, such as 2026-11-22T10:00:00Z!',
+      );
+      expect(fx.stubs.ticket.markTicketRead).not.toHaveBeenCalled();
+    });
+
     it('accepts no body at all — a client with nothing rendered', async () => {
       fx.stubs.ticket.markTicketRead.mockReturnValue(
         of({ lastReadAt: timestamp() }),
