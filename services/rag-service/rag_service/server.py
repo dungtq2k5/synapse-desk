@@ -42,7 +42,11 @@ from grpc_health.v1 import health_pb2, health_pb2_grpc
 from qdrant_client import AsyncQdrantClient
 
 from rag_service.common.caller_context import MissingTenantError, require_tenant
-from rag_service.common.metadata import GRPC_SERVER_OPTIONS, unpack_caller_context
+from rag_service.common.metadata import (
+    GRPC_SERVER_OPTIONS,
+    MalformedCallerContextError,
+    unpack_caller_context,
+)
 from rag_service.config import Config, load_config
 from rag_service.embeddings import EmbeddingClient, GeminiEmbeddingClient
 from rag_service.enums import AiGenerationPurpose
@@ -260,7 +264,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
         CHEAPER, not merely relabeled — the embedding client is not called at
         all on that path.
         """
-        ctx = unpack_caller_context(context.invocation_metadata())
+        ctx = await self._caller(context)
 
         try:
             organization_id = require_tenant(ctx)
@@ -329,7 +333,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
              question gets a human, not a 402.
           3. Layer 2, then reformulation, then retrieval, then generation.
         """
-        ctx = unpack_caller_context(context.invocation_metadata())
+        ctx = await self._caller(context)
 
         try:
             organization_id = require_tenant(ctx)
@@ -435,7 +439,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
         lines below, and one name for two failures is a wrong turn in the one
         place a reader would check.
         """
-        ctx = unpack_caller_context(context.invocation_metadata())
+        ctx = await self._caller(context)
 
         try:
             organization_id = require_tenant(ctx)
@@ -507,7 +511,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
         write one if it tried, which is a structural version of the product's
         human-approves promise rather than a rule someone has to remember.
         """
-        ctx = unpack_caller_context(context.invocation_metadata())
+        ctx = await self._caller(context)
         _, settings, budget = await self._prepare(ctx, context)
 
         if not budget.allows_embedding:
@@ -591,7 +595,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
         only for the ESCALATION-triggered call. A manual summary is
         discretionary and refuses like everything else.
         """
-        ctx = unpack_caller_context(context.invocation_metadata())
+        ctx = await self._caller(context)
         organization_id, settings, budget = await self._prepare(ctx, context)
 
         if not budget.allows_embedding and not await self._within_grace(
@@ -663,7 +667,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
         context: grpc.aio.ServicerContext,
     ) -> rag_pb2.ClassifyResponse:
         """Routes a ticket, choosing only from departments the caller supplied."""
-        ctx = unpack_caller_context(context.invocation_metadata())
+        ctx = await self._caller(context)
         _, settings, budget = await self._prepare(ctx, context)
 
         if not budget.allows_embedding:
@@ -698,7 +702,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
         request: rag_pb2.SuggestionsRequest,
         context: grpc.aio.ServicerContext,
     ) -> rag_pb2.SuggestionsResponse:
-        ctx = unpack_caller_context(context.invocation_metadata())
+        ctx = await self._caller(context)
         _, settings, budget = await self._prepare(ctx, context)
 
         if not budget.allows_embedding:
@@ -774,6 +778,14 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
             return False
 
         return spent < limit_micros + int(limit_micros * ESCALATION_GRACE_RATIO)
+
+    async def _caller(self, context):
+        """The caller context, or INTERNAL naming a malformed metadata key."""
+        try:
+            return unpack_caller_context(context.invocation_metadata())
+        except MalformedCallerContextError as error:
+            await context.abort(grpc.StatusCode.INTERNAL, str(error))
+            raise  # Unreachable: abort() raises. See _prepare.
 
     async def _prepare(self, ctx, context):
         try:

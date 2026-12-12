@@ -85,21 +85,36 @@ def system_metadata(organization_id: str) -> list[tuple[str, str]]:
     ]
 
 
+class MalformedCallerContextError(ValueError):
+    """A caller-context list in the metadata that isn't a JSON list of strings.
+
+    Carries the metadata key, which the server names in its INTERNAL refusal.
+    """
+
+    def __init__(self, key: str) -> None:
+        super().__init__(f"The {key} metadata is not a JSON list of strings")
+        self.key = key
+
+
 def unpack_caller_context(metadata: Any) -> CallerContext:
     """Rebuilds the context from an incoming call's metadata.
 
-    Never raises on a missing or malformed field. A context that is absent is a
-    context with no tenant, and `require_tenant()` is what refuses the request
-    — one refusal point rather than two, so there is no path where a partially
-    parsed context proceeds with a partially applied filter.
+    A missing field reads as absent: a context with no tenant is refused by
+    `require_tenant()`, the one refusal point for that. A `department_ids` or
+    `permission_codes` value that is present but isn't a JSON list of strings
+    raises `MalformedCallerContextError` naming the key: only
+    `packRequestContext` writes them, so a malformed one is our own bug or
+    tampering, and read as an empty list it would hide as a narrower scope.
+
+    Example: ``unpack_caller_context(context.invocation_metadata())``
     """
     values = _as_dict(metadata)
 
     return CallerContext(
         organization_id=values.get(CONTEXT_METADATA["organization_id"]) or None,
         sub=values.get(CONTEXT_METADATA["user_id"]) or None,
-        department_ids=_json_list(values.get(CONTEXT_METADATA["department_ids"])),
-        permission_codes=_json_list(values.get(CONTEXT_METADATA["permission_codes"])),
+        department_ids=_json_list(values, CONTEXT_METADATA["department_ids"]),
+        permission_codes=_json_list(values, CONTEXT_METADATA["permission_codes"]),
         is_super_admin=values.get(CONTEXT_METADATA["is_super_admin"]) == "true",
     )
 
@@ -117,23 +132,20 @@ def _as_dict(metadata: Any) -> dict[str, str]:
     }
 
 
-def _json_list(raw: str | None) -> list[str]:
-    """A JSON array of strings, or an empty list.
-
-    Malformed JSON degrades to empty rather than raising. The alternative — a
-    500 on a request whose metadata was mangled in transit — tells the user
-    nothing and tells the operator less; an empty department list narrows the
-    caller's scope, which is the safe direction to fail in.
-    """
+def _json_list(values: dict[str, str], key: str) -> list[str]:
+    """The JSON list of strings at `key`: empty when absent, refused otherwise."""
+    raw = values.get(key)
     if not raw:
         return []
 
     try:
         parsed = json.loads(raw)
     except (TypeError, ValueError):
-        return []
+        raise MalformedCallerContextError(key) from None
 
-    if not isinstance(parsed, list):
-        return []
+    if not isinstance(parsed, list) or not all(
+        isinstance(entry, str) for entry in parsed
+    ):
+        raise MalformedCallerContextError(key)
 
-    return [entry for entry in parsed if isinstance(entry, str)]
+    return parsed
