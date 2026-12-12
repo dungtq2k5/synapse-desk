@@ -292,5 +292,74 @@ describe('The AI analytics top-N bound (e2e)', () => {
 
       expect(response.neverRetrieved).toHaveLength(ANALYTICS_TOP_N.DEFAULT);
     });
+
+    it('**5a. each list holds only its own documents: cited, never retrieved, retrieved but never cited**', async () => {
+      const withCounts = async (
+        retrievalCount: number,
+        citationCount: number,
+      ) => {
+        const document = await createDocument(fx.prisma, tenant);
+        await fx.prisma.documentChunk.create({
+          data: {
+            documentId: document.id,
+            chunkIndex: 0,
+            contentText: 'Text',
+            tokenCount: 1,
+            organizationId: tenant.organizationId,
+            retrievalCount,
+            citationCount,
+          },
+        });
+        return document.id;
+      };
+      const cited = await withCounts(5, 2);
+      const moreCited = await withCounts(9, 7);
+      const unretrieved = await withCounts(0, 0);
+      const retrievedOnly = await withCounts(3, 0);
+      const moreRetrievedOnly = await withCounts(8, 0);
+
+      const response = await analytics.getDocumentAnalytics(
+        { limit: 0 },
+        caller(),
+      );
+
+      expect(response.mostCited.map((row) => row.documentId)).toEqual([
+        moreCited,
+        cited,
+      ]);
+      expect(response.neverRetrieved.map((row) => row.documentId)).toEqual([
+        unretrieved,
+      ]);
+      expect(response.retrievedNeverCited.map((row) => row.documentId)).toEqual(
+        [moreRetrievedOnly, retrievedOnly],
+      );
+    });
+  });
+
+  describe('the usage range', () => {
+    it('**10. counts the range’s days, both ends included, and nothing outside**', async () => {
+      // The day before and the day after each carry a number no in-range sum
+      // could reach, so dropping either bound shows.
+      for (const [day, generations] of [
+        ['2025-12-31', 100],
+        ['2026-01-01', 1],
+        ['2026-03-31', 10],
+        ['2026-04-01', 1000],
+      ] as const) {
+        await fx.prisma.aiGenerationDailyStat.create({
+          data: {
+            organizationId: tenant.organizationId,
+            day: new Date(`${day}T00:00:00.000Z`),
+            purpose: AiGenerationPurpose.DRAFT,
+            modelName: 'm',
+            generations,
+          },
+        });
+      }
+
+      const usage = await analytics.getAiUsage({ ...RANGE }, caller());
+
+      expect(usage.totalGenerations).toBe(11);
+    });
   });
 });

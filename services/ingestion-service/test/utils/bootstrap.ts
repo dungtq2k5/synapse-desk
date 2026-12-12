@@ -125,6 +125,9 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
         "department_documents",
         "ai_generations",
         "ai_generation_daily_stats",
+        -- No foreign key, so CASCADE never reaches it: a surviving row hands
+        -- the next test a generation it didn't bump.
+        "limit_alert_generations",
         -- The heartbeat. Not tenant data, but a row surviving into the next
         -- test carries its consecutive_failures with it.
         "job_runs",
