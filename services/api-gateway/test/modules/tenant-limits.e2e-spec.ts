@@ -131,7 +131,7 @@ describe('Tenant limit overrides at the HTTP boundary (e2e)', () => {
 
   describe('absence, null and value are three different instructions', () => {
     it('**5. an explicit `null` CLEARS the override**', async () => {
-      // `@IsNullable`, not `@IsOptional`, and this is the difference. Treating
+      // `@OptionalNullable`, not `@IsOptional`, and this is the difference. Treating
       // them alike would leave a tenant no way to undo a limit it had set —
       // the field would be write-once for the life of the workspace.
       stubSettings();

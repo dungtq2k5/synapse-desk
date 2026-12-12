@@ -123,9 +123,8 @@ export class UpdateOrganizationSettingsDto {
   // Three states have to survive this DTO and `@IsOptional` is the only
   // decorator that lets them: it skips validation for BOTH absences, and the
   // distinction is recovered in `organizations.service.ts`, which reads
-  // `=== null` off the instance. `@IsNullable` is for RESPONSE DTOs — it skips
-  // only `undefined`, so `null` reaches `@IsInt()` and 400s.
-  // `@IsPresentButNullable` has the opposite half of the problem.
+  // `=== null` off the instance. `@IsPresentButNullable` would not do: it
+  // skips only `null`, so an omitted field reaches `@IsInt()` and 400s.
   @OptionalNullable()
   @IsInt()
   @Min(1)
