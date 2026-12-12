@@ -195,6 +195,112 @@ describe('Invitations (e2e)', () => {
       ).toBe(0);
       expect(fx.notifications.sendEmail).not.toHaveBeenCalled();
     });
+
+    it('**classifies each bad row by its reason**, beside the good ones', async () => {
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { maxAgentSeats: 50 },
+      });
+      const row = (email: string) => ({
+        email,
+        roleIds: [],
+        departmentIds: [],
+      });
+      await invitations.createInvitations(
+        {
+          organizationId: t.org.id,
+          invitedById: t.user.id,
+          invitations: [row('pending@invite.test')],
+        },
+        { ip: '127.0.0.1', userAgent: 'jest' },
+      );
+
+      const result = await invitations.previewInvitations(
+        {
+          organizationId: t.org.id,
+          invitations: [
+            row('not-an-address'),
+            // Valid to `isEmail`, but quoted: refused as not a plain address.
+            row('"a@b"@invite.test'),
+            row('good@invite.test'),
+            row('GOOD@invite.test'),
+            row(t.user.email),
+            row('pending@invite.test'),
+          ],
+        },
+        ctx(t),
+      );
+
+      expect(
+        result.rows.map(({ email, ok, reason }) => ({ email, ok, reason })),
+      ).toEqual([
+        {
+          email: 'not-an-address',
+          ok: false,
+          reason: 'Not a valid email address',
+        },
+        {
+          email: '"a@b"@invite.test',
+          ok: false,
+          reason: 'Not a valid email address',
+        },
+        { email: 'good@invite.test', ok: true, reason: undefined },
+        {
+          email: 'good@invite.test',
+          ok: false,
+          reason: 'Duplicated within this batch',
+        },
+        {
+          email: t.user.email,
+          ok: false,
+          reason: 'Already has an account here',
+        },
+        {
+          email: 'pending@invite.test',
+          ok: false,
+          reason: 'An invitation is already pending',
+        },
+      ]);
+    });
+  });
+
+  describe('createInvitations, per address', () => {
+    it('**a member’s address, or one invited twice in the batch, fails with its reason; the rest are sent**', async () => {
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { maxAgentSeats: 50 },
+      });
+      const row = (email: string) => ({
+        email,
+        roleIds: [],
+        departmentIds: [],
+      });
+
+      const result = await invitations.createInvitations(
+        {
+          organizationId: t.org.id,
+          invitedById: t.user.id,
+          invitations: [
+            row('new@invite.test'),
+            row('NEW@invite.test'),
+            row(t.user.email),
+          ],
+        },
+        { ip: '127.0.0.1', userAgent: 'jest' },
+      );
+
+      expect(result.created.map((invitation) => invitation.email)).toEqual([
+        'new@invite.test',
+      ]);
+      expect(result.failed).toEqual([
+        {
+          email: 'new@invite.test',
+          reason: 'An invitation is already pending for that address',
+        },
+        {
+          email: t.user.email,
+          reason: 'That address already has an account here',
+        },
+      ]);
+    });
   });
 
   describe('getInvitation / previewInvitation', () => {

@@ -216,6 +216,9 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
       // the next test carries its consecutive_failures with it.
       prisma.$executeRawUnsafe('DELETE FROM job_runs'),
       prisma.$executeRawUnsafe('DELETE FROM billing_events'),
+      // No foreign key, so deleting the organizations never reaches it: a
+      // surviving row hands the next test a generation it didn't bump.
+      prisma.$executeRawUnsafe('DELETE FROM limit_alert_generations'),
 
       // The plan catalog, child-to-parent. Not tenant data, but it IS test
       // data now that the catalog is a table rather than a constant — and a
