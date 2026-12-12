@@ -192,6 +192,55 @@ describe('Tickets at the HTTP boundary (e2e)', () => {
       expect(res.status).toBe(404);
     });
 
+    it('**names its author and department**, each looked up by its id', async () => {
+      const authorId = faker.string.uuid();
+      const departmentId = faker.string.uuid();
+      fx.stubs.ticket.getTicket.mockReturnValue(
+        of(wireTicket({ authorId, currentDepartmentId: departmentId })),
+      );
+      fx.stubs.user.listUsersByIds.mockReturnValue(
+        of({
+          items: [],
+          summaries: [
+            {
+              userId: authorId,
+              fullName: 'Ada Lovelace',
+              avatarUrl: undefined,
+              isLocked: false,
+            },
+          ],
+        }),
+      );
+      fx.stubs.department.listDepartmentsByIds.mockReturnValue(
+        of({
+          items: [
+            {
+              id: departmentId,
+              name: 'Support',
+              description: '',
+              memberCount: 1,
+              createdAt: timestamp(),
+              updatedAt: timestamp(),
+            },
+          ],
+        }),
+      );
+
+      const res = await authenticatedAgent(fx.app).get(
+        `${API}/tickets/${faker.string.uuid()}`,
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.author).toMatchObject({
+        id: authorId,
+        fullName: 'Ada Lovelace',
+      });
+      expect(res.body.data.department).toEqual({
+        id: departmentId,
+        name: 'Support',
+      });
+    });
+
     it('a malformed id is 400 before the peer is called', async () => {
       const res = await authenticatedAgent(fx.app).get(
         `${API}/tickets/not-a-uuid`,

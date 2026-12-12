@@ -190,6 +190,10 @@ describe('Platform organizations (e2e)', () => {
       .expect(200);
 
     expect(response.body.data.revokedSessionCount).toBe(7);
+    // The status and its reason reach auth-service for the organization named.
+    expect(
+      fx.stubs.platform.setOrganizationStatus.mock.calls[0][0],
+    ).toMatchObject({ organizationId, reason: 'abuse' });
     expect(response.body.data.organization.name).toBe('Northwind Health');
   });
 
@@ -217,6 +221,14 @@ describe('Platform organizations (e2e)', () => {
     // The gateway's "!" stays (the console's review, answer 10).
     expect(response.body.error).toBe(
       'That address is already taken by another organization!',
+    );
+    expect(fx.stubs.platform.createOrganization.mock.calls[0][0]).toMatchObject(
+      {
+        name: 'Contoso',
+        slug: 'contoso',
+        adminEmail: 'admin@contoso.test',
+        adminFullName: 'Admin',
+      },
     );
   });
 

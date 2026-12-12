@@ -1,3 +1,4 @@
+import * as grpc from '@grpc/grpc-js';
 import request from 'supertest';
 import { E2eFixture, bootstrapE2eTest } from '../utils';
 import { envValidationSchema } from '../../src/common/config/env.validation';
@@ -221,6 +222,43 @@ describe('Health probes (e2e)', () => {
         compareAlphabetically,
       ),
     );
+  });
+
+  it('6. **a peer is reported by its channel: UNKNOWN before it connects, UP once a server answers**', async () => {
+    const server = new grpc.Server();
+    const port = await new Promise<number>((resolve, reject) =>
+      server.bindAsync(
+        '127.0.0.1:0',
+        grpc.ServerCredentials.createInsecure(),
+        (error, bound) => (error ? reject(error) : resolve(bound)),
+      ),
+    );
+    const registry = fx.app.get(ServiceRegistry);
+    registry.register('probe', `127.0.0.1:${port}`);
+    const healthOf = async () =>
+      (
+        (await readiness().expect(200)) as {
+          body: { data: { peers: Record<string, { health: string }> } };
+        }
+      ).body.data.peers.probe.health;
+
+    try {
+      // The first probe only starts the connection: not proven either way.
+      expect(await healthOf()).toBe('UNKNOWN');
+
+      let health = '';
+      for (let attempt = 0; attempt < 50 && health !== 'UP'; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        health = await healthOf();
+      }
+      expect(health).toBe('UP');
+    } finally {
+      // The registry has no unregister; the row's peer must not leak into others.
+      (
+        registry as unknown as { services: Map<string, unknown> }
+      ).services.delete('probe');
+      server.forceShutdown();
+    }
   });
 });
 
