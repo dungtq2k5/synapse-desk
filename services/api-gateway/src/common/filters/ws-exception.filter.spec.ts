@@ -1,5 +1,5 @@
 import type { ArgumentsHost } from '@nestjs/common';
-import { NotFoundException } from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
 import { WsException } from '@nestjs/websockets';
 import { status } from '@grpc/grpc-js';
 import { AllWsExceptionsFilter } from './ws-exception.filter';
@@ -15,8 +15,11 @@ import { AllWsExceptionsFilter } from './ws-exception.filter';
  * cannot reach.
  */
 describe('AllWsExceptionsFilter', () => {
-  const frameFor = (exception: unknown) => {
-    const client = { emit: jest.fn(), nsp: { name: '/ws' } };
+  const frameFor = (exception: unknown, withNamespace = true) => {
+    const client = {
+      emit: jest.fn(),
+      nsp: withNamespace ? { name: '/ws' } : undefined,
+    };
     const host = {
       switchToWs: () => ({ getClient: () => client }),
     } as unknown as ArgumentsHost;
@@ -24,7 +27,7 @@ describe('AllWsExceptionsFilter', () => {
     new AllWsExceptionsFilter().catch(exception, host);
 
     const [[event, frame]] = client.emit.mock.calls as [
-      [string, { error: string; statusCode: number }],
+      [string, { error: string; statusCode: number; path: string }],
     ];
     expect(event).toBe('exception');
 
@@ -54,5 +57,36 @@ describe('AllWsExceptionsFilter', () => {
       'No ticket with that id!',
     );
     expect(frameFor(new NotFoundException('Gone')).error).toBe('Gone!');
+  });
+
+  it('names the namespace as its path, and the root without one', () => {
+    expect(frameFor(new WsException('x')).path).toBe('/ws');
+    expect(frameFor(new WsException('x'), false).path).toBe('/');
+  });
+
+  describe('an unexpected error', () => {
+    const environment = process.env.NODE_ENV;
+    afterEach(() => {
+      process.env.NODE_ENV = environment;
+    });
+
+    it('keeps its text outside production', () => {
+      process.env.NODE_ENV = 'development';
+      expect(frameFor(new Error('db exploded')).error).toBe('db exploded!');
+    });
+
+    it('is withheld in production, and logged as a real-time handler’s', () => {
+      process.env.NODE_ENV = 'production';
+      const logged = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+      expect(frameFor(new Error('db exploded')).error).toBe(
+        'Internal server error',
+      );
+      expect(logged.mock.calls[0]?.[0]).toBe(
+        'Unhandled exception on a real-time handler',
+      );
+      logged.mockRestore();
+    });
   });
 });

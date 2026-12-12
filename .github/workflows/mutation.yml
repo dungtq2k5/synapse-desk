@@ -38,6 +38,10 @@ jobs:
             notification-service,
             ticket-service,
             auth-service,
+            api-gateway,
+            api-gateway-common,
+            api-gateway-graphql,
+            api-gateway-inbound-email,
             ingestion-service,
             ingestion-service-ingestion,
             ingestion-service-parser,
@@ -80,6 +84,16 @@ jobs:
       # Two workers: an auth worker reaches ~4 GB, and the runner has 16.
       - if: matrix.package == 'auth-service'
         run: npm run mutation:auth-service -- --force --concurrency 2
+      # Two workers: a gateway worker reaches ~4.8 GB. Four entries, each
+      # measured at under 25 minutes with one worker.
+      - if: matrix.package == 'api-gateway'
+        run: npm run mutation:api-gateway -- --force --concurrency 2
+      - if: matrix.package == 'api-gateway-common'
+        run: npm run mutation:api-gateway-common -- --force --concurrency 2
+      - if: matrix.package == 'api-gateway-graphql'
+        run: npm run mutation:api-gateway-graphql -- --force --concurrency 2
+      - if: matrix.package == 'api-gateway-inbound-email'
+        run: npm run mutation:api-gateway-inbound-email -- --force --concurrency 2
       # Two workers, not four: an ingestion worker reaches ~5 GB (the parsers,
       # OCR and tokenizer load into it), and the runner has 16.
       - if: matrix.package == 'ingestion-service'
