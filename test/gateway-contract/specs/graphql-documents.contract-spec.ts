@@ -268,9 +268,12 @@ describe('documents, ingestion jobs and notifications', () => {
       expect(response.status).toBe(200);
       expect(response.body).not.toHaveProperty('errors');
       expect(response.body.data.ingestionJobs.items).toHaveLength(25);
+      const calls = peers.ingestion.calls('DocumentService/ListDocumentsByIds');
+      expect(calls).toHaveLength(1);
+      // The one call asks for exactly the documents the jobs named.
       expect(
-        peers.ingestion.calls('DocumentService/ListDocumentsByIds'),
-      ).toHaveLength(1);
+        [...(calls[0].request as { documentIds: string[] }).documentIds].sort(),
+      ).toEqual([...documentIds].sort());
     });
   });
 

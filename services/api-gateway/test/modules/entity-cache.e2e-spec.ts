@@ -261,6 +261,49 @@ describe('The entity cache (e2e)', () => {
     });
   });
 
+  describe('an admin edit of a user, by id in the route', () => {
+    it('**`PATCH /users/:id` evicts that user: the ticket shows the assignee’s new name**', async () => {
+      const ticketId = faker.string.uuid();
+      const assignee = faker.string.uuid();
+
+      fx.stubs.ticket.getTicket.mockReturnValue(
+        of(wireTicket(ticketId, assignee)),
+      );
+      fx.stubs.user.listUsersByIds.mockReturnValue(
+        of({ items: [], summaries: [wireSummary(assignee, 'Old name')] }),
+      );
+      fx.stubs.user.updateUser.mockReturnValue(
+        of({
+          user: { ...wireUser(), id: assignee, fullName: 'New name' },
+          roleIds: [],
+          roleNames: [],
+          departmentIds: [],
+        }),
+      );
+
+      const query = `{ ticket(id: "${ticketId}") { assignee { fullName } } }`;
+      expect((await gql(query)).body.data.ticket.assignee.fullName).toBe(
+        'Old name',
+      );
+
+      await authenticatedAgent(fx.app, {
+        organizationId,
+        permissionCodes: ['user.update'],
+      })
+        .patch(`${API}/users/${assignee}`)
+        .send({ fullName: 'New name' })
+        .expect(200);
+
+      fx.stubs.user.listUsersByIds.mockReturnValue(
+        of({ items: [], summaries: [wireSummary(assignee, 'New name')] }),
+      );
+
+      expect((await gql(query)).body.data.ticket.assignee.fullName).toBe(
+        'New name',
+      );
+    });
+  });
+
   describe('test 5 — Redis down, the query still succeeds', () => {
     it('**the loader falls through to the RPC**', async () => {
       // The outage is the point: every cache line it logs is staged.

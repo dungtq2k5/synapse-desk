@@ -101,6 +101,10 @@ describe('AI Co-Pilot at the HTTP boundary (e2e)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data.summaryText).toBe('Customer cannot print.');
+      // The summary asked for is the ticket in the path.
+      expect(fx.stubs.ai.getSummary.mock.calls.at(-1)?.[0]).toEqual({
+        ticketId,
+      });
     });
 
     it('2. is REFUSED to a caller holding only ticket.ai.use', async () => {
