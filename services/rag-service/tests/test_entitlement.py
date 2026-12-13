@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import logging
 from datetime import UTC, datetime
-from types import SimpleNamespace
 
 import grpc
 import pytest
@@ -55,21 +54,38 @@ class Ingestion:
         self.outcomes = list(outcomes)
         self.calls: list[tuple] = []
 
-    async def GetAiEntitlement(self, request, **options):
-        self.calls.append((request.organization_id, options["metadata"]))
+    async def __call__(self, request, **options):
+        self.calls.append(
+            (request.organization_id, options["metadata"], options["timeout"])
+        )
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, Exception):
             raise outcome
         return outcome
 
 
+class Channel:
+    """A gRPC channel whose `GetAiEntitlement` is `ingestion`."""
+
+    def __init__(self, ingestion: Ingestion) -> None:
+        self.ingestion = ingestion
+
+    def unary_unary(self, path, *_args, **_kwargs):
+        if path == "/synapsedesk.ingestion.AiLedgerService/GetAiEntitlement":
+            return self.ingestion
+        return None
+
+
+#: Where the clock starts: away from 0, so a reading's age is a difference.
+T0 = 1_000.0
+
+
 def reader_of(ingestion: Ingestion) -> tuple[EntitlementReader, dict]:
-    clock = {"now": 0.0}
+    clock = {"now": T0}
     reader = EntitlementReader(
-        SimpleNamespace(unary_unary=lambda *_a, **_k: None),  # type: ignore[arg-type]
+        Channel(ingestion),  # type: ignore[arg-type]
         clock=lambda: clock["now"],
     )
-    reader._stub = ingestion  # type: ignore[assignment]
     return reader, clock
 
 
@@ -79,7 +95,7 @@ class TestTheReader:
         reader, clock = reader_of(ingestion)
 
         first = await reader.entitlement(ORG)
-        clock["now"] = 59.9
+        clock["now"] = T0 + 59.9
         second = await reader.entitlement(ORG)
 
         assert (
@@ -92,7 +108,7 @@ class TestTheReader:
         reader, clock = reader_of(ingestion)
         await reader.entitlement(ORG)
 
-        clock["now"] = 60.0
+        clock["now"] = T0 + 60.0
         changed = await reader.entitlement(ORG)
 
         assert changed == Entitlement(cycle_start=NEXT_CYCLE, budget_micros=9_000_000)
@@ -104,7 +120,8 @@ class TestTheReader:
 
         await reader.entitlement(ORG)
 
-        assert ingestion.calls == [(ORG, system_metadata(ORG))]
+        # As the system caller for the tenant, under a 5 s deadline.
+        assert ingestion.calls == [(ORG, system_metadata(ORG), 5.0)]
 
     async def test_a_failed_lookup_serves_the_stale_value_within_10_minutes_past_expiry(
         self, caplog
@@ -113,22 +130,29 @@ class TestTheReader:
         reader, clock = reader_of(ingestion)
         await reader.entitlement(ORG)
 
-        clock["now"] = 659.9
+        clock["now"] = T0 + 659.9
         with caplog.at_level(logging.WARNING):
             stale = await reader.entitlement(ORG)
 
         assert stale == Entitlement(cycle_start=CYCLE, budget_micros=5_000_000)
-        assert "Serving the AI allowance of " + ORG in caplog.text
-        assert "UNAVAILABLE ingestion is down" in caplog.text
+        assert caplog.messages == [
+            f"Serving the AI allowance of {ORG} from a value 660 s old; "
+            "the lookup failed: UNAVAILABLE ingestion is down"
+        ]
 
-    async def test_past_the_grace_a_failed_lookup_is_refused(self):
+    async def test_past_the_grace_a_failed_lookup_is_refused(self, caplog):
         ingestion = Ingestion(answer(CYCLE, 5_000_000), down())
         reader, clock = reader_of(ingestion)
         await reader.entitlement(ORG)
 
-        clock["now"] = 660.0
+        clock["now"] = T0 + 660.0
         with pytest.raises(AllowanceUnavailableError, match=ALLOWANCE_REFUSAL):
             await reader.entitlement(ORG)
+
+        assert caplog.messages == [
+            f"Refusing AI work for {ORG}: its allowance could not be read "
+            "(UNAVAILABLE ingestion is down), and the cached value is 660 s old"
+        ]
 
     async def test_a_tenant_never_cached_is_refused_at_once(self, caplog):
         reader, _ = reader_of(Ingestion(down()))
@@ -139,17 +163,25 @@ class TestTheReader:
         ):
             await reader.entitlement(ORG)
 
-        assert "nothing is cached" in caplog.text
+        assert caplog.messages == [
+            f"Refusing AI work for {ORG}: its allowance could not be read "
+            "(UNAVAILABLE ingestion is down), and nothing is cached"
+        ]
 
     async def test_an_answer_without_a_cycle_start_is_refused_never_keyed_at_epoch(
-        self,
+        self, caplog
     ):
         reader, _ = reader_of(
             Ingestion(ledger_pb2.AiEntitlementResponse(budget_micros=1))
         )
 
-        with pytest.raises(AllowanceUnavailableError):
+        with caplog.at_level(logging.ERROR), pytest.raises(AllowanceUnavailableError):
             await reader.entitlement(ORG)
+
+        assert caplog.messages == [
+            f"Refusing AI work for {ORG}: its allowance could not be read "
+            "(the answer carried no billing cycle start), and nothing is cached"
+        ]
 
     async def test_a_refusal_is_not_cached(self):
         ingestion = Ingestion(down(), answer(CYCLE, 1))

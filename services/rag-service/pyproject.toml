@@ -126,12 +126,9 @@ do_not_mutate = [
   # The boot: only a running server reaches it. `npm run test:system` holds it
   # (the stack must come up and report ready; a provider or store it can't
   # reach stops the boot), each flipped by hand. The ledger channel's wiring is
-  # not held yet: a dead channel passes every suite, and waits on the ledger
-  # outage fix.
+  # held there too: the AI rows read the allowance and send the spend through
+  # it, and a dead channel refuses the answer or never drains the outbox.
   "rag_service/bootstrap.py",
-  # Out until the AI-spend durability batch lands: its failure handling is
-  # being replaced, and rows written now would pin the silent drop.
-  "rag_service/ledger/client.py",
 ]
 pytest_add_cli_args_test_selection = ["tests/"]
 # The guards that parse rag_service/*.py as source text read mutmut's rewritten

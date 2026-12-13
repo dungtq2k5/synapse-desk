@@ -69,14 +69,20 @@ class _DownRedis:
         raise ConnectionError("Redis is down")
 
 
+class _Channel:
+    """A gRPC channel whose `RecordGeneration` is the fake ledger's."""
+
+    def __init__(self, ledger: _Ledger) -> None:
+        self.ledger = ledger
+
+    def unary_unary(self, path, *_args, **_kwargs):
+        if path == "/synapsedesk.ingestion.AiLedgerService/RecordGeneration":
+            return self.ledger.RecordGeneration
+        return None
+
+
 def _client(redis_client, ledger: _Ledger) -> LedgerClient:
-    client = LedgerClient.__new__(LedgerClient)
-    client._stub = ledger  # type: ignore[bad-assignment]
-    client._redis = redis_client
-    module = __import__("rag_service.ledger.client", fromlist=["_SETTLE"])
-    client._settle = redis_client.register_script(module._SETTLE)
-    client._pending = set()
-    return client
+    return LedgerClient(_Channel(ledger), redis_client)  # type: ignore[bad-argument-type]
 
 
 def _entry(**overrides) -> GenerationEntry:
@@ -363,6 +369,23 @@ async def test_settling_one_entry_twice_decrements_its_pending_sum_once(redis_cl
 # ------------------------------------------------------------------ shutdown
 
 
+async def test_shutdown_with_nothing_in_flight_returns_at_once(redis_client):
+    client = _client(redis_client, _Ledger())
+
+    await asyncio.wait_for(client.drain(), timeout=1)
+
+
+async def test_shutdown_waits_for_a_write_in_flight(redis_client):
+    ledger = _Ledger(delay=0.05)
+    client = _client(redis_client, ledger)
+    entry = _entry()
+    await client.record(entry, CYCLE)
+
+    await client.drain(timeout=5)
+
+    assert list(ledger.rows) == [entry.generation_id]
+
+
 async def test_shutdown_leaves_an_unsent_entry_in_the_outbox(redis_client):
     ledger = _Ledger(delay=5.0)
     client = _client(redis_client, ledger)
@@ -374,6 +397,55 @@ async def test_shutdown_leaves_an_unsent_entry_in_the_outbox(redis_client):
     assert await redis_client.hexists(OUTBOX_ENTRIES, entry.generation_id)
     for task in client._pending:
         task.cancel()
+
+
+async def test_one_drain_pass_sends_at_most_100_entries(redis_client):
+    unavailable = _rpc_error(grpc.StatusCode.UNAVAILABLE)
+    ledger = _Ledger(failures=[unavailable] * 101)
+    client = _client(redis_client, ledger)
+    for _ in range(101):
+        await client.record(_entry(), CYCLE)
+    await _settled(client)
+    due = {key: 0 for key in await redis_client.hkeys(OUTBOX_ENTRIES)}
+    await redis_client.zadd(OUTBOX_DUE, due)
+
+    assert await client.drain_due() == 100
+    assert await client.drain_due() == 1
+
+
+async def test_the_drainer_keeps_draining_past_a_failed_pass(redis_client, caplog):
+    unavailable = _rpc_error(grpc.StatusCode.UNAVAILABLE)
+    ledger = _Ledger(failures=[unavailable])
+    client = _client(redis_client, ledger)
+    entry = _entry()
+    await client.record(entry, CYCLE)
+    await _settled(client)
+    await redis_client.zadd(OUTBOX_DUE, {entry.generation_id: 0})
+    passes = 0
+    real_drain_due = client.drain_due
+
+    async def drain_due():
+        nonlocal passes
+        passes += 1
+        if passes == 1:
+            raise ConnectionError("Redis blinked")
+        return await real_drain_due()
+
+    client.drain_due = drain_due  # type: ignore[method-assign]
+
+    with caplog.at_level(logging.ERROR, logger="rag_service.ledger.client"):
+        drainer = asyncio.create_task(client.run_drainer(interval_s=0.01))
+        try:
+            for _ in range(200):
+                if ledger.rows:
+                    break
+                await asyncio.sleep(0.01)
+        finally:
+            drainer.cancel()
+
+    assert list(ledger.rows) == [entry.generation_id]
+    assert passes >= 2
+    assert "Ledger outbox drain failed" in caplog.messages
 
 
 # ------------------------------------------------------------------ for operators
@@ -442,14 +514,21 @@ async def test_the_replay_tool_lists_and_replays_dead_entries(redis_client):
     ledger = _Ledger(failures=[_rpc_error(grpc.StatusCode.INVALID_ARGUMENT)])
     client = _client(redis_client, ledger)
     assert await run(["list"], redis_client) == (0, "No dead entries.")
-    entry = _entry()
+    entry, other = _entry(), _entry(purpose="SUMMARY")
+    ledger.failures.append(_rpc_error(grpc.StatusCode.INVALID_ARGUMENT))
     await client.record(entry, CYCLE)
+    await client.record(other, CYCLE)
     await _settled(client)
 
     code, listed = await run(["list"], redis_client)
     assert code == 0
-    assert listed.startswith(f"{entry.generation_id} ")
-    assert json.loads(listed.split(" ", 1)[1])["entry"]["purpose"] == "DRAFT"
+    # One line per entry, by id, as stored.
+    lines = listed.split("\n")
+    assert [line.split(" ", 1)[0] for line in lines] == sorted(
+        [entry.generation_id, other.generation_id]
+    )
+    purposes = {json.loads(line.split(" ", 1)[1])["entry"]["purpose"] for line in lines}
+    assert purposes == {"DRAFT", "SUMMARY"}
     assert await run(["replay", entry.generation_id], redis_client) == (
         0,
         f"Replayed {entry.generation_id}: back in the outbox, due now.",
@@ -528,3 +607,39 @@ async def test_two_operators_replaying_one_entry_at_once_put_its_cost_back_once(
     assert sorted(replayed) == [False, True]
     pending = quota_pending_key("org-1", CYCLE)
     assert int(await redis_client.get(pending)) == _cost(entry)
+
+
+async def test_the_replay_tool_s_entry_point_reads_redis_from_the_environment(
+    redis_client, config, monkeypatch, capsys
+):
+    from rag_service.ledger.replay import USAGE, _main
+
+    monkeypatch.setenv("REDIS_URL", config.redis_url)
+    monkeypatch.setenv("REDIS_DB", str(config.redis_db))
+    monkeypatch.setattr("sys.argv", ["replay", "list"])
+    assert await _main() == 0
+    assert capsys.readouterr() == ("No dead entries.\n", "")
+
+    # A dead entry in the test database (not 0): listed from there, as text.
+    client = _client(
+        redis_client,
+        _Ledger(failures=[_rpc_error(grpc.StatusCode.INVALID_ARGUMENT)]),
+    )
+    entry = _entry()
+    await client.record(entry, CYCLE)
+    await _settled(client)
+    assert await _main() == 0
+    out, err = capsys.readouterr()
+    assert out.startswith(f"{entry.generation_id} {{")
+    assert err == ""
+
+    monkeypatch.setattr("sys.argv", ["replay"])
+    assert await _main() == 2
+    assert capsys.readouterr() == ("", USAGE + "\n")
+
+    monkeypatch.delenv("REDIS_URL")
+    with pytest.raises(
+        SystemExit,
+        match=r"^REDIS_URL is not set; load the service's environment first\.$",
+    ):
+        await _main()

@@ -113,9 +113,9 @@ jobs:
           if-no-files-found: error
 
   # rag-service, with mutmut against its pytest suite (`[tool.mutmut]` in its
-  # pyproject.toml), split into four parts by module so each fits the timeout.
-  # Measured on a fresh mutants copy at 4 children: server 13.7 min,
-  # generation 12.2, providers 9.1, retrieval 20.1.
+  # pyproject.toml), split into five parts by module so each fits the timeout.
+  # Measured on a fresh mutants copy at 4 children: server 12.6 min,
+  # generation 12.2, providers 9.9, retrieval 15.3, config 9.4.
   mutation-rag-service:
     name: mutation (rag-service-${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -127,13 +127,15 @@ jobs:
         # below: each 3 points under the score measured when it was set.
         include:
           - part: server
-            floor: 87
+            floor: 85
           - part: generation
             floor: 88
           - part: providers
-            floor: 91
+            floor: 93
           - part: retrieval
-            floor: 92
+            floor: 96
+          - part: config
+            floor: 96
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -168,6 +170,8 @@ jobs:
         run: npm run mutation:rag-service-providers
       - if: matrix.part == 'retrieval'
         run: npm run mutation:rag-service-retrieval
+      - if: matrix.part == 'config'
+        run: npm run mutation:rag-service-config
 
       - name: report
         if: always()
