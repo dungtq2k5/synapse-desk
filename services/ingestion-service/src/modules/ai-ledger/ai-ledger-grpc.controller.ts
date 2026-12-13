@@ -31,6 +31,7 @@ import {
 } from '@synapsedesk/contracts';
 import {
   AuditPublisher,
+  formatErrorMsg,
   JobHealthService,
   requireSystem,
 } from '@synapsedesk/nest-common';
@@ -145,8 +146,9 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
       citedChunkIds: request.citedChunkIds,
     };
 
+    let generationId: string;
     try {
-      return { generationId: await this.ledger.record(entry) };
+      generationId = await this.ledger.record(entry);
     } catch (error) {
       // Answered only once the row is committed, so a failure is the caller's
       // to retry. Another tenant's id never becomes a match, so retrying it
@@ -162,6 +164,19 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
         message: `The ledger could not record generation ${request.generationId}; retry it`,
       });
     }
+
+    // rag-service charged the counter itself, so a threshold its spend crossed
+    // is checked here, once the row is committed. Not awaited: the row is
+    // written, and a failed check is logged, never the caller's to retry.
+    this.ledger
+      .alertOnCounter(request.organizationId)
+      .catch((error: unknown) =>
+        this.logger.error(
+          `Quota threshold check failed for ${request.organizationId}: ${formatErrorMsg(error)}`,
+        ),
+      );
+
+    return { generationId };
   }
 
   /**

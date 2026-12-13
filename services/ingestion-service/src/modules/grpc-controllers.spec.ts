@@ -253,7 +253,10 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
     const recording = () => {
       const record = jest.fn(() => 'gen-1');
       const controller = new AiLedgerGrpcController(
-        { record } as never,
+        {
+          record,
+          alertOnCounter: jest.fn().mockResolvedValue(undefined),
+        } as never,
         {} as never,
         {} as never,
         {} as never,

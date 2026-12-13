@@ -3,6 +3,7 @@ import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { QuotaCounterService } from '../ai-ledger/quota-counter.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
+import { AiLedgerService } from '../ai-ledger/ai-ledger.service';
 import { systemContext } from '@synapsedesk/contracts';
 
 /**
@@ -36,6 +37,7 @@ export class QuotaReconciliationJob {
     private readonly prisma: PrismaService,
     private readonly counter: QuotaCounterService,
     private readonly authReference: AuthReferenceService,
+    private readonly ledger: AiLedgerService,
   ) {}
 
   /**
@@ -101,6 +103,17 @@ export class QuotaReconciliationJob {
         `Counter for ${organizationId} is ${before - pending - truth} micros above the ledger plus pending spend (counter ${before}, pending ${pending}, ledger ${truth}): spend lost or mispriced; the counter is kept`,
       );
     }
+
+    // Every counter read here is checked against the quota thresholds: the
+    // backstop for a charge whose ledger row never arrived. One already
+    // announced this cycle never fires again.
+    await this.ledger
+      .alertOnCounter(organizationId)
+      .catch((error: unknown) =>
+        this.logger.error(
+          `Quota threshold check failed for ${organizationId}: ${formatErrorMsg(error)}`,
+        ),
+      );
 
     return truth;
   }

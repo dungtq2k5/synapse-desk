@@ -388,6 +388,33 @@ export class AiLedgerService {
   }
 
   /**
+   * Fires any quota threshold the tenant's counter has reached and not yet
+   * announced this cycle (`maybeAlert`'s guard is per cycle).
+   *
+   * For spend charged elsewhere: rag-service increments the counter itself,
+   * so its spend is checked when its ledger row commits, and the hourly
+   * reconciliation checks every counter it reads, which also covers a charge
+   * whose row never arrived. A threshold already announced never fires twice.
+   *
+   * @example await ledger.alertOnCounter(organizationId);
+   */
+  async alertOnCounter(organizationId: string): Promise<void> {
+    const entitlement = await this.authReference.getAiEntitlement(
+      systemContext(organizationId),
+    );
+    const total = await this.counter.spentMicros(
+      organizationId,
+      entitlement.billingCycleStart,
+    );
+    this.alerts.maybeAlert(
+      organizationId,
+      entitlement.billingCycleStart,
+      total,
+      entitlement.budgetMicros,
+    );
+  }
+
+  /**
    * Charge AND record, in the right order, for the ordinary caller.
    *
    * The order is load-bearing and is the reason this convenience exists: charge

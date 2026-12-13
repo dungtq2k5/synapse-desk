@@ -1030,6 +1030,88 @@ describe('The AI ledger and quota gate (e2e)', () => {
       expect(command.type).toBe('quota.threshold');
     });
 
+    /** rag-service's ledger write, as it sends it. */
+    const ragWrite = () =>
+      fx.moduleRef.get(AiLedgerGrpcController).recordGeneration(
+        {
+          organizationId: tenant.organizationId,
+          purpose: AiGenerationPurpose.CHAT_ANSWER,
+          modelName: GENERATION_MODEL_BY_TIER.FAST,
+          promptTokens: 1_000,
+          completionTokens: 500,
+          status: AiGenerationStatus.SUCCESS,
+          retrievedChunkIds: [],
+          citedChunkIds: [],
+          attachmentCount: 0,
+          generationId: randomUUID(),
+          occurredAt: toProtoTimestamp(new Date()),
+        },
+        packRequestContext(systemContext(tenant.organizationId)),
+      );
+    const thresholdsAnnounced = () =>
+      alertCommands().map(
+        (call) => (call[1] as { data: { threshold: number } }).data.threshold,
+      );
+
+    it('4a. **rag-service spend that crossed 80% is announced once its row commits**', async () => {
+      // rag-service charged the counter itself, so ingestion never saw the
+      // charge: the row's arrival is where the threshold is checked.
+      await setSpend(850_000n);
+
+      await ragWrite();
+
+      await waitUntil(() => alertCommands().length > 0, 2_000);
+      expect(thresholdsAnnounced()).toEqual([80]);
+    });
+
+    it('4b. **a second write still above 80% announces nothing again**', async () => {
+      await setSpend(850_000n);
+      await ragWrite();
+      await waitUntil(() => alertCommands().length > 0, 2_000);
+
+      await ragWrite();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      expect(thresholdsAnnounced()).toEqual([80]);
+    });
+
+    it('4c. **reconciliation announces a threshold for a counter charged with no ledger row**', async () => {
+      // The write that never arrived: Redis and the ledger both down, or a
+      // refusal in the dead list. The counter was charged all the same.
+      await setSpend(960_000n);
+
+      await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
+
+      await waitUntil(() => alertCommands().length >= 2, 2_000);
+      expect(thresholdsAnnounced().sort()).toEqual([80, 95]);
+    });
+
+    it('4d. **a threshold announced last cycle is announced again this cycle**', async () => {
+      await setSpend(850_000n);
+      await ragWrite();
+      await waitUntil(() => alertCommands().length > 0, 2_000);
+      const nextCycle = new Date(CYCLE_START.getTime() + 31 * 24 * 3_600_000);
+      getAiEntitlement.mockResolvedValue({
+        budgetMicros: BUDGET_MICROS,
+        billingCycleStart: nextCycle,
+      });
+      await redis.set(
+        quotaCounterKey(tenant.organizationId, nextCycle),
+        '850000',
+      );
+
+      await ragWrite();
+
+      await waitUntil(() => alertCommands().length > 1, 2_000);
+      const ids = alertCommands().map(
+        (call) => (call[1] as { eventId: string }).eventId,
+      );
+      expect(ids).toEqual([
+        quotaThresholdEventId(tenant.organizationId, CYCLE_START, 80),
+        quotaThresholdEventId(tenant.organizationId, nextCycle, 80),
+      ]);
+    });
+
     it('4. marks the 100% alert CRITICAL, the others NORMAL', async () => {
       // CRITICAL bypasses quiet hours and digest batching — an admin asleep
       // through the moment their queue triples is the case that exists for.
