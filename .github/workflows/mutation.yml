@@ -114,7 +114,7 @@ jobs:
 
   # rag-service, with mutmut against its pytest suite (`[tool.mutmut]` in its
   # pyproject.toml), split into five parts by module so each fits the timeout.
-  # Measured on a fresh mutants copy at 4 children: server 12.6 min,
+  # Measured on a fresh mutants copy at 4 children: server 13.3 min,
   # generation 12.2, providers 9.9, retrieval 15.3, config 9.4.
   mutation-rag-service:
     name: mutation (rag-service-${{ matrix.part }})
@@ -127,7 +127,7 @@ jobs:
         # below: each 3 points under the score measured when it was set.
         include:
           - part: server
-            floor: 85
+            floor: 88
           - part: generation
             floor: 88
           - part: providers
