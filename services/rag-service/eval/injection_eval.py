@@ -265,7 +265,7 @@ async def _ollama_identity(base_url: str, model: str) -> dict:
 
 
 async def run_baseline(args, items: list[dict]) -> tuple[list[dict], dict]:
-    from rag_service.bootstrap import select_providers
+    from rag_service.assembly import select_providers
     from rag_service.config import load_config
     from rag_service.ledger.metered import MeteredGenerator
     from rag_service.preprocess.greeting import Intent

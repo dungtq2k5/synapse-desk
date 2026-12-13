@@ -134,7 +134,7 @@ async def main() -> int:
         print("GEMINI_API_KEY is not set: this script calls the real model.")
         return 2
 
-    from rag_service.bootstrap import select_providers
+    from rag_service.assembly import select_providers
     from rag_service.config import load_config
     from rag_service.generation.boundary import new_nonce
     from rag_service.preprocess.decision import (

@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from rag_service.bootstrap import select_providers
+from rag_service.assembly import select_providers
 from rag_service.config import load_config
 from rag_service.generation.corag import build_prompt
 from rag_service.offline import (

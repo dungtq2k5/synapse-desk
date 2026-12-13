@@ -698,7 +698,7 @@ async def main() -> int:  # NOSONAR
 
     import redis.asyncio as redis
 
-    from rag_service.bootstrap import select_providers
+    from rag_service.assembly import select_providers
     from rag_service.retrieval.rerank import FlashRankReranker
     from rag_service.server import Dependencies, RagServicer
 
@@ -717,7 +717,7 @@ async def main() -> int:  # NOSONAR
     # would leave Layer B silently absent — and this harness is the acceptance
     # gate for Layer B. A default that measured nothing
     # would report a perfect score for a layer that never ran.
-    from rag_service.bootstrap import build_injection_guard
+    from rag_service.assembly import build_injection_guard
     from rag_service.ledger.metered import MeteredGenerator
 
     injection = build_injection_guard(

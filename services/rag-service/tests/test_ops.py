@@ -20,7 +20,7 @@ from grpc_health.v1 import (
 )
 from grpc_health.v1 import health_pb2
 
-from rag_service.bootstrap import log_level
+from rag_service.assembly import log_level
 from rag_service.generated.synapsedesk.ops import ops_pb2
 from rag_service.server import (
     READINESS_SERVICE,
