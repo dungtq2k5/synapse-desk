@@ -1,5 +1,6 @@
-"""Builds the service's pieces from its configuration: the providers, the
-injection guard, the decision classifier and the log level.
+"""Builds the service's pieces from its configuration: the provider clients,
+the injection guard, the decision classifier, the log level, and the providers
+and Ollama models a configuration names.
 
 Pure functions of `Config`, unit-tested on their own; `rag_service.bootstrap`
 calls them when it boots the server.
@@ -24,6 +25,7 @@ from rag_service.server import (
     ProviderClient,
     logger,
 )
+from rag_service.settings import AiProviders, resolve_ai_settings
 
 
 def build_decision_classifier(
@@ -162,3 +164,22 @@ def log_level(name: str) -> int:
         raise ValueError(f"LOG_LEVEL {name!r} is not a logging level")
 
     return levels[name.upper()]
+
+
+def configured_providers(config: Config) -> AiProviders:
+    """The two switches, as the settings layer reads them."""
+    return AiProviders(
+        generation=config.generation_provider,  # type: ignore[arg-type]
+        embedding=config.embedding_provider,  # type: ignore[arg-type]
+    )
+
+
+def ollama_models(providers: AiProviders) -> list[str]:
+    """The models this service will ask Ollama for, for the boot check."""
+    resolved = [resolve_ai_settings(tier, providers) for tier in ("FAST", "QUALITY")]
+    models: set[str] = set()
+    if providers.generation == "ollama":
+        models |= {s.generation_model for s in resolved} | {resolved[0].cheap_model}
+    if providers.embedding == "ollama":
+        models.add(resolved[0].embedding_model)
+    return sorted(models)

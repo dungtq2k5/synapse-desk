@@ -38,7 +38,9 @@ from qdrant_client import AsyncQdrantClient
 from rag_service.assembly import (
     build_decision_classifier,
     build_injection_guard,
+    configured_providers,
     log_level,
+    ollama_models,
     select_providers,
 )
 from rag_service.common.metadata import (
@@ -66,29 +68,9 @@ from rag_service.server import (
 from rag_service.settings import (
     ALL_CONFIGURED_MODELS,
     OLLAMA_MODEL_DIGESTS,
-    AiProviders,
     AiSettingsResolver,
     resolve_ai_settings,
 )
-
-
-def configured_providers(config: Config) -> AiProviders:
-    """The two switches, as the settings layer reads them."""
-    return AiProviders(
-        generation=config.generation_provider,  # type: ignore[arg-type]
-        embedding=config.embedding_provider,  # type: ignore[arg-type]
-    )
-
-
-def ollama_models(providers: AiProviders) -> list[str]:
-    """The models this service will ask Ollama for, for the boot check."""
-    resolved = [resolve_ai_settings(tier, providers) for tier in ("FAST", "QUALITY")]
-    models: set[str] = set()
-    if providers.generation == "ollama":
-        models |= {s.generation_model for s in resolved} | {resolved[0].cheap_model}
-    if providers.embedding == "ollama":
-        models.add(resolved[0].embedding_model)
-    return sorted(models)
 
 
 # Real clients only; the tests build their own collaborators.
