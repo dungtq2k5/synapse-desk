@@ -435,6 +435,21 @@ async def redis_client(config):
     await client.aclose()
 
 
+class FixedEntitlements:
+    """An `EntitlementReader` stand-in: every tenant's cycle is `_CYCLE_START`,
+    its budget whatever `budget` returns at the time of the call."""
+
+    def __init__(self, budget) -> None:
+        self._budget = budget
+        self.asked: list[str] = []
+
+    async def entitlement(self, organization_id: str):
+        from rag_service.ledger.entitlement import Entitlement
+
+        self.asked.append(organization_id)
+        return Entitlement(cycle_start=_CYCLE_START, budget_micros=self._budget())
+
+
 @pytest.fixture
 def budget_limit() -> dict:
     """The tenant's allowance, as a mutable box the `at_cap` fixture flips.
@@ -527,19 +542,13 @@ async def servicer(
         generator=generator,
         ledger=ledger,
         settings=AiSettingsResolver(),
+        # The allowance is the one variable the budget tests exist to control,
+        # so it is a fake reader serving `budget_limit`, read through the
+        # servicer's real `_entitlement`.
+        entitlements=FixedEntitlements(lambda: budget_limit["limit_micros"]),  # type: ignore[bad-argument-type]
     )
 
-    instance = RagServicer(deps)
-
-    # The entitlement read is auth-service's in production. Overridden here for
-    # the same reason the TypeScript suites spy on it: the allowance is the one
-    # variable the budget tests exist to control.
-    async def entitlement(organization_id: str):
-        return _CYCLE_START, budget_limit["limit_micros"]
-
-    instance._entitlement = entitlement  # type: ignore[method-assign]
-
-    return instance
+    return RagServicer(deps)
 
 
 @pytest.fixture

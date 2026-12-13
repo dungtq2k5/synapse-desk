@@ -37,6 +37,7 @@ NOT_SERVING = health_pb2.HealthCheckResponse.NOT_SERVING
 async def deps(qdrant, pool, redis_client, embeddings, reranker, ledger, generator):
     from rag_service.server import Dependencies
     from rag_service.settings import AiSettingsResolver
+    from tests.conftest import FixedEntitlements
 
     return Dependencies(
         qdrant=qdrant,
@@ -47,6 +48,7 @@ async def deps(qdrant, pool, redis_client, embeddings, reranker, ledger, generat
         generator=generator,
         ledger=ledger,
         settings=AiSettingsResolver(),
+        entitlements=FixedEntitlements(lambda: 2**62),  # type: ignore[bad-argument-type]
     )
 
 

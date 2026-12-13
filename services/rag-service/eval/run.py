@@ -739,23 +739,12 @@ async def main() -> int:  # NOSONAR
             ledger=ledger,  # type: ignore[bad-argument-type]
             settings=_FixedTier(args.tier, providers),
             knowledge=knowledge,
+            # An unlimited allowance. The eval measures ANSWER quality; the
+            # budget gate has its own suite, and a run that half-refused at a
+            # cap would look exactly like a quality regression.
+            entitlements=_UnlimitedEntitlements(),  # type: ignore[bad-argument-type]
         )
     )
-
-    # An unlimited allowance. The eval measures ANSWER quality; the budget gate
-    # has its own suite, and a run that half-refused because it hit a cap would
-    # look exactly like a quality regression.
-    # `async` with nothing awaited, and REQUIRED rather than stylistic: this
-    # replaces `RagServicer._entitlement`, which the servicer awaits directly
-    # (`server.py` — `await self._entitlement(...)`). Dropping the keyword makes
-    # that `await` raise "object tuple can't be used in 'await' expression" on
-    # the first question the harness asks.
-    async def entitlement(_organization_id: str):  # NOSONAR
-        from datetime import datetime, timezone
-
-        return datetime(2026, 1, 1, tzinfo=timezone.utc), 2**62
-
-    servicer._entitlement = entitlement  # type: ignore[method-assign]
 
     try:
         await ingest_corpus(pool, qdrant, args.provider, config, model, organization_id)
@@ -836,6 +825,19 @@ class _FixedTier(AiSettingsResolver):
 
     async def _resolve_tier(self, organization_id: str) -> AiModelTier:  # NOSONAR
         return self._tier
+
+
+class _UnlimitedEntitlements:
+    """Every tenant's allowance, unlimited, from a fixed cycle start."""
+
+    async def entitlement(self, _organization_id: str):  # NOSONAR
+        from datetime import datetime, timezone
+
+        from rag_service.ledger.entitlement import Entitlement
+
+        return Entitlement(
+            cycle_start=datetime(2026, 1, 1, tzinfo=timezone.utc), budget_micros=2**62
+        )
 
 
 class _NullLedger:

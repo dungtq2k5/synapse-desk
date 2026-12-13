@@ -13,7 +13,7 @@ import asyncio
 import logging
 import os
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Protocol
 
 import asyncpg
@@ -58,6 +58,11 @@ from rag_service.generation.corag import (
 )
 from rag_service.generation.parts import Attachment
 from rag_service.ledger.client import LedgerClient
+from rag_service.ledger.entitlement import (
+    ALLOWANCE_REFUSAL,
+    AllowanceUnavailableError,
+    EntitlementReader,
+)
 from rag_service.ledger.quota import QuotaCounter
 from rag_service.preprocess.greeting import Intent, refusal_reply
 from rag_service.preprocess.injection import InjectionGuard
@@ -175,6 +180,8 @@ class Dependencies:
     generator: ProviderClient
     ledger: LedgerClient
     settings: AiSettingsResolver
+    #: Each tenant's budget and billing-cycle start, from ingestion.
+    entitlements: EntitlementReader
 
     #: Prompt-injection detection.
     #:
@@ -806,21 +813,14 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
         )
 
     async def _entitlement(self, organization_id: str) -> tuple[datetime, int]:
-        """The tenant's cycle and allowance.
+        """The tenant's billing-cycle start and budget, from ingestion.
 
-        Reads auth-service in production. Today it returns a permissive default,
-        and the shape is what matters: the CALLER never sees this — it is behind
-        `_budget_state` — so wiring the real entitlement read is a change to one
-        method with no signature anywhere else moving.
+        Raises `AllowanceUnavailableError` when it cannot be learned, which the
+        interceptor answers as UNAVAILABLE: never a default allowance.
         """
-        _ = organization_id
+        entitlement = await self._deps.entitlements.entitlement(organization_id)
 
-        return (
-            datetime.now(timezone.utc).replace(
-                day=1, hour=0, minute=0, second=0, microsecond=0
-            ),
-            2**62,
-        )
+        return entitlement.cycle_start, entitlement.budget_micros
 
 
 def _clamped_limit(requested: int, default: int) -> int:
@@ -848,7 +848,8 @@ REBUILDING_RETRY_AFTER_SECONDS = 60
 
 
 class KnowledgeBaseInterceptor(grpc.aio.ServerInterceptor):
-    """Turns `KnowledgeBaseRebuilding`, from any handler, into a marked UNAVAILABLE.
+    """Turns `KnowledgeBaseRebuilding` and `AllowanceUnavailableError`, from any
+    handler, into a marked UNAVAILABLE.
 
     One place rather than one `try` per handler: `retrieve()` raises it, and
     whichever RPC was retrieving (Search, Chat, Ask, Draft) answers the same
@@ -871,6 +872,8 @@ class KnowledgeBaseInterceptor(grpc.aio.ServerInterceptor):
                     await context.abort(
                         grpc.StatusCode.UNAVAILABLE, rebuilding_refusal(error)
                     )
+                except AllowanceUnavailableError:
+                    await context.abort(grpc.StatusCode.UNAVAILABLE, ALLOWANCE_REFUSAL)
 
             return grpc.unary_unary_rpc_method_handler(
                 unary, handler.request_deserializer, handler.response_serializer
@@ -887,6 +890,8 @@ class KnowledgeBaseInterceptor(grpc.aio.ServerInterceptor):
                     await context.abort(
                         grpc.StatusCode.UNAVAILABLE, rebuilding_refusal(error)
                     )
+                except AllowanceUnavailableError:
+                    await context.abort(grpc.StatusCode.UNAVAILABLE, ALLOWANCE_REFUSAL)
 
             return grpc.unary_stream_rpc_method_handler(
                 stream, handler.request_deserializer, handler.response_serializer

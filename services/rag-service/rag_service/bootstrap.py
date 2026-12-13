@@ -50,6 +50,7 @@ from rag_service.config import Config, load_config
 from rag_service.generated.synapsedesk.ops import ops_pb2_grpc
 from rag_service.generated.synapsedesk.rag import rag_pb2_grpc
 from rag_service.ledger.client import LedgerClient
+from rag_service.ledger.entitlement import EntitlementReader
 from rag_service.ledger.metered import MeteredGenerator
 from rag_service.ledger.quota import QuotaCounter
 from rag_service.ollama import check_ollama
@@ -138,6 +139,7 @@ async def build_dependencies(config: Config) -> Dependencies:  # pragma: no cove
         generator=generator,
         ledger=ledger,
         settings=AiSettingsResolver(providers=providers),
+        entitlements=EntitlementReader(channel),
         knowledge=knowledge,
     )
 

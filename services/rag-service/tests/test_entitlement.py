@@ -1,0 +1,268 @@
+"""A tenant's AI allowance: read from ingestion, cached 60 s, served stale for
+10 minutes when the lookup fails, then refused; and what the servicer does
+with it."""
+
+from __future__ import annotations
+
+import json
+import logging
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+import grpc
+import pytest
+
+from rag_service.common.metadata import CONTEXT_METADATA, system_metadata
+from rag_service.generated.synapsedesk.ingestion import ledger_pb2
+from rag_service.generated.synapsedesk.rag import rag_pb2, rag_pb2_grpc
+from rag_service.ledger.entitlement import (
+    ALLOWANCE_REFUSAL,
+    AllowanceUnavailableError,
+    Entitlement,
+    EntitlementReader,
+)
+from rag_service.ledger.quota import quota_counter_key
+from rag_service.server import KnowledgeBaseInterceptor
+from tests.conftest import FakeServicerContext
+from tests.fakes import FakeAbort
+
+ORG = "11111111-1111-4111-8111-111111111111"
+#: A cycle that does not start on the 1st, as most real tenants' don't.
+CYCLE = datetime(2026, 11, 17, 9, 30, tzinfo=UTC)
+NEXT_CYCLE = datetime(2026, 12, 17, 9, 30, tzinfo=UTC)
+TICKET_ID = "77777777-7777-4777-8777-777777777777"
+
+
+def answer(cycle: datetime, budget: int) -> ledger_pb2.AiEntitlementResponse:
+    response = ledger_pb2.AiEntitlementResponse(budget_micros=budget)
+    response.billing_cycle_start.FromDatetime(cycle)
+    return response
+
+
+def down() -> grpc.aio.AioRpcError:
+    return grpc.aio.AioRpcError(
+        grpc.StatusCode.UNAVAILABLE,
+        grpc.aio.Metadata(),
+        grpc.aio.Metadata(),
+        details="ingestion is down",
+    )
+
+
+class Ingestion:
+    """`GetAiEntitlement`, answering each call with the next queued outcome."""
+
+    def __init__(self, *outcomes) -> None:
+        self.outcomes = list(outcomes)
+        self.calls: list[tuple] = []
+
+    async def GetAiEntitlement(self, request, **options):
+        self.calls.append((request.organization_id, options["metadata"]))
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def reader_of(ingestion: Ingestion) -> tuple[EntitlementReader, dict]:
+    clock = {"now": 0.0}
+    reader = EntitlementReader(
+        SimpleNamespace(unary_unary=lambda *_a, **_k: None),  # type: ignore[arg-type]
+        clock=lambda: clock["now"],
+    )
+    reader._stub = ingestion  # type: ignore[assignment]
+    return reader, clock
+
+
+class TestTheReader:
+    async def test_reads_once_and_serves_the_cache_for_60_seconds(self):
+        ingestion = Ingestion(answer(CYCLE, 5_000_000))
+        reader, clock = reader_of(ingestion)
+
+        first = await reader.entitlement(ORG)
+        clock["now"] = 59.9
+        second = await reader.entitlement(ORG)
+
+        assert (
+            first == second == Entitlement(cycle_start=CYCLE, budget_micros=5_000_000)
+        )
+        assert len(ingestion.calls) == 1
+
+    async def test_reads_again_at_60_seconds_and_serves_the_change(self):
+        ingestion = Ingestion(answer(CYCLE, 5_000_000), answer(NEXT_CYCLE, 9_000_000))
+        reader, clock = reader_of(ingestion)
+        await reader.entitlement(ORG)
+
+        clock["now"] = 60.0
+        changed = await reader.entitlement(ORG)
+
+        assert changed == Entitlement(cycle_start=NEXT_CYCLE, budget_micros=9_000_000)
+        assert len(ingestion.calls) == 2
+
+    async def test_asks_for_the_tenant_as_a_system_caller(self):
+        ingestion = Ingestion(answer(CYCLE, 1))
+        reader, _ = reader_of(ingestion)
+
+        await reader.entitlement(ORG)
+
+        assert ingestion.calls == [(ORG, system_metadata(ORG))]
+
+    async def test_a_failed_lookup_serves_the_stale_value_within_10_minutes_past_expiry(
+        self, caplog
+    ):
+        ingestion = Ingestion(answer(CYCLE, 5_000_000), down())
+        reader, clock = reader_of(ingestion)
+        await reader.entitlement(ORG)
+
+        clock["now"] = 659.9
+        with caplog.at_level(logging.WARNING):
+            stale = await reader.entitlement(ORG)
+
+        assert stale == Entitlement(cycle_start=CYCLE, budget_micros=5_000_000)
+        assert "Serving the AI allowance of " + ORG in caplog.text
+        assert "UNAVAILABLE ingestion is down" in caplog.text
+
+    async def test_past_the_grace_a_failed_lookup_is_refused(self):
+        ingestion = Ingestion(answer(CYCLE, 5_000_000), down())
+        reader, clock = reader_of(ingestion)
+        await reader.entitlement(ORG)
+
+        clock["now"] = 660.0
+        with pytest.raises(AllowanceUnavailableError, match=ALLOWANCE_REFUSAL):
+            await reader.entitlement(ORG)
+
+    async def test_a_tenant_never_cached_is_refused_at_once(self, caplog):
+        reader, _ = reader_of(Ingestion(down()))
+
+        with (
+            caplog.at_level(logging.ERROR),
+            pytest.raises(AllowanceUnavailableError, match=ALLOWANCE_REFUSAL),
+        ):
+            await reader.entitlement(ORG)
+
+        assert "nothing is cached" in caplog.text
+
+    async def test_an_answer_without_a_cycle_start_is_refused_never_keyed_at_epoch(
+        self,
+    ):
+        reader, _ = reader_of(
+            Ingestion(ledger_pb2.AiEntitlementResponse(budget_micros=1))
+        )
+
+        with pytest.raises(AllowanceUnavailableError):
+            await reader.entitlement(ORG)
+
+    async def test_a_refusal_is_not_cached(self):
+        ingestion = Ingestion(down(), answer(CYCLE, 1))
+        reader, _ = reader_of(ingestion)
+        with pytest.raises(AllowanceUnavailableError):
+            await reader.entitlement(ORG)
+
+        assert await reader.entitlement(ORG) == Entitlement(
+            cycle_start=CYCLE, budget_micros=1
+        )
+
+
+class RealCycle:
+    """The tenant's allowance as ingestion would answer it: a mid-month cycle."""
+
+    def __init__(self, budget: int) -> None:
+        self.budget = budget
+
+    async def entitlement(self, _organization_id: str) -> Entitlement:
+        return Entitlement(cycle_start=CYCLE, budget_micros=self.budget)
+
+
+class Refusing:
+    async def entitlement(self, _organization_id: str) -> Entitlement:
+        raise AllowanceUnavailableError(ALLOWANCE_REFUSAL)
+
+
+def summary_request(**fields) -> rag_pb2.SummaryRequest:
+    request = rag_pb2.SummaryRequest(ticket_id=TICKET_ID, **fields)
+    request.history.add(role="user", content="My order never arrived")
+    return request
+
+
+class TestTheServicer:
+    async def test_spend_is_charged_to_the_real_cycles_counter(
+        self, servicer, tenant_a, generator, redis_client
+    ):
+        servicer._deps.entitlements = RealCycle(2**62)
+        generator.answer = json.dumps({"summary": "s", "action": "a", "confidence": 1})
+
+        await servicer.Summarize(
+            summary_request(), FakeServicerContext(tenant_a.outsider())
+        )
+
+        real = await redis_client.get(
+            quota_counter_key(tenant_a.organization_id, CYCLE)
+        )
+        month_start = await redis_client.get(
+            quota_counter_key(
+                tenant_a.organization_id, datetime(2026, 11, 1, tzinfo=UTC)
+            )
+        )
+        assert int(real or 0) > 0
+        assert month_start is None
+
+    async def test_the_gate_refuses_at_the_real_cap(
+        self, servicer, tenant_a, redis_client
+    ):
+        servicer._deps.entitlements = RealCycle(1_000)
+        await redis_client.set(
+            quota_counter_key(tenant_a.organization_id, CYCLE), "1000"
+        )
+
+        with pytest.raises(FakeAbort) as raised:
+            await servicer.Summarize(
+                summary_request(), FakeServicerContext(tenant_a.outsider())
+            )
+
+        assert "[http:402]" in raised.value.details
+
+
+@pytest.fixture
+async def refusing_stub(servicer, tenant_a):
+    servicer._deps.entitlements = Refusing()
+    server = grpc.aio.server(interceptors=[KnowledgeBaseInterceptor()])
+    rag_pb2_grpc.add_RagServiceServicer_to_server(servicer, server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    channel = grpc.aio.insecure_channel(f"127.0.0.1:{port}")
+    metadata = (
+        (CONTEXT_METADATA["organization_id"], tenant_a.organization_id),
+        (CONTEXT_METADATA["user_id"], "00000000-0000-0000-0000-000000000001"),
+    )
+    try:
+        yield rag_pb2_grpc.RagServiceStub(channel), metadata
+    finally:
+        await channel.close()
+        await server.stop(None)
+
+
+class TestAnUnknownAllowance:
+    async def test_search_answers_unavailable_with_the_allowance_text(
+        self, refusing_stub
+    ):
+        client, metadata = refusing_stub
+
+        with pytest.raises(grpc.aio.AioRpcError) as raised:
+            await client.Search(
+                rag_pb2.SearchRequest(query="refund"), metadata=metadata
+            )
+
+        assert raised.value.code() == grpc.StatusCode.UNAVAILABLE
+        assert raised.value.details() == ALLOWANCE_REFUSAL
+
+    async def test_the_chat_stream_ends_with_the_same_status(self, refusing_stub):
+        client, metadata = refusing_stub
+
+        with pytest.raises(grpc.aio.AioRpcError) as raised:
+            async for _ in client.Chat(
+                rag_pb2.ChatRequest(message="What is the refund policy?"),
+                metadata=metadata,
+            ):
+                pass
+
+        assert raised.value.code() == grpc.StatusCode.UNAVAILABLE
+        assert raised.value.details() == ALLOWANCE_REFUSAL
