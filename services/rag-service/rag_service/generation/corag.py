@@ -138,7 +138,6 @@ MAX_REPORTED_TERMS = 120
 
 
 def doc_missing_answer(
-    purpose: str,
     *,
     can_escalate: bool,
     search_terms: str | None = None,
@@ -159,7 +158,6 @@ def doc_missing_answer(
     so putting it here puts it in the thread, where the agent is already
     looking.
     """
-    _ = purpose
 
     base = DOC_MISSING_WITH_HANDOFF if can_escalate else DOC_MISSING_NO_HANDOFF
     if not search_terms:
@@ -489,7 +487,6 @@ class CoRagGenerator:
         if not chunks:
             answer = GeneratedAnswer(
                 content=doc_missing_answer(
-                    purpose,
                     can_escalate=can_escalate,
                     # The reformulated query, and ONLY when a file was sent —
                     # Without an attachment the query is the user's
