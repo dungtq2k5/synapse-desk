@@ -10,6 +10,7 @@ import {
   pricingFor,
   QUOTA_ALERT_THRESHOLDS,
   quotaCounterKey,
+  quotaPendingKey,
   quotaThresholdEventId,
 } from './ai-pricing.config';
 import { AI_MODELS, type AiModel } from './ai-models.config';
@@ -184,6 +185,10 @@ describe('the quota counter key (unit)', () => {
     // milliseconds, and a mismatch means two services counting into two
     // different keys while both believe they are metering the same tenant.
     expect(quotaCounterKey('org-1', cycleStart)).toBe('quota:org-1:1785542400');
+    // rag-service's outbox writes it; the same literal pins both sides.
+    expect(quotaPendingKey('org-1', cycleStart)).toBe(
+      'quota-pending:org-1:1785542400',
+    );
   });
 
   it('gives DIFFERENT cycles different keys', () => {

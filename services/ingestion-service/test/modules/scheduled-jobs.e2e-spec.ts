@@ -1386,11 +1386,9 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
   });
 
   describe('Quota reconciliation', () => {
-    it('17. CONVERGES a counter that drifted from the ledger', async () => {
-      // The actual invariant. An earlier draft asserted counter and SUM()
-      // always agree, which directly contradicts `record()` swallowing
-      // failures: they WILL diverge, and what must hold is that
-      // reconciliation converges them.
+    it('17. RAISES a counter that fell behind the ledger', async () => {
+      // A counter behind the ledger missed charges, and is raised to it. One
+      // ahead is kept (ai-ledger.e2e-spec's reconciliation rows).
       await fx.prisma.aiGeneration.create({
         data: {
           organizationId: tenant.organizationId,
@@ -1403,8 +1401,8 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
         },
       });
 
-      // The counter says something else entirely — a swallowed write.
-      await counter.charge(tenant.organizationId, CYCLE_START, 999n);
+      // The counter is behind: a charge that failed open.
+      await counter.charge(tenant.organizationId, CYCLE_START, 10n);
 
       await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
 
@@ -1512,9 +1510,9 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
           new Date(OTHER_CYCLE.getTime() + HOUR),
         );
 
-        // Both counters drifted.
-        await counter.charge(tenant.organizationId, FIRST_CYCLE, 999n);
-        await counter.charge(other.organizationId, OTHER_CYCLE, 888n);
+        // Both counters fell behind.
+        await counter.charge(tenant.organizationId, FIRST_CYCLE, 5n);
+        await counter.charge(other.organizationId, OTHER_CYCLE, 7n);
 
         const cycles = jest
           .spyOn(

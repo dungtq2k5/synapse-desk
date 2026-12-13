@@ -3,6 +3,7 @@ import Redis from 'ioredis';
 import {
   cycleEpochSeconds,
   quotaCounterKey,
+  quotaPendingKey,
   QUOTA_COUNTER_TTL_SECONDS,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
@@ -111,23 +112,42 @@ export class QuotaCounterService {
   }
 
   /**
-   * Overwrites the counter with a re-derived total — the reconciliation path.
+   * Raises the counter to the ledger's total, never lowers it: the
+   * reconciliation path. Returns the counter after.
    *
-   * SET, not INCRBY: the job has computed the authoritative sum from the
-   * ledger, so adding to whatever drift is already there would compound the
-   * error rather than correct it.
+   * Only up: a counter below the ledger missed charges (a charge fails open
+   * when Redis is down), while one above it is spend still on its way to the
+   * ledger, or lost, and lowering it would hand the tenant that allowance back.
+   * The compare and the SET are one Lua call, so a charge landing between them
+   * is never overwritten.
    */
-  async reconcile(
+  async raiseTo(
     organizationId: string,
     billingCycleStart: Date,
-    trueSpendMicros: bigint,
-  ): Promise<void> {
-    await this.redis.set(
+    ledgerMicros: bigint,
+  ): Promise<bigint> {
+    const after = (await this.redis.eval(
+      RAISE_TO,
+      1,
       quotaCounterKey(organizationId, billingCycleStart),
-      trueSpendMicros.toString(),
-      'EX',
+      ledgerMicros.toString(),
       QUOTA_COUNTER_TTL_SECONDS,
+    )) as string;
+    return BigInt(after);
+  }
+
+  /**
+   * What rag-service's outbox still owes the ledger for this tenant's cycle,
+   * in micros: charged to the counter, not yet a ledger row.
+   */
+  async pendingMicros(
+    organizationId: string,
+    billingCycleStart: Date,
+  ): Promise<bigint> {
+    const raw = await this.redis.get(
+      quotaPendingKey(organizationId, billingCycleStart),
     );
+    return raw ? BigInt(raw) : 0n;
   }
 
   /** Whether Redis is answering at all — used by the gate's fail-closed path. */
@@ -154,4 +174,17 @@ if redis.call('SET', KEYS[2], '1', 'NX', 'EX', ARGV[2]) then
   return total
 end
 return tonumber(redis.call('GET', KEYS[1]) or '0')
+`;
+
+/**
+ * Sets the counter to ARGV[1] only when it is lower. Compared as numbers: Lua's
+ * are doubles, exact for any micros total under 2^53.
+ */
+const RAISE_TO = `
+local current = redis.call('GET', KEYS[1]) or '0'
+if tonumber(current) < tonumber(ARGV[1]) then
+  redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+  return ARGV[1]
+end
+return current
 `;

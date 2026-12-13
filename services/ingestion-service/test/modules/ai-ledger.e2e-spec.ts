@@ -17,6 +17,7 @@ import {
   NOTIFICATION_PATTERNS,
   NotificationPriority,
   quotaCounterKey,
+  quotaPendingKey,
   quotaThresholdEventId,
   systemContext,
 } from '@synapsedesk/contracts';
@@ -744,63 +745,127 @@ describe('The AI ledger and quota gate (e2e)', () => {
   // ------------------------------------------------------- reconciliation
 
   describe('reconciliation', () => {
-    it('1. counter and SUM diverge after a swallowed failure, and reconciliation converges', async () => {
-      // The ACTUAL invariant. Asserting the two always agree would directly
-      // contradict `record()` swallowing failures: if it swallows, they WILL
-      // diverge, and what must hold is that reconciliation restores agreement.
-      await ledger.chargeAndRecord(entry(), context());
-      await waitForRows(1);
+    const ledgerRow = (micros: bigint) =>
+      fx.prisma.aiGeneration.create({
+        data: {
+          organizationId: tenant.organizationId,
+          purpose: AiGenerationPurpose.CHAT_ANSWER,
+          modelName: GENERATION_MODEL_BY_TIER.FAST,
+          estimatedCostMicros: micros,
+        },
+      });
+    const setPending = (micros: bigint) =>
+      redis.set(
+        quotaPendingKey(tenant.organizationId, CYCLE_START),
+        micros.toString(),
+      );
+    const spent = () => counter.spentMicros(tenant.organizationId, CYCLE_START);
 
-      // Now a charge whose ledger write fails — the counter moves, the ledger
-      // does not.
-      // Restored by the injector's `afterEach` — but this test needs the write
-      // working again BEFORE its own next assertion, so it is restored here as
-      // well. `mockRestore()` twice is a no-op; not restoring at all would make
-      // the reconciliation below write into a mock that always rejects.
-      const create = faults.failScoped(
+    it('1. **a charge whose row never landed keeps the counter above the ledger**, reported at error, never lowered', async () => {
+      await ledger.chargeAndRecord(entry(), context());
+      faults.failScoped(
         fx.prisma,
         'aiGeneration',
         'create',
         new Error('injected failure'),
+        { once: true },
       );
       await expect(ledger.chargeAndRecord(entry(), context())).rejects.toThrow(
         'injected failure',
       );
-      create.mockRestore();
+      const drifted = await spent();
+      const error = faults.spy(Logger.prototype, 'error');
 
-      const drifted = await counter.spentMicros(
-        tenant.organizationId,
-        CYCLE_START,
-      );
       const trueSpend = await reconciliation.reconcile(
         tenant.organizationId,
         CYCLE_START,
       );
 
-      // They disagreed...
       expect(drifted).toBeGreaterThan(trueSpend);
-      // ...and now they do not.
-      expect(
-        await counter.spentMicros(tenant.organizationId, CYCLE_START),
-      ).toBe(trueSpend);
+      expect(await spent()).toBe(drifted);
+      expect(error).toHaveBeenCalledWith(
+        `Counter for ${tenant.organizationId} is ${drifted - trueSpend} micros above the ledger plus pending spend (counter ${drifted}, pending 0, ledger ${trueSpend}): spend lost or mispriced; the counter is kept`,
+      );
     });
 
-    it('2. SETS rather than increments, so drift is corrected not compounded', async () => {
-      await setSpend(999_999n);
-      await fx.prisma.aiGeneration.create({
-        data: {
-          organizationId: tenant.organizationId,
-          purpose: AiGenerationPurpose.CHAT_ANSWER,
-          modelName: GENERATION_MODEL_BY_TIER.FAST,
-          estimatedCostMicros: 100n,
-        },
-      });
+    it('2. **raises a counter below the ledger**, and SETS rather than increments', async () => {
+      await setSpend(40n);
+      await ledgerRow(100n);
+      const warn = faults.spy(Logger.prototype, 'warn');
 
       await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
 
-      expect(
-        await counter.spentMicros(tenant.organizationId, CYCLE_START),
-      ).toBe(100n);
+      expect(await spent()).toBe(100n);
+      expect(warn).toHaveBeenCalledWith(
+        `Reconciled ${tenant.organizationId}: counter 40 raised to ledger 100 (now 100)`,
+      );
+    });
+
+    it('2a. **the raise compares and sets in one step**: a charge that landed after the read is kept', async () => {
+      // The job read 40 and the ledger said 100; then a charge took the
+      // counter to 140 before the raise ran.
+      await setSpend(140n);
+
+      await expect(
+        counter.raiseTo(tenant.organizationId, CYCLE_START, 100n),
+      ).resolves.toBe(140n);
+      expect(await spent()).toBe(140n);
+    });
+
+    it('2b. **never lowers a counter above the ledger**', async () => {
+      await setSpend(999_999n);
+      await ledgerRow(100n);
+
+      await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
+
+      expect(await spent()).toBe(999_999n);
+    });
+
+    it('2c. **spend still in the outbox is not an error**; a micro beyond it is', async () => {
+      await ledgerRow(100n);
+      await setPending(200n);
+      const error = faults.spy(Logger.prototype, 'error');
+
+      await setSpend(300n);
+      await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
+      expect(error).not.toHaveBeenCalled();
+
+      await setSpend(301n);
+      await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `Counter for ${tenant.organizationId} is 1 micros above the ledger plus pending spend (counter 301, pending 200, ledger 100)`,
+        ),
+      );
+      expect(await spent()).toBe(301n);
+    });
+
+    it('2d. **an entry settled while the job reads is never a false loss**', async () => {
+      // 100 on the ledger, 200 still in the outbox, the counter at 300. The
+      // drainer settles the 200 the moment the ledger's sum has been read:
+      // its row lands and it leaves the pending sum. Read before the counter
+      // and pending, that sum would miss it while pending no longer holds it.
+      await ledgerRow(100n);
+      await setPending(200n);
+      await setSpend(300n);
+      const real = fx.prisma.scoped(systemContext(tenant.organizationId));
+      faults.replaceScoped(
+        fx.prisma,
+        'aiGeneration',
+        'aggregate',
+        async (args: never) => {
+          const sum = await real.aiGeneration.aggregate(args);
+          await ledgerRow(200n);
+          await setPending(0n);
+          return sum;
+        },
+      );
+      const error = faults.spy(Logger.prototype, 'error');
+
+      await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
+
+      expect(error).not.toHaveBeenCalled();
+      expect(await spent()).toBe(300n);
     });
 
     it('3. ignores rows from a PREVIOUS cycle', async () => {

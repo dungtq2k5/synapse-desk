@@ -223,6 +223,21 @@ export function quotaCounterKey(
 }
 
 /**
+ * What rag-service's outbox still owes the ledger for one tenant's cycle, in
+ * micros: the twin of `quota_pending_key` in rag-service's ledger client,
+ * beside the counter and with its TTL. Reconciliation reads it, so spend that
+ * is merely waiting to be written isn't mistaken for spend lost.
+ *
+ * @example quotaPendingKey('org-1', new Date('2026-08-01T00:00:00Z')) // 'quota-pending:org-1:1785542400'
+ */
+export function quotaPendingKey(
+  organizationId: string,
+  billingCycleStart: Date,
+): string {
+  return `quota-pending:${organizationId}:${cycleEpochSeconds(billingCycleStart)}`;
+}
+
+/**
  * The cycle start as whole epoch seconds, the form every quota key carries.
  *
  * @example cycleEpochSeconds(new Date('2026-08-01T00:00:00.999Z')) // 1785542400
