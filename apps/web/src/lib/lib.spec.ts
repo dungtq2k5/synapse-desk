@@ -1,5 +1,5 @@
 /**
- * @jest-environment node
+ * @jest-environment ./jest/node-environment.cjs
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
