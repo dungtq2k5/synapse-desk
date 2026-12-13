@@ -57,6 +57,12 @@ class RagServiceStub:
     Summarize: _grpc.UnaryUnaryMultiCallable[_rag_pb2.SummaryRequest, _rag_pb2.SummaryResponse]
     Classify: _grpc.UnaryUnaryMultiCallable[_rag_pb2.ClassifyRequest, _rag_pb2.ClassifyResponse]
     Suggest: _grpc.UnaryUnaryMultiCallable[_rag_pb2.SuggestionsRequest, _rag_pb2.SuggestionsResponse]
+    JudgeConflict: _grpc.UnaryUnaryMultiCallable[_rag_pb2.JudgeConflictRequest, _rag_pb2.JudgeConflictResponse]
+    """Whether two passages from different documents disagree. Called by
+    ingestion-service's conflict check as the system, never routed by the
+    gateway: the tenant is a field, as on the ledger's RPCs. Billed to the
+    tenant as CONFLICT_CHECK; at the cap it is refused like Classify.
+    """
 
 @_typing.type_check_only
 class RagServiceAsyncStub(RagServiceStub):
@@ -87,6 +93,12 @@ class RagServiceAsyncStub(RagServiceStub):
     Summarize: _aio.UnaryUnaryMultiCallable[_rag_pb2.SummaryRequest, _rag_pb2.SummaryResponse]  # type: ignore[assignment]
     Classify: _aio.UnaryUnaryMultiCallable[_rag_pb2.ClassifyRequest, _rag_pb2.ClassifyResponse]  # type: ignore[assignment]
     Suggest: _aio.UnaryUnaryMultiCallable[_rag_pb2.SuggestionsRequest, _rag_pb2.SuggestionsResponse]  # type: ignore[assignment]
+    JudgeConflict: _aio.UnaryUnaryMultiCallable[_rag_pb2.JudgeConflictRequest, _rag_pb2.JudgeConflictResponse]  # type: ignore[assignment]
+    """Whether two passages from different documents disagree. Called by
+    ingestion-service's conflict check as the system, never routed by the
+    gateway: the tenant is a field, as on the ledger's RPCs. Billed to the
+    tenant as CONFLICT_CHECK; at the cap it is refused like Classify.
+    """
 
 class RagServiceServicer(metaclass=_abc_1.ABCMeta):
     @_abc_1.abstractmethod
@@ -156,5 +168,17 @@ class RagServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _rag_pb2.SuggestionsRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_rag_pb2.SuggestionsResponse, _abc.Awaitable[_rag_pb2.SuggestionsResponse]]: ...
+
+    @_abc_1.abstractmethod
+    def JudgeConflict(
+        self,
+        request: _rag_pb2.JudgeConflictRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_rag_pb2.JudgeConflictResponse, _abc.Awaitable[_rag_pb2.JudgeConflictResponse]]:
+        """Whether two passages from different documents disagree. Called by
+        ingestion-service's conflict check as the system, never routed by the
+        gateway: the tenant is a field, as on the ledger's RPCs. Billed to the
+        tenant as CONFLICT_CHECK; at the cap it is refused like Classify.
+        """
 
 def add_RagServiceServicer_to_server(servicer: RagServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...
