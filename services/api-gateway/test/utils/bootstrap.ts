@@ -160,8 +160,17 @@ export async function bootstrapE2eTest(
   // is exercised rather than bypassed.
   setupSwagger(app, configService);
 
-  await app.init();
-  await untilRedisServes(app);
+  // A boot that throws (a module-init hook, Redis never serving) still closes
+  // the app: its clients connected when the module compiled, and left open
+  // they keep Jest from exiting, hanging the whole gate rather than failing
+  // the suite.
+  try {
+    await app.init();
+    await untilRedisServes(app);
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
 
   return {
     app,

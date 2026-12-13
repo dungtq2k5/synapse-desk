@@ -158,17 +158,20 @@ export async function bootstrapRealtimeTest(
   // would leave the Redis path — the part that only fails across replicas —
   // untested by every suite that uses this fixture.
   const redisIoAdapter = new RedisIoAdapter(app, configService);
-  await redisIoAdapter.connect();
-  app.useWebSocketAdapter(redisIoAdapter);
-
-  // The NATS relay, and the listeners in the shutdown order.
-  connectGatewayServers(app, configService);
-  await app.startAllMicroservices();
-  await app.listen(0);
-  await untilRedisServes(app);
-  // As main.ts does: a socket server that didn't attach fails here, by name,
-  // and the app is closed first so the run ends instead of hanging on it.
+  // A boot that throws anywhere below still closes the app: the adapter's
+  // Redis clients, the NATS transport and the module's own clients are open
+  // by then, and left open they keep Jest from exiting, hanging the whole
+  // gate rather than failing the suite.
   try {
+    await redisIoAdapter.connect();
+    app.useWebSocketAdapter(redisIoAdapter);
+
+    // The NATS relay, and the listeners in the shutdown order.
+    connectGatewayServers(app, configService);
+    await app.startAllMicroservices();
+    await app.listen(0);
+    await untilRedisServes(app);
+    // As main.ts does: a socket server that didn't attach fails here, by name.
     assertRealtimeAttached(app);
   } catch (error) {
     await app.close();
