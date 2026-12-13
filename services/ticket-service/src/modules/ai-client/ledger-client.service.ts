@@ -79,7 +79,7 @@ export class LedgerClientService implements OnModuleInit {
     );
     if (result.ok) return result.outcome;
 
-    if (isTransient(result.code)) {
+    if (isWorthKeeping(result.code)) {
       try {
         await this.prisma.scoped(context).pendingDraftOutcome.upsert({
           where: { generationId },
@@ -151,6 +151,24 @@ export type OutcomeAttempt =
 export function isTransient(code: number | null): boolean {
   return code === null || TRANSIENT_CODES.has(code);
 }
+
+/**
+ * Whether an outcome that failed is kept for the hourly retry: a transient
+ * failure, or `NOT_FOUND`, since the draft's generation may still be on its
+ * way to the ledger (rag-service keeps it in an outbox while the ledger is
+ * down). The retry drops a `NOT_FOUND` that outlives
+ * {@link OUTCOME_NOT_FOUND_RETRY_HOURS}.
+ *
+ * @example
+ * isWorthKeeping(status.NOT_FOUND)        // true
+ * isWorthKeeping(status.INVALID_ARGUMENT) // false
+ */
+export function isWorthKeeping(code: number | null): boolean {
+  return isTransient(code) || code === status.NOT_FOUND;
+}
+
+/** How long a kept outcome may wait for its generation to reach the ledger. */
+export const OUTCOME_NOT_FOUND_RETRY_HOURS = 24;
 
 const TRANSIENT_CODES = new Set<number>([
   status.UNAVAILABLE,

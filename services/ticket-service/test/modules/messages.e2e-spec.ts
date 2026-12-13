@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import { faker } from '@faker-js/faker';
@@ -1615,7 +1616,10 @@ describe('Ticket messages & attachments (e2e)', () => {
           .spyOn(stub(), 'recordGenerationOutcome')
           .mockReturnValueOnce(down())
           .mockReturnValue(
-            throwError(() => ({ code: status.NOT_FOUND, details: 'gone' })),
+            throwError(() => ({
+              code: status.INVALID_ARGUMENT,
+              details: 'refused',
+            })),
           );
         const generationId = faker.string.uuid();
         await sendDraft(generationId, 'Sent.');
@@ -1626,6 +1630,63 @@ describe('Ticket messages & attachments (e2e)', () => {
         await expect(
           fx.prisma.pendingDraftOutcome.count({ where: { generationId } }),
         ).resolves.toBe(0);
+      });
+
+      it('7. **a generation not on the ledger yet is kept, and recorded once it lands**', async () => {
+        // rag-service may still hold the generation in its outbox: NOT_FOUND
+        // then means "not yet", not "never".
+        const notYet = () =>
+          throwError(() => ({ code: status.NOT_FOUND, details: 'not yet' }));
+        const call = jest
+          .spyOn(stub(), 'recordGenerationOutcome')
+          .mockReturnValueOnce(notYet())
+          .mockReturnValueOnce(notYet())
+          .mockReturnValue(
+            of({ outcome: AiGenerationOutcome.AI_GENERATION_OUTCOME_ACCEPTED }),
+          );
+        const generationId = faker.string.uuid();
+        await sendDraft(generationId, 'Sent.');
+
+        await expect(
+          fx.moduleRef.get(OutageRetries).retryOutcomes(),
+        ).resolves.toBe(0);
+        await expect(
+          fx.prisma.pendingDraftOutcome.count({ where: { generationId } }),
+        ).resolves.toBe(1);
+
+        await expect(
+          fx.moduleRef.get(OutageRetries).retryOutcomes(),
+        ).resolves.toBe(1);
+        expect(call).toHaveBeenCalledTimes(3);
+        await expect(
+          fx.prisma.pendingDraftOutcome.count({ where: { generationId } }),
+        ).resolves.toBe(0);
+      });
+
+      it('8. **a generation still missing after 24 h is dropped**, with a warning naming it', async () => {
+        jest
+          .spyOn(stub(), 'recordGenerationOutcome')
+          .mockReturnValue(
+            throwError(() => ({ code: status.NOT_FOUND, details: 'never' })),
+          );
+        const warn = jest.spyOn(Logger.prototype, 'warn');
+        const generationId = faker.string.uuid();
+        await sendDraft(generationId, 'Sent.');
+        await fx.prisma.pendingDraftOutcome.update({
+          where: { generationId },
+          data: { createdAt: new Date(Date.now() - 24 * 3_600_000 - 60_000) },
+        });
+
+        await expect(
+          fx.moduleRef.get(OutageRetries).retryOutcomes(),
+        ).resolves.toBe(0);
+        await expect(
+          fx.prisma.pendingDraftOutcome.count({ where: { generationId } }),
+        ).resolves.toBe(0);
+        expect(warn).toHaveBeenCalledWith(
+          `Outcome of generation ${generationId} dropped: its generation never reached the ledger in 24 h`,
+        );
+        warn.mockRestore();
       });
 
       it('6. keeps nothing when the first write succeeds', async () => {
