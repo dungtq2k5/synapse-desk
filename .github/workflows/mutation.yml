@@ -111,3 +111,82 @@ jobs:
           name: mutation-${{ matrix.package }}
           path: reports/mutation/${{ matrix.package }}/
           if-no-files-found: error
+
+  # rag-service, with mutmut against its pytest suite (`[tool.mutmut]` in its
+  # pyproject.toml), split into four parts by module so each fits the timeout.
+  # Measured on a fresh mutants copy at 4 children: server 13.7 min,
+  # generation 12.2, providers 9.1, retrieval 20.1.
+  mutation-rag-service:
+    name: mutation (rag-service-${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # mutmut has no break threshold, so the floor is checked by the step
+        # below: each 3 points under the score measured when it was set.
+        include:
+          - part: server
+            floor: 87
+          - part: generation
+            floor: 88
+          - part: providers
+            floor: 91
+          - part: retrieval
+            floor: 92
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            services/rag-service/requirements.lock
+            services/rag-service/requirements-dev.txt
+      - run: npm run setup:py
+
+      # The stores the suite reads, and the ingestion test database with its
+      # schema, as the python job in ci.yml starts them. No key and no
+      # RAG_LIVE_TESTS: the suite stays offline (tests/offline_guard.py).
+      - name: stack env
+        run: cp .env.example .env
+      - run: docker compose up -d --wait qdrant postgres-ingestion redis
+      - run: npm ci --ignore-scripts
+      - run: ./node_modules/.bin/turbo run build --filter=@synapsedesk/ingestion-service...
+      - run: npm run db:reset -- --test-only ingestion-service
+
+      # One step per part, each naming its script (`ci-contract.spec.ts`).
+      - if: matrix.part == 'server'
+        run: npm run mutation:rag-service-server
+      - if: matrix.part == 'generation'
+        run: npm run mutation:rag-service-generation
+      - if: matrix.part == 'providers'
+        run: npm run mutation:rag-service-providers
+      - if: matrix.part == 'retrieval'
+        run: npm run mutation:rag-service-retrieval
+
+      - name: report
+        if: always()
+        working-directory: services/rag-service
+        run: |
+          out=../../reports/mutation/rag-service-${{ matrix.part }}
+          mkdir -p "$out"
+          .venv/bin/mutmut export-cicd-stats
+          cp ../rag-service-mutants/mutmut-cicd-stats.json "$out/"
+          # The mutants this part left, without the other parts' "not checked".
+          .venv/bin/mutmut results > "$RUNNER_TEMP/results.txt"
+          # grep exits 1 when every mutant was killed: an empty list, not an error.
+          grep -v ': not checked$' "$RUNNER_TEMP/results.txt" > "$out/results.txt" || [ $? -eq 1 ]
+      - name: floor
+        run: node scripts/check-mutmut-floor.mjs reports/mutation/rag-service-${{ matrix.part }}/mutmut-cicd-stats.json ${{ matrix.floor }}
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mutation-rag-service-${{ matrix.part }}
+          path: reports/mutation/rag-service-${{ matrix.part }}/
+          if-no-files-found: error
