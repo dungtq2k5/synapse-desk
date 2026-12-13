@@ -14,6 +14,7 @@ from rag_service.generation import copilot
 from rag_service.generation.boundary import compared_sources_instruction
 from rag_service.generation.copilot import CopilotService
 from rag_service.generation.corag import GenerationDelta
+from rag_service.generation.parts import Attachment
 from rag_service.pricing import estimate_cost_micros
 from rag_service.retrieval.service import BudgetState, HydratedChunk
 from rag_service.settings import resolve_ai_settings
@@ -208,7 +209,7 @@ async def test_a_copilot_call_without_a_usage_frame_is_charged_at_the_estimate(
 
     with caplog.at_level("ERROR", logger="rag_service.generation.corag"):
         text, generation_id = await copilot._spend(
-            "q",
+            ["look at this: ", Attachment("image/png", b"x" * 4000, "a.png"), "x" * 26],
             settings.cheap_model,
             64,
             budget=budget,
@@ -220,8 +221,12 @@ async def test_a_copilot_call_without_a_usage_frame_is_charged_at_the_estimate(
     assert text == "Twelve chars"
     [entry] = ledger.entries
     assert generation_id == entry.generation_id
-    assert (entry.prompt_tokens, entry.completion_tokens) == (0, 3)
-    assert charges == [("org", CYCLE, estimate_cost_micros(settings.cheap_model, 0, 3))]
+    # The text parts only (14 + 26 characters, at four a token); the
+    # attachment's bytes are not counted.
+    assert (entry.prompt_tokens, entry.completion_tokens) == (10, 3)
+    assert charges == [
+        ("org", CYCLE, estimate_cost_micros(settings.cheap_model, 10, 3))
+    ]
     assert [r.getMessage() for r in caplog.records] == [
         f"SUMMARY stream from {settings.cheap_model} ended without its usage; "
         "charging an estimate"

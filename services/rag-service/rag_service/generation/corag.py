@@ -32,7 +32,12 @@ from rag_service.generation.boundary import (
     wrap_question,
     wrap_sources,
 )
-from rag_service.generation.parts import Attachment, Prompt, attachments_of
+from rag_service.generation.parts import (
+    Attachment,
+    Prompt,
+    attachments_of,
+    prompt_text,
+)
 from rag_service.generation.review import (
     REFINE_MAX_TOKENS,
     REVIEW_MAX_TOKENS,
@@ -556,7 +561,7 @@ class CoRagGenerator:
                 content="".join(parts),
                 status=AiGenerationStatus.CANCELLED,
                 citations=extract_citations("".join(parts), chunks),
-                prompt_tokens=prompt_tokens,
+                prompt_tokens=prompt_tokens or _estimate_prompt(prompt),
                 completion_tokens=completion_tokens or _estimate(parts),
             )
             self._schedule_canceled_record(
@@ -817,7 +822,7 @@ class CoRagGenerator:
             logger.warning("%s pass failed: %s", purpose, error)
             return None
         prompt_tokens, completion_tokens = usage_or_estimate(
-            usage, parts, model=model, purpose=purpose
+            usage, prompt, parts, model=model, purpose=purpose
         )
 
         content = scrub_boundary("".join(parts))
@@ -939,7 +944,12 @@ class CoRagGenerator:
 
 
 def usage_or_estimate(
-    usage: tuple[int, int] | None, parts: list[str], *, model: str, purpose: str
+    usage: tuple[int, int] | None,
+    prompt: Prompt,
+    parts: list[str],
+    *,
+    model: str,
+    purpose: str,
 ) -> tuple[int, int]:
     """The usage a stream reported, or, when it ended without its final frame,
     the cancel path's estimate: (prompt tokens, completion tokens).
@@ -956,7 +966,15 @@ def usage_or_estimate(
         purpose,
         model,
     )
-    return 0, _estimate(parts)
+    return _estimate_prompt(prompt), _estimate(parts)
+
+
+def _estimate_prompt(prompt: Prompt) -> int:
+    """Prompt tokens for a stream that never reported usage: its text, at the
+    same four characters a token as `_estimate`. Attachments' bytes are not
+    counted; their text parts are, as `prompt_text` reads them.
+    """
+    return max(1, len(prompt_text(prompt)) // 4)
 
 
 def _estimate(parts: list[str]) -> int:

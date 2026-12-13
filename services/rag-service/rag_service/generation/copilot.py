@@ -516,7 +516,7 @@ class CopilotService:
             if delta.done:
                 usage = (delta.prompt_tokens, delta.completion_tokens)
         prompt_tokens, completion_tokens = usage_or_estimate(
-            usage, parts, model=model, purpose=purpose
+            usage, prompt, parts, model=model, purpose=purpose
         )
 
         content = "".join(parts)

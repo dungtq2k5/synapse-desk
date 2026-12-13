@@ -551,7 +551,7 @@ async def test_a_pass_without_a_usage_frame_is_charged_and_recorded_at_the_estim
 
     with caplog.at_level("ERROR", logger="rag_service.generation.corag"):
         text = await corag._one_pass(
-            "q",
+            "x" * 403,
             settings.cheap_model,
             256,
             budget=budget,
@@ -564,9 +564,10 @@ async def test_a_pass_without_a_usage_frame_is_charged_and_recorded_at_the_estim
     assert text == "Forty characters of answer, give or take."
     estimate = len(text) // 4
     [entry] = ledger.entries
-    assert (entry.prompt_tokens, entry.completion_tokens) == (0, estimate)
+    # The prompt was sent whole: 403 characters, at four a token.
+    assert (entry.prompt_tokens, entry.completion_tokens) == (100, estimate)
     assert quota.charges == [
-        ("org", CYCLE, estimate_cost_micros(settings.cheap_model, 0, estimate))
+        ("org", CYCLE, estimate_cost_micros(settings.cheap_model, 100, estimate))
     ]
     assert [r.getMessage() for r in caplog.records] == [
         f"REVIEW stream from {settings.cheap_model} ended without its usage; "

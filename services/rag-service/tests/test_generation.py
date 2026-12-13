@@ -928,8 +928,10 @@ class TestCanceledEstimate:
             [*pieces, "never"], len(pieces), ledger, quota, settings, budget
         )
 
+        # The prompt was sent whole: its text, at four characters a token.
+        sent = build_prompt("q", [chunk(1)])
         assert (entry.status, entry.prompt_tokens, entry.completion_tokens) == (
             "CANCELLED",
-            0,
+            len(prompt_text(sent)) // 4,
             billed,
         )
