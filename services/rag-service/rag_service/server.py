@@ -912,6 +912,29 @@ READINESS_TIMEOUT_SECONDS = 2.0
 READINESS_REFRESH_SECONDS = 5.0
 
 
+class LedgerOutboxServicer(rag_pb2_grpc.LedgerOutboxServiceServicer):
+    """The AI-spend outbox's state, for the gateway's `/metrics`.
+
+    Counts only, nothing a tenant wrote: what waits, how long the oldest has
+    waited, and how many the ledger refused.
+    """
+
+    def __init__(self, ledger: LedgerClient) -> None:
+        self._ledger = ledger
+
+    async def GetLedgerOutbox(
+        self,
+        request: rag_pb2.LedgerOutboxRequest,
+        context: grpc.aio.ServicerContext,
+    ) -> rag_pb2.LedgerOutboxResponse:
+        entries, oldest_age_seconds, dead_entries = await self._ledger.health()
+        return rag_pb2.LedgerOutboxResponse(
+            entries=entries,
+            oldest_age_seconds=oldest_age_seconds,
+            dead_entries=dead_entries,
+        )
+
+
 class OpsServicer(ops_pb2_grpc.OpsServiceServicer):
     """`/version` for the Python peer
 

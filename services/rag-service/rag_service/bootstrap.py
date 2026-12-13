@@ -60,6 +60,7 @@ from rag_service.server import (
     READINESS_SERVICE,
     Dependencies,
     KnowledgeBaseInterceptor,
+    LedgerOutboxServicer,
     OpsServicer,
     RagServicer,
     _refresh_readiness,
@@ -188,6 +189,9 @@ async def serve() -> None:  # pragma: no cover
     )
     health_pb2_grpc.add_HealthServicer_to_server(health_servicer, server)
     ops_pb2_grpc.add_OpsServiceServicer_to_server(OpsServicer(), server)
+    rag_pb2_grpc.add_LedgerOutboxServiceServicer_to_server(
+        LedgerOutboxServicer(deps.ledger), server
+    )
 
     server.add_insecure_port(f"{config.grpc_host}:{config.grpc_port}")
 

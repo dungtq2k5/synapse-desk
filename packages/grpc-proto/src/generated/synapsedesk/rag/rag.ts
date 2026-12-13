@@ -389,6 +389,22 @@ export interface ChatResponse {
   generationId: string;
 }
 
+/**
+ * The AI-spend outbox: what rag-service still owes the ledger. Read by the
+ * gateway's `/metrics` on scrape, as the job heartbeats are.
+ */
+export interface LedgerOutboxRequest {
+}
+
+export interface LedgerOutboxResponse {
+  /** Entries waiting for the ledger to commit them. */
+  entries: number;
+  /** How long the oldest of them has waited; 0 when there are none. */
+  oldestAgeSeconds: number;
+  /** Entries the ledger refused, kept for an operator to look at and replay. */
+  deadEntries: number;
+}
+
 export interface RagServiceClient {
   /**
    * Retrieval with NO generation — the test seam. It exists
@@ -535,3 +551,33 @@ export function RagServiceControllerMethods() {
 }
 
 export const RAG_SERVICE_NAME = "RagService";
+
+export interface LedgerOutboxServiceClient {
+  getLedgerOutbox(request: LedgerOutboxRequest, metadata?: Metadata): Observable<LedgerOutboxResponse>;
+}
+
+export interface LedgerOutboxServiceController {
+  getLedgerOutbox(
+    request: LedgerOutboxRequest,
+    metadata?: Metadata,
+  ): Promise<LedgerOutboxResponse> | Observable<LedgerOutboxResponse> | LedgerOutboxResponse;
+}
+
+export function LedgerOutboxServiceControllerMethods() {
+  return function (constructor: Function) {
+    const grpcMethods: string[] = ["getLedgerOutbox"];
+    for (const method of grpcMethods) {
+      const descriptor: any = Reflect.getOwnPropertyDescriptor(constructor.prototype, method);
+      GrpcMethod("LedgerOutboxService", method)(constructor.prototype[method], method, descriptor);
+      Object.defineProperty(constructor.prototype, method, descriptor);
+    }
+    const grpcStreamMethods: string[] = [];
+    for (const method of grpcStreamMethods) {
+      const descriptor: any = Reflect.getOwnPropertyDescriptor(constructor.prototype, method);
+      GrpcStreamMethod("LedgerOutboxService", method)(constructor.prototype[method], method, descriptor);
+      Object.defineProperty(constructor.prototype, method, descriptor);
+    }
+  };
+}
+
+export const LEDGER_OUTBOX_SERVICE_NAME = "LedgerOutboxService";

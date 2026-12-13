@@ -46,6 +46,8 @@ import {
   NotificationServiceClient,
   RAG_SERVICE_NAME,
   RagServiceClient,
+  LEDGER_OUTBOX_SERVICE_NAME,
+  LedgerOutboxServiceClient,
   DocumentServiceClient,
 } from '@synapsedesk/grpc-proto';
 
@@ -98,6 +100,7 @@ export type GrpcStubs = {
   /** Domain C's Python peer. Stubbed like every other, and for the same
    *  reason: what the gateway can prove alone is its own boundary. */
   rag: MockProxy<RagServiceClient>;
+  ledgerOutbox: MockProxy<LedgerOutboxServiceClient>;
 
   /** Domain E — the feed. New with Domain E: this peer had no gRPC server before. */
   notification: MockProxy<NotificationServiceClient>;
@@ -147,6 +150,7 @@ export function stubGrpcServices(): GrpcStubFixture {
     ingestionPlatform: mock<IngestionPlatformServiceClient>(),
     billing: mock<BillingServiceClient>(),
     rag: mock<RagServiceClient>(),
+    ledgerOutbox: mock<LedgerOutboxServiceClient>(),
     notification: mock<NotificationServiceClient>(),
     analytics: mock<AnalyticsServiceClient>(),
     ledger: mock<AiLedgerServiceClient>(),
@@ -175,6 +179,7 @@ export function stubGrpcServices(): GrpcStubFixture {
     [DOCUMENT_SERVICE_NAME]: stubs.document,
     [BILLING_SERVICE_NAME]: stubs.billing,
     [RAG_SERVICE_NAME]: stubs.rag,
+    [LEDGER_OUTBOX_SERVICE_NAME]: stubs.ledgerOutbox,
     [NOTIFICATION_SERVICE_NAME]: stubs.notification,
     [ANALYTICS_SERVICE_NAME]: stubs.analytics,
     [AI_LEDGER_SERVICE_NAME]: stubs.ledger,

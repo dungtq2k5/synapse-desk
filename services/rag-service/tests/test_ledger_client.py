@@ -18,10 +18,12 @@ import pytest
 from rag_service.ledger.client import (
     OUTBOX_DEAD,
     OUTBOX_DUE,
+    OUTBOX_ENQUEUED,
     OUTBOX_ENTRIES,
     GenerationEntry,
     LedgerClient,
     quota_pending_key,
+    replay_dead,
 )
 from rag_service.ledger.quota import COUNTER_TTL_SECONDS
 from rag_service.pricing import estimate_cost_micros
@@ -71,9 +73,8 @@ def _client(redis_client, ledger: _Ledger) -> LedgerClient:
     client = LedgerClient.__new__(LedgerClient)
     client._stub = ledger  # type: ignore[bad-assignment]
     client._redis = redis_client
-    client._settle = redis_client.register_script(
-        __import__("rag_service.ledger.client", fromlist=["_SETTLE"])._SETTLE
-    )
+    module = __import__("rag_service.ledger.client", fromlist=["_SETTLE"])
+    client._settle = redis_client.register_script(module._SETTLE)
     client._pending = set()
     return client
 
@@ -347,7 +348,7 @@ async def test_settling_one_entry_twice_decrements_its_pending_sum_once(redis_cl
     await client.record(entry, CYCLE)
     await client.record(other, CYCLE)
     pending = quota_pending_key("org-1", CYCLE)
-    keys = [OUTBOX_ENTRIES, OUTBOX_DUE, pending, OUTBOX_DEAD]
+    keys = [OUTBOX_ENTRIES, OUTBOX_DUE, pending, OUTBOX_DEAD, OUTBOX_ENQUEUED]
 
     settled = [
         await client._settle(keys=keys, args=[entry.generation_id, _cost(entry), ""])
@@ -373,3 +374,157 @@ async def test_shutdown_leaves_an_unsent_entry_in_the_outbox(redis_client):
     assert await redis_client.hexists(OUTBOX_ENTRIES, entry.generation_id)
     for task in client._pending:
         task.cancel()
+
+
+# ------------------------------------------------------------------ for operators
+
+
+async def test_the_oldest_entry_s_age_and_the_counts_are_what_waits(
+    redis_client, monkeypatch
+):
+    from rag_service.ledger import client as client_module
+
+    clock = iter([1_000.0, 1_000.0, 1_060.0, 1_060.0, 1_090.0])
+    monkeypatch.setattr(client_module, "_now", lambda: next(clock))
+    ledger = _Ledger(delay=5.0)
+    client = _client(redis_client, ledger)
+    assert await client.health() == (0, 0, 0)
+    await client.record(_entry(), CYCLE)  # enqueued at 1,000
+    await client.record(_entry(), CYCLE)  # enqueued at 1,060
+    await redis_client.hset(OUTBOX_DEAD, "refused-1", "{}")
+
+    assert await client.health() == (2, 90, 1)
+    for task in client._pending:
+        task.cancel()
+
+
+async def test_a_settled_entry_leaves_the_enqueued_set_too(redis_client):
+    ledger = _Ledger(delay=0.2)
+    client = _client(redis_client, ledger)
+    entry = _entry()
+
+    await client.record(entry, CYCLE)
+    assert await redis_client.zscore(OUTBOX_ENQUEUED, entry.generation_id) is not None
+    await _settled(client)
+
+    assert await redis_client.zcard(OUTBOX_ENQUEUED) == 0
+    assert await client.health() == (0, 0, 0)
+
+
+async def test_a_replayed_dead_entry_is_due_again_with_its_cost_pending_once(
+    redis_client,
+):
+    ledger = _Ledger(failures=[_rpc_error(grpc.StatusCode.INVALID_ARGUMENT)])
+    client = _client(redis_client, ledger)
+    entry = _entry()
+    await client.record(entry, CYCLE)
+    await _settled(client)
+    pending = quota_pending_key("org-1", CYCLE)
+    assert int(await redis_client.get(pending)) == 0
+
+    assert await replay_dead(redis_client, entry.generation_id) is True
+    assert await replay_dead(redis_client, entry.generation_id) is False
+
+    assert not await redis_client.hexists(OUTBOX_DEAD, entry.generation_id)
+    stored = json.loads(await redis_client.hget(OUTBOX_ENTRIES, entry.generation_id))
+    assert stored["attempts"] == 0
+    assert int(await redis_client.get(pending)) == _cost(entry)
+    assert await redis_client.zscore(OUTBOX_ENQUEUED, entry.generation_id) is not None
+    # Due now: the next drain sends it, and this time the ledger takes it.
+    assert await client.drain_due() == 1
+    assert list(ledger.rows) == [entry.generation_id]
+    assert int(await redis_client.get(pending)) == 0
+
+
+async def test_the_replay_tool_lists_and_replays_dead_entries(redis_client):
+    from rag_service.ledger.replay import USAGE, run
+
+    ledger = _Ledger(failures=[_rpc_error(grpc.StatusCode.INVALID_ARGUMENT)])
+    client = _client(redis_client, ledger)
+    assert await run(["list"], redis_client) == (0, "No dead entries.")
+    entry = _entry()
+    await client.record(entry, CYCLE)
+    await _settled(client)
+
+    code, listed = await run(["list"], redis_client)
+    assert code == 0
+    assert listed.startswith(f"{entry.generation_id} ")
+    assert json.loads(listed.split(" ", 1)[1])["entry"]["purpose"] == "DRAFT"
+    assert await run(["replay", entry.generation_id], redis_client) == (
+        0,
+        f"Replayed {entry.generation_id}: back in the outbox, due now.",
+    )
+    assert await run(["replay", entry.generation_id], redis_client) == (
+        1,
+        f"No dead entry {entry.generation_id}.",
+    )
+    assert await run([], redis_client) == (2, USAGE)
+    assert await run(["replay"], redis_client) == (2, USAGE)
+
+
+async def test_the_outbox_rpc_answers_the_three_numbers():
+    from rag_service.generated.synapsedesk.rag import rag_pb2
+    from rag_service.server import LedgerOutboxServicer
+
+    class _Health:
+        async def health(self):
+            return 4, 120, 1
+
+    response = await LedgerOutboxServicer(_Health()).GetLedgerOutbox(  # type: ignore[bad-argument-type]
+        rag_pb2.LedgerOutboxRequest(),
+        None,  # type: ignore[bad-argument-type]
+    )
+
+    assert (
+        response.entries,
+        response.oldest_age_seconds,
+        response.dead_entries,
+    ) == (4, 120, 1)
+
+
+async def test_the_replay_tool_runs_with_only_redis_configured(redis_client, config):
+    import os
+    import sys
+
+    async def tool(env: dict[str, str]) -> tuple[int | None, str, str]:
+        child = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-m",
+            "rag_service.ledger.replay",
+            "list",
+            env=env,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        out, err = await asyncio.wait_for(child.communicate(), timeout=60)
+        return child.returncode, out.decode(), err.decode()
+
+    base = {"PATH": os.environ["PATH"]}
+    listed = await tool(
+        base | {"REDIS_URL": config.redis_url, "REDIS_DB": str(config.redis_db)}
+    )
+    refused = await tool(base)
+
+    assert listed[:2] == (0, "No dead entries.\n")
+    assert refused[0] == 1
+    assert "REDIS_URL is not set" in refused[2]
+
+
+async def test_two_operators_replaying_one_entry_at_once_put_its_cost_back_once(
+    redis_client,
+):
+    ledger = _Ledger(failures=[_rpc_error(grpc.StatusCode.INVALID_ARGUMENT)])
+    client = _client(redis_client, ledger)
+    entry = _entry()
+    await client.record(entry, CYCLE)
+    await _settled(client)
+
+    # Both read the dead entry before either moves it.
+    replayed = await asyncio.gather(
+        replay_dead(redis_client, entry.generation_id),
+        replay_dead(redis_client, entry.generation_id),
+    )
+
+    assert sorted(replayed) == [False, True]
+    pending = quota_pending_key("org-1", CYCLE)
+    assert int(await redis_client.get(pending)) == _cost(entry)

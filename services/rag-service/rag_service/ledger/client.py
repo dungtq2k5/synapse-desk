@@ -75,6 +75,8 @@ class GenerationEntry:
 OUTBOX_ENTRIES = "ai-outbox:entries"
 OUTBOX_DUE = "ai-outbox:due"
 OUTBOX_DEAD = "ai-outbox:dead"
+#: id -> when the entry first entered the outbox, for the oldest entry's age.
+OUTBOX_ENQUEUED = "ai-outbox:enqueued"
 
 #: How long the request's own send has before the drainer may also try it.
 INLINE_GRACE_SECONDS = 30
@@ -110,13 +112,28 @@ def quota_pending_key(organization_id: str, billing_cycle_start: datetime) -> st
 
 #: Removes a delivered (or dead) entry and its cost from the pending sum, once:
 #: two drainers settling the same id decrement once, because only the one whose
-#: HDEL removed it goes on. KEYS: entries, due, pending, dead.
+#: HDEL removed it goes on. KEYS: entries, due, pending, dead, enqueued.
 #: ARGV: id, cost, dead record or "".
 _SETTLE = """
 if redis.call('HDEL', KEYS[1], ARGV[1]) == 0 then return 0 end
 redis.call('ZREM', KEYS[2], ARGV[1])
+redis.call('ZREM', KEYS[5], ARGV[1])
 redis.call('DECRBY', KEYS[3], ARGV[2])
 if ARGV[3] ~= '' then redis.call('HSET', KEYS[4], ARGV[1], ARGV[3]) end
+return 1
+"""
+
+
+#: Moves a dead entry back to the outbox, due now, and its cost back into the
+#: pending sum; once, because only the call whose HDEL removed it goes on.
+#: KEYS: dead, entries, due, enqueued, pending. ARGV: id, entry, now, cost, TTL.
+_REPLAY = """
+if redis.call('HDEL', KEYS[1], ARGV[1]) == 0 then return 0 end
+redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
+redis.call('ZADD', KEYS[3], ARGV[3], ARGV[1])
+redis.call('ZADD', KEYS[4], ARGV[3], ARGV[1])
+redis.call('INCRBY', KEYS[5], ARGV[4])
+redis.call('EXPIRE', KEYS[5], ARGV[5])
 return 1
 """
 
@@ -164,6 +181,7 @@ class LedgerClient:
                 pipe.zadd(
                     OUTBOX_DUE, {entry.generation_id: _now() + INLINE_GRACE_SECONDS}
                 )
+                pipe.zadd(OUTBOX_ENQUEUED, {entry.generation_id: _now()})
                 pipe.incrby(pending, cost)
                 pipe.expire(pending, COUNTER_TTL_SECONDS)
                 await pipe.execute()
@@ -202,6 +220,16 @@ class LedgerClient:
             await self._deliver(entry, cycle_start, attempts)
         return len(ids)
 
+    async def health(self) -> tuple[int, int, int]:
+        """(entries waiting, the oldest one's age in seconds, dead entries)."""
+        async with self._redis.pipeline(transaction=False) as pipe:
+            pipe.hlen(OUTBOX_ENTRIES)
+            pipe.zrange(OUTBOX_ENQUEUED, 0, 0, withscores=True)
+            pipe.hlen(OUTBOX_DEAD)
+            entries, oldest, dead = await pipe.execute()
+        age = int(_now() - oldest[0][1]) if oldest else 0
+        return entries, max(0, age), dead
+
     async def run_drainer(self, interval_s: float = 5.0) -> None:
         """Drains the outbox until canceled; a failed pass is logged and retried."""
         while True:
@@ -216,7 +244,7 @@ class LedgerClient:
     ) -> None:
         outcome = await self._send(entry, attempts)
         pending = quota_pending_key(entry.organization_id, cycle_start)
-        keys = [OUTBOX_ENTRIES, OUTBOX_DUE, pending, OUTBOX_DEAD]
+        keys = [OUTBOX_ENTRIES, OUTBOX_DUE, pending, OUTBOX_DEAD, OUTBOX_ENQUEUED]
         cost = _cost(entry)
         if outcome is _Sent.OK:
             await self._settle(keys=keys, args=[entry.generation_id, cost, ""])
@@ -372,4 +400,34 @@ def _load(stored: str) -> tuple[GenerationEntry, datetime, int]:
         GenerationEntry(**fields),
         datetime.fromisoformat(record["cycle_start"]),
         record["attempts"],
+    )
+
+
+async def dead_entries(redis_client) -> dict[str, str]:
+    """Every entry the ledger refused, by id, as stored: what an operator reads."""
+    return await redis_client.hgetall(OUTBOX_DEAD)
+
+
+async def replay_dead(redis_client, generation_id: str) -> bool:
+    """Puts a refused entry back in the outbox, due now, with its attempts reset
+    and its cost back in the pending sum, once its cause is fixed. False when
+    no dead entry has that id. Redis only: the drainer does the sending.
+    """
+    stored = await redis_client.hget(OUTBOX_DEAD, generation_id)
+    if stored is None:
+        return False
+    entry, cycle_start, _ = _load(stored)
+    pending = quota_pending_key(entry.organization_id, cycle_start)
+    replay = redis_client.register_script(_REPLAY)
+    return bool(
+        await replay(
+            keys=[OUTBOX_DEAD, OUTBOX_ENTRIES, OUTBOX_DUE, OUTBOX_ENQUEUED, pending],
+            args=[
+                generation_id,
+                _dump(entry, cycle_start, attempts=0),
+                _now(),
+                _cost(entry),
+                COUNTER_TTL_SECONDS,
+            ],
+        )
     )

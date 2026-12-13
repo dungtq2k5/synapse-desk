@@ -199,15 +199,18 @@ describe('the gRPC client metric on /metrics', () => {
       // Wait for the scheduler's poll rather than assume its timing.
       const deadline = Date.now() + 20_000;
       let found = await seenPeers();
-      while (found.size < 4 && Date.now() < deadline) {
+      while (found.size < 5 && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 500));
         found = await seenPeers();
       }
 
+      // The four heartbeat legs, and rag-service for the AI-spend outbox the
+      // same scrape reads: each counted against the peer it reached.
       expect([...found].sort()).toEqual([
         'auth-service',
         'ingestion-service',
         'notification-service',
+        'rag-service',
         'ticket-service',
       ]);
     },

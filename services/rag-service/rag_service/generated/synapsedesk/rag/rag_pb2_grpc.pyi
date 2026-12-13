@@ -182,3 +182,25 @@ class RagServiceServicer(metaclass=_abc_1.ABCMeta):
         """
 
 def add_RagServiceServicer_to_server(servicer: RagServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...
+
+class LedgerOutboxServiceStub:
+    @_typing.overload
+    def __new__(cls, channel: _grpc.Channel) -> _Self: ...
+    @_typing.overload
+    def __new__(cls, channel: _aio.Channel) -> LedgerOutboxServiceAsyncStub: ...
+    GetLedgerOutbox: _grpc.UnaryUnaryMultiCallable[_rag_pb2.LedgerOutboxRequest, _rag_pb2.LedgerOutboxResponse]
+
+@_typing.type_check_only
+class LedgerOutboxServiceAsyncStub(LedgerOutboxServiceStub):
+    def __init__(self, channel: _aio.Channel) -> None: ...
+    GetLedgerOutbox: _aio.UnaryUnaryMultiCallable[_rag_pb2.LedgerOutboxRequest, _rag_pb2.LedgerOutboxResponse]  # type: ignore[assignment]
+
+class LedgerOutboxServiceServicer(metaclass=_abc_1.ABCMeta):
+    @_abc_1.abstractmethod
+    def GetLedgerOutbox(
+        self,
+        request: _rag_pb2.LedgerOutboxRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_rag_pb2.LedgerOutboxResponse, _abc.Awaitable[_rag_pb2.LedgerOutboxResponse]]: ...
+
+def add_LedgerOutboxServiceServicer_to_server(servicer: LedgerOutboxServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...
