@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 import grpc
 
@@ -53,6 +55,12 @@ class GenerationEntry:
     #:
     #: Parts, not files attached: a skipped attachment did not ground anything.
     attachment_count: int = 0
+    #: Minted here, so the caller knows the row's id without waiting for the
+    #: ledger, and a write retried with it is the same row.
+    generation_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+    #: When the generation happened: the row's created_at, so a write that
+    #: lands late still counts toward the cycle it was charged in.
+    occurred_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 class LedgerClient:
@@ -97,7 +105,9 @@ class LedgerClient:
             retrieved_chunk_ids=entry.retrieved_chunk_ids,
             cited_chunk_ids=entry.cited_chunk_ids,
             attachment_count=entry.attachment_count,
+            generation_id=entry.generation_id,
         )
+        request.occurred_at.FromDatetime(entry.occurred_at)
         if entry.user_id:
             request.user_id = entry.user_id
         if entry.ticket_id:

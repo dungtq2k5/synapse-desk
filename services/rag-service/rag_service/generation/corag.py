@@ -853,23 +853,10 @@ class CoRagGenerator:
             # here without anyone remembering to say so.
             attachment_count=len(attachments_of(prompt)),
         )
-        task = self._ledger.record(entry)
+        self._ledger.record(entry)
 
         if content_is_draft:
-            try:
-                self._last_generation_id = (
-                    await asyncio.wait_for(asyncio.shield(task), timeout=2.0) or ""
-                )
-            # `Exception` alone. `asyncio.TimeoutError` IS the builtin
-            # `TimeoutError` on 3.11+, which derives from it, so naming both
-            # read as "the timeout is handled differently here" when nothing
-            # distinguishes it.
-            #
-            # What this does NOT catch is the point: `CancelledError` derives
-            # from `BaseException`, so cancellation still propagates — and this
-            # method's whole `shield` dance exists to get that right.
-            except Exception:
-                self._last_generation_id = ""
+            self._last_generation_id = entry.generation_id
 
         return content
 
@@ -925,39 +912,29 @@ class CoRagGenerator:
                 ),
             )
 
-        task = self._ledger.record(
-            GenerationEntry(
-                organization_id=budget.organization_id,
-                user_id=user_id,
-                ticket_id=ticket_id,
-                purpose=purpose,
-                model_name=settings.generation_model,
-                prompt_tokens=answer.prompt_tokens,
-                completion_tokens=answer.completion_tokens,
-                latency_ms=latency_ms,
-                status=status,
-                content=answer.content,
-                retrieved_chunk_ids=retrieved_chunk_ids,
-                # ALWAYS a subset of what was retrieved. The difference is what
-                # the model was given and chose not to use.
-                cited_chunk_ids=[citation.chunk_id for citation in answer.citations],
-                attachment_count=attachment_count,
-            )
+        entry = GenerationEntry(
+            organization_id=budget.organization_id,
+            user_id=user_id,
+            ticket_id=ticket_id,
+            purpose=purpose,
+            model_name=settings.generation_model,
+            prompt_tokens=answer.prompt_tokens,
+            completion_tokens=answer.completion_tokens,
+            latency_ms=latency_ms,
+            status=status,
+            content=answer.content,
+            retrieved_chunk_ids=retrieved_chunk_ids,
+            # ALWAYS a subset of what was retrieved. The difference is what
+            # the model was given and chose not to use.
+            cited_chunk_ids=[citation.chunk_id for citation in answer.citations],
+            attachment_count=attachment_count,
         )
+        self._ledger.record(entry)
 
-        # The id is needed in the RESPONSE — it becomes `generatedFromId` when
-        # an agent posts a draft-derived reply — so this one await is not
-        # bookkeeping latency, it is the value the caller returns.
-        try:
-            return await asyncio.wait_for(asyncio.shield(task), timeout=2.0) or ""
-        # `Exception` alone — `asyncio.TimeoutError` is the builtin
-        # `TimeoutError`, already covered. `CancelledError` is a `BaseException`
-        # and deliberately still escapes.
-        except Exception:
-            # A missing id costs the acceptance loop for one draft. Failing the
-            # request would cost the user their answer, which already cost
-            # money to produce.
-            return ""
+        # The id is needed in the RESPONSE: it becomes `generatedFromId` when an
+        # agent posts a draft-derived reply. Minted here, so nothing waits on
+        # the ledger for it.
+        return entry.generation_id
 
 
 def _estimate(parts: list[str]) -> int:

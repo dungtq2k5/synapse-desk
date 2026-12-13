@@ -29,6 +29,13 @@ import { QuotaAlertService } from './quota-alert.service';
 
 /** One AI call, as it is written to the ledger. */
 export type AiGenerationEntry = {
+  /**
+   * The row's id, when the caller minted it (rag-service does): a write of an
+   * id this tenant already recorded writes nothing. Minted here when absent.
+   */
+  id?: string;
+  /** When the generation happened: the row's `created_at`. Now when absent. */
+  occurredAt?: Date;
   organizationId: string;
   /** NULL for system-initiated work — ingestion embeddings, scheduled jobs. */
   userId?: string | null;
@@ -53,6 +60,9 @@ export type AiGenerationEntry = {
    */
   billingKey?: string;
 };
+
+/** The primary key's index: a second write of a caller-minted id meets it. */
+export const PRIMARY_KEY_INDEX = 'ai_generations_pkey';
 
 /**
  * The partial unique index that allows one BILLED row per billing key. Lives
@@ -257,7 +267,7 @@ export class AiLedgerService {
    * never the row, and its refusal is the one line that names the repeat.
    */
   record(entry: AiGenerationEntry): string {
-    const id = randomUUID();
+    const id = entry.id ?? randomUUID();
 
     const costMicros = this.safeCost(entry);
 
@@ -269,6 +279,7 @@ export class AiLedgerService {
       db.aiGeneration.create({
         data: {
           id,
+          createdAt: entry.occurredAt,
           organizationId: entry.organizationId,
           userId: entry.userId ?? null,
           ticketId: entry.ticketId ?? null,
@@ -289,7 +300,10 @@ export class AiLedgerService {
 
     void this.ownChunks(db, entry)
       .then((chunks) =>
-        write(chunks, true).catch((error: unknown) => {
+        write(chunks, true).catch(async (error: unknown): Promise<unknown> => {
+          if (isUniqueConstraintViolation(error, PRIMARY_KEY_INDEX)) {
+            return this.alreadyRecorded(db, id, entry);
+          }
           if (!isUniqueConstraintViolation(error, BILLED_KEY_INDEX)) {
             throw error;
           }
@@ -321,6 +335,26 @@ export class AiLedgerService {
    * would be counted on that tenant's chunk. Dropped, and logged, because a
    * caller sending one is a bug upstream.
    */
+  /**
+   * A write of an id already recorded: the same tenant's is a retry and writes
+   * nothing; another tenant's is an error, never a match.
+   */
+  private async alreadyRecorded(
+    db: ReturnType<PrismaService['scoped']>,
+    id: string,
+    entry: AiGenerationEntry,
+  ): Promise<void> {
+    const own = await db.aiGeneration.findFirst({
+      where: { id },
+      select: { id: true },
+    });
+    if (!own) {
+      throw new Error(
+        `Generation id ${id} is already recorded for another tenant, not ${entry.organizationId}`,
+      );
+    }
+  }
+
   private async ownChunks(
     db: ReturnType<PrismaService['scoped']>,
     entry: AiGenerationEntry,

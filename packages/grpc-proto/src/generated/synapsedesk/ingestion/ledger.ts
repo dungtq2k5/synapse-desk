@@ -143,6 +143,18 @@ export interface RecordGenerationRequest {
    * sent.
    */
   attachmentCount: number;
+  /**
+   * Minted by the caller, so a write it retries is the same row: a request
+   * naming an id this tenant already recorded writes nothing and answers that
+   * id. Required, a UUID.
+   */
+  generationId: string;
+  /**
+   * When the generation happened, on the caller's clock. The row's created_at:
+   * a write that lands after a billing-cycle boundary still counts toward the
+   * cycle it was charged in. Required.
+   */
+  occurredAt: Timestamp | undefined;
 }
 
 export interface RecordGenerationResponse {

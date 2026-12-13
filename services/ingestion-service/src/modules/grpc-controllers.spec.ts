@@ -103,6 +103,8 @@ const methodsOf = (Controller: { prototype: object }) =>
       name !== 'runOrBackfill',
   );
 
+const GENERATION_ID = '6f1c2b1e-3a4d-4e5f-8a9b-0c1d2e3f4a5b';
+
 describe('the ingestion gRPC controllers', () => {
   const cases = Object.entries(CONTROLLERS).flatMap(([name, Controller]) =>
     methodsOf(Controller).map((method) => [name, method] as const),
@@ -237,6 +239,15 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
       content: 'Reply',
       retrievedChunkIds: ['c-1'],
       citedChunkIds: ['c-1'],
+      generationId: GENERATION_ID,
+      occurredAt: { seconds: 1_700_000_000, nanos: 5_000_000 },
+    };
+    // What `record` receives: the caller's id and time, as the row's.
+    const { generationId, occurredAt, ...fields } = generation;
+    const recorded = {
+      ...fields,
+      id: generationId,
+      occurredAt: new Date(occurredAt.seconds * 1000 + occurredAt.nanos / 1e6),
     };
     const system = packRequestContext(systemContext('org-1'));
     const recording = () => {
@@ -259,7 +270,73 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
       expect(controller.recordGeneration(generation as never, system)).toEqual({
         generationId: 'gen-1',
       });
-      expect(record).toHaveBeenCalledWith(generation);
+      expect(record).toHaveBeenCalledWith(recorded);
+    });
+
+    it.each([
+      ['absent', undefined],
+      ['not a UUID', 'gen-1'],
+    ])('**refuses a generation id that is %s**, recording nothing', (_, id) => {
+      const { controller, record } = recording();
+
+      expect(() =>
+        controller.recordGeneration(
+          { ...generation, generationId: id } as never,
+          system,
+        ),
+      ).toThrow("in field 'generation_id' is not a UUID");
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it('**refuses an occurred_at more than 5 minutes ahead**, naming both times', () => {
+      const { controller, record } = recording();
+      const ahead = new Date(Date.now() + 6 * 60 * 1000);
+
+      expect(() =>
+        controller.recordGeneration(
+          {
+            ...generation,
+            occurredAt: {
+              seconds: Math.floor(ahead.getTime() / 1000),
+              nanos: 0,
+            },
+          } as never,
+          system,
+        ),
+      ).toThrow(
+        /^Field 'occurred_at' \(\S+\) is more than 5 minutes ahead of the ledger's clock \(\S+\)$/,
+      );
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it('accepts an occurred_at a little ahead, and any in the past', () => {
+      const { controller, record } = recording();
+      const slightlyAhead = Math.floor((Date.now() + 4 * 60 * 1000) / 1000);
+
+      controller.recordGeneration(
+        {
+          ...generation,
+          occurredAt: { seconds: slightlyAhead, nanos: 0 },
+        } as never,
+        system,
+      );
+
+      // The fixture's own time is in 2023.
+      expect(record).toHaveBeenCalledTimes(1);
+      controller.recordGeneration(generation as never, system);
+      expect(record).toHaveBeenCalledTimes(2);
+    });
+
+    it('**refuses a request without occurred_at**, recording nothing', () => {
+      const { controller, record } = recording();
+
+      expect(() =>
+        controller.recordGeneration(
+          { ...generation, occurredAt: undefined } as never,
+          system,
+        ),
+      ).toThrow("Field 'occurred_at' is required");
+      expect(record).not.toHaveBeenCalled();
     });
 
     it('records an absent user, ticket and content as null', () => {

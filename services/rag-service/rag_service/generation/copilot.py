@@ -525,33 +525,20 @@ class CopilotService:
             estimate_cost_micros(model, prompt_tokens, completion_tokens),
         )
 
-        task = self._ledger.record(
-            GenerationEntry(
-                organization_id=budget.organization_id,
-                user_id=user_id,
-                ticket_id=ticket_id,
-                purpose=purpose,
-                model_name=model,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                latency_ms=int((time.monotonic() - started_at) * 1000),
-                content=content if store_content else None,
-            )
+        entry = GenerationEntry(
+            organization_id=budget.organization_id,
+            user_id=user_id,
+            ticket_id=ticket_id,
+            purpose=purpose,
+            model_name=model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            latency_ms=int((time.monotonic() - started_at) * 1000),
+            content=content if store_content else None,
         )
+        self._ledger.record(entry)
 
-        import asyncio
-
-        try:
-            generation_id = (
-                await asyncio.wait_for(asyncio.shield(task), timeout=2.0) or ""
-            )
-        except Exception:
-            # `Exception` alone: since 3.11 `asyncio.TimeoutError` IS the
-            # builtin `TimeoutError` (TimeoutError -> OSError -> Exception), so
-            # naming both said nothing the second entry did not already cover.
-            #
-            # A missing id costs traceability for one call, not the call.
-            generation_id = ""
+        generation_id = entry.generation_id
 
         return content, generation_id
 

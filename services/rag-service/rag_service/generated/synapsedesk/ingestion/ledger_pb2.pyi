@@ -62,7 +62,7 @@ AI_GENERATION_OUTCOME_EDITED: AiGenerationOutcome
 AI_GENERATION_OUTCOME_DISCARDED: AiGenerationOutcome
 
 class RecordGenerationRequest(_message.Message):
-    __slots__ = ("organization_id", "user_id", "ticket_id", "purpose", "model_name", "prompt_tokens", "completion_tokens", "latency_ms", "status", "content", "retrieved_chunk_ids", "cited_chunk_ids", "attachment_count")
+    __slots__ = ("organization_id", "user_id", "ticket_id", "purpose", "model_name", "prompt_tokens", "completion_tokens", "latency_ms", "status", "content", "retrieved_chunk_ids", "cited_chunk_ids", "attachment_count", "generation_id", "occurred_at")
     ORGANIZATION_ID_FIELD_NUMBER: _ClassVar[int]
     USER_ID_FIELD_NUMBER: _ClassVar[int]
     TICKET_ID_FIELD_NUMBER: _ClassVar[int]
@@ -76,6 +76,8 @@ class RecordGenerationRequest(_message.Message):
     RETRIEVED_CHUNK_IDS_FIELD_NUMBER: _ClassVar[int]
     CITED_CHUNK_IDS_FIELD_NUMBER: _ClassVar[int]
     ATTACHMENT_COUNT_FIELD_NUMBER: _ClassVar[int]
+    GENERATION_ID_FIELD_NUMBER: _ClassVar[int]
+    OCCURRED_AT_FIELD_NUMBER: _ClassVar[int]
     organization_id: str
     user_id: str
     ticket_id: str
@@ -89,7 +91,9 @@ class RecordGenerationRequest(_message.Message):
     retrieved_chunk_ids: _containers.RepeatedScalarFieldContainer[str]
     cited_chunk_ids: _containers.RepeatedScalarFieldContainer[str]
     attachment_count: int
-    def __init__(self, organization_id: _Optional[str] = ..., user_id: _Optional[str] = ..., ticket_id: _Optional[str] = ..., purpose: _Optional[str] = ..., model_name: _Optional[str] = ..., prompt_tokens: _Optional[int] = ..., completion_tokens: _Optional[int] = ..., latency_ms: _Optional[int] = ..., status: _Optional[str] = ..., content: _Optional[str] = ..., retrieved_chunk_ids: _Optional[_Iterable[str]] = ..., cited_chunk_ids: _Optional[_Iterable[str]] = ..., attachment_count: _Optional[int] = ...) -> None: ...
+    generation_id: str
+    occurred_at: _timestamp_pb2.Timestamp
+    def __init__(self, organization_id: _Optional[str] = ..., user_id: _Optional[str] = ..., ticket_id: _Optional[str] = ..., purpose: _Optional[str] = ..., model_name: _Optional[str] = ..., prompt_tokens: _Optional[int] = ..., completion_tokens: _Optional[int] = ..., latency_ms: _Optional[int] = ..., status: _Optional[str] = ..., content: _Optional[str] = ..., retrieved_chunk_ids: _Optional[_Iterable[str]] = ..., cited_chunk_ids: _Optional[_Iterable[str]] = ..., attachment_count: _Optional[int] = ..., generation_id: _Optional[str] = ..., occurred_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class RecordGenerationResponse(_message.Message):
     __slots__ = ("generation_id",)

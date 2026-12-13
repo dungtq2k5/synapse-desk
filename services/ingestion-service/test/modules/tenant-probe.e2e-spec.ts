@@ -233,6 +233,8 @@ describe('Cross-tenant probe: ingestion-service (e2e)', () => {
         status: 'SUCCESS',
         retrievedChunkIds: [a.chunk],
         citedChunkIds: [a.chunk],
+        generationId: randomUUID(),
+        occurredAt: { seconds: Math.floor(Date.now() / 1000), nanos: 0 },
       }),
     },
     'AiLedgerService/RecordGenerationOutcome': {

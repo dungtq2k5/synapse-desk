@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { waitUntil } from '@synapsedesk/testing/wait';
@@ -46,6 +47,7 @@ import { faultInjector } from '@synapsedesk/testing/fault';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import {
   packRequestContext,
+  toProtoTimestamp,
   type RecordGenerationRequest,
 } from '@synapsedesk/grpc-proto';
 import { AiLedgerGrpcController } from '../../src/modules/ai-ledger/ai-ledger-grpc.controller';
@@ -613,9 +615,13 @@ describe('The AI ledger and quota gate (e2e)', () => {
           retrievedChunkIds: [],
           citedChunkIds: [],
           attachmentCount: 0,
+          generationId: randomUUID(),
+          occurredAt: toProtoTimestamp(new Date()),
           ...overrides,
         },
-        packRequestContext(systemContext(tenant.organizationId)),
+        packRequestContext(
+          systemContext(overrides.organizationId ?? tenant.organizationId),
+        ),
       );
 
     it('1. **refuses a status this build does not know**, naming the field', async () => {
@@ -640,6 +646,66 @@ describe('The AI ledger and quota gate (e2e)', () => {
       expect(error).toHaveBeenCalledWith(
         expect.stringContaining("Unknown generation purpose 'TRANSLATE'"),
       );
+    });
+
+    it('3. **a retried write is one row**: the same id twice answers that id and writes once', async () => {
+      const generationId = randomUUID();
+      const error = faults.spy(Logger.prototype, 'error');
+
+      expect(send({ generationId })).toEqual({ generationId });
+      await waitForRows(1);
+      expect(send({ generationId })).toEqual({ generationId });
+      // Long enough for a second write to have landed, had it been made.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      expect(await fx.prisma.aiGeneration.count()).toBe(1);
+      await expect(
+        fx.prisma.aiGeneration.findFirstOrThrow(),
+      ).resolves.toMatchObject({ id: generationId, billed: true });
+      // A retry is not a failure: nothing is logged as a lost write.
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it("4. **another tenant's id is never a match**: nothing written for it, logged at error", async () => {
+      const generationId = randomUUID();
+      const other = buildTenant();
+      send({ generationId });
+      await waitForRows(1);
+      const error = faults.spy(Logger.prototype, 'error');
+
+      send({ generationId, organizationId: other.organizationId });
+
+      await waitUntil(() => error.mock.calls.length > 0, 2_000);
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `Generation id ${generationId} is already recorded for another tenant, not ${other.organizationId}`,
+        ),
+      );
+      expect(
+        await fx.prisma.aiGeneration.count({
+          where: { organizationId: other.organizationId },
+        }),
+      ).toBe(0);
+    });
+
+    it('5. **the row is dated by the caller**: occurred_at is its created_at', async () => {
+      const occurred = new Date('2026-11-30T23:59:59.250Z');
+
+      send({ occurredAt: toProtoTimestamp(occurred) });
+      await waitForRows(1);
+
+      const row = await fx.prisma.aiGeneration.findFirstOrThrow();
+      expect(row.createdAt.toISOString()).toBe(occurred.toISOString());
+    });
+
+    it('6. **refuses a request without its id**, writing nothing', async () => {
+      const refused = Promise.resolve().then(() => send({ generationId: '' }));
+
+      await expectRpc(refused, status.INVALID_ARGUMENT);
+      await expect(refused).rejects.toThrow(
+        "in field 'generation_id' is not a UUID",
+      );
+      expect(await fx.prisma.aiGeneration.count()).toBe(0);
     });
   });
 

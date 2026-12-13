@@ -12,6 +12,8 @@ matter are not "does it improve the draft" — nothing here can judge that — b
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -456,15 +458,23 @@ class TestPassRecords:
                 **extra,
             )
 
-        review = row(AiGenerationPurpose.REVIEW, settings.cheap_model)
-        assert ledger.entries[1:] == [
+        def minted_dropped(entry):
+            # Each entry mints its own id and time; the rest is what's compared.
+            return dataclasses.replace(
+                entry, generation_id="", occurred_at=datetime.min
+            )
+
+        review = minted_dropped(row(AiGenerationPurpose.REVIEW, settings.cheap_model))
+        assert [minted_dropped(entry) for entry in ledger.entries[1:]] == [
             review,
-            row(
-                AiGenerationPurpose.DRAFT,
-                settings.generation_model,
-                content="Refined [1].",
-                retrieved_chunk_ids=["chunk-1"],
-                cited_chunk_ids=["chunk-1"],
+            minted_dropped(
+                row(
+                    AiGenerationPurpose.DRAFT,
+                    settings.generation_model,
+                    content="Refined [1].",
+                    retrieved_chunk_ids=["chunk-1"],
+                    cited_chunk_ids=["chunk-1"],
+                )
             ),
             review,
         ]
@@ -494,27 +504,42 @@ class TestPassRecords:
             answer.prompt_tokens,
             answer.completion_tokens,
             [c.chunk_id for c in answer.citations],
-        ) == ("Refined [1].", "DOC_ANSWER", "gen-3", 400, 20, ["chunk-1"])
+        ) == (
+            "Refined [1].",
+            "DOC_ANSWER",
+            ledger.entries[2].generation_id,
+            400,
+            20,
+            ["chunk-1"],
+        )
 
     @pytest.mark.parametrize(
         "refine_write",
         [
             None,  # the ledger answered with no id
             RuntimeError("ledger down"),
-            (2.5, "gen-late"),  # past the two-second wait
+            (2.5, "gen-late"),  # slower than any caller would wait
         ],
     )
-    async def test_a_refine_id_that_never_arrives_falls_back_to_the_draft_s(
+    async def test_the_refine_s_id_is_known_whatever_its_write_does(
         self, settings, budget, refine_write
     ):
+        # The id is minted with the entry, so the answer carries the refine's
+        # own id at once: nothing waits on the ledger, and a slow or failed
+        # write can't cost the acceptance loop its id.
         def outcome(entry, number):
             return refine_write if entry.content == "Refined [1]." else f"gen-{number}"
 
         ledger, quota = _NumberedLedger(outcome), _AllArgsQuota()
+        started = time.monotonic()
 
         _, answer = await _refined_once(ledger, quota, settings, budget)
 
-        assert answer.generation_id == "gen-1"
+        assert time.monotonic() - started < 2.0
+        assert answer.generation_id == ledger.entries[2].generation_id
+        assert answer.generation_id != ledger.entries[0].generation_id
+        for write in ledger.writes:
+            write.cancel()
         await asyncio.gather(*ledger.writes, return_exceptions=True)
 
     async def test_a_failed_review_pass_is_logged_and_read_as_COMPLETE(

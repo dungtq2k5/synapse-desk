@@ -12,6 +12,7 @@ import {
   AiUsageRequest,
   AiUsageResponse,
   DocumentAnalyticsRequest,
+  fromProtoTimestamp,
   DocumentAnalyticsResponse,
   KnowledgeGapsRequest,
   KnowledgeGapsResponse,
@@ -52,6 +53,12 @@ import { LedgerDailySequence } from '../scheduler/ledger-daily.sequence';
  * an ingestion embedding, a scheduled sweep. What protects this surface is that
  * it is service-to-service only and never routed by the gateway.
  */
+/** How far ahead of the ledger's clock a caller's `occurred_at` may be. */
+const OCCURRED_AT_MAX_AHEAD_MS = 5 * 60 * 1000;
+
+/** A UUID of any version, as the `ai_generations.id` column stores it. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Controller()
 @AiLedgerServiceControllerMethods()
 export class AiLedgerGrpcController implements AiLedgerServiceController {
@@ -91,12 +98,39 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
         message: `Unknown generation status '${request.status}' in field 'status'`,
       });
     }
+    // The caller's id is what makes a retried write the same row; without it
+    // a retry would bill twice, so a request without one is refused.
+    if (!UUID.test(request.generationId)) {
+      throw new RpcException({
+        code: status.INVALID_ARGUMENT,
+        message: `Generation id '${request.generationId}' in field 'generation_id' is not a UUID`,
+      });
+    }
+    const occurredAt = fromProtoTimestamp(request.occurredAt);
+    if (!occurredAt) {
+      throw new RpcException({
+        code: status.INVALID_ARGUMENT,
+        message: "Field 'occurred_at' is required",
+      });
+    }
+    // The caller's time files the spend in a billing cycle, so a clock running
+    // ahead must fail here rather than file it in a cycle not yet begun. Past
+    // times are allowed: an outbox entry can be days old.
+    const now = new Date();
+    if (occurredAt.getTime() - now.getTime() > OCCURRED_AT_MAX_AHEAD_MS) {
+      throw new RpcException({
+        code: status.INVALID_ARGUMENT,
+        message: `Field 'occurred_at' (${occurredAt.toISOString()}) is more than 5 minutes ahead of the ledger's clock (${now.toISOString()})`,
+      });
+    }
     if (!isAiGenerationPurpose(request.purpose)) {
       this.logger.error(
         `Unknown generation purpose '${request.purpose}' for ${request.organizationId}; recorded as sent`,
       );
     }
     const generationId = this.ledger.record({
+      id: request.generationId,
+      occurredAt,
       organizationId: request.organizationId,
       userId: request.userId ?? null,
       ticketId: request.ticketId ?? null,
