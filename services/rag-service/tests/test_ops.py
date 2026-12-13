@@ -20,13 +20,13 @@ from grpc_health.v1 import (
 )
 from grpc_health.v1 import health_pb2
 
+from rag_service.bootstrap import log_level
 from rag_service.generated.synapsedesk.ops import ops_pb2
 from rag_service.server import (
     READINESS_SERVICE,
     OpsServicer,
     _readiness_status,
     _refresh_readiness,
-    log_level,
 )
 
 SERVING = health_pb2.HealthCheckResponse.SERVING

@@ -265,13 +265,13 @@ async def _ollama_identity(base_url: str, model: str) -> dict:
 
 
 async def run_baseline(args, items: list[dict]) -> tuple[list[dict], dict]:
+    from rag_service.bootstrap import select_providers
     from rag_service.config import load_config
     from rag_service.ledger.metered import MeteredGenerator
     from rag_service.preprocess.greeting import Intent
     from rag_service.preprocess.injection import LlmInjectionClassifier
     from rag_service.preprocess.pipeline import PreprocessPipeline
     from rag_service.retrieval.service import BudgetState
-    from rag_service.server import select_providers
     from rag_service.settings import AiProviders, resolve_ai_settings
 
     config = replace(

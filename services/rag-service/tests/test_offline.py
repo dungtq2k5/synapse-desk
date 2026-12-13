@@ -7,6 +7,7 @@ import math
 
 import pytest
 
+from rag_service.bootstrap import select_providers
 from rag_service.config import load_config
 from rag_service.generation.corag import build_prompt
 from rag_service.offline import (
@@ -17,7 +18,6 @@ from rag_service.offline import (
 )
 from rag_service.qdrant.collection import EMBEDDING_DIMENSION
 from rag_service.retrieval.service import HydratedChunk
-from rag_service.server import select_providers
 
 
 def _cosine(a: list[float], b: list[float]) -> float:

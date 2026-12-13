@@ -1272,8 +1272,8 @@ def test_build_injection_guard_wires_both_switches_from_config(config, caplog):
     `INJECTION_LLM_ENABLED`, and says so when either layer is off."""
     import dataclasses
 
+    from rag_service.bootstrap import build_injection_guard
     from rag_service.preprocess.injection import LlmInjectionClassifier
-    from rag_service.server import build_injection_guard
 
     on = build_injection_guard(
         dataclasses.replace(

@@ -134,6 +134,7 @@ async def main() -> int:
         print("GEMINI_API_KEY is not set: this script calls the real model.")
         return 2
 
+    from rag_service.bootstrap import select_providers
     from rag_service.config import load_config
     from rag_service.generation.boundary import new_nonce
     from rag_service.preprocess.decision import (
@@ -144,7 +145,6 @@ async def main() -> int:
     from rag_service.preprocess.greeting import Intent
     from rag_service.preprocess.pipeline import PreprocessPipeline, Turn
     from rag_service.retrieval.service import BudgetState
-    from rag_service.server import select_providers
     from rag_service.settings import AiProviders, resolve_ai_settings
 
     config = replace(

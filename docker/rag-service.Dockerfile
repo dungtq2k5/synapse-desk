@@ -81,4 +81,4 @@ USER rag
 
 # `python -m` rather than a script, so the process is PID 1 and receives
 # SIGTERM directly — grpc.aio's graceful stop depends on seeing it.
-CMD ["python", "-m", "rag_service.server"]
+CMD ["python", "-m", "rag_service.bootstrap"]

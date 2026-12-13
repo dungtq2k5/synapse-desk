@@ -506,8 +506,8 @@ def test_the_decision_classifier_is_built_only_where_it_can_reach_a_provider(
     generation: Literal["gemini", "ollama"],
     provider: str | None,
 ):
+    from rag_service.bootstrap import build_decision_classifier
     from rag_service.config import load_config
-    from rag_service.server import build_decision_classifier
 
     config = replace(
         load_config(),
