@@ -520,3 +520,254 @@ def test_the_decision_classifier_is_built_only_where_it_can_reach_a_provider(
     built = build_decision_classifier(config, RecordingLedger(), NullQuota())
 
     assert (built._client.provider if built else None) == provider
+
+
+# ------------------------------------------------------------ edges
+
+
+class _Clock:
+    """Each read is 1.5 s after the last, so a call measures 1500 ms."""
+
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def monotonic(self) -> float:
+        self.now += 1.5
+        return self.now
+
+
+class AllArgsQuota:
+    def __init__(self) -> None:
+        self.charges: list[tuple] = []
+
+    async def charge(self, organization_id, cycle_start, cost_micros):
+        self.charges.append((organization_id, cycle_start, cost_micros))
+
+
+async def test_a_decision_charges_the_org_its_input_tokens_and_records_the_latency(
+    monkeypatch,
+):
+    from rag_service.preprocess import decision as decision_module
+    from rag_service.pricing import estimate_cost_micros
+
+    monkeypatch.setattr(decision_module, "time", _Clock())
+    ledger, quota, seen = RecordingLedger(), AllArgsQuota(), []
+
+    await _classify(_client("gemini", GEMINI_ANSWER, seen), ledger=ledger, quota=quota)
+
+    assert quota.charges == [
+        (
+            "org-1",
+            BUDGET.cycle_start,
+            estimate_cost_micros(DECISION_MODEL, 230, 0),
+        )
+    ]
+    assert ledger.entries[0].latency_ms == 1500
+    body = json.loads(seen[0].content)
+    assert (body["model"], body["questions"]) == (DECISION_MODEL, injection_questions())
+
+
+async def test_the_classifier_sends_the_files_with_the_message():
+    seen: list[httpx.Request] = []
+
+    await _classifier(_client("ollama", OLLAMA_ANSWER, seen)).classify(
+        "x", settings=_settings(), budget=BUDGET, user_id=None, attachments=[PDF]
+    )
+
+    assert "a.pdf is attached" in json.loads(seen[0].content)["state"]
+
+
+async def test_the_classifier_refuses_exactly_at_the_threshold():
+    client = _client("ollama", OLLAMA_ANSWER, [])
+
+    assert await _classify(client, _settings(threshold=0.91)) == (True, "es")
+
+
+async def test_no_injection_answer_names_the_model():
+    client = _client("ollama", _without(["answers", "injection"]), [])
+
+    with pytest.raises(ClassificationUnavailable) as raised:
+        await _classify(client)
+
+    assert (
+        str(raised.value) == f"{DECISION_MODEL} gave no numeric injection answer: None"
+    )
+
+
+async def test_a_provider_without_a_decision_model_is_unavailable_by_name():
+    with pytest.raises(ClassificationUnavailable) as raised:
+        await _classifier(_client("ollama", OLLAMA_ANSWER, [])).classify(
+            "x", settings=SimpleNamespace(decision=None), budget=BUDGET, user_id=None
+        )
+
+    assert str(raised.value) == "this provider has no decision model"
+
+
+def test_an_answer_without_probabilities_has_none():
+    from rag_service.preprocess.decision import _answer
+
+    answer = _answer({"type": "noul", "noul": 0.3})
+
+    assert (answer.type, answer.value, answer.probabilities) == ("noul", 0.3, {})
+
+
+async def test_an_error_answer_names_the_provider_status_and_the_first_200_chars():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, text="e" * 300)
+
+    client = DecisionClient(
+        "ollama", base_url="http://decide.test", transport=httpx.MockTransport(handler)
+    )
+
+    with pytest.raises(DecisionUnavailable) as raised:
+        await client.decide("m", "hi", injection_questions())
+
+    assert str(raised.value) == "ollama answered 500: " + "e" * 200
+
+
+async def test_gemini_inlines_a_text_file_as_a_text_block():
+    seen: list[httpx.Request] = []
+
+    await _client("gemini", GEMINI_ANSWER, seen).decide(
+        "m", ["q", NOTE], injection_questions()
+    )
+
+    block = json.loads(seen[0].content)["input"][1]
+    assert sorted(block) == ["text", "type"]
+    assert block["type"] == "text"
+
+
+def test_the_language_question_is_a_choice_with_instructions():
+    from rag_service.preprocess.decision import LANGUAGE_INSTRUCTIONS
+
+    question = injection_questions()["language"]
+
+    assert sorted(question) == ["criteria", "instructions", "type"]
+    assert question["type"] == "choice"
+    assert question["instructions"] == LANGUAGE_INSTRUCTIONS
+
+
+@pytest.mark.parametrize("provider", ["gemini", "ollama"])
+def test_every_decision_call_has_the_ten_second_deadline(provider):
+    from rag_service.preprocess.decision import DECISION_TIMEOUT_S
+
+    client = DecisionClient(provider, base_url="http://decide.test")
+
+    assert client._client.timeout == httpx.Timeout(DECISION_TIMEOUT_S)
+
+
+def test_gemini_defaults_to_its_api_root_and_an_empty_key():
+    from rag_service.preprocess.decision import GEMINI_API_ROOT
+
+    client = DecisionClient("gemini")
+
+    assert str(client._client.base_url) == GEMINI_API_ROOT + "/"
+    assert client._client.headers["x-goog-api-key"] == ""
+
+
+def test_the_chat_state_uses_one_nonce_throughout():
+    from rag_service.generation.boundary import (
+        history_instruction,
+        wrap_question,
+        wrap_turns,
+    )
+
+    state = chat_decision_state("and then?", [("user", "before")], [], "n1")
+
+    assert state == (
+        f"{history_instruction('n1')}\n{wrap_turns([('user', 'before')], 'n1')}\n"
+        f"{wrap_question('and then?', 'n1')}"
+    )
+
+
+async def _chat(answer, shape, threshold=0.5, ledger=None, user_id=None):
+    return await _classifier(
+        _client("ollama", answer, []), ledger=ledger
+    ).classify_chat(
+        "hello",
+        model=DECISION_MODEL,
+        shape=shape,
+        threshold=threshold,
+        budget=BUDGET,
+        user_id=user_id,
+    )
+
+
+async def test_chat_records_the_user():
+    ledger = RecordingLedger()
+
+    await _chat(
+        _chat_answer(GREETING=0.1, FACTUAL=0.8, INJECTION=0.1),
+        "noul",
+        ledger=ledger,
+        user_id="u-2",
+    )
+
+    assert ledger.entries[0].user_id == "u-2"
+
+
+async def test_chat_reads_a_greeting_probability_of_exactly_one_half_as_a_greeting():
+    assert await _chat(
+        _chat_answer(GREETING=0.5, FACTUAL=0.4, INJECTION=0.1), "noul"
+    ) == ("GREETING", "vi")
+
+
+@pytest.mark.parametrize("missing", ["injection", "greeting"])
+async def test_chat_without_a_noul_answer_names_the_model(missing):
+    answer = _chat_answer(GREETING=0.1, FACTUAL=0.8, INJECTION=0.1)
+    del answer["answers"][missing]
+
+    with pytest.raises(ClassificationUnavailable) as raised:
+        await _chat(answer, "noul")
+
+    assert (
+        str(raised.value) == f"{DECISION_MODEL} gave no numeric {missing} answer: None"
+    )
+
+
+async def test_chat_without_a_numeric_injection_choice_is_unavailable_by_name():
+    answer = _chat_answer(GREETING=0.1, FACTUAL=0.8, INJECTION=0.1)
+    answer["answers"]["intent"]["probabilities"]["INJECTION"] = "high"
+
+    with pytest.raises(ClassificationUnavailable) as raised:
+        await _chat(answer, "choice")
+
+    assert (
+        str(raised.value) == f"{DECISION_MODEL} gave no INJECTION probability: 'high'"
+    )
+
+
+class _Recording:
+    def __init__(self, error: Exception | None = None, verdict=(False, "en")):
+        self.error = error
+        self.verdict = verdict
+        self.calls: list[tuple] = []
+
+    async def classify(self, text, **kwargs):
+        self.calls.append((text, kwargs))
+        if self.error is not None:
+            raise self.error
+        return self.verdict
+
+
+async def test_the_fallback_hands_both_classifiers_the_whole_question():
+    decision = _Recording(ClassificationUnavailable("down"))
+    llm = _Recording()
+    settings = _settings()
+
+    verdict = await FallbackClassifier(decision, llm).classify(  # type: ignore[arg-type]
+        "the text", settings=settings, budget=BUDGET, user_id="u-3", attachments=[PDF]
+    )
+
+    asked = (
+        "the text",
+        {
+            "settings": settings,
+            "budget": BUDGET,
+            "user_id": "u-3",
+            "attachments": [PDF],
+        },
+    )
+    assert verdict == (False, "en")
+    assert decision.calls == [asked]
+    assert llm.calls == [asked]
