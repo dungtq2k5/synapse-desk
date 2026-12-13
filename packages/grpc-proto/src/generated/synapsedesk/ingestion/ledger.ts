@@ -159,10 +159,9 @@ export interface RecordGenerationRequest {
 
 export interface RecordGenerationResponse {
   /**
-   * Returned immediately, before the row is durable. The caller needs an id to
-   * hand back to a client — it becomes `generatedFromId` on the reply that
-   * closes the acceptance loop — and blocking on the write would make
-   * bookkeeping a latency cost on a path that already spent the money.
+   * The id the caller sent, answered once the row is committed (or found
+   * already committed for the same tenant, when the call is a retry). The
+   * caller minted it, so it never waits on this answer to know the id.
    */
   generationId: string;
 }

@@ -61,6 +61,15 @@ export type AiGenerationEntry = {
   billingKey?: string;
 };
 
+/** A caller-minted id another tenant already recorded: never a match. */
+export class GenerationIdTakenError extends Error {
+  constructor(id: string, organizationId: string) {
+    super(
+      `Generation id ${id} is already recorded for another tenant, not ${organizationId}`,
+    );
+  }
+}
+
 /** The primary key's index: a second write of a caller-minted id meets it. */
 export const PRIMARY_KEY_INDEX = 'ai_generations_pkey';
 
@@ -96,12 +105,13 @@ export function embeddingBillingKey(
  *   - **`charge`** is SYNCHRONOUS and awaited. One INCRBY, sub-millisecond,
  *     deliberately on the hot path — the only thing between a burst of
  *     concurrent requests and all of them passing a stale gate.
- *   - **`record`** is fire-and-forget and NON-THROWING. The generation already
- *     cost money; failing the request because bookkeeping failed loses the work
- *     AND the money. Reconciliation fixes the drift.
+ *   - **`record`** is awaited and resolves once the row is committed. A write
+ *     that fails is logged and rethrown, for the caller to retry: rag-service
+ *     keeps it in its outbox, and an embedding batch fails and is retried by
+ *     its job. Retrying is safe because the caller mints the generation id.
  *
  * Merging charge into record reopens the exact hole the counter closes, by
- * making the increment asynchronous.
+ * making the increment wait on the database.
  *
  * See `docs/decisions/0005-meter-cost-not-tokens.md`.
  */
@@ -254,23 +264,19 @@ export class AiLedgerService {
   }
 
   /**
-   * The durable row. Fire-and-forget, non-throwing, returns immediately.
-   *
-   * Returns the id SYNCHRONOUSLY — before the write completes — because the
-   * caller needs it in the response body (`generatedFromId` closes the draft
-   * acceptance loop) and awaiting a durable write for an id we already know
-   * would put a Postgres round trip on the streaming path.
+   * The durable row: resolves with its id once the row is committed, or found
+   * already committed for this tenant (a retried write of the same id).
+   * Rejects when it can't be written, logged at error naming the tenant and
+   * purpose, so the caller can retry rather than lose the spend.
    *
    * **A repeat of a unit already billed is kept, unbilled.** The call
    * happened, so its row stays on the ledger with its cost; `billed = false`
    * keeps it out of spend. The index refuses a second BILLED row for the key,
    * never the row, and its refusal is the one line that names the repeat.
    */
-  record(entry: AiGenerationEntry): string {
+  async record(entry: AiGenerationEntry): Promise<string> {
     const id = entry.id ?? randomUUID();
-
     const costMicros = this.safeCost(entry);
-
     const db = this.prisma.scoped(systemContext(entry.organizationId));
     const write = (
       chunks: { retrieved: string[]; cited: string[] },
@@ -298,31 +304,29 @@ export class AiLedgerService {
         },
       });
 
-    void this.ownChunks(db, entry)
-      .then((chunks) =>
-        write(chunks, true).catch(async (error: unknown): Promise<unknown> => {
-          if (isUniqueConstraintViolation(error, PRIMARY_KEY_INDEX)) {
-            return this.alreadyRecorded(db, id, entry);
-          }
-          if (!isUniqueConstraintViolation(error, BILLED_KEY_INDEX)) {
-            throw error;
-          }
-          this.logger.warn(
-            `Charge for ${entry.billingKey} already booked; recorded unbilled (${costMicros} micros)`,
-          );
-          return write(chunks, false);
-        }),
-      )
-      .catch((error: unknown) => {
-        // Swallowed and logged, like `AuditPublisher`. The consequence is
-        // honest: the Redis counter and `SUM()` will now DISAGREE, and
-        // reconciliation is what restores agreement. A test asserts the
-        // divergence and the convergence, rather than pretending they always
-        // match.
-        this.logger.error(
-          `Ledger write failed for ${entry.organizationId} (${entry.purpose}): ${formatErrorMsg(error)}`,
+    try {
+      const chunks = await this.ownChunks(db, entry);
+      try {
+        await write(chunks, true);
+      } catch (error) {
+        if (isUniqueConstraintViolation(error, PRIMARY_KEY_INDEX)) {
+          await this.alreadyRecorded(db, id, entry);
+          return id;
+        }
+        if (!isUniqueConstraintViolation(error, BILLED_KEY_INDEX)) {
+          throw error;
+        }
+        this.logger.warn(
+          `Charge for ${entry.billingKey} already booked; recorded unbilled (${costMicros} micros)`,
         );
-      });
+        await write(chunks, false);
+      }
+    } catch (error) {
+      this.logger.error(
+        `Ledger write failed for ${entry.organizationId} (${entry.purpose}): ${formatErrorMsg(error)}`,
+      );
+      throw error;
+    }
 
     return id;
   }
@@ -349,9 +353,7 @@ export class AiLedgerService {
       select: { id: true },
     });
     if (!own) {
-      throw new Error(
-        `Generation id ${id} is already recorded for another tenant, not ${entry.organizationId}`,
-      );
+      throw new GenerationIdTakenError(id, entry.organizationId);
     }
   }
 

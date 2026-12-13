@@ -264,10 +264,12 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
     };
     afterEach(() => jest.restoreAllMocks());
 
-    it('**records every field for a background caller and answers its id**', () => {
+    it('**records every field for a background caller and answers its id**', async () => {
       const { controller, record } = recording();
 
-      expect(controller.recordGeneration(generation as never, system)).toEqual({
+      await expect(
+        controller.recordGeneration(generation as never, system),
+      ).resolves.toEqual({
         generationId: 'gen-1',
       });
       expect(record).toHaveBeenCalledWith(recorded);
@@ -276,23 +278,26 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
     it.each([
       ['absent', undefined],
       ['not a UUID', 'gen-1'],
-    ])('**refuses a generation id that is %s**, recording nothing', (_, id) => {
-      const { controller, record } = recording();
+    ])(
+      '**refuses a generation id that is %s**, recording nothing',
+      async (_, id) => {
+        const { controller, record } = recording();
 
-      expect(() =>
-        controller.recordGeneration(
-          { ...generation, generationId: id } as never,
-          system,
-        ),
-      ).toThrow("in field 'generation_id' is not a UUID");
-      expect(record).not.toHaveBeenCalled();
-    });
+        await expect(
+          controller.recordGeneration(
+            { ...generation, generationId: id } as never,
+            system,
+          ),
+        ).rejects.toThrow("in field 'generation_id' is not a UUID");
+        expect(record).not.toHaveBeenCalled();
+      },
+    );
 
-    it('**refuses an occurred_at more than 5 minutes ahead**, naming both times', () => {
+    it('**refuses an occurred_at more than 5 minutes ahead**, naming both times', async () => {
       const { controller, record } = recording();
       const ahead = new Date(Date.now() + 6 * 60 * 1000);
 
-      expect(() =>
+      await expect(
         controller.recordGeneration(
           {
             ...generation,
@@ -303,17 +308,17 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
           } as never,
           system,
         ),
-      ).toThrow(
+      ).rejects.toThrow(
         /^Field 'occurred_at' \(\S+\) is more than 5 minutes ahead of the ledger's clock \(\S+\)$/,
       );
       expect(record).not.toHaveBeenCalled();
     });
 
-    it('accepts an occurred_at a little ahead, and any in the past', () => {
+    it('accepts an occurred_at a little ahead, and any in the past', async () => {
       const { controller, record } = recording();
       const slightlyAhead = Math.floor((Date.now() + 4 * 60 * 1000) / 1000);
 
-      controller.recordGeneration(
+      await controller.recordGeneration(
         {
           ...generation,
           occurredAt: { seconds: slightlyAhead, nanos: 0 },
@@ -323,26 +328,26 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
 
       // The fixture's own time is in 2023.
       expect(record).toHaveBeenCalledTimes(1);
-      controller.recordGeneration(generation as never, system);
+      await controller.recordGeneration(generation as never, system);
       expect(record).toHaveBeenCalledTimes(2);
     });
 
-    it('**refuses a request without occurred_at**, recording nothing', () => {
+    it('**refuses a request without occurred_at**, recording nothing', async () => {
       const { controller, record } = recording();
 
-      expect(() =>
+      await expect(
         controller.recordGeneration(
           { ...generation, occurredAt: undefined } as never,
           system,
         ),
-      ).toThrow("Field 'occurred_at' is required");
+      ).rejects.toThrow("Field 'occurred_at' is required");
       expect(record).not.toHaveBeenCalled();
     });
 
-    it('records an absent user, ticket and content as null', () => {
+    it('records an absent user, ticket and content as null', async () => {
       const { controller, record } = recording();
 
-      controller.recordGeneration(
+      await controller.recordGeneration(
         {
           ...generation,
           userId: undefined,
@@ -361,34 +366,34 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
       );
     });
 
-    it('**refuses a caller that is not a background job**, recording nothing', () => {
+    it('**refuses a caller that is not a background job**, recording nothing', async () => {
       const { controller, record } = recording();
 
-      expect(() =>
+      await expect(
         controller.recordGeneration(generation as never, metadata),
-      ).toThrow('This lookup is for background jobs only');
+      ).rejects.toThrow('This lookup is for background jobs only');
       expect(record).not.toHaveBeenCalled();
     });
 
-    it('**refuses an unknown status by name**', () => {
+    it('**refuses an unknown status by name**', async () => {
       const { controller, record } = recording();
 
-      expect(() =>
+      await expect(
         controller.recordGeneration(
           { ...generation, status: 'DONE' } as never,
           system,
         ),
-      ).toThrow("Unknown generation status 'DONE' in field 'status'");
+      ).rejects.toThrow("Unknown generation status 'DONE' in field 'status'");
       expect(record).not.toHaveBeenCalled();
     });
 
-    it('**records an unknown purpose as sent, and logs an error naming it**', () => {
+    it('**records an unknown purpose as sent, and logs an error naming it**', async () => {
       const { controller, record } = recording();
       const error = jest
         .spyOn(Logger.prototype, 'error')
         .mockImplementation(() => {});
 
-      controller.recordGeneration(
+      await controller.recordGeneration(
         { ...generation, purpose: 'POEM' } as never,
         system,
       );
@@ -400,7 +405,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
         "Unknown generation purpose 'POEM' for org-1; recorded as sent",
       );
       error.mockClear();
-      controller.recordGeneration(generation as never, system);
+      await controller.recordGeneration(generation as never, system);
       expect(error).not.toHaveBeenCalled();
     });
   });

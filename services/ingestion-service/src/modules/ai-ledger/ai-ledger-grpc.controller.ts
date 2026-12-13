@@ -34,7 +34,7 @@ import {
   JobHealthService,
   requireSystem,
 } from '@synapsedesk/nest-common';
-import { AiLedgerService } from './ai-ledger.service';
+import { AiLedgerService, GenerationIdTakenError } from './ai-ledger.service';
 import { AiAnalyticsService } from '../analytics/ai-analytics.service';
 import { AiGenerationRollupJob } from '../analytics/ai-generation-rollup.job';
 import { LedgerDailySequence } from '../scheduler/ledger-daily.sequence';
@@ -84,10 +84,10 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
    * System callers only: rag-service sends the system context of the tenant
    * it generated for, and names that tenant in the request.
    */
-  recordGeneration(
+  async recordGeneration(
     request: RecordGenerationRequest,
     metadata?: Metadata,
-  ): RecordGenerationResponse {
+  ): Promise<RecordGenerationResponse> {
     requireSystem(unpackCallerContext(metadata));
     // The status decides billing, so an unknown one is refused. An unknown
     // purpose is recorded as sent: the money is already spent, and the column
@@ -128,7 +128,7 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
         `Unknown generation purpose '${request.purpose}' for ${request.organizationId}; recorded as sent`,
       );
     }
-    const generationId = this.ledger.record({
+    const entry = {
       id: request.generationId,
       occurredAt,
       organizationId: request.organizationId,
@@ -143,9 +143,25 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
       content: request.content ?? null,
       retrievedChunkIds: request.retrievedChunkIds,
       citedChunkIds: request.citedChunkIds,
-    });
+    };
 
-    return { generationId };
+    try {
+      return { generationId: await this.ledger.record(entry) };
+    } catch (error) {
+      // Answered only once the row is committed, so a failure is the caller's
+      // to retry. Another tenant's id never becomes a match, so retrying it
+      // can't help.
+      if (error instanceof GenerationIdTakenError) {
+        throw new RpcException({
+          code: status.ALREADY_EXISTS,
+          message: error.message,
+        });
+      }
+      throw new RpcException({
+        code: status.UNAVAILABLE,
+        message: `The ledger could not record generation ${request.generationId}; retry it`,
+      });
+    }
   }
 
   /**

@@ -43,6 +43,8 @@ describe('transport-class gRPC errors are marked or named', () => {
       'storage-service is never the gateway’s direct peer',
     'services/ticket-service/src/modules/storage-client/storage-reference.service.ts|Ingest did not finish within':
       'exposes an internal deadline',
+    'services/ingestion-service/src/modules/ai-ledger/ai-ledger-grpc.controller.ts|The ledger could not record generation':
+      'answered to rag-service, which retries it; no user waits on it',
   };
 
   const TRANSPORT_CODE =

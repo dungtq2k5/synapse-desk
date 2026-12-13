@@ -455,37 +455,40 @@ describe('The AI ledger and quota gate (e2e)', () => {
   // --------------------------------------------------------------- the record
 
   describe('record', () => {
-    it('1. returns a generationId SYNCHRONOUSLY', async () => {
-      // Before the write completes, because the caller needs it in the response
-      // body (`generatedFromId` closes the draft-acceptance loop) and awaiting a
-      // durable write for an id we already know would put a Postgres round trip
-      // on the streaming path.
-      const id = ledger.record(entry());
+    it('1. **resolves once the row is committed**, with its id', async () => {
+      const id = await ledger.record(entry());
 
       expect(id).toMatch(/^[0-9a-f-]{36}$/);
-      expect(await waitForRows(1)).toBe(true);
+      // No waiting: the row is there when the promise resolves.
+      await expect(
+        fx.prisma.aiGeneration.findUniqueOrThrow({ where: { id } }),
+      ).resolves.toMatchObject({ organizationId: tenant.organizationId });
     });
 
-    it('2. SWALLOWS a write failure and still returns an id', async () => {
+    it('2. **REJECTS a write that fails**, logged at error naming tenant and purpose', async () => {
       faults.failScoped(
         fx.prisma,
         'aiGeneration',
         'create',
         new Error('injected failure'),
       );
+      const error = faults.spy(Logger.prototype, 'error');
 
-      const id = ledger.record(entry());
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await expect(ledger.record(entry())).rejects.toThrow('injected failure');
 
-      expect(id).toMatch(/^[0-9a-f-]{36}$/);
       expect(await fx.prisma.aiGeneration.count()).toBe(0);
+      expect(error).toHaveBeenCalledWith(
+        `Ledger write failed for ${tenant.organizationId} (${AiGenerationPurpose.CHAT_ANSWER}): injected failure!`,
+      );
     });
 
     it('3. computes COST from the model and tokens, not tokens alone', async () => {
       // Money is what a budget protects. Cost per token varies by an order of
       // magnitude across tiers, so a token budget stops meaning anything the
       // moment model choice becomes sellable.
-      ledger.record(entry({ modelName: GENERATION_MODEL_BY_TIER.QUALITY }));
+      await ledger.record(
+        entry({ modelName: GENERATION_MODEL_BY_TIER.QUALITY }),
+      );
       await waitForRows(1);
 
       const row = await fx.prisma.aiGeneration.findFirstOrThrow();
@@ -495,8 +498,10 @@ describe('The AI ledger and quota gate (e2e)', () => {
     });
 
     it('4. the SAME tokens cost different money on different models', async () => {
-      ledger.record(entry({ modelName: GENERATION_MODEL_BY_TIER.FAST }));
-      ledger.record(entry({ modelName: GENERATION_MODEL_BY_TIER.QUALITY }));
+      await ledger.record(entry({ modelName: GENERATION_MODEL_BY_TIER.FAST }));
+      await ledger.record(
+        entry({ modelName: GENERATION_MODEL_BY_TIER.QUALITY }),
+      );
       await waitForRows(2);
 
       const rows = await fx.prisma.aiGeneration.findMany({
@@ -510,7 +515,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
     it('5. records a FAILED call — it still consumed prompt tokens', async () => {
       // Recording only successes under-counts spend, and under-counting is the
       // direction that lets a tenant keep spending past their cap.
-      ledger.record(
+      await ledger.record(
         entry({ status: AiGenerationStatus.FAILED, completionTokens: 0 }),
       );
       await waitForRows(1);
@@ -529,10 +534,9 @@ describe('The AI ledger and quota gate (e2e)', () => {
       // guard is a startup check rather than this branch: see
       // `assertPricingTableCovers` in `ai-pricing.config.spec.ts`. This test
       // only pins that the fallback is survivable, not that it is acceptable.
-      expect(() =>
+      await expect(
         ledger.record(entry({ modelName: 'some-unpriced-model' })),
-      ).not.toThrow();
-      await waitForRows(1);
+      ).resolves.toMatch(/^[0-9a-f-]{36}$/);
 
       const row = await fx.prisma.aiGeneration.findFirstOrThrow();
       expect(row.estimatedCostMicros).toBe(0n);
@@ -550,7 +554,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
           orderBy: { chunkIndex: 'asc' },
         })
       ).map((chunk) => chunk.id);
-      ledger.record(
+      await ledger.record(
         entry({ retrievedChunkIds: retrieved, citedChunkIds: [retrieved[0]] }),
       );
       await waitForRows(1);
@@ -572,7 +576,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
         where: { documentId: theirs.id },
       });
 
-      ledger.record(
+      await ledger.record(
         entry({
           retrievedChunkIds: [mine.id, foreign.id],
           citedChunkIds: [foreign.id],
@@ -589,7 +593,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
     });
 
     it('8. leaves userId NULL for system work', async () => {
-      ledger.record(
+      await ledger.record(
         entry({ userId: null, purpose: AiGenerationPurpose.EMBEDDING }),
       );
       await waitForRows(1);
@@ -638,7 +642,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
       // The money is already spent: losing the row would lose the spend.
       const error = faults.spy(Logger.prototype, 'error');
 
-      send({ purpose: 'TRANSLATE' });
+      await send({ purpose: 'TRANSLATE' });
       await waitForRows(1);
 
       const row = await fx.prisma.aiGeneration.findFirstOrThrow();
@@ -652,11 +656,8 @@ describe('The AI ledger and quota gate (e2e)', () => {
       const generationId = randomUUID();
       const error = faults.spy(Logger.prototype, 'error');
 
-      expect(send({ generationId })).toEqual({ generationId });
-      await waitForRows(1);
-      expect(send({ generationId })).toEqual({ generationId });
-      // Long enough for a second write to have landed, had it been made.
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await expect(send({ generationId })).resolves.toEqual({ generationId });
+      await expect(send({ generationId })).resolves.toEqual({ generationId });
 
       expect(await fx.prisma.aiGeneration.count()).toBe(1);
       await expect(
@@ -669,13 +670,16 @@ describe('The AI ledger and quota gate (e2e)', () => {
     it("4. **another tenant's id is never a match**: nothing written for it, logged at error", async () => {
       const generationId = randomUUID();
       const other = buildTenant();
-      send({ generationId });
-      await waitForRows(1);
+      await send({ generationId });
       const error = faults.spy(Logger.prototype, 'error');
 
-      send({ generationId, organizationId: other.organizationId });
+      const refused = send({
+        generationId,
+        organizationId: other.organizationId,
+      });
 
-      await waitUntil(() => error.mock.calls.length > 0, 2_000);
+      // Not UNAVAILABLE: a retry can never make another tenant's id a match.
+      await expectRpc(refused, status.ALREADY_EXISTS);
       expect(error).toHaveBeenCalledWith(
         expect.stringContaining(
           `Generation id ${generationId} is already recorded for another tenant, not ${other.organizationId}`,
@@ -691,8 +695,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
     it('5. **the row is dated by the caller**: occurred_at is its created_at', async () => {
       const occurred = new Date('2026-11-30T23:59:59.250Z');
 
-      send({ occurredAt: toProtoTimestamp(occurred) });
-      await waitForRows(1);
+      await send({ occurredAt: toProtoTimestamp(occurred) });
 
       const row = await fx.prisma.aiGeneration.findFirstOrThrow();
       expect(row.createdAt.toISOString()).toBe(occurred.toISOString());
@@ -704,6 +707,35 @@ describe('The AI ledger and quota gate (e2e)', () => {
       await expectRpc(refused, status.INVALID_ARGUMENT);
       await expect(refused).rejects.toThrow(
         "in field 'generation_id' is not a UUID",
+      );
+      expect(await fx.prisma.aiGeneration.count()).toBe(0);
+    });
+
+    it('7. **answers only once the row is committed**', async () => {
+      const { generationId } = await send();
+
+      // No waiting: the answer means the row is there.
+      await expect(
+        fx.prisma.aiGeneration.findUniqueOrThrow({
+          where: { id: generationId },
+        }),
+      ).resolves.toMatchObject({ organizationId: tenant.organizationId });
+    });
+
+    it('8. **a write that fails answers UNAVAILABLE naming the id**, so the caller retries it', async () => {
+      faults.failScoped(
+        fx.prisma,
+        'aiGeneration',
+        'create',
+        new Error('injected failure'),
+      );
+      const generationId = randomUUID();
+
+      const refused = send({ generationId });
+
+      await expectRpc(refused, status.UNAVAILABLE);
+      await expect(refused).rejects.toThrow(
+        `The ledger could not record generation ${generationId}; retry it`,
       );
       expect(await fx.prisma.aiGeneration.count()).toBe(0);
     });
@@ -731,8 +763,9 @@ describe('The AI ledger and quota gate (e2e)', () => {
         'create',
         new Error('injected failure'),
       );
-      await ledger.chargeAndRecord(entry(), context());
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await expect(ledger.chargeAndRecord(entry(), context())).rejects.toThrow(
+        'injected failure',
+      );
       create.mockRestore();
 
       const drifted = await counter.spentMicros(
@@ -823,9 +856,9 @@ describe('The AI ledger and quota gate (e2e)', () => {
     it('2. **a unit recorded twice keeps both rows, the second unbilled, with one line naming the key**', async () => {
       const warn = faults.spy(Logger.prototype, 'warn');
 
-      ledger.record(entry({ billingKey: KEY }));
+      await ledger.record(entry({ billingKey: KEY }));
       await waitForRows(1);
-      ledger.record(entry({ billingKey: KEY }));
+      await ledger.record(entry({ billingKey: KEY }));
       await waitForRows(2);
 
       const rows = await billed(KEY);
@@ -860,9 +893,9 @@ describe('The AI ledger and quota gate (e2e)', () => {
     });
 
     it('4. **Reconciliation sums billed cost only**', async () => {
-      ledger.record(entry({ billingKey: KEY }));
+      await ledger.record(entry({ billingKey: KEY }));
       await waitForRows(1);
-      ledger.record(entry({ billingKey: KEY }));
+      await ledger.record(entry({ billingKey: KEY }));
       await waitForRows(2);
       const [first] = await billed(KEY);
 

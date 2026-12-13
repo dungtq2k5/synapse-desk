@@ -1356,6 +1356,37 @@ describe('The ingestion pipeline (e2e)', () => {
       expect(await counterNow()).toBe(billed);
     });
 
+    it('31. **a spend write that fails fails the batch, and the retry writes the row once, billed**', async () => {
+      downloadObject.mockResolvedValue(markdownFixture(40));
+      // The first batch's ledger write fails once: its attempt must fail
+      // rather than go on with the spend unrecorded.
+      faults.failScoped(
+        fx.prisma,
+        'aiGeneration',
+        'create',
+        new Error('ledger blinked'),
+        { once: true },
+      );
+      const data = await queueDocument();
+
+      await expect(processor.process(data, false)).rejects.toThrow(
+        'ledger blinked',
+      );
+      await expect(processor.process(data)).resolves.toBe('INDEXED');
+
+      const calls = fx.embeddings.calls.length;
+      const batches = calls - 1;
+      expect(batches).toBeGreaterThan(1);
+      // Every call is on the ledger, and each batch is billed once: the
+      // re-embedded batch's row is the billed one, its lost first write never
+      // having landed.
+      expect(await fx.prisma.aiGeneration.count()).toBe(batches);
+      expect(
+        await fx.prisma.aiGeneration.count({ where: { billed: true } }),
+      ).toBe(batches);
+      expect(await counterNow()).toBe(await billedSum());
+    });
+
     it('30. **A real second version is charged again**', async () => {
       const data = await queueDocument();
       await expect(processor.process(data)).resolves.toBe('INDEXED');
