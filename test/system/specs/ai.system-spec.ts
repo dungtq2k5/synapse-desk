@@ -338,11 +338,10 @@ describeAi('The AI journey (needs GEMINI_API_KEY and network)', () => {
     ]);
   }, 300_000);
 
-  it.todo(
-    '4. upload a document and wait for INDEXED — gateway, ingestion, storage, BullMQ, Qdrant',
-  );
-
-  it.todo('5. ask a question about it — ingestion to rag-service');
+  // Steps 4 and 5, a document uploaded and indexed and then asked about, are
+  // `test/e2e-web/specs/knowledge-management.e2e-spec.ts`'s "three files, one
+  // of each type, are indexed live; Ask then cites one", on the offline model
+  // in CI.
 });
 
 // The `describe.skip` above reports these as skipped with the suite name saying
