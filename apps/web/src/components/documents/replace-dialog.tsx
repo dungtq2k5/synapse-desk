@@ -35,7 +35,7 @@ import {
   fileTypeLabel,
   DOCUMENT_ACCEPT,
 } from '@/lib/documents';
-import { fileSize } from '@synapsedesk/client-logic';
+import { fileExtension, fileSize } from '@synapsedesk/client-logic';
 import { sendFile } from '@/lib/upload';
 import { useDocumentCache } from './document-actions';
 import { OcrLanguagesField } from './upload-dialog';
@@ -190,7 +190,7 @@ function ReplaceForm({
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <p className="truncate text-sm font-medium">{file.name}</p>
             <p className="text-xs text-muted-foreground">
-              {`${fileTypeLabel(file.name.split('.').pop()?.toLowerCase() ?? '')} · ${fileSize(file.size)}`}
+              {`${fileTypeLabel(fileExtension(file.name))} · ${fileSize(file.size)}`}
             </p>
             {refusal && (
               <p className="flex items-start gap-1.5 text-sm text-destructive">

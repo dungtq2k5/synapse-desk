@@ -12,6 +12,7 @@ import {
   updateFailed,
   updatedLabel,
   FLAG_TYPE,
+  fileTypeLabel,
 } from './documents';
 
 const job = (
@@ -161,5 +162,22 @@ describe('flag words', () => {
       label: 'Low confidence',
       sentence: 'Answers rarely use it when they find it.',
     });
+  });
+});
+
+describe('a file with no extension', () => {
+  it('is refused as “these files”, not by its name', () => {
+    for (const name of ['README', 'notes.', '.env']) {
+      expect(checkFile(new File(['x'], name))).toEqual({
+        refusal:
+          'These files can’t be uploaded. Use PDF, Word, Markdown or text.',
+      });
+    }
+  });
+
+  it('words a file with no extension as a file', () => {
+    expect(fileTypeLabel('')).toBe('File');
+    expect(fileTypeLabel('md')).toBe('Markdown');
+    expect(fileTypeLabel('tiff')).toBe('TIFF');
   });
 });
