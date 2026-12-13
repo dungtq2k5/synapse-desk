@@ -35,6 +35,7 @@ from rag_service.generation.parts import Attachment
 from rag_service.preprocess.pipeline import PreprocessPipeline, Turn
 from rag_service.retrieval.service import BudgetState
 from rag_service.settings import resolve_ai_settings
+from tests import offline_guard
 from tests.images import png_showing, poppler_available
 
 CYCLE = datetime(2026, 8, 1, tzinfo=timezone.utc)
@@ -46,6 +47,10 @@ CYCLE = datetime(2026, 8, 1, tzinfo=timezone.utc)
 ONLY_IN_THE_IMAGE = "ERR_QUOTA_4021"
 
 pytestmark = [
+    pytest.mark.skipif(
+        not offline_guard.live_tests_enabled(),
+        reason="a real cheap-tier call: needs RAG_LIVE_TESTS=1",
+    ),
     pytest.mark.skipif(
         not os.environ.get("GEMINI_API_KEY"),
         reason="needs a real cheap-tier call",

@@ -768,6 +768,9 @@ jobs:
       - name: tests
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # The one opt-in for a live model call: without it the suite stays
+          # offline whatever key is set (tests/offline_guard.py).
+          RAG_LIVE_TESTS: '1'
         run: npm run test:py -- --junitxml=pytest.xml -rs --cov=rag_service --cov=eval --cov-report=xml:coverage.xml
 
       # **The half that works with or without a key.** A test that quietly

@@ -68,9 +68,6 @@ SERVICE_ROOT = EVAL_DIR.parent
 sys.path.insert(0, str(SERVICE_ROOT))
 
 from eval.paths import inside_working_directory  # noqa: E402
-
-load_dotenv(SERVICE_ROOT / ".env")
-
 from rag_service.config import load_config  # noqa: E402
 from rag_service.generated.synapsedesk.rag import rag_pb2  # noqa: E402
 from rag_service.pricing import estimate_cost_micros  # noqa: E402
@@ -988,4 +985,7 @@ async def structured_outputs(servicer, recorder, settings, organization_id) -> d
 
 
 if __name__ == "__main__":
+    # Only as a command: a test importing this module must not pick up the
+    # developer's real keys.
+    load_dotenv(SERVICE_ROOT / ".env")
     raise SystemExit(asyncio.run(main()))

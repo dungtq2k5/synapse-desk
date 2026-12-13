@@ -37,6 +37,7 @@ from rag_service.qdrant.collection import (
     EMBEDDING_DIMENSION,
     ensure_collection,
 )
+from tests import offline_guard
 from tests.fakes import FakeAbort
 
 #: A fixed cycle start, so the quota key is stable across a run. A `now()`-based
@@ -82,7 +83,14 @@ def _borrow_api_key_from_dev_env() -> None:
             return
 
 
-_borrow_api_key_from_dev_env()
+if offline_guard.live_tests_enabled():
+    _borrow_api_key_from_dev_env()
+else:
+    # No live model unless asked for: the live tests skip, and the guard fails
+    # any test that reaches past loopback. The key is emptied rather than unset
+    # because `load_dotenv` never overrides a set variable.
+    os.environ["GEMINI_API_KEY"] = ""
+    offline_guard.install()
 
 
 @dataclass

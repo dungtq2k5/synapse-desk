@@ -48,8 +48,6 @@ sys.path.insert(0, str(SERVICE_ROOT))
 
 from eval.paths import inside_working_directory  # noqa: E402
 
-load_dotenv(SERVICE_ROOT / ".env")
-
 
 def load_set(path: Path = SET_PATH) -> list[dict]:
     return yaml.safe_load(path.read_text())
@@ -244,4 +242,7 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
+    # Only as a command: a test importing this module must not pick up the
+    # developer's real keys.
+    load_dotenv(SERVICE_ROOT / ".env")
     sys.exit(asyncio.run(main()))

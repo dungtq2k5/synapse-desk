@@ -69,8 +69,6 @@ sys.path.insert(0, str(SERVICE_ROOT))
 
 from eval.paths import inside_working_directory, sysfs_file  # noqa: E402
 
-load_dotenv(SERVICE_ROOT / ".env")
-
 #: An Ollama run's timeout per call, longer than the classifiers': the first
 #: call loads the model from disk. Gemini runs keep the production timeouts.
 OLLAMA_MEASUREMENT_TIMEOUT_S = 120.0
@@ -582,4 +580,7 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
+    # Only as a command: a test importing this module must not pick up the
+    # developer's real keys.
+    load_dotenv(SERVICE_ROOT / ".env")
     sys.exit(asyncio.run(main()))
