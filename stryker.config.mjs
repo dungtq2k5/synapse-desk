@@ -100,6 +100,42 @@ const INGESTION_SKIP = [
 ];
 
 const PACKAGES = {
+  web: {
+    dir: 'apps/web',
+    reads: ['/packages/client-logic/src'],
+    // `src/lib`, and the hooks that touch no DOM. Left out, by what they
+    // touch: use-mobile and use-reduced-motion (matchMedia), use-leave-guard
+    // (document clicks, beforeunload), use-live-ticket (document visibility),
+    // use-attachments (sessionStorage), use-open-portal (location) and
+    // use-google-sign-in (navigator). Components are the screen and Playwright
+    // suites'.
+    only: [
+      'lib/**/*.ts',
+      'hooks/use-viewer.ts',
+      'components/settings/use-organization-cache.ts',
+      'components/ticket/use-directory.ts',
+      'components/documents/use-document-live.ts',
+      'components/account/use-code-challenge.ts',
+    ],
+    // Only the pure modules' own specs. `src/lib` is imported throughout the
+    // components, and a component spec that renders through it doesn't hold
+    // its logic: counted, it would run dozens of jsdom specs per mutant (a
+    // worker reached 4.6 GB, and a run ~15 hours).
+    skip: [
+      // Each does nothing a unit row could hold without mocking what it does:
+      // confetti on a canvas in the theme's colors (celebrate), leaving for
+      // another origin (leave), two cookie names (session-cookies) and a
+      // context's default (support).
+      'lib/celebrate.ts',
+      'lib/leave.ts',
+      'lib/session-cookies.ts',
+      'lib/support.ts',
+      // Firebase's popup sign-in: google.e2e-spec.ts's, through the emulator.
+      'lib/google-sign-in.ts',
+    ],
+    testRegex: String.raw`src/(lib/.*|hooks/use-viewer|components/(settings/use-organization-cache|ticket/use-directory|documents/use-document-live|account/use-code-challenge))\.spec\.tsx?$`,
+    floor: 80,
+  },
   contracts: { reads: [], floor: 85 },
   // Its password-rules spec reads the gateway's published schema.
   'client-logic': {
@@ -1170,6 +1206,9 @@ export default {
   jest: {
     projectType: 'custom',
     configFile: `${dir}/jest.config.ts`,
+    ...(PACKAGES[name].testRegex && {
+      config: { testRegex: PACKAGES[name].testRegex },
+    }),
   },
   // `jest.vm-modules.ts` refuses to start Jest without it.
   testRunnerNodeArgs: ['--experimental-vm-modules'],
@@ -1195,10 +1234,12 @@ export default {
     '/packages/*',
     '/packages/testing/*',
     '/services/*',
+    '/apps/*',
     '/docs/*',
     '/docs/reference/*',
     ...keep.map((path) => `!${path}`),
     'dist',
+    '.next',
   ],
   tempDirName: join(homedir(), '.cache', 'synapsedesk-stryker'),
   incremental: true,
