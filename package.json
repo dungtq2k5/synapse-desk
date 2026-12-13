@@ -91,6 +91,7 @@
     "//generate": "Every generated client before a typecheck or a test: the Prisma clients and the web's REST client (`packages/api-client`, from docs/reference/openapi.json). `build` runs them itself through Turbo.",
     "generate": "turbo run db:generate generate",
     "//check:web-build": "After `npm run build`: each web route's first-load JavaScript against apps/web/bundle-budgets.json, and the client bundle for secrets. `-- --write` resets the budgets to today + 10%.",
+    "check:prometheus": "docker compose --env-file .env.example --profile observability run --rm --no-deps --entrypoint promtool prometheus check config --lint-fatal /etc/prometheus/prometheus.yml",
     "check:web-build": "node scripts/check-web-build.mjs",
     "//test:system": "DESTRUCTIVE to three stores on every run, in setup AND teardown: flushes the entire dev Redis (BullMQ schedules, throttler counters, AI quota counters, socket channels, alert levels), drops the Qdrant collection, and resets the JetStream streams. Postgres alone is spared — wipe it first with `node scripts/reset-databases.mjs --dev-only`; seeding happens inside the run, after the stack is up, because both seeders depend on rows a service writes at boot.",
     "test:system": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/system/jest.config.ts",

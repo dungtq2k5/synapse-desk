@@ -108,6 +108,10 @@ jobs:
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run proto:lint
+      # The alert rules as Prometheus itself reads them, with its lint made
+      # fatal (two rules alike is an error). Through the compose service, so CI
+      # and the dev stack check against the one pinned image.
+      - run: npm run check:prometheus
 
   # ----------------------------------------------------------------- build
   #
@@ -203,7 +207,6 @@ jobs:
       - run: npm run images:check
         env:
           IMAGE_CACHE: gha
-
 
   # ----------------------------------------------------------------- stack
   #
