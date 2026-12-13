@@ -777,7 +777,8 @@ class CoRagGenerator:
         return GeneratedAnswer(
             content=scrub_boundary(text),
             status=answer.status,
-            citations=extract_citations(text, chunks),
+            # No citations here: `_finalize` re-derives them from the final
+            # content, and nothing reads a draft's between passes.
             # The LATEST generation's id, so the acceptance loop compares
             # against the text the agent was actually shown.
             generation_id=self._last_generation_id or answer.generation_id,
