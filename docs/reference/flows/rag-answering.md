@@ -98,7 +98,7 @@ So on the two surfaces this document follows, **the cap is not an error path** �
 
 **Escalation grace has two halves.** `triggered_by_escalation` decides eligibility — a surface cannot grant itself grace by passing a flag — and `ESCALATION_GRACE_RATIO` decides whether an eligible call proceeds, running out at `limit + 10%`.
 
-> **What is true today:** `_entitlement` returns a fixed permissive limit and does not read auth-service yet. **The cap cannot trip in practice** except through an unreadable counter. If you are wondering why no 402 ever appears, this is why.
+**The allowance comes from ingestion.** `_entitlement` reads the tenant's budget and billing-cycle start through `EntitlementReader`, which calls ingestion's `GetAiEntitlement` (auth-service's entitlements behind it) and caches each tenant's answer for 60 seconds. When the lookup fails, the cached value is served for up to 10 minutes past its expiry, each use logged; after that, or with nothing cached, the call is refused with UNAVAILABLE "Could not verify the AI allowance". An unknown allowance never means unlimited. The consequence: **an ingestion or auth-service outage stops AI answers** for a tenant once its cached allowance is about 11 minutes old, or at once for a tenant not read in the last minute.
 
 ---
 
@@ -196,7 +196,7 @@ flowchart TD
 
 **Rerank is conditional.** It is skipped, with no warning and no failure, when `len(candidates) <= final_context_k` — reordering five candidates when five are being kept changes nothing. For a narrow-department user whose pool is legitimately small, that is *the common case rather than the edge one*. `Search` also accepts a `skip_rerank` request flag.
 
-**Work, then charge, then record.** `_semantic` embeds first — it has to, because the charge amount is computed from the embedding's prompt tokens — then awaits the charge, then records fire-and-forget and shielded. **The awaited charge is the load-bearing half**: it is the only thing standing between a burst of concurrent requests and all of them passing a stale gate. It closes that window *after* the spend, not before it.
+**Work, then charge, then record.** `_semantic` embeds first — it has to, because the charge amount is computed from the embedding's prompt tokens — then awaits the charge, then records through the outbox, shielded: the entry is written to Redis before the call returns and sent to the ledger in the background, retried until it commits. **The awaited charge is the load-bearing half**: it is the only thing standing between a burst of concurrent requests and all of them passing a stale gate. It closes that window *after* the spend, not before it.
 
 **Fusion runs on both paths.** The at-cap branch populates one arm and calls `reciprocal_rank_fusion` with it — order is preserved for a single arm, so nothing behaves differently, but `fused` is what `_hydrate` receives *and* what `retrieved_chunk_ids` is built from. The recorded "retrieved" set comes out of that node whichever path reached it.
 
@@ -250,7 +250,7 @@ The answer's shape is [`ai-output-contract.md`](../ai-output-contract.md).
 | Retrieval empty for a document you can see | `is_deleted`, then the department clause — organization-wide is a separate flag |
 | The guard's cost is missing from the ledger | on `Chat` it books `GREETING_CLASSIFY`; `INJECTION_CLASSIFY` is `Ask` and `Draft` only, under `gemini-decision-1` on Gemini (or the cheap model after a fallback) |
 | `Ask` and `Draft` cost more than expected on Gemini | `injection_decision_fallback` warnings: each one is a decision call that failed and an LLM call that answered instead |
-| Spend does not match traffic | the fire-and-forget record, not the awaited charge |
+| Spend does not match traffic | the outbox: the gateway's `/metrics` gauges for its entries, oldest age and dead entries (`owner_service="rag-service"`), the alerts `AiSpendOutboxStuck`, `AiSpendOutboxDead` and `AiSpendOutboxUnseen`, and `python -m rag_service.ledger.replay list` (then `replay <generation-id>`) for dead entries; then reconciliation's "above the ledger plus pending" error |
 
 ---
 
