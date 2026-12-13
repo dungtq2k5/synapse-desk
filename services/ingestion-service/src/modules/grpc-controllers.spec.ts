@@ -86,6 +86,7 @@ const DIFFERENT: Record<
 /** Their own rows below. */
 const OWN_ROWS = new Set([
   'recordGeneration',
+  'getAiEntitlement',
   'resolveDocumentFlag',
   'recordGenerationOutcome',
   'runAiRollup',
@@ -224,6 +225,58 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
     ticketId: 't-1',
     sentText: 'Hi',
   };
+
+  describe("a tenant's AI entitlement", () => {
+    const system = packRequestContext(systemContext('org-1'));
+    const answering = (outcome: Promise<unknown>) => {
+      const entitlement = jest.fn(() => outcome);
+      const controller = new AiLedgerGrpcController(
+        { entitlement } as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      return { controller, entitlement };
+    };
+    afterEach(() => jest.restoreAllMocks());
+
+    it("**answers a background caller with the tenant's budget and cycle start**", async () => {
+      const { controller, entitlement } = answering(
+        Promise.resolve({
+          budgetMicros: 5_000_000n,
+          billingCycleStart: new Date('2026-11-17T09:30:00.000Z'),
+        }),
+      );
+
+      await expect(
+        controller.getAiEntitlement({ organizationId: 'org-1' }, system),
+      ).resolves.toEqual({
+        budgetMicros: 5_000_000,
+        billingCycleStart: { seconds: 1_794_907_800, nanos: 0 },
+      });
+      expect(entitlement).toHaveBeenCalledWith('org-1');
+    });
+
+    it('**refuses a caller that is not a background job**, reading nothing', async () => {
+      const { controller, entitlement } = answering(Promise.resolve({}));
+
+      await expect(
+        controller.getAiEntitlement({ organizationId: 'org-1' }, metadata),
+      ).rejects.toThrow('This lookup is for background jobs only');
+      expect(entitlement).not.toHaveBeenCalled();
+    });
+
+    it("**passes an unreadable allowance on as auth's refusal**, never a default", async () => {
+      const refusal = new Error('Could not verify the AI allowance');
+      const { controller } = answering(Promise.reject(refusal));
+
+      await expect(
+        controller.getAiEntitlement({ organizationId: 'org-1' }, system),
+      ).rejects.toBe(refusal);
+    });
+  });
 
   describe('recording a generation', () => {
     const generation = {

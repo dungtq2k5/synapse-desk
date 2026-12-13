@@ -144,6 +144,18 @@ message RecordGenerationResponse {
   string generation_id = 1;
 }
 
+// A tenant's AI allowance, for rag-service's gate and its quota counter: the
+// budget and the start of the billing cycle, as auth-service holds them. System
+// callers only; the tenant is the request field.
+message AiEntitlementRequest {
+  string organization_id = 1;
+}
+
+message AiEntitlementResponse {
+  int64 budget_micros = 1;
+  google.protobuf.Timestamp billing_cycle_start = 2;
+}
+
 message RecordGenerationOutcomeRequest {
   string generation_id = 1;
   string resulting_message_id = 2;
@@ -367,6 +379,7 @@ message AiMeanValue {
 
 service AiLedgerService {
   rpc RecordGeneration(RecordGenerationRequest) returns (RecordGenerationResponse);
+  rpc GetAiEntitlement(AiEntitlementRequest) returns (AiEntitlementResponse);
   rpc RecordGenerationOutcome(RecordGenerationOutcomeRequest) returns (RecordGenerationOutcomeResponse);
 
   rpc GetAiUsage(AiUsageRequest) returns (AiUsageResponse);

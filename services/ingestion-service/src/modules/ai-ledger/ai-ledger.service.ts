@@ -388,6 +388,20 @@ export class AiLedgerService {
   }
 
   /**
+   * A tenant's AI allowance, as auth-service holds it: the budget, and the
+   * start of the billing cycle its counter is keyed by. Fails closed: an
+   * unreadable allowance is UNAVAILABLE "Could not verify the AI allowance",
+   * never unlimited.
+   *
+   * @example const { budgetMicros, billingCycleStart } = await ledger.entitlement(organizationId);
+   */
+  entitlement(
+    organizationId: string,
+  ): Promise<{ budgetMicros: bigint; billingCycleStart: Date }> {
+    return this.authReference.getAiEntitlement(systemContext(organizationId));
+  }
+
+  /**
    * Fires any quota threshold the tenant's counter has reached and not yet
    * announced this cycle (`maybeAlert`'s guard is per cycle).
    *
@@ -399,9 +413,7 @@ export class AiLedgerService {
    * @example await ledger.alertOnCounter(organizationId);
    */
   async alertOnCounter(organizationId: string): Promise<void> {
-    const entitlement = await this.authReference.getAiEntitlement(
-      systemContext(organizationId),
-    );
+    const entitlement = await this.entitlement(organizationId);
     const total = await this.counter.spentMicros(
       organizationId,
       entitlement.billingCycleStart,

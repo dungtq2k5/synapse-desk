@@ -4,6 +4,8 @@ import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
 import type { Metadata } from '@grpc/grpc-js';
 import {
+  AiEntitlementRequest,
+  AiEntitlementResponse,
   toProtoAiGenerationOutcome,
   AiJobHealthResponse,
   toProtoTimestamp,
@@ -188,6 +190,26 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
    * own response. That is precisely why it is a gRPC call rather than an event.
    *
    */
+  /**
+   * A tenant's budget and billing-cycle start, for rag-service, which charges
+   * the quota counter itself and must key it by the real cycle. System callers
+   * only; the tenant is the request field.
+   */
+  async getAiEntitlement(
+    request: AiEntitlementRequest,
+    metadata?: Metadata,
+  ): Promise<AiEntitlementResponse> {
+    requireSystem(unpackCallerContext(metadata));
+    const { budgetMicros, billingCycleStart } = await this.ledger.entitlement(
+      request.organizationId,
+    );
+
+    return {
+      budgetMicros: Number(budgetMicros),
+      billingCycleStart: toProtoTimestamp(billingCycleStart),
+    };
+  }
+
   async recordGenerationOutcome(
     request: RecordGenerationOutcomeRequest,
     metadata?: Metadata,

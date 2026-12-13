@@ -166,6 +166,20 @@ export interface RecordGenerationResponse {
   generationId: string;
 }
 
+/**
+ * A tenant's AI allowance, for rag-service's gate and its quota counter: the
+ * budget and the start of the billing cycle, as auth-service holds them. System
+ * callers only; the tenant is the request field.
+ */
+export interface AiEntitlementRequest {
+  organizationId: string;
+}
+
+export interface AiEntitlementResponse {
+  budgetMicros: number;
+  billingCycleStart: Timestamp | undefined;
+}
+
 export interface RecordGenerationOutcomeRequest {
   generationId: string;
   resultingMessageId: string;
@@ -441,6 +455,8 @@ export interface AiMeanValue {
 export interface AiLedgerServiceClient {
   recordGeneration(request: RecordGenerationRequest, metadata?: Metadata): Observable<RecordGenerationResponse>;
 
+  getAiEntitlement(request: AiEntitlementRequest, metadata?: Metadata): Observable<AiEntitlementResponse>;
+
   recordGenerationOutcome(
     request: RecordGenerationOutcomeRequest,
     metadata?: Metadata,
@@ -464,6 +480,11 @@ export interface AiLedgerServiceController {
     request: RecordGenerationRequest,
     metadata?: Metadata,
   ): Promise<RecordGenerationResponse> | Observable<RecordGenerationResponse> | RecordGenerationResponse;
+
+  getAiEntitlement(
+    request: AiEntitlementRequest,
+    metadata?: Metadata,
+  ): Promise<AiEntitlementResponse> | Observable<AiEntitlementResponse> | AiEntitlementResponse;
 
   recordGenerationOutcome(
     request: RecordGenerationOutcomeRequest,
@@ -505,6 +526,7 @@ export function AiLedgerServiceControllerMethods() {
   return function (constructor: Function) {
     const grpcMethods: string[] = [
       "recordGeneration",
+      "getAiEntitlement",
       "recordGenerationOutcome",
       "getAiUsage",
       "getKnowledgeGaps",

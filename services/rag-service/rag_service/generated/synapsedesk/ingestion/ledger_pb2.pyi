@@ -101,6 +101,20 @@ class RecordGenerationResponse(_message.Message):
     generation_id: str
     def __init__(self, generation_id: _Optional[str] = ...) -> None: ...
 
+class AiEntitlementRequest(_message.Message):
+    __slots__ = ("organization_id",)
+    ORGANIZATION_ID_FIELD_NUMBER: _ClassVar[int]
+    organization_id: str
+    def __init__(self, organization_id: _Optional[str] = ...) -> None: ...
+
+class AiEntitlementResponse(_message.Message):
+    __slots__ = ("budget_micros", "billing_cycle_start")
+    BUDGET_MICROS_FIELD_NUMBER: _ClassVar[int]
+    BILLING_CYCLE_START_FIELD_NUMBER: _ClassVar[int]
+    budget_micros: int
+    billing_cycle_start: _timestamp_pb2.Timestamp
+    def __init__(self, budget_micros: _Optional[int] = ..., billing_cycle_start: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+
 class RecordGenerationOutcomeRequest(_message.Message):
     __slots__ = ("generation_id", "resulting_message_id", "sent_text", "ticket_id")
     GENERATION_ID_FIELD_NUMBER: _ClassVar[int]

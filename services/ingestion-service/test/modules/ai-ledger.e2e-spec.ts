@@ -606,6 +606,39 @@ describe('The AI ledger and quota gate (e2e)', () => {
 
   // ------------------------------------------------ the RPC rag-service calls
 
+  describe("a tenant's AI entitlement, as rag-service reads it", () => {
+    const ask = () =>
+      fx.moduleRef
+        .get(AiLedgerGrpcController)
+        .getAiEntitlement(
+          { organizationId: tenant.organizationId },
+          packRequestContext(systemContext(tenant.organizationId)),
+        );
+
+    it("1. **answers auth's budget and cycle start for the tenant**", async () => {
+      await expect(ask()).resolves.toEqual({
+        budgetMicros: Number(BUDGET_MICROS),
+        billingCycleStart: toProtoTimestamp(CYCLE_START),
+      });
+    });
+
+    it('2. **an allowance auth cannot give is UNAVAILABLE, never a default**', async () => {
+      getAiEntitlement.mockRejectedValue(
+        new RpcException({
+          code: status.UNAVAILABLE,
+          message: 'Could not verify the AI allowance',
+        }),
+      );
+
+      const refused = ask();
+
+      await expectRpc(refused, status.UNAVAILABLE);
+      await expect(refused).rejects.toThrow(
+        'Could not verify the AI allowance',
+      );
+    });
+  });
+
   describe('recordGeneration, as rag-service sends it', () => {
     const send = (overrides: Partial<RecordGenerationRequest> = {}) =>
       fx.moduleRef.get(AiLedgerGrpcController).recordGeneration(
