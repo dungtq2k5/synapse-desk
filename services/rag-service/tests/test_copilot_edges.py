@@ -37,15 +37,8 @@ class Ledger:
     def __init__(self) -> None:
         self.entries: list = []
 
-    def record(self, entry):
-        import asyncio
-
+    async def record(self, entry, cycle_start=None, /) -> None:
         self.entries.append(entry)
-
-        async def _id():
-            return "gen-1"
-
-        return asyncio.ensure_future(_id())
 
 
 class Quota:

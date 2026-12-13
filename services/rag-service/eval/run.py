@@ -850,20 +850,10 @@ class _NullLedger:
     def __init__(self) -> None:
         self.cost_micros = 0
 
-    def record(self, entry):
+    async def record(self, entry, cycle_start=None, /) -> None:
         self.cost_micros += estimate_cost_micros(
             entry.model_name, entry.prompt_tokens, entry.completion_tokens
         )
-
-        # `async` is what makes this a COROUTINE, which is the only thing
-        # `ensure_future` below accepts — a plain function returning a str
-        # raises "a coroutine or an awaitable is required". Callers do
-        # `asyncio.wait_for(asyncio.shield(task), ...)` on the result, so a Task
-        # is the contract, not an implementation detail.
-        async def _noop():  # NOSONAR
-            return str(uuid.uuid4())
-
-        return asyncio.ensure_future(_noop())
 
     # Awaited on shutdown (`await deps.ledger.drain()`), so the keyword is the
     # interface. A real `LedgerClient.drain` waits on its in-flight writes;

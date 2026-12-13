@@ -197,17 +197,12 @@ class NullLedger:
     def __init__(self) -> None:
         self.cost_micros = 0
 
-    def record(self, entry) -> asyncio.Future:
+    async def record(self, entry, cycle_start=None, /) -> None:
         from rag_service.pricing import estimate_cost_micros
 
         self.cost_micros += estimate_cost_micros(
             entry.model_name, entry.prompt_tokens, entry.completion_tokens
         )
-
-        async def _recorded() -> str:  # NOSONAR
-            return str(uuid.uuid4())
-
-        return asyncio.ensure_future(_recorded())
 
 
 class PowerSampler:

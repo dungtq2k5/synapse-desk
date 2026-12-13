@@ -536,7 +536,7 @@ class CopilotService:
             latency_ms=int((time.monotonic() - started_at) * 1000),
             content=content if store_content else None,
         )
-        self._ledger.record(entry)
+        await self._ledger.record(entry, budget.cycle_start)
 
         generation_id = entry.generation_id
 

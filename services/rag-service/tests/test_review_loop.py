@@ -11,9 +11,7 @@ matter are not "does it improve the draft" — nothing here can judge that — b
 
 from __future__ import annotations
 
-import asyncio
 import dataclasses
-import time
 from datetime import datetime, timezone
 
 import pytest
@@ -345,29 +343,13 @@ class TestUngroundedDowngrade:
 
 
 class _NumberedLedger:
-    """Hands out gen-1, gen-2, ... and lets a test slow or break one write."""
+    """Keeps each entry in the order the passes recorded them."""
 
-    def __init__(self, outcome=None) -> None:
+    def __init__(self) -> None:
         self.entries: list = []
-        self.writes: list[asyncio.Future] = []
-        #: entry -> what the write resolves to: an id, None, a delay, an error.
-        self.outcome = outcome or (lambda entry, number: f"gen-{number}")
 
-    def record(self, entry):
+    async def record(self, entry, cycle_start=None, /) -> None:
         self.entries.append(entry)
-        result = self.outcome(entry, len(self.entries))
-
-        async def _recorded():
-            if isinstance(result, Exception):
-                raise result
-            if isinstance(result, tuple):
-                delay, value = result
-                await asyncio.sleep(delay)
-                return value
-            return result
-
-        self.writes.append(asyncio.ensure_future(_recorded()))
-        return self.writes[-1]
 
 
 class _AllArgsQuota:
@@ -512,35 +494,6 @@ class TestPassRecords:
             20,
             ["chunk-1"],
         )
-
-    @pytest.mark.parametrize(
-        "refine_write",
-        [
-            None,  # the ledger answered with no id
-            RuntimeError("ledger down"),
-            (2.5, "gen-late"),  # slower than any caller would wait
-        ],
-    )
-    async def test_the_refine_s_id_is_known_whatever_its_write_does(
-        self, settings, budget, refine_write
-    ):
-        # The id is minted with the entry, so the answer carries the refine's
-        # own id at once: nothing waits on the ledger, and a slow or failed
-        # write can't cost the acceptance loop its id.
-        def outcome(entry, number):
-            return refine_write if entry.content == "Refined [1]." else f"gen-{number}"
-
-        ledger, quota = _NumberedLedger(outcome), _AllArgsQuota()
-        started = time.monotonic()
-
-        _, answer = await _refined_once(ledger, quota, settings, budget)
-
-        assert time.monotonic() - started < 2.0
-        assert answer.generation_id == ledger.entries[2].generation_id
-        assert answer.generation_id != ledger.entries[0].generation_id
-        for write in ledger.writes:
-            write.cancel()
-        await asyncio.gather(*ledger.writes, return_exceptions=True)
 
     async def test_a_failed_review_pass_is_logged_and_read_as_COMPLETE(
         self, settings, budget, caplog

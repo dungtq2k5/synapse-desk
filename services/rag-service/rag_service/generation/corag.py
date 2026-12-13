@@ -853,7 +853,7 @@ class CoRagGenerator:
             # here without anyone remembering to say so.
             attachment_count=len(attachments_of(prompt)),
         )
-        self._ledger.record(entry)
+        await self._ledger.record(entry, budget.cycle_start)
 
         if content_is_draft:
             self._last_generation_id = entry.generation_id
@@ -929,7 +929,7 @@ class CoRagGenerator:
             cited_chunk_ids=[citation.chunk_id for citation in answer.citations],
             attachment_count=attachment_count,
         )
-        self._ledger.record(entry)
+        await self._ledger.record(entry, budget.cycle_start)
 
         # The id is needed in the RESPONSE: it becomes `generatedFromId` when an
         # agent posts a draft-derived reply. Minted here, so nothing waits on

@@ -122,7 +122,7 @@ async def build_dependencies(config: Config) -> Dependencies:  # pragma: no cove
     # One provider client, shared. Layer B's classification is the same cheap
     # tier the preprocessing steps already use, so giving it its own client
     # would mean a second connection pool for the same model.
-    ledger = LedgerClient(channel)
+    ledger = LedgerClient(channel, client)
     decision = build_decision_classifier(config, ledger, QuotaCounter(client))
 
     return Dependencies(
@@ -193,6 +193,7 @@ async def serve() -> None:  # pragma: no cover
 
     await server.start()
     readiness_task = asyncio.create_task(_refresh_readiness(deps, health_servicer))
+    drainer_task = asyncio.create_task(deps.ledger.run_drainer())
     logger.info(
         "🧠 [RAG Service] gRPC server listening on %s:%s",
         config.grpc_host,
@@ -203,6 +204,7 @@ async def serve() -> None:  # pragma: no cover
         await server.wait_for_termination()
     finally:
         readiness_task.cancel()
+        drainer_task.cancel()
         # Readiness goes red BEFORE the port closes, so the load balancer stops
         # sending work this process will not finish. Without it every rolling
         # deploy is a small burst of failed requests.

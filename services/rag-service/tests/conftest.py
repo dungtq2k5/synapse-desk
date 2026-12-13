@@ -14,7 +14,6 @@ they enforce the same rule.
 
 from __future__ import annotations
 
-import asyncio
 import os
 import uuid
 from dataclasses import dataclass, field
@@ -401,22 +400,9 @@ class RecordingLedger:
     def __init__(self) -> None:
         self.entries: list = []
 
-    def record(self, entry):
+    async def record(self, entry, cycle_start=None, /) -> None:
+        # The entry carries its own id, as the real client's does.
         self.entries.append(entry)
-
-        # Returns an ID, like the real client does.
-        #
-        # It used to resolve to `None`, and that made the fake NOT substitutable
-        # for `LedgerClient`: the reviewed-draft path awaits this task to learn
-        # `generation_id`, so every draft in every test came back with an empty
-        # one — and a test asserting the acceptance loop had something to join
-        # on could not have been written.
-        generation_id = str(uuid.uuid4())
-
-        async def _recorded():
-            return generation_id
-
-        return asyncio.ensure_future(_recorded())
 
     # Mirrors LedgerClient.drain's signature deliberately — a fake that
     # dropped the parameter would not be substitutable for the real one. Same
