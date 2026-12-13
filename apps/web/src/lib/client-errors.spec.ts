@@ -1,4 +1,5 @@
 import {
+  CLIENT_ERROR_MESSAGE_MAX,
   CLIENT_ERROR_PATH_MAX,
   CLIENT_ERROR_STACK_KEPT,
 } from '@synapsedesk/contracts';
@@ -77,6 +78,59 @@ describe('client errors', () => {
     stubApi({});
 
     expect(() => reportClientError('error', 'a string thrown')).not.toThrow();
+  });
+
+  it('tells one error from another by where it was thrown, not only by its message', () => {
+    const calls = stubApi({ [ROUTE]: { status: 204 } });
+    const at = (frame: string) => {
+      const error = new Error('boom');
+      error.stack = `Error: boom\n    at ${frame}\n    at caller`;
+      return error;
+    };
+
+    reportClientError('error', at('first (a.js:1:1)'));
+    reportClientError('error', at('second (b.js:2:2)'));
+    reportClientError('error', at('first (a.js:1:1)'));
+
+    expect(calls).toHaveLength(2);
+  });
+
+  it('cuts a long message to the cap', () => {
+    const calls = stubApi({ [ROUTE]: { status: 204 } });
+
+    reportClientError(
+      'error',
+      new Error('m'.repeat(CLIENT_ERROR_MESSAGE_MAX + 5)),
+    );
+
+    expect(calls[0].body).toMatchObject({
+      message: 'm'.repeat(CLIENT_ERROR_MESSAGE_MAX),
+    });
+  });
+
+  it('reports a thrown string or value as its text, with no stack', () => {
+    const calls = stubApi({ [ROUTE]: { status: 204 } });
+
+    reportClientError('rejection', 'a string thrown');
+    reportClientError('rejection', 42);
+    reportClientError('rejection', { code: 7 });
+
+    expect(calls[0].body).not.toHaveProperty('stack');
+    expect(calls.map((call) => call.body)).toEqual([
+      expect.objectContaining({ message: 'a string thrown' }),
+      expect.objectContaining({ message: '42' }),
+      expect.objectContaining({ message: '[object Object]' }),
+    ]);
+  });
+
+  it('sends with keepalive, so a report outlives the page that sent it', () => {
+    stubApi({ [ROUTE]: { status: 204 } });
+
+    reportClientError('error', new Error('leaving'));
+
+    expect((globalThis.fetch as jest.Mock).mock.calls[0][1]).toMatchObject({
+      keepalive: true,
+    });
   });
 
   it('reports uncaught errors and unhandled rejections once installed', () => {

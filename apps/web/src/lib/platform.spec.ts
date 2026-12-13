@@ -412,3 +412,206 @@ describe('a plan edit’s audit lines', () => {
     expect(planEditLines({ name: 'Pro', subscriberCount: 3 })).toEqual([]);
   });
 });
+
+type Action = Parameters<typeof aboutOf>[0]['action'];
+
+describe('the platform’s audit words, at their edges', () => {
+  it('says a status change only with both ends known', () => {
+    const act = 'PLATFORM_ORGANIZATION_STATUS_CHANGED';
+    expect(organizationAct(act, { from: 'ACTIVE' })).toBe('Changed its status');
+    expect(organizationAct(act, { to: 'FROZEN' })).toBe('Changed its status');
+    expect(organizationAct(act, { from: 'NOPE', to: 'FROZEN' })).toBe(
+      'Changed its status',
+    );
+    expect(organizationAct(act, null)).toBe('Changed its status');
+  });
+
+  it('names the assigned plan only on an assignment that carries it', () => {
+    expect(
+      organizationAct('PLATFORM_PLAN_ASSIGNED', { planName: 'Enterprise' }),
+    ).toBe('Assigned it Enterprise');
+    expect(organizationAct('PLATFORM_PLAN_ASSIGNED', { planName: 7 })).toBe(
+      'Assigned it',
+    );
+    expect(organizationAct('PLATFORM_PLAN_ASSIGNED', null)).toBe('Assigned it');
+    expect(
+      organizationAct('PLATFORM_PLAN_RELEASED', { planName: 'Enterprise' }),
+    ).toBe('Released it to self-service');
+  });
+
+  it('lists an edit’s name and address, a cleared value as none, and only fields the edit carries', () => {
+    expect(
+      changedFields({
+        before: { name: 'Cedar', slug: 'cedar', domain: 'cedar.test' },
+        after: { name: 'Cedar Clinic', slug: 'cedar-clinic', domain: null },
+      }),
+    ).toBe(
+      'name Cedar → Cedar Clinic, address cedar → cedar-clinic, domain cedar.test → none',
+    );
+    expect(
+      changedFields({
+        before: { maxAgentSeats: 25 },
+        after: { name: 'Cedar' },
+      }),
+    ).toBe('name none → Cedar');
+    expect(changedFields(null)).toBeNull();
+  });
+
+  it('says the limits were pinned or unpinned only when that changed', () => {
+    expect(
+      changedFields({
+        before: { entitlementsPinned: true },
+        after: { entitlementsPinned: false },
+      }),
+    ).toBe('limits unpinned');
+    expect(
+      changedFields({
+        before: { entitlementsPinned: true },
+        after: { entitlementsPinned: true },
+      }),
+    ).toBeNull();
+    expect(changedFields({ before: {}, after: { maxAgentSeats: 3 } })).toBe(
+      'seats none → 3',
+    );
+  });
+
+  it('says a job’s range only with both of its days', () => {
+    expect(jobDetails({ from: '2026-10-01' })).toBe('');
+    expect(jobDetails({ to: '2026-10-02' })).toBe('');
+  });
+
+  it('says an organization entry’s details by action, and nothing it can’t say', () => {
+    const organization = (action: Action, metadata: Record<string, unknown>) =>
+      aboutOf({
+        action,
+        resourceType: 'ORGANIZATION',
+        resourceId: 'org-1',
+        resourceName: 'Lumen',
+        metadata,
+      }).details;
+
+    expect(
+      organization('PLATFORM_ORGANIZATION_CREATED', { revokedSessionCount: 2 }),
+    ).toBe('2 sessions signed out');
+    expect(
+      organization('PLATFORM_ORGANIZATION_OFFBOARDED', {
+        adminEmail: 'dana@cedar.test',
+      }),
+    ).toBeNull();
+    expect(
+      organization('PLATFORM_ORGANIZATION_STATUS_CHANGED', {
+        from: 'ACTIVE',
+        to: 'FROZEN',
+      }),
+    ).toBe('Active → Frozen');
+    expect(
+      organization('PLATFORM_ORGANIZATION_UPDATED', {
+        before: { maxAgentSeats: 25 },
+        after: { maxAgentSeats: 30 },
+        revokedSessionCount: 1,
+      }),
+    ).toBe('seats 25 → 30');
+    expect(
+      organization('PLATFORM_PLAN_ASSIGNED', { planName: 'Enterprise' }),
+    ).toBe('Plan: Enterprise');
+    expect(
+      organization('PLATFORM_PLAN_RELEASED', { planName: 'Enterprise' }),
+    ).toBe('Plan: Enterprise');
+    expect(organization('PLATFORM_PLAN_RELEASED', {})).toBeNull();
+    expect(
+      organization('PLATFORM_ORGANIZATION_RESTORED', {
+        planName: 'Enterprise',
+      }),
+    ).toBeNull();
+  });
+
+  it('says how many organizations an apply changed only on an apply', () => {
+    const plan = (action: Action, metadata: Record<string, unknown>) =>
+      aboutOf({
+        action,
+        resourceType: 'SUBSCRIPTION_PLAN',
+        resourceId: 'plan-1',
+        metadata,
+      }).details;
+
+    expect(plan('PLATFORM_PLAN_APPLIED', {})).toBeNull();
+    expect(plan('PLATFORM_PLAN_UPDATED', { changedCount: 3 })).toBeNull();
+  });
+});
+
+describe('a plan edit’s audit lines, field by field', () => {
+  it('reads each field in the form’s words', () => {
+    expect(
+      planEditLines({
+        changes: [
+          { field: 'name', from: 'Pro', to: 'Pro plus' },
+          { field: 'stripeProductId', from: null, to: 'prod_1' },
+          { field: 'stripeProductId', from: 'prod_1', to: '' },
+          {
+            field: 'maxDocumentBytes',
+            from: 25 * 1024 ** 2,
+            to: 50 * 1024 ** 2,
+          },
+          {
+            field: 'maxAttachmentBytes',
+            from: 10 * 1024 ** 2,
+            to: 20 * 1024 ** 2,
+          },
+          { field: 'maxDocumentUploads', from: 1000, to: 2500 },
+          { field: 'maxAnalyticsRangeDays', from: 90, to: 365 },
+          { field: 'isActive', from: true, to: false },
+          { field: 'name', from: 7, to: 'Pro' },
+        ],
+      }),
+    ).toEqual([
+      'Name Pro → Pro plus',
+      'Stripe product none → prod_1',
+      'Stripe product prod_1 → none',
+      'Largest document 25 MB → 50 MB',
+      'Largest attachment 10 MB → 20 MB',
+      'Documents 1,000 → 2,500',
+      'Analytics ranges up to 90 days → 365 days',
+      'Offered yes → no',
+      'Name  → Pro',
+    ]);
+  });
+
+  it('says prices added and removed, each only when there are some', () => {
+    const prices = (added: unknown, removed: unknown) =>
+      planEditLines({ changes: [{ field: 'prices', added, removed }] });
+
+    expect(
+      prices(
+        [
+          { stripePriceId: 'price_y', interval: 'year' },
+          { stripePriceId: 'price_m', interval: 'month' },
+        ],
+        [],
+      ),
+    ).toEqual(['Prices: added price_y (yearly), price_m (monthly)']);
+    expect(prices([], [{ stripePriceId: 'price_old' }])).toEqual([
+      'Prices: removed price_old',
+    ]);
+    expect(prices([], [])).toEqual([]);
+    expect(prices(undefined, undefined)).toEqual([]);
+  });
+
+  it('skips a field it has no words for, and has no lines without changes', () => {
+    expect(
+      planEditLines({ changes: [{ field: 'somethingNew', from: 1, to: 2 }] }),
+    ).toEqual([]);
+    expect(planEditLines(null)).toEqual([]);
+    expect(planEditLines({ changes: 'not a list' })).toEqual([]);
+  });
+});
+
+describe('what a status does', () => {
+  it('says what setting up and frozen mean for its people', () => {
+    expect(consequence('PENDING_ONBOARDING')).toBe(
+      'Everything works; its admin is finishing setup. It isn’t billed yet.',
+    );
+    expect(consequence('FROZEN')).toBe(
+      'Its people are signed out and can’t sign in. Nothing works until it’s made Active again.',
+    );
+  });
+});

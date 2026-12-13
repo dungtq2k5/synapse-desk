@@ -11,6 +11,7 @@ import {
   storageLevel,
   updateFailed,
   updatedLabel,
+  visibilityLabel,
   FLAG_TYPE,
   fileTypeLabel,
 } from './documents';
@@ -179,5 +180,144 @@ describe('a file with no extension', () => {
     expect(fileTypeLabel('')).toBe('File');
     expect(fileTypeLabel('md')).toBe('Markdown');
     expect(fileTypeLabel('tiff')).toBe('TIFF');
+  });
+});
+
+describe('documents, at their edges', () => {
+  it('keeps a non-Latin language choosable again once it is the one chosen', () => {
+    expect(ocrLanguageAllowed('ja', ['en', 'ja'])).toBe(true);
+    expect(ocrLanguageAllowed('ja', ['en', 'fr'])).toBe(true);
+  });
+
+  it('is working only on a job still running, and updating only an indexed document', () => {
+    expect(isWorking(undefined)).toBe(false);
+    expect(isWorking({ status: 'INDEXED', latestJob: null })).toBe(false);
+    expect(
+      isUpdating({
+        status: 'FAILED',
+        latestJob: job({ status: 'PARSING' }),
+      }),
+    ).toBe(false);
+  });
+
+  it('says an update failed only for an indexed document whose newest attempt failed', () => {
+    expect(updateFailed({ status: 'INDEXED', latestJob: null })).toBe(false);
+    expect(
+      updateFailed({ status: 'FAILED', latestJob: job({ status: 'FAILED' }) }),
+    ).toBe(false);
+    expect(
+      updateFailed({ status: 'INDEXED', latestJob: job({ status: 'FAILED' }) }),
+    ).toBe(true);
+  });
+
+  it('names a waiting reason only for a queued job, and each running stage', () => {
+    expect(
+      stageCaption(job({ status: 'PARSING', waitingReason: 'AI_ALLOWANCE' })),
+    ).toBe('Parsing…');
+    expect(
+      stageCaption(job({ status: 'EMBEDDING', waitingReason: 'RETRYING' })),
+    ).toBe('Embedding…');
+    expect(stageCaption(null)).toBe('Queued…');
+  });
+
+  it('says what each failure allows: too long and too large replace only, the AI both', () => {
+    expect(failure('TOO_LONG', 'pdf')).toEqual({
+      sentence:
+        'This document is too long to process as one. Split it into smaller documents and upload those; retrying won’t help.',
+      retry: false,
+      replace: true,
+    });
+    expect(failure('PROVIDER_FAILURE', 'pdf')).toEqual({
+      sentence:
+        'The AI service didn’t respond while preparing the passages. Retry in a few minutes.',
+      retry: true,
+      replace: true,
+    });
+  });
+
+  it('takes a file by its extension in any case, or by its type, and refuses one it can’t place', () => {
+    expect(checkFile(new File(['x'], 'DECK.PDF'))).toEqual({
+      contentType: 'application/pdf',
+    });
+    expect(checkFile(new File(['x'], 'notes', { type: 'text/plain' }))).toEqual(
+      { contentType: 'text/plain' },
+    );
+    expect(checkFile(new File(['x'], 'scan.tiff'))).toEqual({
+      refusal: 'TIFF files can’t be uploaded. Use PDF, Word, Markdown or text.',
+    });
+  });
+
+  it('takes a file of exactly the largest size, and refuses one a byte over', () => {
+    const sized = (size: number) => {
+      const file = new File(['x'], 'big.pdf');
+      Object.defineProperty(file, 'size', { value: size });
+      return file;
+    };
+    expect(checkFile(sized(100 * 1024 * 1024))).toEqual({
+      contentType: 'application/pdf',
+    });
+    expect(checkFile(sized(100 * 1024 * 1024 + 1))).toEqual({
+      refusal: 'Larger than 100 MB.',
+    });
+  });
+
+  it('ends only a closing exclamation with a period', () => {
+    expect(asSentence('Wait! The storage is full!')).toBe(
+      'Wait! The storage is full.',
+    );
+  });
+
+  it('reads storage as full at the limit and with no limit, and almost full from 90%', () => {
+    expect(storageLevel(0, 0)).toBe('full');
+    expect(storageLevel(100, 100)).toBe('full');
+    expect(storageLevel(90, 100)).toBe('almost');
+    expect(storageLevel(89, 100)).toBe('ok');
+  });
+
+  it('says just now under a minute, and today from a minute', () => {
+    const now = new Date('2026-10-17T12:00:00Z');
+    expect(updatedLabel('2026-10-17T11:59:00.001Z', now, 'UTC')).toBe(
+      'Just now',
+    );
+    expect(updatedLabel('2026-10-17T11:59:00Z', now, 'UTC')).toBe('Today');
+  });
+
+  it('says what each failure allows, and what may help', () => {
+    expect(failure('TOO_LARGE_WHEN_OPENED', 'docx')).toMatchObject({
+      retry: false,
+      replace: true,
+    });
+    expect(failure('NO_READABLE_TEXT', 'pdf').sentence).toMatch(
+      /even with OCR/,
+    );
+    expect(failure('NO_READABLE_TEXT', 'md').sentence).toMatch(
+      /any text in this file/,
+    );
+    expect(failure('OCR_UNAVAILABLE', 'pdf')).toEqual({
+      sentence:
+        'Its scanned pages need OCR, which isn’t set up on this server. The file is fine; ask your administrator.',
+      retry: false,
+      replace: false,
+    });
+    expect(failure(null, 'pdf')).toMatchObject({ retry: true, replace: true });
+  });
+
+  it('says who sees a document: everyone, its departments by name, or nobody', () => {
+    const names = new Map([['d1', 'Billing']]);
+    expect(
+      visibilityLabel(
+        { isOrganizationWide: true, departmentIds: ['d1'] },
+        names,
+      ),
+    ).toBe('Organization-wide');
+    expect(
+      visibilityLabel(
+        { isOrganizationWide: false, departmentIds: ['d1', 'd9'] },
+        names,
+      ),
+    ).toBe('Billing, Unknown department');
+    expect(
+      visibilityLabel({ isOrganizationWide: false, departmentIds: [] }, names),
+    ).toBe('No departments');
   });
 });

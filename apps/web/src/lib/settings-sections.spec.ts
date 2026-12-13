@@ -16,4 +16,13 @@ describe('settingsSections', () => {
   it('is empty for someone with none', () => {
     expect(settingsSections(['ticket.read'])).toEqual([]);
   });
+
+  it('shows Roles to who reads roles, and the audit log to who reads it', () => {
+    expect(settingsSections(['role.read']).map((s) => s.href)).toEqual([
+      '/settings/roles',
+    ]);
+    expect(settingsSections(['audit.read']).map((s) => s.href)).toEqual([
+      '/settings/audit-log',
+    ]);
+  });
 });

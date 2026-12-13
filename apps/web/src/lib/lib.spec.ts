@@ -7,7 +7,8 @@ import { WEB_ROUTES } from '@synapsedesk/contracts';
 import { historyTimeline } from './history';
 import { ok, stubApi } from '@/test/api';
 import { afterSignIn, safeNext } from './sign-in';
-import { isKeyOf } from './utils';
+import { home } from './home';
+import { cn, isKeyOf } from './utils';
 
 describe('safeNext', () => {
   it.each([
@@ -186,6 +187,33 @@ describe('historyTimeline', () => {
     expect(events[1]).toMatchObject({ reason: 'department change' });
     expect(events[3]).toMatchObject({ from: 'New', to: 'Open' });
   });
+
+  it('keys an unassign apart from its assignment, and shows a missing status as a dash', () => {
+    const events = historyTimeline(
+      [
+        {
+          id: 's1',
+          ticketId: 't1',
+          fromStatus: null,
+          toStatus: null,
+          changedById: 'maya',
+          reason: null,
+          changedAt: '2026-10-10T09:13:00.000Z',
+        } as never,
+      ],
+      [
+        assignment(
+          'a1',
+          '2026-10-10T09:14:00.000Z',
+          '2026-10-10T09:15:00.000Z',
+          'INITIAL',
+        ),
+      ],
+    );
+
+    expect(events.map((event) => event.id)).toEqual(['a1-end', 'a1', 's1']);
+    expect(events[2]).toMatchObject({ from: '—', to: '—' });
+  });
 });
 
 describe('isKeyOf', () => {
@@ -196,5 +224,22 @@ describe('isKeyOf', () => {
     expect(isKeyOf(RANGES, 'all')).toBe(false);
     // An inherited name isn't an option: `in` would say it is.
     expect(isKeyOf(RANGES, 'toString')).toBe(false);
+  });
+});
+
+describe('home', () => {
+  it('sends a Super Admin to the platform, an agent to tickets, anyone else to Ask', () => {
+    expect(home(true, true)).toBe('/platform');
+    expect(home(false, true)).toBe('/tickets');
+    expect(home(false, false)).toBe('/ask');
+  });
+});
+
+describe('cn', () => {
+  it('joins classes, the later of two conflicting ones winning', () => {
+    const hidden = Math.random() > 2;
+    expect(cn('p-2', hidden && 'hidden', 'p-4', ['text-sm'])).toBe(
+      'p-4 text-sm',
+    );
   });
 });
