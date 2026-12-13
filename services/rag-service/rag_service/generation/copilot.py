@@ -33,6 +33,7 @@ from rag_service.generation.boundary import (
     wrap_question,
     wrap_sources,
 )
+from rag_service.generation.corag import usage_or_estimate
 from rag_service.generation.parts import Attachment, Prompt
 from rag_service.ledger.client import GenerationEntry
 from rag_service.ledger.metered import LedgerRecorder, QuotaCharger
@@ -507,15 +508,16 @@ class CopilotService:
 
         started_at = time.monotonic()
         parts: list[str] = []
-        prompt_tokens = 0
-        completion_tokens = 0
+        usage: tuple[int, int] | None = None
 
         async for delta in self._generator.stream(prompt, model, max_output_tokens):
             if delta.text:
                 parts.append(delta.text)
             if delta.done:
-                prompt_tokens = delta.prompt_tokens
-                completion_tokens = delta.completion_tokens
+                usage = (delta.prompt_tokens, delta.completion_tokens)
+        prompt_tokens, completion_tokens = usage_or_estimate(
+            usage, parts, model=model, purpose=purpose
+        )
 
         content = "".join(parts)
 

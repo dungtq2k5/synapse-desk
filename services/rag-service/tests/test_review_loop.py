@@ -531,3 +531,44 @@ class TestPassRecords:
         )
 
         assert ledger.entries[0].attachment_count == 1
+
+
+class _NoUsageFrame:
+    """A stream that ends without its final usage frame: an adapter breaking
+    its contract (both real ones raise instead)."""
+
+    async def stream(self, prompt, model, max_output_tokens):
+        yield GenerationDelta(text="Forty characters of answer, give or take.")
+
+
+async def test_a_pass_without_a_usage_frame_is_charged_and_recorded_at_the_estimate(
+    settings, budget, caplog
+):
+    from rag_service.pricing import estimate_cost_micros
+
+    ledger, quota = _NumberedLedger(), _AllArgsQuota()
+    corag = CoRagGenerator(_NoUsageFrame(), ledger, quota)  # type: ignore[bad-argument-type]
+
+    with caplog.at_level("ERROR", logger="rag_service.generation.corag"):
+        text = await corag._one_pass(
+            "q",
+            settings.cheap_model,
+            256,
+            budget=budget,
+            purpose=AiGenerationPurpose.REVIEW,
+            user_id=None,
+            ticket_id=None,
+        )
+
+    # The answer still goes out.
+    assert text == "Forty characters of answer, give or take."
+    estimate = len(text) // 4
+    [entry] = ledger.entries
+    assert (entry.prompt_tokens, entry.completion_tokens) == (0, estimate)
+    assert quota.charges == [
+        ("org", CYCLE, estimate_cost_micros(settings.cheap_model, 0, estimate))
+    ]
+    assert [r.getMessage() for r in caplog.records] == [
+        f"REVIEW stream from {settings.cheap_model} ended without its usage; "
+        "charging an estimate"
+    ]

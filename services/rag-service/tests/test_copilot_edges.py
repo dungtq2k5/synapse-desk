@@ -14,6 +14,7 @@ from rag_service.generation import copilot
 from rag_service.generation.boundary import compared_sources_instruction
 from rag_service.generation.copilot import CopilotService
 from rag_service.generation.corag import GenerationDelta
+from rag_service.pricing import estimate_cost_micros
 from rag_service.retrieval.service import BudgetState, HydratedChunk
 from rag_service.settings import resolve_ai_settings
 
@@ -183,4 +184,45 @@ async def test_articles_come_best_first_one_per_document(settings, budget):
         ("b", 0.9),
         ("c", 0.7),
         ("a", 0.5),
+    ]
+
+
+class _NoUsageFrame:
+    """A stream that ends without its final usage frame."""
+
+    async def stream(self, prompt, model, max_output_tokens):
+        yield GenerationDelta(text="Twelve chars")
+
+
+async def test_a_copilot_call_without_a_usage_frame_is_charged_at_the_estimate(
+    settings, budget, caplog
+):
+    charges: list = []
+
+    class Charging:
+        async def charge(self, *args):
+            charges.append(args)
+
+    ledger = Ledger()
+    copilot = CopilotService(_NoUsageFrame(), ledger, Charging(), None)  # type: ignore[bad-argument-type]
+
+    with caplog.at_level("ERROR", logger="rag_service.generation.corag"):
+        text, generation_id = await copilot._spend(
+            "q",
+            settings.cheap_model,
+            64,
+            budget=budget,
+            purpose="SUMMARY",
+            user_id=None,
+            ticket_id=None,
+        )
+
+    assert text == "Twelve chars"
+    [entry] = ledger.entries
+    assert generation_id == entry.generation_id
+    assert (entry.prompt_tokens, entry.completion_tokens) == (0, 3)
+    assert charges == [("org", CYCLE, estimate_cost_micros(settings.cheap_model, 0, 3))]
+    assert [r.getMessage() for r in caplog.records] == [
+        f"SUMMARY stream from {settings.cheap_model} ended without its usage; "
+        "charging an estimate"
     ]

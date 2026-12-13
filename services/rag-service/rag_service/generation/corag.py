@@ -805,19 +805,20 @@ class CoRagGenerator:
 
         started_at = time.monotonic()
         parts: list[str] = []
-        prompt_tokens = 0
-        completion_tokens = 0
+        usage: tuple[int, int] | None = None
 
         try:
             async for delta in self._generator.stream(prompt, model, max_output_tokens):
                 if delta.text:
                     parts.append(delta.text)
                 if delta.done:
-                    prompt_tokens = delta.prompt_tokens
-                    completion_tokens = delta.completion_tokens
+                    usage = (delta.prompt_tokens, delta.completion_tokens)
         except Exception as error:
             logger.warning("%s pass failed: %s", purpose, error)
             return None
+        prompt_tokens, completion_tokens = usage_or_estimate(
+            usage, parts, model=model, purpose=purpose
+        )
 
         content = scrub_boundary("".join(parts))
 
@@ -937,13 +938,34 @@ class CoRagGenerator:
         return entry.generation_id
 
 
+def usage_or_estimate(
+    usage: tuple[int, int] | None, parts: list[str], *, model: str, purpose: str
+) -> tuple[int, int]:
+    """The usage a stream reported, or, when it ended without its final frame,
+    the cancel path's estimate: (prompt tokens, completion tokens).
+
+    A missing frame means an adapter broke its contract (both raise rather
+    than end without one), so it is logged at error. The answer still goes
+    out: the generation happened and is charged, at the estimate rather than
+    free.
+    """
+    if usage is not None:
+        return usage
+    logger.error(
+        "%s stream from %s ended without its usage; charging an estimate",
+        purpose,
+        model,
+    )
+    return 0, _estimate(parts)
+
+
 def _estimate(parts: list[str]) -> int:
     """Completion tokens for a stream that never reported usage.
 
-    Only reachable on cancellation, where the provider never sent its final
-    frame. An estimate errs high rather than reporting zero — a zero-token
-    cancellation meters as free, and cancellations are common enough that the
-    hole would be real.
+    Reached on cancellation, where the provider never sent its final frame,
+    and when a stream ended without one (`usage_or_estimate`). An estimate errs
+    high rather than reporting zero: a zero-token cancellation meters as free,
+    and cancellations are common enough that the hole would be real.
     """
     return max(1, sum(len(part) for part in parts) // 4)
 
