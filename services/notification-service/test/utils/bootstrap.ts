@@ -55,55 +55,64 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
     .useValue(natsStub)
     .compile();
 
-  const prisma = moduleRef.get(PrismaService);
+  // A boot that throws below (a module-init hook, the seed, a worker that
+  // never readies) still closes the module: its database, Redis and NATS
+  // clients are open by then, and left open they keep Jest from exiting,
+  // hanging the whole gate rather than failing the suite.
+  try {
+    const prisma = moduleRef.get(PrismaService);
 
-  // `compile()` alone does not fire `onModuleInit`, so nothing has connected.
-  await moduleRef.init();
+    // `compile()` alone does not fire `onModuleInit`, so nothing has connected.
+    await moduleRef.init();
 
-  // Explicit, rather than relying on `OnApplicationBootstrap`:
-  // SEED_ON_BOOTSTRAP is false in .env.test precisely so there is ONE seeding
-  // path. This is what applies the four PARTIAL indexes — skip it and the
-  // idempotency test passes on the service-layer catch alone, proving nothing
-  // about the constraint it claims to exercise.
-  await moduleRef.get(DatabaseSeeder).seed();
+    // Explicit, rather than relying on `OnApplicationBootstrap`:
+    // SEED_ON_BOOTSTRAP is false in .env.test precisely so there is ONE seeding
+    // path. This is what applies the four PARTIAL indexes — skip it and the
+    // idempotency test passes on the service-layer catch alone, proving nothing
+    // about the constraint it claims to exercise.
+    await moduleRef.get(DatabaseSeeder).seed();
 
-  const reset = async (): Promise<void> => {
-    // CASCADE takes `notification_deliveries` with it, which is the point of
-    // the FK — a delivery row describing a notification that no longer exists
-    // is a row nothing can join back.
-    await prisma.$executeRawUnsafe(`
-      TRUNCATE TABLE "notification_deliveries", "notification_preferences",
-        -- The one-auto-reply-per-day guard. A row surviving into
-        -- the next test suppresses that test's first reply, which reads as the
-        -- consumer being broken rather than as a dirty fixture.
-        "inbound_auto_replies",
-        -- Push devices. No FK to the notifications table, so CASCADE does not
-        -- reach them: a token surviving into the next test makes a "user with
-        -- no devices" case push to somebody, which reads as the gate being
-        -- broken rather than as a dirty fixture. (No backticks in here: this
-        -- SQL is a template literal, and one would open a substitution.)
-        "device_tokens",
-        -- The webhook tables. Endpoint rows CASCADE their deliveries, but a
-        -- delivery is also keyed by event, so both are named rather than
-        -- trusted to a chain.
-        "webhook_deliveries", "webhook_endpoints",
-        "notifications" RESTART IDENTITY CASCADE;
-    `);
-    emitted.length = 0;
+    const reset = async (): Promise<void> => {
+      // CASCADE takes `notification_deliveries` with it, which is the point of
+      // the FK — a delivery row describing a notification that no longer exists
+      // is a row nothing can join back.
+      await prisma.$executeRawUnsafe(`
+        TRUNCATE TABLE "notification_deliveries", "notification_preferences",
+          -- The one-auto-reply-per-day guard. A row surviving into
+          -- the next test suppresses that test's first reply, which reads as the
+          -- consumer being broken rather than as a dirty fixture.
+          "inbound_auto_replies",
+          -- Push devices. No FK to the notifications table, so CASCADE does not
+          -- reach them: a token surviving into the next test makes a "user with
+          -- no devices" case push to somebody, which reads as the gate being
+          -- broken rather than as a dirty fixture. (No backticks in here: this
+          -- SQL is a template literal, and one would open a substitution.)
+          "device_tokens",
+          -- The webhook tables. Endpoint rows CASCADE their deliveries, but a
+          -- delivery is also keyed by event, so both are named rather than
+          -- trusted to a chain.
+          "webhook_deliveries", "webhook_endpoints",
+          "notifications" RESTART IDENTITY CASCADE;
+      `);
+      emitted.length = 0;
 
-    // **The queues, every reset — known-gap #7's fix, built in from the first
-    // day this service HAS queues rather than retrofitted after a seventh
-    // sighting.** The registrar writes a repeat schedule into the shared test
-    // Redis at every boot, and a leftover is executed by whichever suite next
-    // boots a worker on the queue name — the exact mechanism the gap's sixth
-    // sighting proved end to end.
-    await obliterateQueues([SCHEDULER_QUEUE.notification, WEBHOOK_QUEUE]);
-  };
+      // **The queues, every reset — known-gap #7's fix, built in from the first
+      // day this service HAS queues rather than retrofitted after a seventh
+      // sighting.** The registrar writes a repeat schedule into the shared test
+      // Redis at every boot, and a leftover is executed by whichever suite next
+      // boots a worker on the queue name — the exact mechanism the gap's sixth
+      // sighting proved end to end.
+      await obliterateQueues([SCHEDULER_QUEUE.notification, WEBHOOK_QUEUE]);
+    };
 
-  const close = async (): Promise<void> => {
-    await reset();
+    const close = async (): Promise<void> => {
+      await reset();
+      await moduleRef.close();
+    };
+
+    return { moduleRef, prisma, emitted, reset, close };
+  } catch (error) {
     await moduleRef.close();
-  };
-
-  return { moduleRef, prisma, emitted, reset, close };
+    throw error;
+  }
 }
