@@ -3,7 +3,8 @@
 import { authControllerGoogleSignInV1 } from '@synapsedesk/api-client';
 import { useState } from 'react';
 import type { FirebaseWebConfig } from '@/lib/firebase-config';
-import { canceledPopup, googleIdToken } from '@/lib/google-sign-in';
+import { canceledPopup } from '@/lib/canceled-popup';
+import { googleIdToken } from '@/lib/google-sign-in';
 import {
   deviceName,
   signInStep,

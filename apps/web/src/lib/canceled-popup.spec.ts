@@ -1,4 +1,4 @@
-import { canceledPopup } from './google-sign-in';
+import { canceledPopup } from './canceled-popup';
 
 describe('canceledPopup', () => {
   it('is a closed or superseded popup, and nothing else', () => {
