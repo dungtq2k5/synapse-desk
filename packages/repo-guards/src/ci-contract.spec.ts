@@ -664,4 +664,51 @@ describe('the CI contract', () => {
       expect(check?.env?.GEMINI_API_KEY).toBe(tests?.env?.GEMINI_API_KEY);
     });
   });
+
+  // --------------------------------------------- the reranker's model cache
+
+  describe('every job that runs setup:py restores the reranker model first', () => {
+    type Step = {
+      uses?: string;
+      run?: string;
+      with?: { path?: string; key?: string };
+    };
+
+    it('a cache of services/rag-service/.models, keyed by the pin, comes before setup:py', () => {
+      const found: string[] = [];
+      let jobs = 0;
+
+      for (const file of [
+        '.github/workflows/ci.yml',
+        '.github/workflows/mutation.yml',
+      ]) {
+        const workflow = load(read(file)) as {
+          jobs: Record<string, { steps?: Step[] }>;
+        };
+        for (const [name, job] of Object.entries(workflow.jobs)) {
+          const steps = job.steps ?? [];
+          const setup = steps.findIndex((step) =>
+            step.run?.includes('npm run setup:py'),
+          );
+          if (setup < 0) continue;
+          jobs++;
+          const cached = steps
+            .slice(0, setup)
+            .some(
+              (step) =>
+                step.uses?.startsWith('actions/cache@') &&
+                step.with?.path === 'services/rag-service/.models' &&
+                step.with.key?.includes(
+                  'services/rag-service/rag_service/retrieval/rerank_model.py',
+                ),
+            );
+          if (!cached) found.push(`${file}: ${name}`);
+        }
+      }
+
+      expect(found).toEqual([]);
+      // The python, e2e-web and web-vitals jobs, and the mutation job.
+      expect(jobs).toBeGreaterThanOrEqual(4);
+    });
+  });
 });

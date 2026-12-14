@@ -271,6 +271,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci --ignore-scripts
+      # The reranker's pinned model (`rerank_model.py`), so `setup:py` finds it
+      # instead of fetching it. Keyed by that file, which holds the pin: a new
+      # revision or checksum is a new key.
+      - uses: actions/cache@v6
+        with:
+          path: services/rag-service/.models
+          key: rerank-model-${{ hashFiles('services/rag-service/rag_service/retrieval/rerank_model.py') }}
       - run: npm run setup:py
 
       # Every service reads its own `.env`, and docker-compose.yml the root's;
@@ -402,6 +409,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci --ignore-scripts
+      # The reranker's pinned model (`rerank_model.py`), so `setup:py` finds it
+      # instead of fetching it. Keyed by that file, which holds the pin: a new
+      # revision or checksum is a new key.
+      - uses: actions/cache@v6
+        with:
+          path: services/rag-service/.models
+          key: rerank-model-${{ hashFiles('services/rag-service/rag_service/retrieval/rerank_model.py') }}
       - run: npm run setup:py
 
       # Every service reads its own `.env`, and docker-compose.yml the root's;
@@ -740,6 +754,13 @@ jobs:
       - name: poppler
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
 
+      # The reranker's pinned model (`rerank_model.py`), so `setup:py` finds it
+      # instead of fetching it. Keyed by that file, which holds the pin: a new
+      # revision or checksum is a new key.
+      - uses: actions/cache@v6
+        with:
+          path: services/rag-service/.models
+          key: rerank-model-${{ hashFiles('services/rag-service/rag_service/retrieval/rerank_model.py') }}
       - run: npm run setup:py
       - run: npm run lint:py
       - run: npm run typecheck:py

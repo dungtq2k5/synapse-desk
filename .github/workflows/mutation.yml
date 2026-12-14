@@ -160,6 +160,13 @@ jobs:
           cache-dependency-path: |
             services/rag-service/requirements.lock
             services/rag-service/requirements-dev.txt
+      # The reranker's pinned model (`rerank_model.py`), so `setup:py` finds it
+      # instead of fetching it. Keyed by that file, which holds the pin: a new
+      # revision or checksum is a new key.
+      - uses: actions/cache@v6
+        with:
+          path: services/rag-service/.models
+          key: rerank-model-${{ hashFiles('services/rag-service/rag_service/retrieval/rerank_model.py') }}
       - run: npm run setup:py
 
       # The stores the suite reads, and the ingestion test database with its
