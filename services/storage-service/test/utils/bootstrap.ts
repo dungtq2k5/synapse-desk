@@ -1,3 +1,4 @@
+import { refuseRealProviders } from '@synapsedesk/testing/real-providers';
 import { Test, TestingModule } from '@nestjs/testing';
 import Redis from 'ioredis';
 import { AppModule } from '../../src/app.module';
@@ -21,6 +22,10 @@ export type E2eFixture = {
  * test-index Redis, and both are torn down between tests.
  */
 export async function bootstrapE2eTest(): Promise<E2eFixture> {
+  // A developer's .env.test.local or shell can carry a real credential: refuse
+  // to start, naming it, rather than reach the provider.
+  refuseRealProviders();
+
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
   }).compile();

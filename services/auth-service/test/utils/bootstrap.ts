@@ -1,3 +1,4 @@
+import { refuseRealProviders } from '@synapsedesk/testing/real-providers';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { obliterateQueues } from '@synapsedesk/testing/queues';
@@ -85,6 +86,10 @@ export const signedUrlFor = (objectPath: string): string =>
  * invisible to a mock by construction.
  */
 export async function bootstrapE2eTest(): Promise<E2eFixture> {
+  // A developer's .env.test.local or shell can carry a real credential: refuse
+  // to start, naming it, rather than reach the provider.
+  refuseRealProviders();
+
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
   }).compile();

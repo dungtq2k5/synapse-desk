@@ -9,6 +9,8 @@
 
 // Relative: Jest loads a global setup without the config's moduleNameMapper.
 import { startFakeResend } from '../../../packages/testing/src/fake-resend';
+import { refuseRealProviders } from '../../../packages/testing/src/real-providers';
+import { GATEWAY_ENV } from './gateway';
 import { startInfra } from './infra';
 import { createRunState } from './run-state';
 
@@ -18,6 +20,9 @@ export default async function globalSetup(): Promise<void> {
   const resend = await startFakeResend();
   process.env.RESEND_BASE_URL = resend.url;
   (globalThis as { fakeResend?: typeof resend }).fakeResend = resend;
+  // What every launched gateway inherits: refused, naming the variable, when it
+  // would reach a real provider.
+  refuseRealProviders({ ...process.env, ...GATEWAY_ENV });
 
   const infra = startInfra();
 

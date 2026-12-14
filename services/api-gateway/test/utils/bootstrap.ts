@@ -1,3 +1,4 @@
+import { refuseRealProviders } from '@synapsedesk/testing/real-providers';
 import { Test, TestingModuleBuilder, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -72,6 +73,14 @@ export async function bootstrapE2eTest(
   // constructor, and the inbound client is built with the container.
   const resend = await startFakeResend();
   process.env.RESEND_BASE_URL = resend.url;
+  // After the fake: a developer's .env.test.local or shell can carry a real
+  // credential, and the run refuses to start, naming it.
+  try {
+    refuseRealProviders();
+  } catch (error) {
+    await resend.close();
+    throw error;
+  }
 
   // A default for the tenant lifecycle gate.
   //

@@ -1,3 +1,4 @@
+import { refuseRealProviders } from '@synapsedesk/testing/real-providers';
 import { Test, TestingModule } from '@nestjs/testing';
 import { obliterateQueues } from '@synapsedesk/testing/queues';
 import {
@@ -60,6 +61,14 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
   // constructor, and `EmailService` builds its client with the container.
   const resend = await startFakeResend();
   process.env.RESEND_BASE_URL = resend.url;
+  // After the fake: a developer's .env.test.local or shell can carry a real
+  // credential, and the run refuses to start, naming it.
+  try {
+    refuseRealProviders();
+  } catch (error) {
+    await resend.close();
+    throw error;
+  }
 
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],

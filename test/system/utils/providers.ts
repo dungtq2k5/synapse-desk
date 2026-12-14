@@ -12,6 +12,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { realProviders as sharedRealProviders } from '@synapsedesk/testing/real-providers';
 import { FAKE_RESEND_API_KEY, FAKE_RESEND_URL } from './fake-resend';
 import { useFakeStripe } from './fake-stripe';
 import { REPO_ROOT } from './services';
@@ -54,44 +55,16 @@ export function useTestProviders(): void {
   });
 }
 
-const isLocal = (value: string | undefined): boolean => {
-  if (!value) return false;
-  const host = value.includes('://')
-    ? new URL(value).hostname
-    : value.split(':')[0];
-  return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
-};
-
 /**
- * What in this environment would reach a real provider: one line each, empty
- * when nothing would. Read before any service spawns.
+ * What in this environment would reach a real provider, as the stack sees it:
+ * Gemini allowed, the Firebase emulators required. Read before any service
+ * spawns.
  *
  * @example realProviders({ RESEND_API_KEY: 're_live' }) // ['Resend: …']
  */
 export function realProviders(env: NodeJS.ProcessEnv = process.env): string[] {
-  const found: string[] = [];
-  const resendKeys = ['RESEND_API_KEY', 'RESEND_GATEWAY_API_KEY'].filter(
-    (name) => env[name],
-  );
-  if (resendKeys.length > 0 && !isLocal(env.RESEND_BASE_URL)) {
-    found.push(
-      `Resend: ${resendKeys.join(' and ')} set, and RESEND_BASE_URL is ${env.RESEND_BASE_URL ? `not local (${env.RESEND_BASE_URL})` : "unset, so Resend's real API"}.`,
-    );
-  }
-  if (env.STRIPE_SECRET_KEY && !isLocal(env.STRIPE_API_BASE_URL)) {
-    found.push(
-      `Stripe: STRIPE_SECRET_KEY set, and STRIPE_API_BASE_URL is ${env.STRIPE_API_BASE_URL ? `not local (${env.STRIPE_API_BASE_URL})` : "unset, so Stripe's real API"}.`,
-    );
-  }
-  if (!isLocal(env.FIREBASE_AUTH_EMULATOR_HOST)) {
-    found.push(
-      'Firebase Auth: FIREBASE_AUTH_EMULATOR_HOST is not a local emulator, so the real project.',
-    );
-  }
-  if (!isLocal(env.FIREBASE_STORAGE_EMULATOR_HOST)) {
-    found.push(
-      'Firebase Storage: FIREBASE_STORAGE_EMULATOR_HOST is not a local emulator, so the real bucket.',
-    );
-  }
-  return found;
+  return sharedRealProviders(env, {
+    gemini: true,
+    firebaseEmulatorsRequired: true,
+  });
 }
