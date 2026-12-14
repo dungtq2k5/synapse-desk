@@ -164,10 +164,9 @@ const PACKAGES = {
     // A fresh worker every 20 mutants: at 50, two workers outgrew the machine's
     // headroom (one reached 3 GB); at 20 a worker peaked at 2.4 GB.
     reuse: 20,
-    // 76.6% at its final run: use-code-challenge's 135 mutants have no spec
-    // of their own yet (93.1% without them); the rest is equivalents, copy
-    // and storage keys.
-    floor: 75,
+    // 93.3% at its final run; what survives is equivalents (dependency
+    // arrays, guards that back each other up), copy and storage keys.
+    floor: 90,
     // Its config names `testMatch`, which Jest refuses beside a `testRegex`.
     testMatch: [
       '<rootDir>/src/lib/**/*.spec.{ts,tsx}',
