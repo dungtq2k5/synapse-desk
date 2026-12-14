@@ -8,17 +8,17 @@
   },
   "dependencies": {
     "@faker-js/faker": "^10.5.0",
-    "@grpc/grpc-js": "^1.14.6",
+    "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
     "@nestjs/common": "^12.6.3",
     "@nestjs/microservices": "^12.6.3",
     "@synapsedesk/contracts": "*",
     "@synapsedesk/grpc-proto": "*",
-    "bullmq": "^6.5.0"
+    "bullmq": "^6.7.10"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "typescript": "^6.0.3"
   }
 }

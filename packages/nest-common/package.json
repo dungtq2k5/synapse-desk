@@ -12,7 +12,7 @@
     "lint": "eslint \"src/**/*.ts\""
   },
   "dependencies": {
-    "@grpc/grpc-js": "^1.14.6",
+    "@grpc/grpc-js": "^1.14.7",
     "@nats-io/jetstream": "^3.5.0",
     "@nats-io/transport-node": "^3.5.0",
     "@nestjs/common": "^12.6.3",
@@ -21,12 +21,12 @@
     "@nestjs/microservices": "^12.6.3",
     "@synapsedesk/contracts": "*",
     "@synapsedesk/core": "*",
-    "ioredis": "^6.0.0",
+    "ioredis": "^6.1.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/pg": "^8.23.1",
     "joi": "^18.3.2",
     "reflect-metadata": "^0.2.2",
