@@ -35,12 +35,9 @@ httpx==0.28.1
 
 # The reranker.
 #
-# Undeclared for the same reason, and this is the DANGEROUS half. `rerank()`
-# imports it inside a deliberately broad `except` that logs a warning and falls
-# back to the fused order — correct on its own terms, since a missing model file
-# is a quality regression rather than an outage. But with the package absent
-# entirely the process boots, readiness reports SERVING, and every search runs
-# permanently rerank-less behind one log line per request.
+# `FlashRankReranker.load()` imports it at boot, beside its pinned model
+# (`rag_service/retrieval/rerank_model.py`): without either, the service stops
+# at startup naming what's missing. There is no fallback to the fused order.
 flashrank==0.2.10
 
 # The STANDARD gRPC health service. The Python equivalent of the

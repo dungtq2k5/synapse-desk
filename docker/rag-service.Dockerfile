@@ -44,6 +44,14 @@ RUN --mount=type=cache,target=/root/.cache/pip \
       -r requirements.lock
 
 # --------------------------------------------------------------- runtime
+# The reranker's model, pinned by revision and checksum (`rerank_model.py`):
+# the service never downloads it at run time, and an archive that isn't the
+# pinned one fails this build. Standard library only, so it runs before any
+# dependency is installed.
+FROM python:${PYTHON_VERSION} AS rerank-model
+COPY services/rag-service/rag_service/retrieval/rerank_model.py /fetch/rag_service/retrieval/rerank_model.py
+RUN python /fetch/rag_service/retrieval/rerank_model.py /models
+
 FROM python:${PYTHON_VERSION} AS runtime
 WORKDIR /app
 
@@ -73,6 +81,8 @@ ENV BUILD_SHA=$GIT_SHA \
 # image and the failure is `No such file or directory` at exec.
 COPY --from=deps /install /usr/local
 COPY services/rag-service/rag_service ./rag_service
+# Beside the package, where `rerank_model.MODEL_DIR` reads it: `/app/.models`.
+COPY --from=rerank-model /models ./.models
 
 # Non-root, created here because the Python base image has no unprivileged user
 # of its own — unlike `node`.

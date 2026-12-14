@@ -15,13 +15,13 @@ a note in a README:
   - `google-genai` is imported by `GeminiEmbeddingClient.__init__`, which
     `build_dependencies` calls at boot — a missing package is an ImportError on
     startup. Loud, immediate, obvious.
-  - `flashrank` is imported inside `rerank()`, in a deliberately broad `except`
-    that logs a warning and falls back to the fused order. With the package
-    absent the process BOOTS, readiness reports SERVING, and every search runs
-    permanently rerank-less behind one log line per request.
+  - `flashrank` is imported inside `FlashRankReranker.load()`, which boot
+    calls: a missing package stops the service at startup too. It was once
+    imported behind a broad `except` that served the fused order instead, and
+    the process booted rerank-less; that fallback is gone.
 
-The lazy-import style that made the second one silent is also what makes a
-grep-based check useless: the imports sit inside functions, not at module top.
+The lazy-import style is also what makes a grep-based check useless: the
+imports sit inside functions, not at module top.
 This walks the AST, so nesting is irrelevant.
 
 Run: `npm run lint:py` (chained), or `.venv/bin/python scripts/check-imports.py`.

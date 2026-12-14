@@ -141,8 +141,8 @@ pytest_add_cli_args = [
   "--ignore=tests/test_entrypoint.py",
 ]
 # What the suite reads beside the package: its own config, its env file and
-# the eval harness three tests import.
-also_copy = ["tests/", "eval/", ".env.test", "pyproject.toml"]
+# the eval harness three tests import, and the reranker's pinned model.
+also_copy = ["tests/", "eval/", ".env.test", "pyproject.toml", ".models/"]
 # A sibling of this directory, not inside it: several tests climb
 # `parents[3]` to the repository root, which only holds at the same depth.
 mutants_dir = "../rag-service-mutants"
