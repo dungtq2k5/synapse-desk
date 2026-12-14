@@ -72,6 +72,9 @@ describe('AllHttpExceptionFilter', () => {
     new AllHttpExceptionFilter(true).catch(new Error('boom'), host);
 
     expect(response.status).toHaveBeenCalledWith(500);
+    expect(response.json).toHaveBeenCalledWith(
+      expect.objectContaining({ error: 'Internal server error!' }),
+    );
     expect(error).toHaveBeenCalledWith(
       expect.stringContaining('POST /api/v1/tickets'),
       expect.anything(),
@@ -97,7 +100,7 @@ describe('AllHttpExceptionFilter', () => {
     expect(() => new AllHttpExceptionFilter(true).catch(thrown, host)).toThrow(
       thrown,
     );
-    expect(thrown.message).not.toContain('secret internals');
+    expect(thrown.message).toBe('Internal server error!');
     expect(error).toHaveBeenCalledWith(
       expect.stringContaining('a GraphQL operation'),
       expect.anything(),

@@ -47,7 +47,7 @@ describe('client-safe errors: the edges', () => {
         { code: status.DATA_LOSS, details: 'disk gone' },
         { isProduction: true, logger: log as never, context: 'GET /x' },
       ),
-    ).toEqual({ statusCode: 500, message: 'Internal server error' });
+    ).toEqual({ statusCode: 500, message: 'Internal server error!' });
     expect(log.error).toHaveBeenCalledWith(
       'Unmapped gRPC status 15 (DATA_LOSS) on GET /x: disk gone',
     );

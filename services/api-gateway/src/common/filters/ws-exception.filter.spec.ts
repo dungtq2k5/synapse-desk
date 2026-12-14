@@ -81,7 +81,7 @@ describe('AllWsExceptionsFilter', () => {
         .spyOn(Logger.prototype, 'error')
         .mockImplementation(() => undefined);
       expect(frameFor(new Error('db exploded')).error).toBe(
-        'Internal server error',
+        'Internal server error!',
       );
       expect(logged.mock.calls[0]?.[0]).toBe(
         'Unhandled exception on a real-time handler',
