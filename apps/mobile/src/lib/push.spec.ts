@@ -78,6 +78,29 @@ describe('registerForPush', () => {
   });
 });
 
+describe('registerForPush, refused answers', () => {
+  it('refuses a token that isn’t FCM’s, registering nothing', async () => {
+    jest.mocked(getPermissionsAsync).mockResolvedValue(permission(true));
+    jest
+      .mocked(getDevicePushTokenAsync)
+      .mockResolvedValue({ type: 'ios', data: { apns: 1 } });
+
+    await expect(push().registerForPush({ ask: false })).rejects.toThrow(
+      'An FCM token was expected, got ios',
+    );
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it('refuses a registration answer that names no device', async () => {
+    jest.mocked(getPermissionsAsync).mockResolvedValue(permission(true));
+    register.mockResolvedValue({ success: true } as never);
+
+    await expect(push().registerForPush({ ask: false })).rejects.toThrow(
+      'The device registration had no data',
+    );
+  });
+});
+
 describe('forgetDevice', () => {
   it('removes the row this session registered, once', async () => {
     jest.mocked(getPermissionsAsync).mockResolvedValue(permission(true));
@@ -163,6 +186,7 @@ describe('tappedTarget', () => {
   it.each([
     [{ resourceType: 'ORGANIZATION', resourceId: 'o1' }],
     [{ resourceType: 'TICKET', resourceId: '' }],
+    [{ resourceType: 'TICKET', resourceId: 7 }],
     [{ resourceType: 'TICKET' }],
     [null],
   ])('opens the feed for %j', (data) => {
