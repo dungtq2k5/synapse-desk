@@ -57,13 +57,6 @@ export function toOrganizationResponseDto(
 }
 
 /**
- * Unset numbers become `null`, never 0.
- *
- * A meter reporting `used: 0` claims the tenant has consumed nothing; a meter
- * whose domain does not exist yet cannot make that claim, and the difference
- * matters to anyone reading a usage page before deciding to upgrade.
- */
-/**
  * A meter's reason off the wire, as one of the codes. Anything else (an older
  * peer's sentence, or none) is `READ_FAILED`: the meter didn't answer.
  */
@@ -75,6 +68,13 @@ function toUsageUnavailableReason(
     : UsageUnavailableReason.READ_FAILED;
 }
 
+/**
+ * Unset numbers become `null`, never 0.
+ *
+ * A meter reporting `used: 0` claims the tenant has consumed nothing; a meter
+ * whose domain does not exist yet cannot make that claim, and the difference
+ * matters to anyone reading a usage page before deciding to upgrade.
+ */
 export function toUsageMeterResponseDto(
   meter: UsageMeter | undefined,
 ): UsageMeterResponseDto {

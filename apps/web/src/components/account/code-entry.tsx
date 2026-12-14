@@ -16,7 +16,8 @@ import {
   wrongCode,
   minutesFrom,
 } from '@synapsedesk/client-logic';
-import type { CodeProblem, useCodeChallenge } from './use-code-challenge';
+import type { CodeProblem } from '@synapsedesk/client-logic';
+import type { useCodeChallenge } from './use-code-challenge';
 
 /**
  * "We sent a 6-digit code to m***a@northwind.health. It expires in 10

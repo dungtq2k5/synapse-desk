@@ -116,6 +116,12 @@ type NotifiableTicket = {
 };
 
 /**
+ * `editableUntil` for an edit with no window (a moderator's, on an internal
+ * note): the end of time, so a client's "Edit while it's ahead" holds.
+ */
+export const NO_EDIT_DEADLINE = new Date('9999-12-31T23:59:59.999Z');
+
+/**
  * The ticket thread.
  *
  * Two rules carry most of the weight here, and both are about what a reader
@@ -127,12 +133,6 @@ type NotifiableTicket = {
  * The first is a security property, the second an audit one, and both are
  * easier to get subtly wrong than to get right — see the comments at each.
  */
-/**
- * `editableUntil` for an edit with no window (a moderator's, on an internal
- * note): the end of time, so a client's "Edit while it's ahead" holds.
- */
-export const NO_EDIT_DEADLINE = new Date('9999-12-31T23:59:59.999Z');
-
 @Injectable()
 export class MessagesService {
   private readonly logger = new Logger(MessagesService.name);

@@ -28,38 +28,6 @@ export class ProjectionCursorMissingError extends Error {
   }
 }
 
-/**
- * Rolls the ledger's chunk arrays into `document_chunks` counters.
- *
- * **A projection rather than a query, because of retention.** Retention rolls
- * the ledger into daily per-(org, purpose, model) aggregates that **do not
- * carry the chunk arrays**, so a flag defined against them stops working the
- * moment rollups ship — silently, reporting zero findings, which reads exactly
- * like a healthy corpus.
- *
- * **Ordering constraint: projection BEFORE retention over the same rows.**
- * Reversed, retention deletes rows the projection has not read, and the
- * counters under-report forever with nothing to recompute them from.
- *
- * **Cursor-driven, and the counters are why.** These statements ADD
- * (`retrieval_count + usage.hits`) rather than replacing a row, so any interval
- * that overlaps its predecessor counts the same generation twice. The cursor is
- * the previous interval's exclusive upper bound, which makes consecutive runs
- * abut by construction — no caller can make them overlap.
- *
- * The sibling step, `AiGenerationRollupJob`, gets the same re-run safety from
- * the opposite mechanism: it deletes and re-inserts, so recomputing an interval
- * is free.
- *
- * **Two entry points, and the split is about locks.** {@link project} is the
- * nightly one and is small: one interval, one transaction. {@link backfill} is
- * the one-shot that seeds the cursor, and it is the only thing that resets
- * counters — a full-table reset row-locks every chunk against the uploads
- * `writeChunkRows` is making, so it runs in bounded batches under an operator's
- * hand rather than inside a scheduled job.
- *
- * See `docs/decisions/0025-chunk-usage-is-a-projection.md`.
- */
 /** The client the cursor functions write through: the cross-tenant one. */
 type ProjectionDb = ReturnType<PrismaService['unscoped']>;
 
@@ -135,6 +103,38 @@ export async function seedCursorOnEmptyLedger(
   }
 }
 
+/**
+ * Rolls the ledger's chunk arrays into `document_chunks` counters.
+ *
+ * **A projection rather than a query, because of retention.** Retention rolls
+ * the ledger into daily per-(org, purpose, model) aggregates that **do not
+ * carry the chunk arrays**, so a flag defined against them stops working the
+ * moment rollups ship — silently, reporting zero findings, which reads exactly
+ * like a healthy corpus.
+ *
+ * **Ordering constraint: projection BEFORE retention over the same rows.**
+ * Reversed, retention deletes rows the projection has not read, and the
+ * counters under-report forever with nothing to recompute them from.
+ *
+ * **Cursor-driven, and the counters are why.** These statements ADD
+ * (`retrieval_count + usage.hits`) rather than replacing a row, so any interval
+ * that overlaps its predecessor counts the same generation twice. The cursor is
+ * the previous interval's exclusive upper bound, which makes consecutive runs
+ * abut by construction — no caller can make them overlap.
+ *
+ * The sibling step, `AiGenerationRollupJob`, gets the same re-run safety from
+ * the opposite mechanism: it deletes and re-inserts, so recomputing an interval
+ * is free.
+ *
+ * **Two entry points, and the split is about locks.** {@link project} is the
+ * nightly one and is small: one interval, one transaction. {@link backfill} is
+ * the one-shot that seeds the cursor, and it is the only thing that resets
+ * counters — a full-table reset row-locks every chunk against the uploads
+ * `writeChunkRows` is making, so it runs in bounded batches under an operator's
+ * hand rather than inside a scheduled job.
+ *
+ * See `docs/decisions/0025-chunk-usage-is-a-projection.md`.
+ */
 @Injectable()
 export class ChunkUsageProjection {
   private readonly logger = new Logger(ChunkUsageProjection.name);

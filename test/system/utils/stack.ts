@@ -339,15 +339,13 @@ function tailOf(entry: Running): string {
 }
 
 /**
- * Kills one service's whole process group.
+ * Stops one named service — the arrangement check 1 uses — by killing its
+ * whole process group.
  *
  * `SIGTERM` first so `enableShutdownHooks` runs — the services close their
  * Prisma pools, their Redis clients and their NATS connections on it, and a
  * `SIGKILL` here would leave exactly the connections this file exists to avoid
  * leaving.
- */
-/**
- * Stops one named service — the arrangement check 1 uses.
  *
  * Reads the PID table rather than the in-memory list, because this runs in a
  * TEST WORKER and nothing in that registry ever started anything.
@@ -372,7 +370,6 @@ export async function stopService(pkg: string): Promise<void> {
   );
 }
 
-/** Polls until `condition` holds, or throws what `onTimeout` says. */
 /**
  * Starts one service again after `stopService`, and waits for it to answer:
  * for a row that takes a peer down and has to bring it back. Its old PID entry
@@ -394,6 +391,7 @@ export async function startService(pkg: string): Promise<void> {
   );
 }
 
+/** Polls until `condition` holds, or throws what `onTimeout` says. */
 async function waitFor(
   condition: () => Promise<boolean>,
   timeoutMs: number,

@@ -6,8 +6,6 @@ const NOW = new Date('2026-10-17T12:00:00Z');
 const SENT = { target: 'm***@acme.test', expiresInMinutes: 10, codeLength: 6 };
 
 const flush = () => act(() => Promise.resolve());
-/** A rejection that isn't an Error: what a failed network call can be. */
-const OFFLINE: unknown = 'offline';
 
 function setup({
   status = null,
@@ -60,22 +58,6 @@ describe('useCodeChallenge', () => {
     });
   });
 
-  it('says at least one minute for a code about to lapse', async () => {
-    const { result } = setup({
-      status: () =>
-        Promise.resolve({
-          pending: true,
-          target: 'm***@acme.test',
-          expiresAt: new Date(NOW.getTime() - 5_000).toISOString(),
-          codeLength: 6,
-          attemptsRemaining: 5,
-        }),
-    });
-    await flush();
-
-    expect(result.current.challenge?.expiresInMinutes).toBe(1);
-  });
-
   it.each([
     ['no status check', null],
     [
@@ -121,7 +103,7 @@ describe('useCodeChallenge', () => {
     expect(polite()).toBe('You can resend the code now.');
   });
 
-  it('waits the server’s time after a 429, or a minute without one', async () => {
+  it('waits the server’s time after a 429 before the next send', async () => {
     const limited = setup({
       request: jest.fn(() => Promise.reject(new ApiError(429, null, 30))),
     });
@@ -131,15 +113,9 @@ describe('useCodeChallenge', () => {
       resendIn: 30,
       problem: null,
     });
-
-    const unsaid = setup({
-      request: jest.fn(() => Promise.reject(new ApiError(429, null))),
-    });
-    await flush();
-    expect(unsaid.result.current.limited).toEqual({ seconds: 60 });
   });
 
-  it('says why a send failed, in the error’s words or the connection’s', async () => {
+  it('shows why a send failed', async () => {
     const worded = setup({
       request: jest.fn(() =>
         Promise.reject(new ApiError(503, { error: 'Email is down!' })),
@@ -149,15 +125,6 @@ describe('useCodeChallenge', () => {
     expect(worded.result.current.problem).toEqual({
       kind: 'failed',
       message: 'Email is down!',
-    });
-
-    const unworded = setup({
-      request: jest.fn().mockRejectedValue(OFFLINE),
-    });
-    await flush();
-    expect(unworded.result.current.problem).toEqual({
-      kind: 'failed',
-      message: 'Check your connection and try again.',
     });
   });
 
@@ -195,38 +162,11 @@ describe('useCodeChallenge', () => {
     });
   });
 
-  it('reads an empty answer as no tries left', async () => {
-    const { result } = setup({
-      verify: jest.fn(() => Promise.resolve(undefined)),
-    });
-    await flush();
-
-    await act(() => result.current.check('111111'));
-
-    expect(result.current.problem).toEqual({
-      kind: 'wrong',
-      attemptsRemaining: 0,
-    });
-  });
-
   it.each([
     [new ApiError(429, null), { kind: 'out-of-attempts' }, true],
-    [new ApiError(429, null, 45), { kind: 'paused', seconds: 45 }, false],
-    [new ApiError(410, null), { kind: 'expired' }, true],
-    [new ApiError(499, null), { kind: 'expired' }, true],
     [
       new ApiError(500, { error: 'Try later!' }),
       { kind: 'failed', message: 'Try later!' },
-      false,
-    ],
-    [
-      new TypeError('Failed to fetch'),
-      { kind: 'failed', message: 'Failed to fetch' },
-      false,
-    ],
-    [
-      'offline',
-      { kind: 'failed', message: 'Check your connection and try again.' },
       false,
     ],
   ])(

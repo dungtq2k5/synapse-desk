@@ -994,7 +994,6 @@ export const AUDIT: PlatformAuditLogResponseDto[] = [
   ),
 ];
 
-/** Northwind's own trail, newest first. */
 /** A reason that is one long token: a URL. */
 export const LONG_REASON =
   'https://support.example.com/cases/northwind-health-international-holdings/chargeback-dispute-2026-10-21';
@@ -1017,6 +1016,7 @@ export const LONG_ACTS: PlatformAuditLogResponseDto[] = [
   ),
 ];
 
+/** Northwind's own trail, newest first. */
 export const NORTHWIND_ACTS: PlatformAuditLogResponseDto[] = [
   AUDIT[5],
   entry(

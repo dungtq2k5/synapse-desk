@@ -947,13 +947,6 @@ describe('the real-time relay (e2e)', () => {
   });
 
   /**
-   * Typing indicators.
-   *
-   * Ephemeral: no table, no NATS subject, no audit. These four tests are about
-   * what the design deliberately does NOT spend — an echo to the sender, a
-   * frame per keystroke, and a server-side timer per socket per ticket.
-   */
-  /**
    * The AI streaming relay.
    *
    * The gap this closes: `Chat` has always been a server-stream and has always
@@ -2144,6 +2137,13 @@ describe('the real-time relay (e2e)', () => {
     }, 40_000);
   });
 
+  /**
+   * Typing indicators.
+   *
+   * Ephemeral: no table, no NATS subject, no audit. These four tests are about
+   * what the design deliberately does NOT spend — an echo to the sender, a
+   * frame per keystroke, and a server-side timer per socket per ticket.
+   */
   describe('Typing', () => {
     const joined = async (sub: string) => {
       const socket = await fx.connectClient({ sub, organizationId });
