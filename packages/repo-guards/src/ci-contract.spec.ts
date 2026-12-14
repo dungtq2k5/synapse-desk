@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
 import ts from 'typescript';
 import { load } from 'js-yaml';
@@ -29,7 +29,17 @@ describe('the CI contract', () => {
   const read = (repoRelative: string): string =>
     readFileSync(join(REPO_ROOT, repoRelative), 'utf8');
 
-  const workflows = (): RepoFile[] => readRepoFiles('.github/workflows/*.yml');
+  /**
+   * The workflows, and the local composite actions they call
+   * (`.github/actions/<name>/action.yml`): a step moved into an action is
+   * still a step every scan here must read.
+   */
+  const workflows = (): RepoFile[] =>
+    readRepoFiles('.github/workflows/*.yml', '.github/actions/').filter(
+      ({ path }) =>
+        path.startsWith('.github/workflows/') ||
+        /^\.github\/actions\/[^/]+\/action\.yml$/.test(path),
+    );
 
   // --------------------------------------------------- scripts the jobs name
 
@@ -674,19 +684,35 @@ describe('the CI contract', () => {
       with?: { path?: string; key?: string };
     };
 
-    it('a cache of services/rag-service/.models, keyed by the pin, comes before setup:py', () => {
+    /**
+     * A job's steps with each local composite action (`uses: ./…`) replaced by
+     * the action's own steps; a path with no `action.yml` is reported.
+     */
+    const expanded = (steps: Step[], missing: string[]): Step[] =>
+      steps.flatMap((step) => {
+        if (!step.uses?.startsWith('./')) return [step];
+        const file = `${step.uses.slice(2).replace(/\/$/, '')}/action.yml`;
+        if (!existsSync(join(REPO_ROOT, file))) {
+          missing.push(step.uses);
+          return [];
+        }
+        const action = load(read(file)) as { runs?: { steps?: Step[] } };
+        return action.runs?.steps ?? [];
+      });
+
+    it('a cache of services/rag-service/.models, keyed by the pin, comes before setup:py, inline or in a local action', () => {
       const found: string[] = [];
+      const missing: string[] = [];
       let jobs = 0;
 
-      for (const file of [
-        '.github/workflows/ci.yml',
-        '.github/workflows/mutation.yml',
-      ]) {
+      for (const file of readRepoFiles('.github/workflows/*.yml').map(
+        ({ path }) => path,
+      )) {
         const workflow = load(read(file)) as {
           jobs: Record<string, { steps?: Step[] }>;
         };
         for (const [name, job] of Object.entries(workflow.jobs)) {
-          const steps = job.steps ?? [];
+          const steps = expanded(job.steps ?? [], missing);
           const setup = steps.findIndex((step) =>
             step.run?.includes('npm run setup:py'),
           );
@@ -706,9 +732,11 @@ describe('the CI contract', () => {
         }
       }
 
+      expect(missing).toEqual([]);
       expect(found).toEqual([]);
-      // The python, e2e-web and web-vitals jobs, and the mutation job.
-      expect(jobs).toBeGreaterThanOrEqual(4);
+      // python, e2e-web and web-vitals (ci.yml), mutation-rag-service and
+      // proto's regeneration check.
+      expect(jobs).toBeGreaterThanOrEqual(5);
     });
   });
 });

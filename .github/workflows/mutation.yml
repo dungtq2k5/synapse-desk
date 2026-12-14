@@ -51,11 +51,7 @@ jobs:
           ]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci --ignore-scripts
+      - uses: ./.github/actions/setup-node-deps
 
       # The gitignored Prisma clients the service suites load, as the unit job
       # generates them.
@@ -149,25 +145,9 @@ jobs:
             floor: 96
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: |
-            services/rag-service/requirements.lock
-            services/rag-service/requirements-dev.txt
-      # The reranker's pinned model (`rerank_model.py`), so `setup:py` finds it
-      # instead of fetching it. Keyed by that file, which holds the pin: a new
-      # revision or checksum is a new key.
-      - uses: actions/cache@v6
-        with:
-          path: services/rag-service/.models
-          key: rerank-model-${{ hashFiles('services/rag-service/rag_service/retrieval/rerank_model.py') }}
-      - run: npm run setup:py
+      - uses: ./.github/actions/setup-node-deps
+      # Python 3.12, the reranker's cached model, then `npm run setup:py`.
+      - uses: ./.github/actions/setup-rag-python
 
       # The stores the suite reads, and the ingestion test database with its
       # schema, as the python job in ci.yml starts them. No key and no
@@ -175,7 +155,6 @@ jobs:
       - name: stack env
         run: cp .env.example .env
       - run: docker compose up -d --wait qdrant postgres-ingestion redis
-      - run: npm ci --ignore-scripts
       - run: ./node_modules/.bin/turbo run build --filter=@synapsedesk/ingestion-service...
       - run: npm run db:reset -- --test-only ingestion-service
 

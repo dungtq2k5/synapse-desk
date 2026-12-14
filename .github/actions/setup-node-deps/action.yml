@@ -1,0 +1,18 @@
+name: setup Node and the workspace's dependencies
+description: >-
+  Node at `.nvmrc`'s version with the npm cache, then `npm ci --ignore-scripts`.
+  Every job that runs the workspace calls this right after `actions/checkout`
+  (a local action can't load before the checkout).
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        # `.nvmrc` carries the image's exact Node version, and
+        # `image-contract.spec.ts` asserts the two agree — a CI that tests a
+        # runtime the image does not ship is a CI whose green means less
+        # than it looks.
+        node-version-file: .nvmrc
+        cache: npm
+    - run: npm ci --ignore-scripts
+      shell: bash
