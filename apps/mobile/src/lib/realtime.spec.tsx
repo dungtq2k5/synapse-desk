@@ -292,6 +292,33 @@ describe('RealtimeProvider', () => {
     expect(mockSocket.connect).toHaveBeenCalledTimes(2);
   });
 
+  it('refreshes the cookies again on a later refusal, once a connection came through', async () => {
+    jest.mocked(usersControllerGetCurrentUserV1).mockResolvedValue({} as never);
+    await renderProvider();
+
+    await refused(CONNECTION_REFUSED_CODES.unauthenticated);
+    await fire(REALTIME_EVENTS.connectionReady);
+    await refused(CONNECTION_REFUSED_CODES.unauthenticated);
+    expect(usersControllerGetCurrentUserV1).toHaveBeenCalledTimes(2);
+  });
+
+  it('connects nothing when a cookie refresh ends after it went', async () => {
+    let refreshed!: (value: unknown) => void;
+    jest
+      .mocked(usersControllerGetCurrentUserV1)
+      .mockReturnValue(new Promise((done) => (refreshed = done)) as never);
+    const { view } = await renderProvider();
+    mockSocket.connect.mockClear();
+
+    await refused(CONNECTION_REFUSED_CODES.unauthenticated);
+    await view.unmount();
+    await act(async () => {
+      refreshed({});
+      await Promise.resolve();
+    });
+    expect(mockSocket.connect).not.toHaveBeenCalled();
+  });
+
   it('reconnects later when the cookie refresh fails', async () => {
     noJitter();
     jest
