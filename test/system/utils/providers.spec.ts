@@ -1,4 +1,4 @@
-import { realProviders } from './providers';
+import { realProviders, useTestProviders } from './providers';
 
 /** What `useTestProviders` writes: nothing in it reaches a real provider. */
 const SAFE = {
@@ -53,5 +53,33 @@ describe('realProviders', () => {
       expect.stringMatching(/^Firebase Auth: /),
       expect.stringMatching(/^Firebase Storage: /),
     ]);
+  });
+
+  it('blanks Twilio and the FCM path a parent environment carries, so the services find them off', () => {
+    const names = [
+      'TWILIO_SID',
+      'TWILIO_AUTH_TOKEN',
+      'TWILIO_AUTH_PHONE',
+      'FIREBASE_MESSAGING_SERVICE_ACCOUNT_PATH',
+    ];
+    const saved = { ...process.env };
+    try {
+      Object.assign(process.env, {
+        TWILIO_SID: 'AC_real',
+        TWILIO_AUTH_TOKEN: 'token',
+        TWILIO_AUTH_PHONE: '+15550100100',
+        FIREBASE_MESSAGING_SERVICE_ACCOUNT_PATH: './real.json',
+      });
+
+      useTestProviders();
+
+      expect(names.map((name) => process.env[name])).toEqual(['', '', '', '']);
+      expect(realProviders()).toEqual([]);
+    } finally {
+      for (const name of Object.keys(process.env)) {
+        if (!(name in saved)) delete process.env[name];
+      }
+      Object.assign(process.env, saved);
+    }
   });
 });

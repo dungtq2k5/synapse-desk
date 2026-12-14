@@ -5,17 +5,19 @@
  * Every send is recorded, and `GET /__sent` answers the record, so a row in
  * another process can assert on a mail that went out.
  */
+// Relative: Jest loads a global setup, and what it imports, without the
+// config's moduleNameMapper, and this package has no build to resolve to.
 import {
   startFakeResend as startFake,
   type FakeResend,
   type FakeResendRecord,
-} from '@synapsedesk/testing/fake-resend';
+} from '../../../packages/testing/src/fake-resend';
 
 export {
   FAKE_RESEND_API_KEY,
   type FakeResendRecord,
   type SentMail,
-} from '@synapsedesk/testing/fake-resend';
+} from '../../../packages/testing/src/fake-resend';
 
 /** Where it listens: beside the fake Stripe's 12111. */
 export const FAKE_RESEND_PORT = Number(process.env.FAKE_RESEND_PORT ?? 12112);

@@ -5,14 +5,16 @@
  * keys. Neither `dotenv` nor Nest's `ConfigModule` replaces a variable that is
  * already set, so writing the test values into this process's environment
  * before the services spawn is what keeps them off the real providers:
- * Resend's fake, Stripe's fake, and the Firebase emulators (Auth and Storage).
+ * Resend's fake, Stripe's fake, the Firebase emulators (Auth and Storage), and
+ * Twilio and FCM blanked, which have neither.
  *
  * Gemini isn't here: test runs may call it with the key in `.env`, by the
  * user's decision; `test:e2e:web` turns on the offline models itself.
  */
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { realProviders as sharedRealProviders } from '@synapsedesk/testing/real-providers';
+// Relative, as in `fake-resend.ts`: the global setup loads this file.
+import { realProviders as sharedRealProviders } from '../../../packages/testing/src/real-providers';
 import { FAKE_RESEND_API_KEY, FAKE_RESEND_URL } from './fake-resend';
 import { useFakeStripe } from './fake-stripe';
 import { REPO_ROOT } from './services';
@@ -52,6 +54,13 @@ export function useTestProviders(): void {
     FIREBASE_STORAGE_EMULATOR_HOST: new URL(STORAGE_EMULATOR).host,
     FIREBASE_STORAGE_SERVICE_ACCOUNT_PATH: EMULATOR_KEY,
     FIREBASE_STORAGE_BUCKET: `${EMULATOR_PROJECT}.appspot.com`,
+    // No fake exists for Twilio or FCM: blank, so a service's own `.env`
+    // (whose values dotenv never lets replace a set variable, empty included)
+    // can't turn real SMS or push on, and both services log them as off.
+    TWILIO_SID: '',
+    TWILIO_AUTH_TOKEN: '',
+    TWILIO_AUTH_PHONE: '',
+    FIREBASE_MESSAGING_SERVICE_ACCOUNT_PATH: '',
   });
 }
 
