@@ -25,6 +25,10 @@ import {
 } from './dto/graphql/analytics-response.gql-dto';
 import { UserSummaryResponseGqlDto } from '../users/dto/graphql/user-response.gql-dto';
 import { DocumentResponseGqlDto } from '../documents/dto/graphql/document-response.gql-dto';
+import {
+  AnalyticsRangeArgsGqlDto,
+  AnalyticsTopNArgsGqlDto,
+} from './dto/graphql/analytics-range-args.gql-dto';
 import type { GqlContext } from '../../common/graphql/loaders/loaders.factory';
 import { ANALYTICS_TOP_N } from '@synapsedesk/contracts';
 
@@ -59,8 +63,7 @@ export class AnalyticsResolver {
   })
   @RequirePermission('analytics.read')
   async analyticsOverview(
-    @Args('from', { type: () => String }) from: string,
-    @Args('to', { type: () => String }) to: string,
+    @Args() { from, to }: AnalyticsRangeArgsGqlDto,
     @CurrentUser() context: RequestContext,
   ): Promise<AnalyticsOverviewResponseGqlDto> {
     return await this.analytics.overview({ from, to }, context);
@@ -74,8 +77,7 @@ export class AnalyticsResolver {
   })
   @RequirePermission('analytics.read')
   async analyticsAgents(
-    @Args('from', { type: () => String }) from: string,
-    @Args('to', { type: () => String }) to: string,
+    @Args() { from, to }: AnalyticsRangeArgsGqlDto,
     @CurrentUser() context: RequestContext,
   ): Promise<AgentAnalyticsResponseGqlDto> {
     // **`hydrateNames: false` is the whole point of the edge**.
@@ -113,14 +115,7 @@ export class AnalyticsResolver {
   })
   @RequirePermission('analytics.read')
   async analyticsKnowledgeGaps(
-    @Args('from', { type: () => String }) from: string,
-    @Args('to', { type: () => String }) to: string,
-    @Args('limit', {
-      type: () => Int,
-      nullable: true,
-      defaultValue: ANALYTICS_TOP_N.DEFAULT,
-    })
-    limit: number,
+    @Args() { from, to, limit }: AnalyticsTopNArgsGqlDto,
     @CurrentUser() context: RequestContext,
   ): Promise<KnowledgeGapsResponseGqlDto> {
     return await this.analytics.knowledgeGaps({ from, to, limit }, context);

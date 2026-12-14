@@ -217,3 +217,66 @@ describe('the shared heartbeat', () => {
     });
   });
 });
+
+describe('what the heartbeat records, exactly', () => {
+  let store: FakeJobRunStore;
+  let recorder: JobRunRecorder;
+  const T0 = new Date('2026-03-02T01:00:00.000Z');
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: T0 });
+    store = new FakeJobRunStore();
+    recorder = new JobRunRecorder(store);
+  });
+  afterEach(() => jest.useRealTimers());
+
+  const taking =
+    <T>(ms: number, outcome: () => T) =>
+    () => {
+      jest.setSystemTime(Date.now() + ms);
+      return Promise.resolve().then(outcome);
+    };
+
+  it('**the duration is the run’s own elapsed time**, on success and on failure', async () => {
+    await recorder.track(
+      'ticket-rollup',
+      taking(250, () => 'done'),
+    );
+    expect(store.rows.get('ticket-rollup')!.lastDurationMs).toBe(250);
+
+    await expect(
+      recorder.track(
+        'ticket-rollup',
+        taking(40, () => {
+          throw new Error('boom');
+        }),
+      ),
+    ).rejects.toThrow('boom');
+    expect(store.rows.get('ticket-rollup')!.lastDurationMs).toBe(40);
+  });
+
+  it('**a rerun moves lastStartedAt to its own start**', async () => {
+    await recorder.track(
+      'ticket-rollup',
+      taking(10, () => null),
+    );
+    jest.setSystemTime(new Date('2026-03-03T01:00:00.000Z'));
+    await recorder.track(
+      'ticket-rollup',
+      taking(10, () => null),
+    );
+
+    expect(store.rows.get('ticket-rollup')!.lastStartedAt).toEqual(
+      new Date('2026-03-03T01:00:00.000Z'),
+    );
+  });
+});
+
+describe('JobHealthService.list', () => {
+  it('asks the store for the rows ordered by job name', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    await new JobHealthService({ findMany } as unknown as JobRunStore).list();
+
+    expect(findMany).toHaveBeenCalledWith({ orderBy: { jobName: 'asc' } });
+  });
+});

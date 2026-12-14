@@ -59,11 +59,18 @@ describe('Platform finance (e2e)', () => {
       permissionCodes: ['organization.read'],
     });
 
-    await tenantAdmin.get(`${API}/platform/finance`).expect(403);
-    await tenantAdmin
+    const snapshot = await tenantAdmin.get(`${API}/platform/finance`);
+    const events = await tenantAdmin
       .get(`${API}/platform/finance/events`)
-      .query({ from: '2026-03-01', to: '2026-03-31' })
-      .expect(403);
+      .query({ from: '2026-03-01', to: '2026-03-31' });
+
+    for (const response of [snapshot, events]) {
+      expect(response.status).toBe(403);
+      expect(response.body.error).toBe(
+        'Platform administration access required!',
+      );
+    }
+    expect(fx.stubs.platform.getFinanceSnapshot).not.toHaveBeenCalled();
   });
 
   it('2. **a degraded revenue section becomes explicit nulls, not missing keys**', async () => {

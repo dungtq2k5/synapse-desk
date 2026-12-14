@@ -1,3 +1,5 @@
+import { quotaCounterKey } from '@synapsedesk/contracts';
+import Redis from 'ioredis';
 import { expect, test, type Browser, type Page } from '../utils/coverage';
 import { sessionAs, setPhone, signInAs, tenant } from '../utils/screens/tenant';
 import { api, clearThrottles } from '../utils/support';
@@ -179,6 +181,51 @@ test('the requester: a reply and a status change notify them, an escalation does
   ).toBeVisible();
   // Priya escalated her own mobile ticket: nothing about it reaches her.
   await expect(panel.getByRole('link', { name: /escalated/ })).toHaveCount(0);
+});
+
+test('**an answer that takes the AI budget past 80% notifies the admin once**', async ({
+  page,
+}) => {
+  const { maya, priya } = await tenant('j-n-quota');
+  await signInAs(page, maya);
+  const before = await openWithCount(page, '/tickets');
+
+  // The tenant's spend, set one micro-dollar short of 80% of its budget, on
+  // the counter rag-service and ingestion both read: the next answer crosses.
+  const mayas = await sessionAs(maya);
+  const organization = await api<{
+    id: string;
+    monthlyAiTokenBudget: number;
+    billingCycleStart: string;
+  }>(mayas, 'GET', '/organizations/current');
+  await mayas.dispose();
+  const redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
+  try {
+    await redis.set(
+      quotaCounterKey(
+        organization.id,
+        new Date(organization.billingCycleStart),
+      ),
+      String(Math.floor(organization.monthlyAiTokenBudget * 0.8) - 1),
+    );
+  } finally {
+    redis.disconnect();
+  }
+
+  // A member asks; the offline model answers and its spend is recorded.
+  const priyas = await sessionAs(priya);
+  await api(priyas, 'POST', '/knowledge/ask', {
+    message: 'How do I reset my password?',
+  });
+  await priyas.dispose();
+
+  await expect.poll(() => unread(page), { timeout: 30_000 }).toBe(before + 1);
+  await bell(page).click();
+  const alerts = page
+    .getByRole('dialog', { name: 'Notifications' })
+    .getByRole('link', { name: /AI budget 80% used/ });
+  await expect(alerts).toBeVisible();
+  expect(await alerts.count()).toBe(1);
 });
 
 test('preferences: email off for replies, and after a reload it says “Set by you”', async ({

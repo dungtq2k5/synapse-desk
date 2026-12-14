@@ -36,7 +36,7 @@ import {
  * Wire `UserResponse` -> the REST `UserResponseDto`.
  *
  * Every optional field is converted to `null`, never left `undefined`: the REST
- * contract commits to a stable key set, which is what `@IsNullable()` on
+ * contract commits to a stable key set, which is what the `| null` fields of
  * `UserResponseDto` and the published OpenAPI schema both describe.
  *
  * @example

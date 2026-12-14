@@ -89,6 +89,20 @@ describe('inbound email addressing', () => {
       ).toBeNull();
     });
 
+    it.each([
+      ['a character before it', `z${TENANT}`],
+      ['a character after it', `${TENANT}0`],
+    ])('**refuses a tenant token with %s**', (_, token) => {
+      expect(parseInboundAddress(`support+${token}@${DOMAIN}`)).toBeNull();
+    });
+
+    it('trims the whitespace a header may leave around the address', () => {
+      expect(parseInboundAddress(` support+${TENANT} @${DOMAIN}`)).toEqual({
+        tenantToken: TENANT,
+        ticketToken: null,
+      });
+    });
+
     it('and tolerates a missing domain, since only the local part matters', () => {
       expect(parseInboundAddress(`support+${TENANT}`)).toEqual({
         tenantToken: TENANT,
@@ -189,14 +203,14 @@ describe('inbound email addressing', () => {
     });
 
     it('**refuses a number `parseInt` would silently truncate**', () => {
-      // `parseInt('12x', 36)` stops at the invalid character and returns a
+      // `parseInt('12_', 36)` stops at the invalid character and returns a
       // number — which would then be MAC-checked against a value nobody issued
       // for it, and, far worse, would let two spellings of one number exist.
       const token = buildTicketReplyToken(ORG, 42, SECRET);
       const mac = token.split('-')[1];
 
       expect(
-        parseTicketReplyToken(`${(42).toString(36)}x-${mac}`, ORG, SECRET),
+        parseTicketReplyToken(`${(42).toString(36)}_-${mac}`, ORG, SECRET),
       ).toBeNull();
     });
 
@@ -220,6 +234,20 @@ describe('inbound email addressing', () => {
       expect(address.slice(0, address.indexOf('@')).length).toBeLessThanOrEqual(
         64,
       );
+    });
+
+    it('**the ceiling is the largest number eight base-36 digits hold**', () => {
+      expect(MAX_ADDRESSABLE_TICKET_NUMBER.toString(36)).toBe('zzzzzzzz');
+    });
+
+    it.each([
+      ['zero', 0],
+      ['a negative number', -5],
+      ['an unsafe integer', Number.MAX_SAFE_INTEGER + 2],
+    ])('**refuses a correctly signed token for %s**', (_, number) => {
+      const token = buildTicketReplyToken(ORG, number, SECRET);
+
+      expect(parseTicketReplyToken(token, ORG, SECRET)).toBeNull();
     });
 
     it('and the ceiling still round-trips', () => {

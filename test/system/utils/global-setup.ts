@@ -22,6 +22,7 @@ import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { misdirectedPeers } from './peer-urls';
 import { REPO_ROOT } from './services';
 import {
   assertPortsFree,
@@ -72,6 +73,16 @@ export default async function globalSetup(): Promise<void> {
   // starting on top of one produces a stack where some services are this run's
   // and some are the last one's.
   await assertPortsFree();
+
+  // Every service's peer addresses point at the ports this stack runs those
+  // peers on. A wrong one doesn't fail a boot: the service starts, and its
+  // calls to that peer fail one by one, logged and easily missed.
+  const misdirected = misdirectedPeers();
+  if (misdirected.length > 0) {
+    throw new Error(
+      `A service's .env points a peer at a port the stack doesn't run it on:\n${misdirected.map((line) => `  - ${line}`).join('\n')}`,
+    );
+  }
 
   // **Setup as well as teardown.** The state that breaks a run is the state the
   // PREVIOUS run left, and a previous run that was killed never reached its

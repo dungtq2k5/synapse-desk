@@ -147,7 +147,7 @@ function InviteDialog({
   const take = (text: string) => {
     const typed = text
       .split(/[\s,;]+/)
-      .map(normalizeEmail)
+      .map((part) => normalizeEmail(part))
       .filter(Boolean);
     if (typed.length === 0) return;
     setEmails((current) => [

@@ -4,6 +4,8 @@ import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
 import type { Metadata } from '@grpc/grpc-js';
 import {
+  AiEntitlementRequest,
+  AiEntitlementResponse,
   toProtoAiGenerationOutcome,
   AiJobHealthResponse,
   toProtoTimestamp,
@@ -12,6 +14,7 @@ import {
   AiUsageRequest,
   AiUsageResponse,
   DocumentAnalyticsRequest,
+  fromProtoTimestamp,
   DocumentAnalyticsResponse,
   KnowledgeGapsRequest,
   KnowledgeGapsResponse,
@@ -30,10 +33,11 @@ import {
 } from '@synapsedesk/contracts';
 import {
   AuditPublisher,
+  formatErrorMsg,
   JobHealthService,
   requireSystem,
 } from '@synapsedesk/nest-common';
-import { AiLedgerService } from './ai-ledger.service';
+import { AiLedgerService, GenerationIdTakenError } from './ai-ledger.service';
 import { AiAnalyticsService } from '../analytics/ai-analytics.service';
 import { AiGenerationRollupJob } from '../analytics/ai-generation-rollup.job';
 import { LedgerDailySequence } from '../scheduler/ledger-daily.sequence';
@@ -52,6 +56,12 @@ import { LedgerDailySequence } from '../scheduler/ledger-daily.sequence';
  * an ingestion embedding, a scheduled sweep. What protects this surface is that
  * it is service-to-service only and never routed by the gateway.
  */
+/** How far ahead of the ledger's clock a caller's `occurred_at` may be. */
+const OCCURRED_AT_MAX_AHEAD_MS = 5 * 60 * 1000;
+
+/** A UUID of any version, as the `ai_generations.id` column stores it. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Controller()
 @AiLedgerServiceControllerMethods()
 export class AiLedgerGrpcController implements AiLedgerServiceController {
@@ -77,10 +87,10 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
    * System callers only: rag-service sends the system context of the tenant
    * it generated for, and names that tenant in the request.
    */
-  recordGeneration(
+  async recordGeneration(
     request: RecordGenerationRequest,
     metadata?: Metadata,
-  ): RecordGenerationResponse {
+  ): Promise<RecordGenerationResponse> {
     requireSystem(unpackCallerContext(metadata));
     // The status decides billing, so an unknown one is refused. An unknown
     // purpose is recorded as sent: the money is already spent, and the column
@@ -91,12 +101,39 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
         message: `Unknown generation status '${request.status}' in field 'status'`,
       });
     }
+    // The caller's id is what makes a retried write the same row; without it
+    // a retry would bill twice, so a request without one is refused.
+    if (!UUID.test(request.generationId)) {
+      throw new RpcException({
+        code: status.INVALID_ARGUMENT,
+        message: `Generation id '${request.generationId}' in field 'generation_id' is not a UUID`,
+      });
+    }
+    const occurredAt = fromProtoTimestamp(request.occurredAt);
+    if (!occurredAt) {
+      throw new RpcException({
+        code: status.INVALID_ARGUMENT,
+        message: "Field 'occurred_at' is required",
+      });
+    }
+    // The caller's time files the spend in a billing cycle, so a clock running
+    // ahead must fail here rather than file it in a cycle not yet begun. Past
+    // times are allowed: an outbox entry can be days old.
+    const now = new Date();
+    if (occurredAt.getTime() - now.getTime() > OCCURRED_AT_MAX_AHEAD_MS) {
+      throw new RpcException({
+        code: status.INVALID_ARGUMENT,
+        message: `Field 'occurred_at' (${occurredAt.toISOString()}) is more than 5 minutes ahead of the ledger's clock (${now.toISOString()})`,
+      });
+    }
     if (!isAiGenerationPurpose(request.purpose)) {
       this.logger.error(
         `Unknown generation purpose '${request.purpose}' for ${request.organizationId}; recorded as sent`,
       );
     }
-    const generationId = this.ledger.record({
+    const entry = {
+      id: request.generationId,
+      occurredAt,
       organizationId: request.organizationId,
       userId: request.userId ?? null,
       ticketId: request.ticketId ?? null,
@@ -109,7 +146,37 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
       content: request.content ?? null,
       retrievedChunkIds: request.retrievedChunkIds,
       citedChunkIds: request.citedChunkIds,
-    });
+    };
+
+    let generationId: string;
+    try {
+      generationId = await this.ledger.record(entry);
+    } catch (error) {
+      // Answered only once the row is committed, so a failure is the caller's
+      // to retry. Another tenant's id never becomes a match, so retrying it
+      // can't help.
+      if (error instanceof GenerationIdTakenError) {
+        throw new RpcException({
+          code: status.ALREADY_EXISTS,
+          message: error.message,
+        });
+      }
+      throw new RpcException({
+        code: status.UNAVAILABLE,
+        message: `The ledger could not record generation ${request.generationId}; retry it`,
+      });
+    }
+
+    // rag-service charged the counter itself, so a threshold its spend crossed
+    // is checked here, once the row is committed. Not awaited: the row is
+    // written, and a failed check is logged, never the caller's to retry.
+    this.ledger
+      .alertOnCounter(request.organizationId)
+      .catch((error: unknown) =>
+        this.logger.error(
+          `Quota threshold check failed for ${request.organizationId}: ${formatErrorMsg(error)}`,
+        ),
+      );
 
     return { generationId };
   }
@@ -123,6 +190,26 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
    * own response. That is precisely why it is a gRPC call rather than an event.
    *
    */
+  /**
+   * A tenant's budget and billing-cycle start, for rag-service, which charges
+   * the quota counter itself and must key it by the real cycle. System callers
+   * only; the tenant is the request field.
+   */
+  async getAiEntitlement(
+    request: AiEntitlementRequest,
+    metadata?: Metadata,
+  ): Promise<AiEntitlementResponse> {
+    requireSystem(unpackCallerContext(metadata));
+    const { budgetMicros, billingCycleStart } = await this.ledger.entitlement(
+      request.organizationId,
+    );
+
+    return {
+      budgetMicros: Number(budgetMicros),
+      billingCycleStart: toProtoTimestamp(billingCycleStart),
+    };
+  }
+
   async recordGenerationOutcome(
     request: RecordGenerationOutcomeRequest,
     metadata?: Metadata,

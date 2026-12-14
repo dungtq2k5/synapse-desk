@@ -108,6 +108,10 @@ jobs:
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run proto:lint
+      # The alert rules as Prometheus itself reads them, with its lint made
+      # fatal (two rules alike is an error). Through the compose service, so CI
+      # and the dev stack check against the one pinned image.
+      - run: npm run check:prometheus
 
   # ----------------------------------------------------------------- build
   #
@@ -186,7 +190,7 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
             /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # `type=gha` needs the runtime's cache credentials, which only an action
       # sees; this hands them to the steps after it.
       - name: expose the cache credentials
@@ -203,7 +207,6 @@ jobs:
       - run: npm run images:check
         env:
           IMAGE_CACHE: gha
-
 
   # ----------------------------------------------------------------- stack
   #
@@ -631,7 +634,7 @@ jobs:
       # runs `db:generate` before each build).
       - name: build the schema services
         run: >-
-          npx turbo run build
+          ./node_modules/.bin/turbo run build
           --filter=@synapsedesk/auth-service...
           --filter=@synapsedesk/ticket-service...
           --filter=@synapsedesk/notification-service...
@@ -651,7 +654,7 @@ jobs:
       - name: migrations match the schemas
         run: |
           for service in auth ticket notification ingestion; do
-            (cd "services/$service-service" && npx dotenv -e .env.test -- npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code) || exit 1
+            (cd "services/$service-service" && ../../node_modules/.bin/dotenv -e .env.test -- ../../node_modules/.bin/prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code) || exit 1
           done
 
       # **`set -o pipefail` is not optional here.** GitHub Actions runs steps
@@ -759,7 +762,7 @@ jobs:
       # `schema-apply.js`), then reset and migrated the way the e2e job's are,
       # for that one service.
       - run: npm ci --ignore-scripts
-      - run: npx turbo run build --filter=@synapsedesk/ingestion-service...
+      - run: ./node_modules/.bin/turbo run build --filter=@synapsedesk/ingestion-service...
       - run: npm run db:reset -- --test-only ingestion-service
 
       # The key is a repository secret, so it is absent on fork pull requests
@@ -768,7 +771,10 @@ jobs:
       - name: tests
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: npm run test:py -- --junitxml=pytest.xml -rs --cov=rag_service --cov-report=xml:coverage.xml
+          # The one opt-in for a live model call: without it the suite stays
+          # offline whatever key is set (tests/offline_guard.py).
+          RAG_LIVE_TESTS: '1'
+        run: npm run test:py -- --junitxml=pytest.xml -rs --cov=rag_service --cov=eval --cov-report=xml:coverage.xml
 
       # **The half that works with or without a key.** A test that quietly
       # stops running is the vacuity class arriving through a skip rather than

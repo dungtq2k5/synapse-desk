@@ -241,3 +241,109 @@ async def test_the_knowledge_base_refuses_until_the_alias_appears(monkeypatch):
     client.model = LOCAL_MODEL
     await knowledge.require()
     assert knowledge.ready
+
+
+class _Recording(_Client):
+    """Records what each call was made against."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.created: list[dict] = []
+        self.read: list[str] = []
+        self.indexed_in: list[str] = []
+        self.alias_updates = 0
+
+    async def create_collection(self, **kwargs: object) -> bool:
+        self.created.append(kwargs)
+        return await super().create_collection(**kwargs)
+
+    async def get_collection(self, _name: str) -> SimpleNamespace:
+        self.read.append(_name)
+        return await super().get_collection(_name)
+
+    async def create_payload_index(self, *, field_name: str, **_kwargs: object) -> bool:
+        self.indexed_in.append(str(_kwargs["collection_name"]))
+        return await super().create_payload_index(field_name=field_name, **_kwargs)
+
+    async def update_collection_aliases(self, **kwargs) -> bool:
+        self.alias_updates += 1
+        return await super().update_collection_aliases(**kwargs)
+
+
+async def test_create_collection_records_the_model_and_indexes_that_collection():
+    from rag_service.qdrant.collection import create_collection
+
+    client = _Recording(create_error=None)
+
+    assert await create_collection(client, "c_1", LOCAL_MODEL) is True  # type: ignore[arg-type]
+
+    assert client.created == [
+        {
+            "collection_name": "c_1",
+            "vectors_config": qm.VectorParams(
+                size=EMBEDDING_DIMENSION, distance=qm.Distance.COSINE
+            ),
+            "metadata": {"embedding_model": LOCAL_MODEL},
+        }
+    ]
+    assert client.indexed_in == ["c_1"] * 6
+
+
+async def test_create_collection_that_lost_the_race_checks_and_indexes_that_one():
+    from rag_service.qdrant.collection import create_collection
+
+    client = _Recording(create_error=_refusal(409, "Conflict"), model=LOCAL_MODEL)
+
+    assert await create_collection(client, "c_1", LOCAL_MODEL) is False  # type: ignore[arg-type]
+
+    assert client.read == ["c_1"]
+    assert client.indexed_in == ["c_1"] * 6
+
+
+async def test_an_alias_already_on_the_collection_is_left_alone():
+    alias = collection_alias(LOCAL_MODEL)
+    client = _Recording(create_error=None)
+
+    async def racing_replica() -> bool:
+        client.aliases[alias] = f"{alias}_1"  # set between the read and the create
+        return True
+
+    assert await ensure_collection(client, LOCAL_MODEL, may_create=racing_replica)  # type: ignore[arg-type]
+
+    assert client.alias_updates == 0
+
+
+async def test_the_rebuilding_error_carries_its_model():
+    knowledge = KnowledgeBase(_Client(create_error=None), LOCAL_MODEL, _never)  # type: ignore[arg-type]
+
+    with pytest.raises(KnowledgeBaseRebuilding) as raised:
+        await knowledge.require()
+
+    assert raised.value.model == LOCAL_MODEL
+
+
+async def _never() -> bool:
+    return False
+
+
+async def test_the_knowledge_base_rechecks_once_exactly_the_interval_has_passed(
+    monkeypatch,
+):
+    from rag_service.qdrant import collection as collection_module
+
+    monkeypatch.setattr(
+        collection_module, "time", SimpleNamespace(monotonic=lambda: 50.0)
+    )
+    monkeypatch.setattr(KnowledgeBase, "RECHECK_SECONDS", 0.0)
+    client = _Client(create_error=None)
+    knowledge = KnowledgeBase(client, LOCAL_MODEL, _never)  # type: ignore[arg-type]
+
+    with pytest.raises(KnowledgeBaseRebuilding):
+        await knowledge.require()
+    alias = collection_alias(LOCAL_MODEL)
+    client.aliases[alias] = f"{alias}_9"
+    client.model = LOCAL_MODEL
+
+    await knowledge.require()  # 0 s since the last check, and the interval is 0 s
+
+    assert knowledge.ready

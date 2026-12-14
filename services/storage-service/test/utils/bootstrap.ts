@@ -25,37 +25,46 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
     imports: [AppModule],
   }).compile();
 
-  const firebase = moduleRef.get(FirebaseStorageService);
-  const redis = moduleRef.get<Redis>(STORAGE_REDIS);
+  // A boot that throws below (a module-init hook, the seed, a worker that
+  // never readies) still closes the module: its database, Redis and NATS
+  // clients are open by then, and left open they keep Jest from exiting,
+  // hanging the whole gate rather than failing the suite.
+  try {
+    const firebase = moduleRef.get(FirebaseStorageService);
+    const redis = moduleRef.get<Redis>(STORAGE_REDIS);
 
-  // `compile()` alone does not fire `onModuleInit`, so the Firebase app has not
-  // been initialized yet and `firebase.bucket` would be undefined.
-  await moduleRef.init();
+    // `compile()` alone does not fire `onModuleInit`, so the Firebase app has not
+    // been initialized yet and `firebase.bucket` would be undefined.
+    await moduleRef.init();
 
-  const reset = async (): Promise<void> => {
-    // FLUSHDB, not FLUSHALL. The index is pinned to REDIS_DB in .env.test
-    // precisely so this cannot reach a developer's dev data sitting in db 0 of
-    // the same container.
-    await redis.flushdb();
+    const reset = async (): Promise<void> => {
+      // FLUSHDB, not FLUSHALL. The index is pinned to REDIS_DB in .env.test
+      // precisely so this cannot reach a developer's dev data sitting in db 0 of
+      // the same container.
+      await redis.flushdb();
 
-    // Emptying the bucket keeps one test's objects out of another's read-URL
-    // batches — and a leftover object at a path a later test presigns would
-    // make a "the client never uploaded" assertion pass for the wrong reason.
-    const [files] = await firebase.bucket.getFiles();
-    await Promise.all(
-      files.map((file) => file.delete({ ignoreNotFound: true })),
-    );
-  };
+      // Emptying the bucket keeps one test's objects out of another's read-URL
+      // batches — and a leftover object at a path a later test presigns would
+      // make a "the client never uploaded" assertion pass for the wrong reason.
+      const [files] = await firebase.bucket.getFiles();
+      await Promise.all(
+        files.map((file) => file.delete({ ignoreNotFound: true })),
+      );
+    };
 
-  const close = async (): Promise<void> => {
-    await reset();
-    // `close()` fires onModuleDestroy, which is where PendingUploadStore
-    // disconnects Redis — no explicit disconnect needed here, and adding one
-    // would hide a missing hook rather than surface it.
+    const close = async (): Promise<void> => {
+      await reset();
+      // `close()` fires onModuleDestroy, which is where PendingUploadStore
+      // disconnects Redis — no explicit disconnect needed here, and adding one
+      // would hide a missing hook rather than surface it.
+      await moduleRef.close();
+    };
+
+    return { moduleRef, firebase, redis, reset, close };
+  } catch (error) {
     await moduleRef.close();
-  };
-
-  return { moduleRef, firebase, redis, reset, close };
+    throw error;
+  }
 }
 
 /**

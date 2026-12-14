@@ -9,6 +9,7 @@ import {
   money,
   overLimitSentence,
   planAction,
+  priceAt,
   priceText,
   tooSmall,
   type Grants,
@@ -238,5 +239,224 @@ describe('too small', () => {
     expect(fixFor({ dimension: 'STORAGE', inUse: 1, allowed: 0 }).label).toBe(
       'Go to Documents',
     );
+  });
+});
+
+describe('billing words, at their edges', () => {
+  const FULL: Grants = {
+    ...FREE,
+    maxDocumentBytes: 25 * MIB,
+    maxAttachmentBytes: 5 * MIB,
+    maxDocumentUploads: 1_000,
+    maxAnalyticsRangeDays: 90,
+  };
+
+  it('says a price per year or per month, and nothing without an amount and a currency', () => {
+    const price = { unitAmount: 9_900, currency: 'usd', interval: 'year' };
+    expect(priceText(price, 'en-US')).toBe('$99.00 per year');
+    expect(priceText({ ...price, interval: 'month' }, 'en-US')).toBe(
+      '$99.00 per month',
+    );
+    expect(priceText({ ...price, unitAmount: null }, 'en-US')).toBeNull();
+    expect(priceText({ ...price, currency: '' }, 'en-US')).toBeNull();
+  });
+
+  it('lists the document limits only when the plan states all four', () => {
+    expect(grantLines(FULL, 'en-US')).toHaveLength(7);
+    for (const missing of [
+      'maxDocumentBytes',
+      'maxAttachmentBytes',
+      'maxDocumentUploads',
+      'maxAnalyticsRangeDays',
+    ] as const) {
+      expect(grantLines({ ...FULL, [missing]: undefined }, 'en-US')).toEqual(
+        grantLines(FREE, 'en-US'),
+      );
+    }
+  });
+
+  it('compares each grant both ways, equal as the same, and one side unstated as the same', () => {
+    const bigger: Grants = {
+      ...FULL,
+      maxAgentSeats: 20,
+      maxDocumentUploads: 500,
+    };
+    expect(directions(bigger, FULL)).toEqual([
+      'more',
+      'same',
+      'same',
+      'same',
+      'same',
+      'less',
+      'same',
+    ]);
+    expect(directions(FULL, FREE)).toEqual([
+      'same',
+      'same',
+      'same',
+      'same',
+      'same',
+      'same',
+      'same',
+    ]);
+    expect(directions(FREE, FULL)).toHaveLength(4);
+  });
+
+  it('words a model better or simpler, any other grant more or fewer', () => {
+    expect(grantLabel('Quality AI model', 'more', 'Pro', true)).toBe(
+      'Quality AI model, better than Pro',
+    );
+    expect(grantLabel('Fast AI model', 'less', 'Pro', true)).toBe(
+      'Fast AI model, simpler than Pro',
+    );
+    expect(grantLabel('20 seats', 'less', 'Pro')).toBe(
+      '20 seats, fewer than Pro',
+    );
+  });
+
+  it('compares a confirmation’s rows each way, documents and ranges in their units', () => {
+    const rows = comparison(
+      { ...FULL, price: '$0.00' },
+      {
+        ...FULL,
+        price: '$99.00 per month',
+        maxAgentSeats: 5,
+        maxDocumentUploads: 2_500,
+        maxAnalyticsRangeDays: 90,
+      },
+      'en-US',
+    );
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { label: 'Seats', from: '10', to: '5', direction: 'less' },
+        {
+          label: 'Documents',
+          from: '1,000',
+          to: '2,500',
+          direction: 'more',
+        },
+        {
+          label: 'Analytics range',
+          from: '90 days',
+          to: '90 days',
+          direction: 'same',
+        },
+      ]),
+    );
+    expect(
+      comparison(
+        { ...FREE, price: '$0.00' },
+        { ...FULL, price: '$1.00' },
+        'en-US',
+      ).map((row) => row.label),
+    ).toEqual(['Price', 'Seats', 'Storage', 'AI use a month', 'AI model']);
+  });
+
+  it('offers Current only at the interval held, and Switch at the other', () => {
+    const pro = plan('Pro', 25);
+    const subscription = {
+      stripeSubscriptionId: 'sub_1',
+      priceId: 'price_Pro_y',
+    };
+    expect(planAction(pro, 'year', subscription, pro)).toEqual({
+      kind: 'current',
+    });
+    expect(planAction(pro, 'month', subscription, pro)).toEqual({
+      kind: 'switch',
+      to: 'month',
+    });
+  });
+
+  it('orders plans by seats, then by storage when the seats are equal', () => {
+    const subscription = {
+      stripeSubscriptionId: 'sub_1',
+      priceId: 'price_other',
+    };
+    const current = plan('Held', 25);
+    expect(
+      planAction(plan('More', 26), 'month', subscription, current).kind,
+    ).toBe('upgrade');
+    expect(
+      planAction(plan('Fewer', 24), 'month', subscription, current).kind,
+    ).toBe('change');
+    expect(
+      planAction(
+        plan('Roomier', 25, { maxStorageBytes: 60 * GIB }),
+        'month',
+        subscription,
+        current,
+      ).kind,
+    ).toBe('upgrade');
+    expect(
+      planAction(
+        plan('Tighter', 25, { maxStorageBytes: 40 * GIB }),
+        'month',
+        subscription,
+        current,
+      ).kind,
+    ).toBe('change');
+  });
+
+  it('calls a plan too small only past a limit, never at it, and never on what it can’t see', () => {
+    const at = { people: 10, storageBytes: 5 * GIB, documents: 1_000 };
+    expect(tooSmall(FULL, at)).toEqual([]);
+    expect(
+      tooSmall(FULL, {
+        people: 11,
+        storageBytes: 5 * GIB + 1,
+        documents: 1_001,
+      }).map((item) => item.dimension),
+    ).toEqual(['SEATS', 'STORAGE', 'DOCUMENTS']);
+    expect(
+      tooSmall(FREE, { people: null, storageBytes: null, documents: 5 }),
+    ).toEqual([]);
+    expect(
+      tooSmall(FULL, { people: null, storageBytes: null, documents: null }),
+    ).toEqual([]);
+  });
+
+  it('finds a plan’s price at an interval, and none it doesn’t sell', () => {
+    const pro = plan('Pro', 25);
+    expect(priceAt(pro, 'year')?.stripePriceId).toBe('price_Pro_y');
+    expect(priceAt(pro, 'month')?.stripePriceId).toBe('price_Pro_m');
+    expect(priceAt({ ...pro, prices: [] }, 'month')).toBeUndefined();
+  });
+
+  it('says each over-limit without the fix unless asked, and where each is fixed', () => {
+    expect(
+      overLimitSentence(
+        { dimension: 'SEATS', inUse: 18, allowed: 5 },
+        'Starter',
+        false,
+        'en-US',
+      ),
+    ).toBe('You have 18 people; Starter allows 5.');
+    expect(
+      overLimitSentence(
+        { dimension: 'DOCUMENTS', inUse: 1_200, allowed: 1_000 },
+        'Starter',
+        true,
+        'en-US',
+      ),
+    ).toBe(
+      'You have 1,200 documents; Starter allows 1,000. Delete 200, or choose another plan.',
+    );
+    expect(
+      overLimitSentence(
+        { dimension: 'STORAGE', inUse: 6 * GIB, allowed: 5 * GIB },
+        'Starter',
+        true,
+      ),
+    ).toBe(
+      'You use 6 GB of storage; Starter allows 5 GB. Free up 1 GB, or choose another plan.',
+    );
+    expect(fixFor({ dimension: 'SEATS', inUse: 2, allowed: 1 })).toEqual({
+      label: 'Go to People',
+      href: '/settings/people',
+    });
+    expect(fixFor({ dimension: 'STORAGE', inUse: 2, allowed: 1 })).toEqual({
+      label: 'Go to Documents',
+      href: '/knowledge/documents',
+    });
   });
 });

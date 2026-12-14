@@ -89,4 +89,41 @@ describe('ThrottlerStorageRedisService', () => {
 
     expect(INCREMENT).toBe(original);
   });
+
+  it('reads an unblocked key as unblocked', async () => {
+    const { service } = storage();
+    await expect(
+      service.increment('k', 60_000, 100, 60_000, 'short'),
+    ).resolves.toMatchObject({ totalHits: 3, isBlocked: false });
+    service.close();
+  });
+
+  it.each([
+    ['no array', 'OK', 'OK'],
+    ['three numbers', [1, 2, 3], '1,2,3'],
+    ['a text hit count', ['1', 2, 0, 0], '1,2,0,0'],
+    ['a text expiry', [1, '2', 0, 0], '1,2,0,0'],
+    ['a text block flag', [1, 2, '0', 0], '1,2,0,0'],
+    ['a text block expiry', [1, 2, 0, '0'], '1,2,0,0'],
+  ])(
+    'refuses %s from Redis, naming what came',
+    async (_label, answer, shown) => {
+      const { service, call } = storage();
+      call.mockResolvedValueOnce(answer);
+
+      await expect(
+        service.increment('k', 60_000, 100, 60_000, 'short'),
+      ).rejects.toThrow(
+        new TypeError(`Expected four numbers from Redis, got ${shown}`),
+      );
+      service.close();
+    },
+  );
+
+  it('closes its client without reconnecting', () => {
+    const { service } = storage();
+    const disconnect = jest.spyOn(service.redis, 'disconnect');
+    service.close();
+    expect(disconnect).toHaveBeenCalledWith(false);
+  });
 });

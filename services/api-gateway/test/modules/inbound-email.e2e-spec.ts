@@ -179,7 +179,10 @@ describe('The inbound email webhook (e2e)', () => {
           Object.entries(headers).filter(([header]) => header !== name),
         );
 
-        await post(body, rest).expect(401);
+        const response = await post(body, rest);
+
+        expect(response.status).toBe(401);
+        expect(response.body.error).toBe('Signature could not be verified!');
       },
     );
 
@@ -189,10 +192,13 @@ describe('The inbound email webhook (e2e)', () => {
       const { body } = deliver();
       const tenMinutesAgo = Math.floor(Date.now() / 1000) - 600;
 
-      await post(
+      const response = await post(
         body,
         signStandardWebhook(body, webhookSecret, tenMinutesAgo),
-      ).expect(401);
+      );
+
+      expect(response.status).toBe(401);
+      expect(response.body.error).toBe('Signature could not be verified!');
     });
 
     it('3b. **a bad signature makes NO Resend call and NO gRPC call**', async () => {
@@ -258,6 +264,21 @@ describe('The inbound email webhook (e2e)', () => {
 
     it('an unparseable sender is 200 `invalid_payload`, and nothing else runs', async () => {
       const { body, headers } = deliver(plainEmail({ from: 'not-an-email' }));
+
+      const response = await post(body, headers).expect(200);
+
+      expect(response.body.data.outcome).toBe(
+        ResendWebhookOutcome.INVALID_PAYLOAD,
+      );
+      expect(grpcCalls()).toEqual([]);
+    });
+
+    it('**a quoted local part naming another domain is 200 `invalid_payload`, and provisions nobody**', async () => {
+      // An evil.example mailbox that a domain split read as the tenant's own
+      // allowed domain: no sender lookup, no user, no ticket.
+      const { body, headers } = deliver(
+        plainEmail({ from: '"x@acme.test@"@evil.example' }),
+      );
 
       const response = await post(body, headers).expect(200);
 

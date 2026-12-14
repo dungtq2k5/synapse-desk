@@ -234,7 +234,7 @@ class RetrievalService:
 
         # RECORD second, fire-and-forget and shielded. The embedding already
         # happened and already cost money.
-        self._ledger.record(
+        await self._ledger.record(
             GenerationEntry(
                 organization_id=budget.organization_id,
                 user_id=ctx.sub,
@@ -242,7 +242,8 @@ class RetrievalService:
                 model_name=settings.embedding_model,
                 prompt_tokens=embedding.prompt_tokens,
                 latency_ms=latency_ms,
-            )
+            ),
+            budget.cycle_start,
         )
 
         results = await semantic_arm(

@@ -161,6 +161,9 @@ export class MetricsRegistry {
    * uncalled.
    */
   readonly jobLastSuccess: Gauge<'scheduled_job' | 'owner_service'>;
+  readonly outboxEntries: Gauge<'owner_service'>;
+  readonly outboxOldestAge: Gauge<'owner_service'>;
+  readonly outboxDeadEntries: Gauge<'owner_service'>;
 
   constructor() {
     // Process-level metrics: heap, event-loop lag, GC. Cheap, fixed
@@ -228,6 +231,25 @@ export class MetricsRegistry {
       // `InboundOutcome` values, both enums, and every increment site is in
       // `ResendInboundService`.
       labelNames: ['outcome'],
+    });
+
+    // rag-service's AI-spend outbox, refreshed on scrape. Labeled even with
+    // one owner: prom-client exports a label-less gauge as 0 when it has no
+    // value, and these must be absent when rag-service can't be read.
+    this.outboxEntries = this.gauge({
+      name: 'ai_spend_outbox_entries',
+      help: 'AI spend entries waiting in rag-service for the ledger to commit them.',
+      labelNames: ['owner_service'],
+    });
+    this.outboxOldestAge = this.gauge({
+      name: 'ai_spend_outbox_oldest_age_seconds',
+      help: 'How long the oldest waiting AI spend entry has waited, in seconds.',
+      labelNames: ['owner_service'],
+    });
+    this.outboxDeadEntries = this.gauge({
+      name: 'ai_spend_outbox_dead_entries',
+      help: 'AI spend entries the ledger refused, waiting for an operator.',
+      labelNames: ['owner_service'],
     });
 
     this.jobLastSuccess = this.gauge({

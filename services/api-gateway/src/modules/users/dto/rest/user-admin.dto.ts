@@ -5,7 +5,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
-  IsEmail,
   IsIn,
   IsNotEmpty,
   IsString,
@@ -28,7 +27,10 @@ import { SearchPaginationDto } from '../../../../common/dto/rest/search-paginati
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
 import { IsFutureDate } from '../../../../common/decorators/is-future-date.decorator';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
-import { PublishedDateTime } from '../../../../common/decorators/published-validators.decorator';
+import {
+  PublishedDateTime,
+  PublishedEmail,
+} from '../../../../common/decorators/published-validators.decorator';
 
 export class ListUsersQueryDto extends OmitType(SearchPaginationDto, [
   'sortBy',
@@ -72,7 +74,7 @@ export class ListUsersQueryDto extends OmitType(SearchPaginationDto, [
  * it through the reset flow. The normal path is `POST /users/invitations`.
  */
 export class CreateUserDto {
-  @IsEmail()
+  @PublishedEmail()
   readonly email!: string;
 
   @IsString()

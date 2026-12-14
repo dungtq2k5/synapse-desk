@@ -115,7 +115,12 @@ describe('response envelope sweep (e2e)', () => {
       controller: 'OrganizationsController',
       path: '/organizations/current/usage',
       as: ['organization.read'],
-      succeed: (f) =>
+      // The usage page also asks ingestion for the storage figure, in
+      // parallel; unstubbed, that call failed behind both outcomes.
+      succeed: (f) => {
+        f.stubs.document.getStorageUsage.mockReturnValue(
+          of({ usedBytes: 0, limitBytes: 1024, documentCount: 0 }),
+        );
         f.stubs.organization.getOrganizationUsage.mockReturnValue(
           of({
             seats: { available: true, used: 1, limit: 10 },
@@ -126,13 +131,18 @@ describe('response envelope sweep (e2e)', () => {
             aiModelTier: AiModelTier.AI_MODEL_TIER_FAST,
             planName: 'Free',
           }),
-        ),
-      fail: (f) =>
+        );
+      },
+      fail: (f) => {
+        f.stubs.document.getStorageUsage.mockReturnValue(
+          of({ usedBytes: 0, limitBytes: 1024, documentCount: 0 }),
+        );
         f.stubs.organization.getOrganizationUsage.mockReturnValue(
           throwError(() =>
             grpcError(GrpcStatus.FAILED_PRECONDITION, 'not a tenant'),
           ),
-        ),
+        );
+      },
       expectedFailureStatus: 400,
     },
     {
@@ -283,10 +293,21 @@ describe('response envelope sweep (e2e)', () => {
       controller: 'AuditLogsController',
       path: '/audit-logs',
       as: ['audit.read'],
-      succeed: (f) =>
+      succeed: (f) => {
         f.stubs.audit.listAuditLogs.mockReturnValue(
           of({ items: [], meta: wirePage([]).meta }),
-        ),
+        );
+        f.stubs.organization.resolveTenantAuditNames.mockReturnValue(
+          of({
+            users: {},
+            departments: {},
+            roles: {},
+            invitations: {},
+            organizations: {},
+            plans: {},
+          }),
+        );
+      },
       fail: (f) =>
         f.stubs.audit.listAuditLogs.mockReturnValue(
           throwError(() => grpcError(GrpcStatus.PERMISSION_DENIED, 'no')),

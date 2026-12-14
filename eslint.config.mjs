@@ -119,6 +119,20 @@ export default defineConfig(
       ...nextPlugin.configs.recommended.rules,
       ...nextPlugin.configs['core-web-vitals'].rules,
       ...reactHooks.configs.recommended.rules,
+      // The test environment and the mutation tool are the specs' alone: a
+      // spec names the environment in a docblock, never in an import.
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/jest/node-environment*', '@stryker-mutator/*'],
+              message:
+                'Test-only: the environment is named in a spec docblock, never imported.',
+            },
+          ],
+        },
+      ],
     },
   },
   {

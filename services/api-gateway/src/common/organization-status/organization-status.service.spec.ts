@@ -265,5 +265,169 @@ describe('OrganizationStatusService', () => {
       expect(freshUntil).toBeGreaterThanOrEqual(before + 30_000);
       expect(freshUntil).toBeLessThanOrEqual(Date.now() + 30_000);
     });
+
+    it('asks for this organization, and keeps the entry thirty seconds plus five minutes of staleness', async () => {
+      const { service, redis } = serviceWith(() =>
+        Promise.resolve(OrgStatus.ACTIVE),
+      );
+      const asked = jest.fn();
+      (
+        service as unknown as { organizationGrpcService: unknown }
+      ).organizationGrpcService = {
+        getOrganizationStatus: (request: unknown) => {
+          asked(request);
+          return defer(() =>
+            Promise.resolve({
+              status: toProtoOrgStatus(OrgStatus.ACTIVE),
+              deleted: false,
+            }),
+          );
+        },
+      };
+      const set = jest.spyOn(redis, 'set');
+
+      await service.get(ORGANIZATION);
+
+      expect(asked).toHaveBeenCalledWith({ organizationId: ORGANIZATION });
+      expect(set).toHaveBeenCalledWith(KEY, expect.any(String), 'EX', 330);
+    });
+
+    it('serves an entry fresh until its `freshUntil`, and stale from that instant', async () => {
+      const now = 1_000_000;
+      jest.spyOn(Date, 'now').mockReturnValue(now);
+      const { service, redis, calls } = serviceWith(() =>
+        Promise.resolve(OrgStatus.ACTIVE),
+      );
+
+      redis.store.set(KEY, stored(OrgStatus.FROZEN, now + 1));
+      await expect(service.get(ORGANIZATION)).resolves.toEqual({
+        status: OrgStatus.FROZEN,
+        deleted: false,
+      });
+      expect(calls()).toBe(0);
+
+      redis.store.set(KEY, stored(OrgStatus.FROZEN, now));
+      await service.get(ORGANIZATION);
+      expect(calls()).toBe(1);
+      jest.restoreAllMocks();
+    });
+
+    it('a stored `null` is a miss, silently', async () => {
+      const { service, redis, calls } = serviceWith(() =>
+        Promise.resolve(OrgStatus.ACTIVE),
+      );
+      redis.store.set(KEY, 'null');
+
+      const { warnings } = await outcome(() => service.get(ORGANIZATION));
+
+      expect(calls()).toBe(1);
+      expect(warnings).toEqual([]);
+    });
+
+    it('stores nothing when the generation was unreadable', async () => {
+      const { service, redis } = serviceWith(() =>
+        Promise.resolve(OrgStatus.ACTIVE),
+      );
+      jest.spyOn(redis, 'get').mockRejectedValueOnce(new Error('ECONNREFUSED'));
+      const set = jest.spyOn(redis, 'set');
+
+      await outcome(() => service.get(ORGANIZATION));
+
+      expect(set).not.toHaveBeenCalled();
+    });
+
+    it('says which status it could not invalidate', async () => {
+      const { service, redis } = serviceWith(() =>
+        Promise.resolve(OrgStatus.ACTIVE),
+      );
+      jest
+        .spyOn(redis, 'incr')
+        .mockRejectedValueOnce(new Error('ECONNREFUSED'));
+
+      const { warnings } = await outcome(() =>
+        service.invalidate(ORGANIZATION),
+      );
+
+      expect(warnings).toEqual([
+        `Could not invalidate cached status for ${ORGANIZATION}: ECONNREFUSED!`,
+      ]);
+    });
+  });
+
+  describe('the cache, when auth-service is healthy', () => {
+    const KEY = `org-status:${ORGANIZATION}|#0`;
+    afterEach(() => jest.restoreAllMocks());
+
+    it('**an entry without `freshUntil` is served as fresh, with no question asked**', async () => {
+      const { service, redis, calls } = serviceWith(() =>
+        Promise.resolve(OrgStatus.ACTIVE),
+      );
+      redis.store.set(
+        KEY,
+        JSON.stringify({ status: OrgStatus.FROZEN, deleted: false }),
+      );
+
+      await expect(service.get(ORGANIZATION)).resolves.toEqual({
+        status: OrgStatus.FROZEN,
+        deleted: false,
+      });
+      expect(calls()).toBe(0);
+    });
+
+    it('**an entry with a status this build does not know is asked about again**', async () => {
+      const { service, redis, calls } = serviceWith(() =>
+        Promise.resolve(OrgStatus.ACTIVE),
+      );
+      redis.store.set(
+        KEY,
+        JSON.stringify({ status: 'ARCHIVED', deleted: 'no' }),
+      );
+
+      await expect(service.get(ORGANIZATION)).resolves.toEqual({
+        status: OrgStatus.ACTIVE,
+        deleted: false,
+      });
+      expect(calls()).toBe(1);
+    });
+
+    it('**an unreadable cache falls through to auth-service, and says so under the service’s name**', async () => {
+      const contexts: unknown[] = [];
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(function (this: { context?: string }) {
+          contexts.push(this.context);
+        });
+      const { service, redis, calls } = serviceWith(() =>
+        Promise.resolve(OrgStatus.ACTIVE),
+      );
+      jest
+        .spyOn(redis, 'get')
+        .mockImplementation((key: string) =>
+          key.startsWith('org-status-gen:')
+            ? Promise.resolve(null)
+            : Promise.reject(new Error('ECONNRESET')),
+        );
+
+      await expect(service.get(ORGANIZATION)).resolves.toEqual({
+        status: OrgStatus.ACTIVE,
+        deleted: false,
+      });
+      expect(calls()).toBe(1);
+      expect(warn).toHaveBeenCalledWith(
+        'Status cache unavailable, falling through to auth-service: ECONNRESET!',
+      );
+      expect(contexts).toContain('OrganizationStatusService');
+    });
+
+    it('**invalidating bumps this organization’s generation**', async () => {
+      const { service, redis } = serviceWith(() =>
+        Promise.resolve(OrgStatus.ACTIVE),
+      );
+
+      await service.invalidate(ORGANIZATION);
+      await service.invalidate(ORGANIZATION);
+
+      expect(redis.store.get(`org-status-gen:${ORGANIZATION}`)).toBe('2');
+    });
   });
 });

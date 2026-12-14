@@ -4,7 +4,7 @@
  *
  * Four POST routes take a `from` and `to` in the body (the analytics, ticket and audit
  * exports, and the platform job backfill). The analytics and audit exports count whole
- * days and take `PATTERN` (`YYYY-MM-DD`). The other two take Node's
+ * days and take `PATTERN` (`YYYY-MM-DD`, a day the calendar has). The other two take Node's
  * `@IsISO8601({ strict: true })` (`ISO`), which accepts more than a calendar date and a
  * timestamp with an offset: an offset-less timestamp, the basic form, a space for the
  * `T`, `+0700`, a week date, an ordinal date (see `date-rules.ts`). Each form is a row, because a hand-written approximation of the

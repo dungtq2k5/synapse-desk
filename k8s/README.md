@@ -68,10 +68,10 @@ npx prisma migrate resolve --applied 0_init
 
 A fresh production database needs none of this; it runs `0_init` for real.
 
-**Seed the projection cursor, once per database — the other once-per-database step, and the other one nothing in the code will do for you.** `chunk-usage-projection` adds to counters over the interval since its cursor and refuses to invent one (`ProjectionCursorMissingError`), because seeding it means resetting every `document_chunks` row, and that `UPDATE` row-locks the table every upload writes to — not a thing the 02:00 job should do to live traffic. So it is an operator command, run against the ingestion database after the schema exists and before the first nightly run:
+**Seed the projection cursor, for an existing database only.** `chunk-usage-projection` adds to counters over the interval since its cursor and refuses to invent one (`ProjectionCursorMissingError`), because seeding it means resetting every `document_chunks` row, and that `UPDATE` row-locks the table every upload writes to — not a thing the 02:00 job should do to live traffic. A fresh production database needs nothing: the migrate init container's schema step writes the cursor when there is no cursor, no generation and no chunk usage, so there is nothing to reset. A database that already holds generations or chunk usage and has no cursor (one that predates this) needs an operator command, run against the ingestion database before its next nightly run:
 
 ```sh
-# from services/ingestion-service, once per database
+# from services/ingestion-service, once, for an existing database with no cursor
 npm run projection:backfill
 ```
 

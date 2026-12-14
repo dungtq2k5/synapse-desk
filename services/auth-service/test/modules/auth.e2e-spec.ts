@@ -213,6 +213,28 @@ describe('Auth core (e2e)', () => {
       });
     });
 
+    it('**1a. an address whose quoted local part names an allowed domain joins nothing**', async () => {
+      // An evil.example mailbox. Split on its first `@`, it read as
+      // acme-quoted.test and joined that tenant.
+      const org = await createOrganization(fx.prisma, {
+        allowedEmailDomains: ['acme-quoted.test'],
+      });
+      const email = '"x@acme-quoted.test@"@evil.example';
+
+      await expectRpc(
+        auth.register(
+          { email, password: TEST_PASSWORD, fullName: 'Not Acme' },
+          requestOrigin(),
+        ),
+        status.INVALID_ARGUMENT,
+      );
+
+      expect(await fx.prisma.user.count({ where: { email } })).toBe(0);
+      expect(
+        await fx.prisma.user.count({ where: { organizationId: org.id } }),
+      ).toBe(0);
+    });
+
     it('1b. a domain-matched joiner gets End User, not Org Admin', async () => {
       // The distinction that stops "anyone with a matching address" from
       // owning the tenant.
@@ -1348,6 +1370,37 @@ describe('Auth core (e2e)', () => {
       });
       expect(created.passwordHash).toBeNull();
       expect(created.isEmailVerified).toBe(true);
+    });
+
+    it('**26b. a Google address whose quoted local part names an allowed domain joins nothing**', async () => {
+      // Google never issues such an address; this path skips the gateway's
+      // DTOs, so auth refuses it itself.
+      const org = await createOrganization(fx.prisma, {
+        allowedEmailDomains: ['acme-quoted-google.test'],
+      });
+      const email = '"x@acme-quoted-google.test@"@evil.example';
+      const firebase = fx.moduleRef.get<{
+        verifyGoogleIdToken: (t: string) => Promise<unknown>;
+      }>(
+        (await import('../../src/modules/firebase/firebase.service'))
+          .FirebaseService,
+      );
+      jest.spyOn(firebase, 'verifyGoogleIdToken').mockResolvedValue({
+        email,
+        fullName: 'Not Acme',
+        avatarUrl: null,
+        emailVerified: true,
+      });
+
+      await expectRpc(
+        auth.googleSignIn({ idToken: 'stub' }, requestOrigin()),
+        status.INVALID_ARGUMENT,
+      );
+
+      expect(await fx.prisma.user.count({ where: { email } })).toBe(0);
+      expect(
+        await fx.prisma.user.count({ where: { organizationId: org.id } }),
+      ).toBe(0);
     });
 
     it('**26a. whoever founds an organization through Google is its Org Admin; a joiner is an End User**', async () => {

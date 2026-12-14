@@ -72,6 +72,30 @@ class TestSearchIsolation:
         assert raised.value.code.name == "FAILED_PRECONDITION"
 
 
+class TestMalformedCallerContext:
+    """A context list only our gateway writes, unreadable: our bug, not a 403."""
+
+    async def test_is_internal_naming_the_key(self, servicer):
+        from rag_service.common.caller_context import CallerContext
+        from rag_service.common.metadata import CONTEXT_METADATA
+
+        class Malformed(FakeServicerContext):
+            def invocation_metadata(self):
+                return [
+                    *super().invocation_metadata(),
+                    (CONTEXT_METADATA["department_ids"], "not json"),
+                ]
+
+        context = Malformed(CallerContext(organization_id="org-1", sub="u"))
+        with pytest.raises(FakeAbort) as raised:  # NOSONAR
+            await servicer.Search(rag_pb2.SearchRequest(query=SHARED_TEXT), context)
+
+        assert raised.value.code.name == "INTERNAL"
+        assert raised.value.details == (
+            "The department_ids metadata is not a JSON list of strings"
+        )
+
+
 class TestCitationPayload:
     """Enough to render a citation, or it is not one."""
 

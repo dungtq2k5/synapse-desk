@@ -575,7 +575,7 @@ describe('My requests: the list for an end user', () => {
     const { user } = show({
       'GET /api/v1/users/me': me([]),
       'GET /api/v1/tickets': () =>
-        failing ? fail(500, 'Internal server error') : page([ticket(7)]),
+        failing ? fail(500, 'Internal server error!') : page([ticket(7)]),
     });
 
     expect(

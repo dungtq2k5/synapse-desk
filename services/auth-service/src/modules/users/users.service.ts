@@ -46,11 +46,12 @@ import {
   AuditResourceType,
   BATCH_ID_LIMIT,
   EmailTemplateName,
+  isPlainAddress,
   normalizeBatchIds,
   SupersededReason,
+  systemContext,
   SystemRoleName,
   USER_SORTABLE_FIELDS,
-  systemContext,
   weekdayDateTimeText,
 } from '@synapsedesk/contracts';
 import {
@@ -949,7 +950,11 @@ export class UsersService {
 
     if (!email || !organizationId) return { created: false };
 
-    const domain = extractEmailDomain(email);
+    // Held to the plain shape here as well as at the gateway: the domain
+    // decides which tenant provisions this sender. Refused as "no sender",
+    // which the gateway drops as SENDER_REFUSED and answers 200, because an
+    // error would make the mail provider retry the same mail.
+    const domain = isPlainAddress(email) ? extractEmailDomain(email) : null;
     if (!domain) return { created: false };
 
     // Soft-deleted rows are excluded because the unique index is PARTIAL

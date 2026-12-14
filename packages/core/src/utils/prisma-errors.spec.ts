@@ -137,3 +137,35 @@ describe('the other Prisma error matchers (unit)', () => {
     expect(isRecordNotFound({ code: 'P2002' })).toBe(false);
   });
 });
+
+describe('isUniqueConstraintViolation, reading every place a name can be (unit)', () => {
+  it('reads the string entries of a target list and skips the rest', () => {
+    const error = { code: 'P2002', meta: { target: [42, 'users_email_key'] } };
+
+    expect(isUniqueConstraintViolation(error, 'users_email_key')).toBe(true);
+  });
+
+  it('matches an index named only in the adapter cause', () => {
+    const error = {
+      code: 'P2002',
+      meta: {
+        driverAdapterError: {
+          cause: { constraint: { index: 'orgs_slug_active_key' } },
+        },
+      },
+    };
+
+    expect(isUniqueConstraintViolation(error, 'orgs_slug_active_key')).toBe(
+      true,
+    );
+    expect(isUniqueConstraintViolation(error, 'users_email_key')).toBe(false);
+  });
+});
+
+describe('the matchers on things that are not errors (unit)', () => {
+  it.each([null, undefined, 'P2003', 42])('answers false for %j', (value) => {
+    expect(isForeignKeyViolation(value)).toBe(false);
+    expect(isRecordNotFound(value)).toBe(false);
+    expect(isUniqueConstraintViolation(value)).toBe(false);
+  });
+});

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   PROJECTION_BACKFILL_WINDOW_DAYS,
+  PROJECTION_LAG_MS,
   PROJECTION_RESET_BATCH,
   PROJECTION_TRANSACTION_TIMEOUT_MS,
 } from '@synapsedesk/contracts';
@@ -59,6 +60,81 @@ export class ProjectionCursorMissingError extends Error {
  *
  * See `docs/decisions/0025-chunk-usage-is-a-projection.md`.
  */
+/** The client the cursor functions write through: the cross-tenant one. */
+type ProjectionDb = ReturnType<PrismaService['unscoped']>;
+
+/**
+ * Writes the cursor a projection starts from: the oldest generation, or
+ * `until` when the ledger is empty and there is nothing to project. The
+ * backfill writes it after resetting the counters; the schema step writes it
+ * on a ledger with nothing to reset.
+ */
+export async function writeInitialCursor(
+  db: ProjectionDb,
+  until: Date,
+): Promise<void> {
+  // **The oldest generation, not the epoch.** The backfill's windows step
+  // forward by a fixed span, so a lower bound of 1970 would be thousands of
+  // empty transactions before reaching any data.
+  const [oldest] = await db.aiGeneration.findMany({
+    select: { createdAt: true },
+    orderBy: { createdAt: 'asc' },
+    take: 1,
+  });
+
+  await db.projectionCursor.create({
+    data: { name: CURSOR, until: oldest?.createdAt ?? until },
+  });
+}
+
+/**
+ * On a brand-new database, the cursor an empty ledger's backfill would write,
+ * so the nightly projection starts green rather than refusing.
+ *
+ * Only when there is nothing a cursor could get wrong: no cursor yet, no
+ * generation to project, and no chunk usage the backfill would reset. Any of
+ * them present and it does nothing, leaving `projection:backfill` the only
+ * way to seed that database. A second run changes nothing.
+ *
+ * @returns whether it wrote the cursor
+ */
+export async function seedCursorOnEmptyLedger(
+  db: ProjectionDb,
+  until: Date = new Date(Date.now() - PROJECTION_LAG_MS),
+): Promise<boolean> {
+  const [cursor, generation, used] = await Promise.all([
+    db.projectionCursor.findUnique({ where: { name: CURSOR } }),
+    db.aiGeneration.findFirst({ select: { id: true } }),
+    db.documentChunk.findFirst({
+      select: { id: true },
+      where: {
+        OR: [
+          { retrievalCount: { not: 0 } },
+          { citationCount: { not: 0 } },
+          { lastRetrievedAt: { not: null } },
+          { lastCitedAt: { not: null } },
+        ],
+      },
+    }),
+  ]);
+  if (cursor || generation || used) return false;
+
+  try {
+    await writeInitialCursor(db, until);
+    return true;
+  } catch (error) {
+    // The schema step runs in each pod's init container, so two can both see
+    // no cursor; the one that loses the unique name has nothing left to do.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 @Injectable()
 export class ChunkUsageProjection {
   private readonly logger = new Logger(ChunkUsageProjection.name);
@@ -145,21 +221,7 @@ export class ChunkUsageProjection {
 
       this.logger.log(`Reset ${zeroed} chunk counter(s)`);
 
-      // **The oldest generation, not the epoch.** The windows below step
-      // forward by a fixed span, so a lower bound of 1970 would be thousands of
-      // empty transactions before reaching any data. `null` means the ledger is
-      // empty and there is nothing to project, so the cursor starts at the top.
-      const [oldest] = await this.prisma
-        .unscoped('cross-tenant job')
-        .aiGeneration.findMany({
-          select: { createdAt: true },
-          orderBy: { createdAt: 'asc' },
-          take: 1,
-        });
-
-      await this.prisma.unscoped('cross-tenant job').projectionCursor.create({
-        data: { name: CURSOR, until: oldest?.createdAt ?? until },
-      });
+      await writeInitialCursor(this.prisma.unscoped('cross-tenant job'), until);
     }
 
     let projected = 0;

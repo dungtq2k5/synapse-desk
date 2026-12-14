@@ -50,7 +50,7 @@ import {
   ocrLanguageAllowed,
   DOCUMENT_ACCEPT,
 } from '@/lib/documents';
-import { fileSize } from '@synapsedesk/client-logic';
+import { fileExtension, fileSize } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { sendFile } from '@/lib/upload';
 import { cn } from '@/lib/utils';
@@ -574,9 +574,7 @@ function FileRow({
 }) {
   const id = useId();
   const refused = row.phase === 'refused';
-  const kind = fileTypeLabel(
-    row.file.name.split('.').pop()?.toLowerCase() ?? '',
-  );
+  const kind = fileTypeLabel(fileExtension(row.file.name));
   return (
     <li
       className={cn(

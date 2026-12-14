@@ -1,0 +1,59 @@
+# The AI-spend outbox: spend rag-service has charged and the ledger has not yet
+# committed. HAND-WRITTEN, unlike `job-alerts.yml` beside it. The gateway
+# exports the three gauges on scrape, read from rag-service's
+# `LedgerOutboxService`; `ai-spend-alerts.spec.ts` holds the names here to the
+# ones the gateway registers.
+groups:
+  - name: synapsedesk-ai-spend
+    rules:
+      # **15 minutes, three times the drainer's normal recovery.** Once the
+      # ledger answers again, an entry waits at most one backoff (capped at 5
+      # minutes) plus a few 5-second drain passes of 100 entries each. A
+      # request's own send has a 30-second grace before the drainer may also
+      # try it, so this never fires on ordinary traffic.
+      - alert: AiSpendOutboxStuck
+        expr: ai_spend_outbox_oldest_age_seconds > 900
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: 'AI spend has waited {{ $value }}s for the ledger'
+          description: >-
+            rag-service holds AI spend the ledger has not committed, the oldest
+            for over 15 minutes. The ledger (ingestion-service's
+            RecordGeneration) is down or refusing to answer; rag-service's
+            logs name the failure ("Ledger write for <org> (<purpose>)
+            failed, kept in the outbox"). Nothing is lost while it waits: fix
+            the ledger, and the drainer sends every entry.
+
+      # **Any dead entry.** The ledger refused it outright (an unknown status,
+      # an id another tenant holds), so no retry will record it: an operator
+      # has to look, fix the cause, and send it again.
+      - alert: AiSpendOutboxDead
+        expr: ai_spend_outbox_dead_entries > 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: '{{ $value }} AI spend entries were refused by the ledger'
+          description: >-
+            Spend the ledger refused and no retry will record. rag-service
+            logged each refusal ("refused, kept for an operator") with its
+            reason. With rag-service's environment loaded, list them:
+            `python -m rag_service.ledger.replay list`. Once the cause is
+            fixed, send one again:
+            `python -m rag_service.ledger.replay replay <generation-id>`;
+            it goes back in the outbox, due now, for the drainer.
+
+      # **No series at all**: the gateway could not read rag-service's outbox,
+      # and exports nothing rather than a stale or zero value. Matching
+      # `ScheduledJobMissing`: "can't see it" alerts on its own.
+      - alert: AiSpendOutboxUnseen
+        expr: absent(ai_spend_outbox_entries)
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: 'The AI-spend outbox has not been readable for 30 minutes'
+          description: >-
+            The gateway's /metrics could not read rag-service's
+            LedgerOutboxService: rag-service is down, or unreachable from the
+            gateway. While it is unseen, a stuck or refused outbox would not
+            alert.

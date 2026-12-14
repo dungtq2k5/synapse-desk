@@ -143,16 +143,41 @@ export interface RecordGenerationRequest {
    * sent.
    */
   attachmentCount: number;
+  /**
+   * Minted by the caller, so a write it retries is the same row: a request
+   * naming an id this tenant already recorded writes nothing and answers that
+   * id. Required, a UUID.
+   */
+  generationId: string;
+  /**
+   * When the generation happened, on the caller's clock. The row's created_at:
+   * a write that lands after a billing-cycle boundary still counts toward the
+   * cycle it was charged in. Required.
+   */
+  occurredAt: Timestamp | undefined;
 }
 
 export interface RecordGenerationResponse {
   /**
-   * Returned immediately, before the row is durable. The caller needs an id to
-   * hand back to a client — it becomes `generatedFromId` on the reply that
-   * closes the acceptance loop — and blocking on the write would make
-   * bookkeeping a latency cost on a path that already spent the money.
+   * The id the caller sent, answered once the row is committed (or found
+   * already committed for the same tenant, when the call is a retry). The
+   * caller minted it, so it never waits on this answer to know the id.
    */
   generationId: string;
+}
+
+/**
+ * A tenant's AI allowance, for rag-service's gate and its quota counter: the
+ * budget and the start of the billing cycle, as auth-service holds them. System
+ * callers only; the tenant is the request field.
+ */
+export interface AiEntitlementRequest {
+  organizationId: string;
+}
+
+export interface AiEntitlementResponse {
+  budgetMicros: number;
+  billingCycleStart: Timestamp | undefined;
 }
 
 export interface RecordGenerationOutcomeRequest {
@@ -430,6 +455,8 @@ export interface AiMeanValue {
 export interface AiLedgerServiceClient {
   recordGeneration(request: RecordGenerationRequest, metadata?: Metadata): Observable<RecordGenerationResponse>;
 
+  getAiEntitlement(request: AiEntitlementRequest, metadata?: Metadata): Observable<AiEntitlementResponse>;
+
   recordGenerationOutcome(
     request: RecordGenerationOutcomeRequest,
     metadata?: Metadata,
@@ -453,6 +480,11 @@ export interface AiLedgerServiceController {
     request: RecordGenerationRequest,
     metadata?: Metadata,
   ): Promise<RecordGenerationResponse> | Observable<RecordGenerationResponse> | RecordGenerationResponse;
+
+  getAiEntitlement(
+    request: AiEntitlementRequest,
+    metadata?: Metadata,
+  ): Promise<AiEntitlementResponse> | Observable<AiEntitlementResponse> | AiEntitlementResponse;
 
   recordGenerationOutcome(
     request: RecordGenerationOutcomeRequest,
@@ -494,6 +526,7 @@ export function AiLedgerServiceControllerMethods() {
   return function (constructor: Function) {
     const grpcMethods: string[] = [
       "recordGeneration",
+      "getAiEntitlement",
       "recordGenerationOutcome",
       "getAiUsage",
       "getKnowledgeGaps",

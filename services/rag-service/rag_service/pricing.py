@@ -67,8 +67,8 @@ MODEL_PRICING: dict[str, ModelPricing] = {
     #:
     #: So every row is the CPU's, which also keeps the 7B (QUALITY) above the
     #: 3B (FAST).
-    "qwen2.5:7b-instruct-q4_K_M": ModelPricing(47_962, 385_581),
-    "qwen2.5:3b-instruct-q4_K_M": ModelPricing(22_472, 171_200),
+    "qwen2.5:7b-instruct-q4_K_M": ModelPricing(47_978, 386_377),
+    "qwen2.5:3b-instruct-q4_K_M": ModelPricing(22_464, 171_470),
     "nomic-embed-text:v1.5": ModelPricing(1_870, 0),
 }
 

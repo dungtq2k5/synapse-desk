@@ -53,16 +53,3 @@ export async function restoreOrConflict<T>(
     throw error;
   }
 }
-
-/**
- * The soft-delete predicate for a read.
- *
- * `includeDeleted` is honored ONLY when the caller holds the module's manage
- * permission — the gateway checks that with `@RequirePermission`, and this
- * function trusts the boolean it is handed. Deleted rows come back with
- * `deletedAt` populated so the UI can tell them apart rather than silently
- * showing them as live.
- */
-export function deletedFilter(includeDeleted: boolean): { deletedAt?: null } {
-  return includeDeleted ? {} : { deletedAt: null };
-}

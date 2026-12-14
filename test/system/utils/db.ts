@@ -15,6 +15,7 @@
 import { config } from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient as AuthPrisma } from '../../../services/auth-service/src/generated/prisma/client';
+import { PrismaClient as IngestionPrisma } from '../../../services/ingestion-service/src/generated/prisma/client';
 import { PrismaClient as NotificationPrisma } from '../../../services/notification-service/src/generated/prisma/client';
 import { PrismaClient as TicketPrisma } from '../../../services/ticket-service/src/generated/prisma/client';
 import { REPO_ROOT } from './services';
@@ -67,5 +68,14 @@ export function ticketDb(): TicketPrisma {
 export function authDb(): AuthPrisma {
   return new AuthPrisma({
     adapter: new PrismaPg({ connectionString: databaseUrl('auth-service') }),
+  });
+}
+
+/** `ingestion-service`'s database, the same way: the AI ledger's rows. */
+export function ingestionDb(): IngestionPrisma {
+  return new IngestionPrisma({
+    adapter: new PrismaPg({
+      connectionString: databaseUrl('ingestion-service'),
+    }),
   });
 }

@@ -234,7 +234,7 @@ class TestAsk:
 
 class TestDraft:
     async def test_a_draft_returns_a_generation_id_for_the_acceptance_loop(
-        self, servicer, seed, tenant_a
+        self, servicer, seed, tenant_a, ledger
     ):
         await seed(tenant_a.organization_id, text=SHARED_TEXT)
 
@@ -249,7 +249,8 @@ class TestDraft:
         assert response.draft
         # Without it, acceptance rate is uncomputable — the client has nothing
         # to hand back as `generatedFromId` when the agent posts.
-        assert response.generation_id or response.generation_id == ""
+        [draft_row] = [e for e in ledger.entries if e.purpose == "DRAFT"]
+        assert response.generation_id == draft_row.generation_id
 
     async def test_a_draft_is_ledgered_as_DRAFT_against_its_ticket(
         self, servicer, seed, tenant_a, ledger

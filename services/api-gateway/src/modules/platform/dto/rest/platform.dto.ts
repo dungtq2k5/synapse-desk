@@ -1,5 +1,4 @@
 import { NoEmoji } from '../../../../common/decorators/no-emoji.decorator';
-import { ISO_DATE_PATTERN } from '../../../../common/config/dto.config';
 import { MARKDOWN_FIELD_CONTRACT } from '../../../../common/config/markdown-contract.config';
 import {
   MAX_ADMIN_REASON_LENGTH,
@@ -30,7 +29,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
-  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -67,7 +65,11 @@ import { lowerIfString, trimIfString } from '@synapsedesk/core';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
-import { PublishedMatches } from '../../../../common/decorators/published-validators.decorator';
+import {
+  PublishedEmail,
+  PublishedIsoDay,
+  PublishedMatches,
+} from '../../../../common/decorators/published-validators.decorator';
 import { PaginationDto } from '../../../../common/dto/rest/pagination.dto';
 
 export class ListPlatformOrganizationsQueryDto extends OmitType(
@@ -172,7 +174,7 @@ export class CreatePlatformOrganizationDto {
   @ApiPropertyOptional()
   readonly allowedEmailDomains: string[] = [];
 
-  @IsEmail()
+  @PublishedEmail()
   readonly adminEmail!: string;
 
   @IsString()
@@ -709,14 +711,10 @@ export class FinanceEventsQueryDto {
   //     EXPLICITLY in UTC. Handing it a `Date` moves that decision into
   //     class-transformer, where the string never appears and the UTC intent is
   //     invisible. The parse belongs where the timezone argument is written down.
-  @PublishedMatches(ISO_DATE_PATTERN, {
-    message: 'from must be a date (YYYY-MM-DD)',
-  })
+  @PublishedIsoDay()
   readonly from!: string;
 
-  @PublishedMatches(ISO_DATE_PATTERN, {
-    message: 'to must be a date (YYYY-MM-DD)',
-  })
+  @PublishedIsoDay()
   readonly to!: string;
 }
 

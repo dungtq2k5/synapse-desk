@@ -350,6 +350,20 @@ describe('toMappedInboundEmail', () => {
         )
       ).map((error) => error.property);
 
+    it('**a Message-ID with a space is refused as not printable ASCII**', async () => {
+      // RFC 5322's msg-id has no whitespace; a space is outside \x21-\x7E.
+      const dto = plainToInstance(
+        InboundEmailDto,
+        map(email({ message_id: '<m 1@acme.test>' })).fields,
+      );
+      const [error] = await validate(dto, VALIDATION_PIPE_OPTIONS);
+
+      expect(error?.property).toBe('messageId');
+      expect(Object.values(error?.constraints ?? {})).toContain(
+        'messageId must be printable ASCII (RFC 5322 msg-id)',
+      );
+    });
+
     it('**a well-formed mail passes the same validation the pipe applies**', async () => {
       expect(
         await errorsOf(

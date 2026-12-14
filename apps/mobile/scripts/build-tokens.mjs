@@ -85,7 +85,7 @@ const channels = (value) => {
   return hex
     ? hex
         .slice(1)
-        .map((pair) => parseInt(pair, 16))
+        .map((pair) => Number.parseInt(pair, 16))
         .join(' ')
     : null;
 };

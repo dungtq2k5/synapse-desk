@@ -850,3 +850,88 @@ class TestJsonExtraction:
         assert _json_object("") == {}
         assert _json_object(None) == {}  # type: ignore[arg-type]
         assert _json_array("") == []
+
+
+class TestCitationEdges:
+    def test_a_citation_carries_the_cited_chunk_s_own_fields(self):
+        chunks = [chunk(1, title="First"), chunk(2, title="Second", page=None)]
+
+        [citation] = extract_citations("See [2].", chunks)
+
+        assert (
+            citation.chunk_id,
+            citation.document_id,
+            citation.document_title,
+            citation.page_number,
+            citation.vector_point_id,
+        ) == ("chunk-2", "doc-2", "Second", None, "point-2")
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            "`a[1]`",  # a span at the very start of the line
+            "`` x `a[1]`",  # an unmatched opener before a matched span
+            "`a` `b[1]`",  # two spans back to back
+        ],
+    )
+    def test_a_marker_inside_any_inline_span_is_not_a_citation(self, answer):
+        assert extract_citations(answer, [chunk(1)]) == []
+
+    def test_a_source_without_a_page_names_only_its_title(self):
+        prompt = build_prompt("q", [chunk(1, title="Handbook", page=None)])
+
+        assert '[1] (from "Handbook")\nPolicy text number 1.' in prompt
+
+
+class _Pieces:
+    """Streams the given pieces and never reports usage."""
+
+    def __init__(self, pieces: list[str]) -> None:
+        self.pieces = pieces
+
+    async def stream(self, prompt: Prompt, model: str, max_output_tokens: int):
+        for piece in self.pieces:
+            yield GenerationDelta(text=piece)
+        yield GenerationDelta(done=True, prompt_tokens=800, completion_tokens=40)
+
+
+class TestCanceledEstimate:
+    async def _cancel_after(self, pieces, seen, ledger, quota, settings, budget):
+        corag = CoRagGenerator(_Pieces(pieces), ledger, quota)
+        stream = corag.stream_answer(
+            "q",
+            [chunk(1)],
+            settings,
+            budget=budget,
+            purpose="CHAT_ANSWER",
+            retrieved_chunk_ids=["chunk-1"],
+        )
+        for _ in range(seen):
+            await anext(stream)
+        await stream.aclose()  # type: ignore[missing-attribute]
+
+        assert len(corag._canceled_writes) == 1
+        await asyncio.gather(*corag._canceled_writes)
+        await asyncio.sleep(0)
+        # Held until written, then released.
+        assert corag._canceled_writes == set()
+        return ledger.entries[0]
+
+    @pytest.mark.parametrize(
+        ("pieces", "billed"),
+        [(["x" * 21, "x" * 21], 10), (["x"], 1)],
+    )
+    async def test_bills_a_quarter_token_per_streamed_character_at_least_one(
+        self, ledger, quota, settings, budget, pieces, billed
+    ):
+        entry = await self._cancel_after(
+            [*pieces, "never"], len(pieces), ledger, quota, settings, budget
+        )
+
+        # The prompt was sent whole: its text, at four characters a token.
+        sent = build_prompt("q", [chunk(1)])
+        assert (entry.status, entry.prompt_tokens, entry.completion_tokens) == (
+            "CANCELLED",
+            len(prompt_text(sent)) // 4,
+            billed,
+        )

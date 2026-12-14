@@ -20,6 +20,7 @@ import {
   E2eFixture,
   authenticatedAgent,
   bootstrapE2eTest,
+  flushTestRedis,
 } from '../utils';
 import { timestamp } from '../fixtures/wire';
 import { envValidationSchema } from '../../src/common/config/env.validation';
@@ -322,6 +323,11 @@ describe('The OpenAPI document', () => {
   });
 
   describe('A body in the wrong content type is refused', () => {
+    // These post to `/auth/login`, whose throttle buckets live in the test
+    // Redis for minutes: another suite's (or an earlier run's) login attempts
+    // would answer these with 429 before the header is ever judged.
+    beforeEach(() => flushTestRedis());
+
     /**
      * Measured on the built gateway BEFORE this existed:
      * `text/plain` was never a 415 — Express's JSON parser skips a body it

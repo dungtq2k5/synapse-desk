@@ -13,6 +13,7 @@ const OTHER = 'bbbbbbbb-0000-4000-8000-bbbbbbbbbbbb';
 const ID = 'cccccccc-0000-4000-8000-cccccccccccc';
 
 const tenant: TenantRule = { kind: 'tenant' };
+const NO_SCHEMA = { relations: {}, ambiguous: {} };
 const through: TenantRule = {
   kind: 'through',
   where: (organizationId) => ({ ticket: { organizationId } }),
@@ -188,6 +189,25 @@ describe('scopedArgs', () => {
       ).toBe(status.INTERNAL);
     });
 
+    it('**createManyAndReturn** stamps every row, as createMany does', () => {
+      // Its own row: refusing a foreign tenant above would also pass for an
+      // operation this client did not know at all.
+      expect(
+        scopedArgs(
+          'Ticket',
+          tenant,
+          'createManyAndReturn',
+          { data: [{ a: 1 }, { a: 2 }] },
+          ORG,
+        ),
+      ).toEqual({
+        data: [
+          { a: 1, organizationId: ORG },
+          { a: 2, organizationId: ORG },
+        ],
+      });
+    });
+
     it('**upsert** filters the where and stamps the create', () => {
       expect(
         scopedArgs(
@@ -271,6 +291,19 @@ describe('scopedArgs', () => {
     });
   });
 
+  it('**a child table’s upsert** finds its row through the parent, and creates as written', () => {
+    const args = {
+      where: { id: ID },
+      create: { ticketId: ID, content: 'x' },
+      update: { content: 'y' },
+    };
+
+    expect(scopedArgs('TicketMessage', through, 'upsert', args, ORG)).toEqual({
+      ...args,
+      where: { id: ID, AND: [{ ticket: { organizationId: ORG } }] },
+    });
+  });
+
   it('**a child table’s create** passes as written: its parent was loaded scoped', () => {
     const args = { data: { ticketId: ID, content: 'x' } };
 
@@ -304,7 +337,11 @@ describe('tenantExtension', () => {
   const rules: TenantRules = { Ticket: tenant };
   const run = (context: CallerContext) => {
     const query = jest.fn((args: unknown) => Promise.resolve(args));
-    void tenantExtension(rules, context).query.$allModels.$allOperations({
+    void tenantExtension(
+      rules,
+      NO_SCHEMA,
+      context,
+    ).query.$allModels.$allOperations({
       model: 'Ticket',
       operation: 'findMany',
       args: { where: {} },
@@ -331,6 +368,7 @@ describe('tenantExtension', () => {
       code(() =>
         tenantExtension(
           rules,
+          NO_SCHEMA,
           member({ isSuperAdmin: true, organizationId: null }),
         ),
       ),
@@ -338,15 +376,19 @@ describe('tenantExtension', () => {
   });
 
   it('**refuses a system caller with no tenant**: it must use the unscoped client', () => {
-    expect(code(() => tenantExtension(rules, systemContext(null)))).toBe(
-      status.FAILED_PRECONDITION,
-    );
+    expect(
+      code(() => tenantExtension(rules, NO_SCHEMA, systemContext(null))),
+    ).toBe(status.FAILED_PRECONDITION);
   });
 
   it('**refuses a caller with no identity**', () => {
     expect(
       code(() =>
-        tenantExtension(rules, member({ sub: null, organizationId: null })),
+        tenantExtension(
+          rules,
+          NO_SCHEMA,
+          member({ sub: null, organizationId: null }),
+        ),
       ),
     ).toBe(status.UNAUTHENTICATED);
   });

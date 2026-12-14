@@ -222,11 +222,6 @@ export function meanLatencyMs(stats: AiStatSums): Mean {
   return meanOf(stats.latencyMsSum, stats.latencyCount);
 }
 
-/** Micros → whole currency units, for display only. Never used in arithmetic. */
-export function costFromMicros(costMicros: number): number {
-  return costMicros / 1_000_000;
-}
-
 /** Zeroed sums, so a tenant with no rows reads as zero rather than as an error. */
 export const EMPTY_TICKET_STATS: TicketStatSums = {
   ticketsCreated: 0,

@@ -188,7 +188,11 @@ describe('PermissionGuard on real routes (e2e)', () => {
       method: 'get',
       path: '/organizations/current/usage',
       required: 'organization.read',
-      stub: (f) =>
+      stub: (f) => {
+        // The usage page also asks ingestion for the storage figure.
+        f.stubs.document.getStorageUsage.mockReturnValue(
+          of({ usedBytes: 0, limitBytes: 1024, documentCount: 0 }),
+        );
         f.stubs.organization.getOrganizationUsage.mockReturnValue(
           of({
             seats: { available: true, used: 1, limit: 10 },
@@ -202,7 +206,8 @@ describe('PermissionGuard on real routes (e2e)', () => {
             aiModelTier: AiModelTier.AI_MODEL_TIER_FAST,
             planName: 'Free',
           }),
-        ),
+        );
+      },
     },
     {
       name: 'GET /permissions',
@@ -235,8 +240,12 @@ describe('PermissionGuard on real routes (e2e)', () => {
         permissionCodes: [route.required],
       })[route.method](`${API}${route.path}`);
 
-      if (res.status === 403)
-        refused.push(`${route.name}: 403 despite holding ${route.required}`);
+      // Admitted means served, not merely "not 403": a route whose call
+      // failed behind the guard answers 500 and would pass a 403 check.
+      if (res.status >= 300)
+        refused.push(
+          `${route.name}: ${res.status} despite holding ${route.required}`,
+        );
     }
 
     expect(refused).toEqual([]);
@@ -271,8 +280,8 @@ describe('PermissionGuard on real routes (e2e)', () => {
         permissionCodes: [],
       })[route.method](`${API}${route.path}`);
 
-      if (res.status === 403)
-        refused.push(`${route.name}: 403 for a Super Admin`);
+      if (res.status >= 300)
+        refused.push(`${route.name}: ${res.status} for a Super Admin`);
     }
 
     expect(refused).toEqual([]);

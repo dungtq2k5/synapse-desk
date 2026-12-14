@@ -34,6 +34,8 @@ const config: Config = {
   // Real Postgres round trips, plus a per-file seed that creates the whole
   // permission catalog. The 5s jest default trips on the seed alone.
   testTimeout: 30_000,
+  // Starts each run on an empty e2e broker (`nats-test`).
+  globalSetup: '<rootDir>/../../jest.e2e-global-setup.ts',
 };
 
 export default config;

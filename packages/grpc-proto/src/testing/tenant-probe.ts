@@ -26,6 +26,7 @@ import { isObservable, lastValueFrom, toArray } from 'rxjs';
 import * as protobuf from 'protobufjs';
 import { PROTO_ROOT } from '../constants';
 import { packRequestContext } from '../metadata';
+import { NOT_IN_WORKSPACE } from '../auth-reference';
 
 export type ProtoPackage = 'auth' | 'ticket' | 'ingestion' | 'notification';
 
@@ -314,6 +315,22 @@ export function namedIdentifiers(
   );
 }
 
+/**
+ * `assertResolves`' refusal for an id the tenant doesn't hold
+ * (`notInWorkspace`): INVALID_ARGUMENT, but the answer of a tenant check, not
+ * a malformed request. Only when A's id got exactly what a missing id got (the
+ * same code and the same sentence with the id masked), which is the property
+ * the probe exists for: nothing tells "another tenant's" from "nobody's".
+ */
+export function isTenantRefusal(onA: Outcome, sameAsMissing: boolean): boolean {
+  return (
+    sameAsMissing &&
+    onA.kind === 'rejected' &&
+    onA.code === status.INVALID_ARGUMENT &&
+    NOT_IN_WORKSPACE.test(onA.details ?? '')
+  );
+}
+
 /** gRPC codes that mean the request never reached a tenant check. */
 const MALFORMED = new Map([
   [3, 'INVALID_ARGUMENT'],
@@ -360,14 +377,18 @@ export async function probeCall(options: {
   const onA = await settle(() => call(request));
   const after = await quietSnapshot(prisma);
 
+  const sameAsMissing = normalized(onA) === normalized(onMissing);
+
   return {
-    sameAsMissing: normalized(onA) === normalized(onMissing),
+    sameAsMissing,
     namesA: namedIdentifiers(onA, identifiers, request),
     changedA: tenantChanges(before, after, local, foreign),
     malformed:
       onA.kind === 'error'
         ? onA.details
-        : onA.kind === 'rejected' && MALFORMED.has(onA.code ?? -1)
+        : onA.kind === 'rejected' &&
+            MALFORMED.has(onA.code ?? -1) &&
+            !isTenantRefusal(onA, sameAsMissing)
           ? `${MALFORMED.get(onA.code ?? -1)}: ${onA.details}`
           : null,
     onA: normalized(onA),

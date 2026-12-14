@@ -152,10 +152,11 @@ async function resetRedis(): Promise<void> {
 function resetNats(): void {
   // The script already exists, written for known-gap #14's third sighting: a
   // durable left by a real service run that no suite could clear. Calling it is
-  // the whole integration.
+  // the whole integration. The DEV broker on purpose: this harness drives the
+  // real stack on its real ports; the service e2e suites have their own.
   execFileSync(
     'node', // NOSONAR
-    ['scripts/reset-jetstream.mjs'],
+    ['scripts/reset-jetstream.mjs', '--broker=dev'],
     {
       cwd: REPO_ROOT,
       stdio: 'pipe',

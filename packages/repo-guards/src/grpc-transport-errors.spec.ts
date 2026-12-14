@@ -35,10 +35,16 @@ describe('transport-class gRPC errors are marked or named', () => {
       'a service-to-service check the user cannot act on',
     'packages/grpc-proto/src/auth-reference.ts|Could not verify the request against the identity service':
       'names an internal service',
+    'packages/grpc-proto/src/auth-reference.ts|Could not resolve the tenants’ time zones':
+      'a service-to-service lookup the user cannot act on',
+    'services/ingestion-service/src/modules/auth-client/auth-reference.service.ts|Could not resolve the tenants’ billing cycles':
+      'a job’s service-to-service lookup; no user waits on it',
     'services/storage-service/src/modules/storage/storage.service.ts|The source could not be stored':
       'storage-service is never the gateway’s direct peer',
     'services/ticket-service/src/modules/storage-client/storage-reference.service.ts|Ingest did not finish within':
       'exposes an internal deadline',
+    'services/ingestion-service/src/modules/ai-ledger/ai-ledger-grpc.controller.ts|The ledger could not record generation':
+      'answered to rag-service, which retries it; no user waits on it',
   };
 
   const TRANSPORT_CODE =

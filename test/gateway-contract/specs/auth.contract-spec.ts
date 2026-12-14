@@ -270,6 +270,13 @@ describe('authentication', () => {
       expect(
         Object.keys((response.body as { data: object }).data).sort(),
       ).toEqual(['email', 'requiresEmailVerification']);
+      // What auth-service is asked to create: the three fields, as sent.
+      const [call] = peers.auth.calls('AuthService/Register');
+      expect(call.request).toMatchObject({
+        email: 'ada@example.com',
+        password: 'Str0ng!Passw0rd',
+        fullName: 'Ada Lovelace',
+      });
     },
   );
 

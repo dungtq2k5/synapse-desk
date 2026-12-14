@@ -57,6 +57,7 @@ describe('job staleness', () => {
     );
 
     expect(verdicts[0].reason).toBe('never-ran');
+    expect(verdicts[0].consecutiveFailures).toBe(9);
   });
 
   it('4. **one missed tick does NOT alert; two do**', () => {
@@ -152,4 +153,41 @@ describe('job staleness', () => {
 
     expect(verdicts[0].reason).toBe('never-ran');
   });
+});
+
+describe('job staleness, per schedule', () => {
+  const NOW = new Date('2026-08-07T12:00:00.000Z');
+  const MINUTE = 60 * 1000;
+  const HOUR = 60 * MINUTE;
+  const DAY = 24 * HOUR;
+
+  const verdictAt = (
+    name: (typeof SCHEDULED_JOBS)[keyof typeof SCHEDULED_JOBS],
+    age: number,
+  ) =>
+    checkStaleness(
+      [name],
+      [
+        {
+          jobName: name,
+          lastSucceededAt: new Date(NOW.getTime() - age),
+          consecutiveFailures: 0,
+        },
+      ],
+      NOW,
+    );
+
+  it.each([
+    [SCHEDULED_JOBS.INGESTION_RECONCILE, 20 * MINUTE],
+    [SCHEDULED_JOBS.LEDGER_HOURLY, 2 * HOUR],
+    [SCHEDULED_JOBS.ANALYTICS_DAILY, 2 * DAY],
+    [SCHEDULED_JOBS.AUTH_DAILY, 2 * DAY],
+    [SCHEDULED_JOBS.WEBHOOK_RETENTION, 2 * DAY],
+  ])(
+    '%s is healthy at exactly twice its interval and stale a moment later',
+    (name, twice) => {
+      expect(verdictAt(name, twice)).toEqual([]);
+      expect(verdictAt(name, twice + 1)[0]?.reason).toBe('stale');
+    },
+  );
 });

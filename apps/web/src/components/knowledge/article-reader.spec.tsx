@@ -176,7 +176,7 @@ describe('the article reader', () => {
   it('offers to try again when it fails to load', async () => {
     let failing = true;
     const { user } = show(() =>
-      failing ? fail(500, 'Internal server error') : page(1),
+      failing ? fail(500, 'Internal server error!') : page(1),
     );
 
     expect(

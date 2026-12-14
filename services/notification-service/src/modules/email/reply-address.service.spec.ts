@@ -2,7 +2,11 @@ import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
 import { GRPC_DEADLINE_MS } from '@synapsedesk/grpc-proto';
-import { NEVER } from 'rxjs';
+import { NEVER, of } from 'rxjs';
+import {
+  buildInboundAddress,
+  buildTicketReplyToken,
+} from '@synapsedesk/nest-common';
 import { ReplyAddressService } from './reply-address.service';
 
 describe('ReplyAddressService', () => {
@@ -29,5 +33,47 @@ describe('ReplyAddressService', () => {
 
     await expect(address).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('org-1'));
+  });
+
+  describe('an answer from auth', () => {
+    const config = {
+      getOrThrow: (key: string) =>
+        ({
+          INBOUND_EMAIL_SECRET: 's3cret',
+          INBOUND_EMAIL_DOMAIN: 'in.example.test',
+        })[key],
+    } as unknown as ConfigService;
+    const service = (inboundToken: string) => {
+      const getInboundToken = jest.fn(() => of({ inboundToken }));
+      return {
+        getInboundToken,
+        reply: new ReplyAddressService(
+          { getService: () => ({ getInboundToken }) } as unknown as ClientGrpc,
+          config,
+        ),
+      };
+    };
+
+    it('**builds the ticket’s reply address from the tenant’s token**, asking for its tenant', async () => {
+      const { reply, getInboundToken } = service('acme7');
+
+      await expect(reply.forTicket('o1', 42)).resolves.toBe(
+        buildInboundAddress(
+          'in.example.test',
+          'acme7',
+          buildTicketReplyToken('o1', 42, 's3cret'),
+        ),
+      );
+      expect(getInboundToken).toHaveBeenCalledWith(
+        { organizationId: 'o1' },
+        expect.anything(),
+      );
+    });
+
+    it('**offers no address to a tenant without inbound email**', async () => {
+      await expect(
+        service('').reply.forTicket('o1', 42),
+      ).resolves.toBeUndefined();
+    });
   });
 });

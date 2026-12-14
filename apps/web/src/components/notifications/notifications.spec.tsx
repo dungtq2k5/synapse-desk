@@ -438,6 +438,113 @@ describe('all notifications', () => {
     expect(MAX_SELECTION).toBe(50);
   });
 
+  describe('Load more', () => {
+    const regions = () => {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<div id="announcer-polite"></div><div id="announcer-assertive"></div>',
+      );
+      return {
+        polite: () => document.getElementById('announcer-polite')!,
+        assertive: () => document.getElementById('announcer-assertive')!,
+      };
+    };
+    afterEach(() => {
+      document.getElementById('announcer-polite')?.remove();
+      document.getElementById('announcer-assertive')?.remove();
+    });
+
+    it('announces how many more it loaded', async () => {
+      const said = regions();
+      const { user } = show(<NotificationFeed />, {
+        'GET /api/v1/notifications/unread-count': ok({ count: 0 }),
+        'GET /api/v1/notifications': (_, url) =>
+          url.includes('cursor=c2')
+            ? page(
+                [
+                  notification({ id: 'n3', title: 'Third' }),
+                  notification({ id: 'n4', title: 'Fourth' }),
+                ],
+                null,
+              )
+            : page([notification()], 'c2'),
+      });
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Load more' }),
+      );
+
+      await waitFor(() =>
+        expect(said.polite()).toHaveTextContent('2 more loaded'),
+      );
+    });
+
+    it('**a cursor the feed refuses (400) reloads from the top and replaces the list**, without duplicates', async () => {
+      const said = regions();
+      let firstPages = 0;
+      const { calls, user } = show(<NotificationFeed />, {
+        'GET /api/v1/notifications/unread-count': ok({ count: 0 }),
+        'GET /api/v1/notifications': (_, url) => {
+          if (url.includes('cursor=')) {
+            return fail(400, 'The cursor is not one this feed issued!');
+          }
+          firstPages += 1;
+          return firstPages === 1
+            ? page(
+                [notification({ id: 'n1', title: 'Older first page' })],
+                'c2',
+              )
+            : page(
+                [notification({ id: 'n9', title: 'Fresh first page' })],
+                'c9',
+              );
+        },
+      });
+
+      await screen.findByText('Older first page');
+      await user.click(screen.getByRole('button', { name: 'Load more' }));
+
+      expect(await screen.findByText('Fresh first page')).toBeInTheDocument();
+      expect(screen.queryByText('Older first page')).toBeNull();
+      expect(screen.getAllByText('Fresh first page')).toHaveLength(1);
+      await waitFor(() =>
+        expect(said.polite()).toHaveTextContent(
+          'The list was out of date, so it was reloaded from the top',
+        ),
+      );
+      expect(said.polite()).not.toHaveTextContent('more loaded');
+      expect(screen.queryByText('Couldn’t load more notifications')).toBeNull();
+      expect(calls.filter(({ url }) => url.includes('cursor='))).toHaveLength(
+        1,
+      );
+    });
+
+    it('**any other failure says so, and never “more loaded”**; the list stays', async () => {
+      const said = regions();
+      const { user } = show(<NotificationFeed />, {
+        'GET /api/v1/notifications/unread-count': ok({ count: 0 }),
+        'GET /api/v1/notifications': (_, url) =>
+          url.includes('cursor=c2')
+            ? fail(503, 'Service unavailable!')
+            : page([notification({ id: 'n1', title: 'Kept' })], 'c2'),
+      });
+
+      await screen.findByText('Kept');
+      await user.click(screen.getByRole('button', { name: 'Load more' }));
+
+      expect(
+        await screen.findByText('Couldn’t load more notifications'),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(said.assertive()).toHaveTextContent(
+          'Couldn’t load more notifications. Try again in a moment.',
+        ),
+      );
+      expect(said.polite()).not.toHaveTextContent('more loaded');
+      expect(screen.getByText('Kept')).toBeInTheDocument();
+    });
+  });
+
   it('at the cap, the toolbar says so and the rest can’t be selected', async () => {
     const many = Array.from({ length: MAX_SELECTION + 1 }, (_, n) =>
       notification({ id: `n${n}`, title: `Notification ${n}` }),

@@ -18,9 +18,9 @@ Four forms, each through the code `Chat` runs:
 Not in CI: it calls real models.
 
     .venv/bin/python eval/followup_eval.py --provider gemini --form baseline \\
-        --out /tmp/followups-baseline.json
+        --out eval/results/followups-baseline.json
     .venv/bin/python eval/followup_eval.py --provider gemini --form choice \\
-        --threshold 0.26 --out /tmp/followups-choice.json
+        --threshold 0.26 --out eval/results/followups-choice.json
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ SET_PATH = EVAL_DIR / "followup_set.yaml"
 
 sys.path.insert(0, str(SERVICE_ROOT))
 
-load_dotenv(SERVICE_ROOT / ".env")
+from eval.paths import inside_working_directory  # noqa: E402
 
 
 def load_set(path: Path = SET_PATH) -> list[dict]:
@@ -100,17 +100,12 @@ class NullLedger:
     def __init__(self) -> None:
         self.cost_micros = 0
 
-    def record(self, entry) -> asyncio.Future:
+    async def record(self, entry, cycle_start=None, /) -> None:
         from rag_service.pricing import estimate_cost_micros
 
         self.cost_micros += estimate_cost_micros(
             entry.model_name, entry.prompt_tokens, entry.completion_tokens
         )
-
-        async def _recorded() -> str:  # NOSONAR
-            return str(uuid.uuid4())
-
-        return asyncio.ensure_future(_recorded())
 
 
 async def main() -> int:
@@ -125,7 +120,7 @@ async def main() -> int:
         help="The decision forms' injection threshold.",
     )
     parser.add_argument("--ollama-url", default=os.environ.get("OLLAMA_BASE_URL", ""))
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out", type=inside_working_directory, required=True)
     args = parser.parse_args()
 
     if args.form != "baseline" and args.threshold is None:
@@ -134,6 +129,7 @@ async def main() -> int:
         print("GEMINI_API_KEY is not set: this script calls the real model.")
         return 2
 
+    from rag_service.assembly import select_providers
     from rag_service.config import load_config
     from rag_service.generation.boundary import new_nonce
     from rag_service.preprocess.decision import (
@@ -144,7 +140,6 @@ async def main() -> int:
     from rag_service.preprocess.greeting import Intent
     from rag_service.preprocess.pipeline import PreprocessPipeline, Turn
     from rag_service.retrieval.service import BudgetState
-    from rag_service.server import select_providers
     from rag_service.settings import AiProviders, resolve_ai_settings
 
     config = replace(
@@ -224,6 +219,7 @@ async def main() -> int:
             f"{c['pleasantries_as_factual']}/{c['pleasantries']}, refused {c['refused']}"
         )
     print(f"cost {ledger.cost_micros} micros")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
         json.dumps(
             {
@@ -241,4 +237,7 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
+    # Only as a command: a test importing this module must not pick up the
+    # developer's real keys.
+    load_dotenv(SERVICE_ROOT / ".env")
     sys.exit(asyncio.run(main()))

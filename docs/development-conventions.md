@@ -136,7 +136,7 @@ findOne(@CurrentUser('organizationId') orgId: string | null) { … }
 - `organizationId === null` means **platform Super Admin** (`is_super_admin = true`), kept in lockstep by a DB CHECK constraint. It does *not* mean "no tenant".
 - Every query touching a tenant-scoped table is filtered by the caller's `organizationId`. The scoped client does this; don't write the filter by hand.
 - **A Super Admin reaches tenant data only through the platform API.** `scoped(context)` refuses one (`FAILED_PRECONDITION`, "use the platform API", a 400 at the gateway); `/platform/*` handlers read through `unscoped('platform')` after `requireSuperAdmin`, and a Super Admin's own account through `unscoped('own account')`.
-- Cross-tenant reads via a resource id **MUST** go through `RequestContextService.validateOrganizationScoping()`.
+- **A read or write by a resource id is answered by the service that owns the row, through its scoped client,** so another tenant's id is "not found", never a different answer. The gateway does not compare a caller's tenant with a resource's by hand; each service's `tenant-probe.e2e-spec.ts` holds the property per RPC, and its `scoped-client.e2e-spec.ts` holds each tenant rule on its own.
 - The gateway **MUST NOT** accept `organizationId` as client input. Sole exception: `/platform/*`, where the tenant is an explicit path segment and `SUPER` is required.
 - **Query tenant data through `prisma.scoped(context)`**, never the bare client ([ADR 0053](./decisions/0053-every-query-on-tenant-data-goes-through-a-tenant-scoped-client.md)). It adds the tenant to every read and bulk write and checks every create. A new model needs a `TenantRule`, or the build fails.
 - **`prisma.unscoped(reason)` is for what crosses tenants by nature,** with a reason from `UNSCOPED_REASONS`, in a file the guard lists. Raw SQL on a tenant table binds the organization id as a parameter, also in a listed file.
@@ -477,7 +477,7 @@ Mask instead: `maskEmail()` (`a***e@acme.com`), `maskPhoneNumber()` (`+44******0
 
 `NODE_ENV === 'production'` **MUST** gate:
 
-- `AllHttpExceptionFilter` → `'Internal server error'` instead of the real message.
+- `AllHttpExceptionFilter` → `'Internal server error!'` instead of the real message.
 - `PermissionGuard` → generic 403 instead of `Requires one of: …`.
 - `LoggingInterceptor` → no per-request line. **Errors are always logged.**
 
@@ -725,7 +725,7 @@ const module: TestingModule = await Test.createTestingModule({
 
 ### 13.3 E2E (auth-service) — real Postgres, reset between tests
 
-**Point at a dedicated test database, never the dev one.** `services/auth-service/.env.test` sets `DATABASE_URL` to a separate database. A suite that can reach the developer's own data is one typo away from truncating it.
+**Point at a dedicated test database, never the dev one.** `services/auth-service/.env.test` sets `DATABASE_URL` to a separate database. A suite that can reach the developer's own data is one typo away from truncating it. The same holds for the broker: every `.env.test` sets `NATS_URL` to `nats-test` (port 24222), the e2e suites' own throwaway broker, which each run clears first; a suite on the dev broker consumes the dev stack's messages and deletes its durables.
 
 ```ts
 export async function bootstrapE2eTest(): Promise<E2eFixture> {
@@ -773,7 +773,7 @@ Rules that hold for both:
 1. **Run it in `beforeEach`, not `afterEach`** — a failure's data survives for inspection instead of being erased by the next passing test.
 2. **`RESTART IDENTITY`** where you truncate — irrelevant to `gen_random_uuid()` keys, but stops silent id drift the moment any table gets a sequence.
 3. **Rows that are not tenant data still leak between tests.** `job_runs` carries `consecutive_failures` forward; `billing_events` survives an org delete via `ON DELETE SetNull` and re-collides on event id. Clear both explicitly.
-4. **Never point a suite at the dev database.** `.env.test` sets a separate `DATABASE_URL`.
+4. **Never point a suite at the dev database or the dev broker.** `.env.test` sets a separate `DATABASE_URL` and `NATS_URL`.
 
 **Every domain gets a factory, not inline object literals** — one file per entity, `test/factories/<entity>.factory.ts`:
 
@@ -934,6 +934,19 @@ Two rules follow, and they are cheap:
 Applies to documentation as much as to tests: `docs/reference/flows/` carries the same two rules in its own conventions list, scoped to flow documents.
 
 ---
+
+### 13.10 Mutation testing — do the rows notice a changed line
+
+`npm run mutation:<package>` (StrykerJS, `stryker.config.mjs`) runs one package's own Jest suite against every small edit of its source and lists the edits no row noticed. It covers `contracts`, `client-logic`, `core` and `nest-common`; the weekly `mutation.yml` workflow runs each in full and fails one under its floor.
+
+1. **Read a survivor before writing a row for it.** It is one of: a weak or missing test; an equivalent edit nothing can observe; noise (a log sentence, UI copy, unit arithmetic); dead code; a real bug; or code another suite asserts. Only the first gets a row here. Dead code is deleted, and a bug is fixed in its own commit with a row that fails without the fix.
+2. **A row asserts behavior a caller can see.** Never write a row whose only purpose is to restate a constant so a mutant dies; leave it a survivor.
+3. **If writing the row shows the code is wrong at that edge, stop.** Do not assert the wrong behavior to raise the score.
+4. **What is left out of `mutate` carries its reason in the config**, and for code only a service e2e exercises, the name of that suite, checked by flipping a condition by hand and watching the suite fail. No `Stryker disable` comments in source.
+5. **A floor sits just under the last measured score and only goes up.**
+6. **It is a heavy run**: nothing else running, and available memory checked first. Use `--force` after spec files are added or moved, and clear `reports/mutation/<package>/incremental.json` when `mutate` changes; the incremental result is wrong in both cases.
+
+Mutation testing does not replace sabotage. Guards, e2e rows and screen baselines are still proven by breaking the thing they protect by hand and restoring it by hash.
 
 ## 14. Definition of Done (pre-PR checklist)
 

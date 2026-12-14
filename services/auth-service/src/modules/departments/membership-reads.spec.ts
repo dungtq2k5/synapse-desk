@@ -33,7 +33,9 @@ describe('department membership reads filter on deletedAt', () => {
           if (entry.name !== 'generated') walk(path);
         } else if (
           entry.name.endsWith('.ts') &&
-          !entry.name.includes('.spec.')
+          !entry.name.includes('.spec.') &&
+          // The relation map names fields; it reads nothing.
+          !entry.name.endsWith('.generated.ts')
         ) {
           out.push({
             file: relative(SRC, path),

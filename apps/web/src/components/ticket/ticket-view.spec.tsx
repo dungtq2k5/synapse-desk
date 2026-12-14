@@ -828,6 +828,124 @@ describe('the ticket page', () => {
       ).toBeInTheDocument();
     });
 
+    describe('the footer under each answer, in the state that shows it', () => {
+      const ai = (answerStatus: 'DOC_MISSING' | 'REFUSED') =>
+        messageOf({
+          isAiGenerated: true,
+          senderId: null,
+          sender: null,
+          content: 'No.',
+          answerStatus,
+        });
+
+      it.each([
+        ['DOC_MISSING', 'No answer in the documents.'],
+        ['REFUSED', 'Not answered: refused as written.'],
+      ] as const)(
+        'an agent reading a %s answer sees “%s”',
+        async (status, footer) => {
+          setup({ viewer: ANA, agent: true, messages: [ai(status)] });
+          await loaded();
+          const log = await screen.findByRole('log');
+          expect(await within(log).findByText(footer)).toBeInTheDocument();
+        },
+      );
+
+      it('a requester whose ticket is with the team reads a refusal as such', async () => {
+        setup({
+          ticket: ticketOf({ status: 'ESCALATED' }),
+          messages: [ai('REFUSED')],
+        });
+        await loaded();
+        const log = await screen.findByRole('log');
+        expect(
+          await within(log).findByText(
+            'You can rephrase your message. The support team will reply here too.',
+          ),
+        ).toBeInTheDocument();
+      });
+
+      /** The viewer sends a reply and its answer starts streaming. */
+      const streaming = async (over: Setup = {}) => {
+        const started = setup(over);
+        started.socket.acks[CLIENT_EVENTS.messageSend] = () =>
+          frame({ messageId: 'm-new', streamId: 's1', skippedAttachments: [] });
+        started.socket.acks[CLIENT_EVENTS.aiStreamCancel] = () =>
+          frame({ canceled: true });
+        await loaded();
+        await started.user.type(screen.getByRole('textbox'), 'Hello?');
+        await started.user.click(
+          screen.getByRole('button', {
+            name: over.agent ? 'Send reply' : 'Send',
+          }),
+        );
+        await screen.findByText('Writing an answer…');
+        return started;
+      };
+      const breakOff = (socket: ReturnType<typeof lastSocket>) =>
+        act(() =>
+          socket.receive(
+            REALTIME_EVENTS.aiStreamError,
+            frame({ streamId: 's1', ticketId: 't1' }),
+          ),
+        );
+
+      it('an agent who raised the ticket and stopped its answer reads “Stopped by the requester.”', async () => {
+        const { user } = await streaming({ agent: true });
+        await user.click(
+          within(screen.getByRole('log')).getByRole('button', { name: 'Stop' }),
+        );
+        expect(
+          await screen.findByText('Stopped by the requester.'),
+        ).toBeInTheDocument();
+      });
+
+      it('an agent who raised the ticket reads a broken-off answer as that sentence alone', async () => {
+        const { socket } = await streaming({ agent: true });
+        breakOff(socket);
+        // The whole footer, so the requester's longer sentence cannot pass.
+        expect(
+          screen.getByText('The answer stopped before it finished.', {
+            exact: true,
+          }),
+        ).toBeInTheDocument();
+      });
+
+      it.each([
+        ['stopped', 'Answer stopped. The support team will reply here.'],
+        [
+          'broken off',
+          'The answer stopped before it finished. The support team will reply here.',
+        ],
+      ] as const)(
+        'once a requester hands it to a person, an answer %s reads “%s”',
+        async (how, footer) => {
+          const escalated = ticketOf({ status: 'ESCALATED' });
+          const { socket, state, user } = await streaming({
+            routes: {
+              'POST /api/v1/tickets/t1/escalate': () => {
+                state.ticket = ok(escalated);
+                return ok(escalated);
+              },
+            },
+          });
+          if (how === 'stopped') {
+            await user.click(
+              within(screen.getByRole('log')).getByRole('button', {
+                name: 'Stop',
+              }),
+            );
+          } else {
+            breakOff(socket);
+          }
+          await user.click(
+            await screen.findByRole('button', { name: 'Ask a person' }),
+          );
+          expect(await screen.findByText(footer)).toBeInTheDocument();
+        },
+      );
+    });
+
     it('marks a reply that didn’t go, and sends it again on Retry', async () => {
       let attempts = 0;
       const { user } = setup({

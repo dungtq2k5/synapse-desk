@@ -82,3 +82,41 @@ describe('listNullInNullableEnums', () => {
     });
   });
 });
+
+describe('canonicalizeEnums, in the corners of a document', () => {
+  it('sorts an enum inside a list of schemas, such as oneOf', () => {
+    const document = { oneOf: [{ enum: ['b', 'a'] }, { enum: [2, 1] }] };
+
+    expect(canonicalizeEnums(document)).toEqual({
+      oneOf: [{ enum: ['a', 'b'] }, { enum: [1, 2] }],
+    });
+  });
+
+  it('passes over null values, and keeps every other list in its order', () => {
+    const document = {
+      example: null,
+      required: ['zeta', 'alpha'],
+      properties: { kind: { enum: ['b', 'a'] } },
+    };
+
+    expect(canonicalizeEnums(document)).toEqual({
+      example: null,
+      required: ['zeta', 'alpha'],
+      properties: { kind: { enum: ['a', 'b'] } },
+    });
+  });
+
+  it('orders an enum of every primitive type by type name, then value', () => {
+    expect(canonicalizeEnums({ enum: ['a', 1, null, true, false] })).toEqual({
+      enum: [false, true, null, 1, 'a'],
+    });
+  });
+});
+
+describe('listNullInNullableEnums, inside lists', () => {
+  it('adds null to a nullable enum inside a list of schemas', () => {
+    expect(
+      listNullInNullableEnums({ anyOf: [{ nullable: true, enum: ['A'] }] }),
+    ).toEqual({ anyOf: [{ nullable: true, enum: ['A', null] }] });
+  });
+});

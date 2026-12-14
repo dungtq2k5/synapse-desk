@@ -3,8 +3,8 @@
  * or through the bare one on purpose, in a file this registry names.
  *
  * Scans each Prisma service's `src/` from the code toward the registry, so a
- * new file that reaches the bare client, a new raw query or a new nested write
- * fails here naming the file:
+ * new file that reaches the bare client or a new raw query fails here naming
+ * the file:
  *
  * - **direct use**: `prisma.<anything>` other than `scoped(…)` and
  *   `unscoped(…)`, in a service that has moved to the scoped client
@@ -13,20 +13,12 @@
  * - **raw SQL** (`$queryRaw`, `$executeRaw`, their `Unsafe` forms) outside the
  *   files listed for that service: the tenant extension can't see it, so each
  *   one is a reviewed decision;
- * - **a nested `connect` / `connectOrCreate` / `set`** on a relation whose
- *   target is tenant-owned (read from the schema), outside the functions
- *   listed: the extension scopes the top-level query only, so these functions
- *   check the ids they attach.
+ * - nested writes are the extension's own: nest-common's tenant client walks
+ *   them and scopes each to its target's tenant.
  */
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { stripComments } from '@synapsedesk/testing/strip-comments';
-import {
-  readListed,
-  repoFiles,
-  REPO_ROOT,
-} from '@synapsedesk/testing/repo-files';
+import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
 
 type Service = 'auth' | 'ticket' | 'ingestion' | 'notification';
 
@@ -109,6 +101,8 @@ const RAW_SQL: Record<Service, readonly string[]> = {
   auth: [
     'prisma/database.seeder.ts',
     'finance/finance.service.ts',
+    // A tenant's roles ordered by its own holders, which Prisma can't express.
+    'roles/roles.service.ts',
     // The address's advisory lock, which Prisma has no call for. Outside
     // `src/modules/`, so named by its full path.
     'services/auth-service/src/common/utils/account-cap.ts',
@@ -135,25 +129,6 @@ const RAW_SQL: Record<Service, readonly string[]> = {
   ],
 };
 
-/**
- * Per service: `file#function` allowed a nested write on a tenant relation.
- * Each checks the ids it attaches against the tenant (or attaches only system
- * roles, which every tenant shares).
- */
-const NESTED_WRITES: Record<Service, readonly string[]> = {
-  auth: [
-    'roles/roles.service.ts#setUserRoles',
-    'roles/roles.service.ts#grantRoles',
-    'roles/roles.service.ts#releaseUserRoles',
-    'auth/auth.service.ts#createUserInResolvedTenant',
-    'auth/auth.service.ts#createUserFromGoogle',
-    'users/users.service.ts#resolveInboundSender',
-  ],
-  ticket: [],
-  ingestion: [],
-  notification: [],
-};
-
 const SERVICES = Object.keys(RAW_SQL) as Service[];
 
 /** `src/modules/` relative paths, the registry's spelling. */
@@ -173,45 +148,6 @@ function sources(service: Service) {
     short: file.path.replace(MODULES(service), ''),
     code: stripComments(file.text),
   }));
-}
-
-/** The relation fields whose target model has an `organizationId`. */
-function tenantRelations(service: Service): Set<string> {
-  const schema = readFileSync(
-    join(REPO_ROOT, `services/${service}-service/prisma/schema.prisma`),
-    'utf8',
-  );
-  const models = [...schema.matchAll(/^model (\w+) \{([\s\S]*?)^\}/gmu)].map(
-    ([, name, body]) => ({ name, body }),
-  );
-  const owned = new Set(
-    models
-      .filter((model) => /^\s+organizationId\s/mu.test(model.body))
-      .map((model) => model.name),
-  );
-  const fields = new Set<string>();
-  for (const model of models) {
-    for (const [, field, type] of model.body.matchAll(
-      /^\s+(\w+)\s+(\w+)(?:\[\])?\??\s/gmu,
-    )) {
-      if (owned.has(type)) fields.add(field);
-    }
-  }
-
-  return fields;
-}
-
-/** The method or function a position in `code` sits in. */
-function enclosing(code: string, index: number): string {
-  const before = code.slice(0, index);
-  const heads = [
-    ...before.matchAll(
-      /^(?: {2}(?:(?:public|private|protected|static|async|readonly)\s+)*([a-zA-Z_]\w*)\s*(?:<[^>\n]*>)?\(|(?:export\s+)?(?:async\s+)?function\s+(\w+))/gmu,
-    ),
-  ];
-  const last = heads.at(-1);
-
-  return last ? (last[1] ?? last[2]) : '(top level)';
 }
 
 describe.each(SERVICES)(
@@ -259,24 +195,7 @@ describe.each(SERVICES)(
       expect(found).toEqual([]);
     });
 
-    it('**a nested connect / set on a tenant relation** happens only in the functions listed', () => {
-      const relations = tenantRelations(service);
-      const found = files.flatMap((file) =>
-        [
-          ...file.code.matchAll(
-            /\b(\w+)\s*:\s*\{\s*(connect|connectOrCreate|set)\s*:/gu,
-          ),
-        ]
-          .filter((match) => relations.has(match[1]))
-          .map((match) => `${file.short}#${enclosing(file.code, match.index)}`)
-          .filter((site) => !NESTED_WRITES[service].includes(site)),
-      );
-
-      expect(found).toEqual([]);
-    });
-
     it('**every registry entry still points at something**, so the lists can only shrink honestly', () => {
-      const shorts = new Set(files.map((file) => file.short));
       const stale = [
         ...UNSCOPED[service].filter(
           (short) =>
@@ -290,9 +209,6 @@ describe.each(SERVICES)(
               (f) =>
                 f.short === short && /\$(?:queryRaw|executeRaw)/u.test(f.code),
             ),
-        ),
-        ...NESTED_WRITES[service].filter(
-          (site) => !shorts.has(site.split('#')[0]),
         ),
       ];
 

@@ -36,13 +36,19 @@ export type RollupWindow = {
  * so one tenant with a typo'd timezone would fail the rollup for every tenant
  * in the same run. Falling back costs that tenant correct bucketing for a day;
  * throwing costs everyone their numbers.
+ *
+ * **`Intl` is the check, less one form it reads differently.** Measured against
+ * Postgres's `AT TIME ZONE`, the two agree on IANA names in any case, links
+ * (`US/Pacific`), `GMT`, `EST`, `EST5EDT` and `Etc/GMT+7`. They disagree on a
+ * bare offset: `Intl` reads `+07:00` as UTC+7, Postgres as POSIX UTC-7, and
+ * Postgres refuses `+0700` outright. So a name starting with a sign falls back.
  */
 export function safeTimezone(timezone: string | null | undefined): string {
-  if (!timezone) return DEFAULT_ROLLUP_TIMEZONE;
+  if (!timezone || /^[+-]/.test(timezone)) return DEFAULT_ROLLUP_TIMEZONE;
 
   try {
     // Reading a moment in the zone is the check: `Intl` throws `RangeError` on
-    // an unknown zone and accepts exactly the set Postgres does.
+    // an unknown zone.
     zonedParts(0, timezone);
 
     return timezone;

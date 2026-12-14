@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { REVOKED_SESSION_KEY_PREFIX } from '@synapsedesk/contracts';
 import type { RedisService } from './redis.service';
 import { RevokedSessionsService } from './revoked-sessions.service';
@@ -40,5 +41,28 @@ describe('RevokedSessionsService', () => {
       build({ mget: mget as never }).revokedAmong(['a', 'b', 'c']),
     ).resolves.toEqual(new Set(['b']));
     expect(mget).toHaveBeenCalledTimes(1);
+  });
+
+  it('an empty sweep costs no call', async () => {
+    const mget = jest.fn();
+    await expect(build({ mget }).revokedAmong([])).resolves.toEqual(new Set());
+    expect(mget).not.toHaveBeenCalled();
+  });
+
+  it('says what it allowed when Redis is down', async () => {
+    const warned = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const down = () => Promise.reject(new Error('ECONNREFUSED'));
+    const revoked = build({ exists: down, mget: down });
+
+    await revoked.isRevoked('fam-1');
+    await revoked.revokedAmong(['fam-2']);
+
+    expect(warned.mock.calls.map(([message]) => message)).toEqual([
+      'Revoked-session check unavailable; allowing session fam-1: ECONNREFUSED!',
+      'Revoked-session sweep unavailable; keeping every socket: ECONNREFUSED!',
+    ]);
+    warned.mockRestore();
   });
 });

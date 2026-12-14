@@ -43,7 +43,9 @@ export function parseDay(value: string, field: string): Date {
 
   const parsed = new Date(`${value}T00:00:00.000Z`);
 
-  if (Number.isNaN(parsed.getTime())) {
+  // NaN for month 13; for 30 February, a Date of 2 March, which the
+  // round trip catches.
+  if (Number.isNaN(parsed.getTime()) || toIsoDay(parsed) !== value) {
     throw new RpcException({
       code: status.INVALID_ARGUMENT,
       message: `\`${field}\` is not a real date`,

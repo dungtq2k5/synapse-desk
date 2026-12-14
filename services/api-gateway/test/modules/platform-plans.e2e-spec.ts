@@ -306,15 +306,27 @@ describe('Platform plans (e2e)', () => {
       prices: [{ stripePriceId, interval: 'month' }],
     });
 
-    await superAdmin()
+    const refused = await superAdmin()
       .post(`${API}/platform/plans`)
-      .send(body('price_1Ox with a space'))
-      .expect(400);
+      .send(body('price_1Ox with a space'));
 
-    await superAdmin()
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe(
+      'prices.0.stripePriceId must be alphanumeric with _ or - separators!',
+    );
+    expect(fx.stubs.platform.createPlan).not.toHaveBeenCalled();
+
+    const accepted = await superAdmin()
       .post(`${API}/platform/plans`)
-      .send(body('price_1U8hblFSgux2NMTmm7aN5ZR6'))
-      .expect(201);
+      .send(body('price_1U8hblFSgux2NMTmm7aN5ZR6'));
+
+    expect(accepted.status).toBe(201);
+    const [sent] = fx.stubs.platform.createPlan.mock.calls[0];
+    expect(sent.prices).toEqual([
+      expect.objectContaining({
+        stripePriceId: 'price_1U8hblFSgux2NMTmm7aN5ZR6',
+      }),
+    ]);
   });
 
   describe('The composed projection', () => {

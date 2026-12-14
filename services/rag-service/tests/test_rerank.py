@@ -126,3 +126,46 @@ class TestApplyRerank:
 
         assert len(kept) == 1
         assert kept[0].content_text == LEAVE
+
+
+class _FixedRanker:
+    """Answers with fixed ids and scores, in its own order."""
+
+    def __init__(self, ranked: list[dict]) -> None:
+        self.ranked = ranked
+
+    def rerank(self, request):
+        return self.ranked
+
+
+def test_each_returned_chunk_carries_the_ranker_s_own_score():
+    reranker = FlashRankReranker()
+    reranker._ranker = _FixedRanker(
+        [{"id": 1, "score": 0.875}, {"id": 0, "score": 0.25}]
+    )
+
+    ranked = reranker.rerank("q", [chunk(1, CAFETERIA), chunk(2, LEAVE)])
+
+    assert [(c.chunk_id, c.score) for c in ranked] == [
+        ("chunk-2", 0.875),
+        ("chunk-1", 0.25),
+    ]
+
+
+def test_a_reranker_that_cannot_load_warns_and_keeps_the_fused_order(
+    monkeypatch, caplog
+):
+    reranker = FlashRankReranker()
+
+    def broken():
+        raise OSError("model file missing")
+
+    monkeypatch.setattr(reranker, "_load", broken)
+    candidates = [chunk(1, CAFETERIA), chunk(2, LEAVE)]
+
+    with caplog.at_level("WARNING", logger="rag_service.retrieval.rerank"):
+        assert reranker.rerank("q", candidates) == candidates
+
+    assert [r.getMessage() for r in caplog.records] == [
+        "Reranker unavailable; falling back to fused order: model file missing"
+    ]

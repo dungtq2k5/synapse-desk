@@ -9,6 +9,9 @@ import { buildTenant, TenantFixture } from '../factories';
 import { AiGenerationRollupJob } from '../../src/modules/analytics/ai-generation-rollup.job';
 import { ChunkUsageProjection } from '../../src/modules/scheduled/chunk-usage.projection';
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
+import { LedgerDailySequence } from '../../src/modules/scheduler/ledger-daily.sequence';
+import { throwError } from 'rxjs';
+import { listOrganizationTimezones as sharedTimezones } from '@synapsedesk/grpc-proto';
 
 /**
  * The AI rollup.
@@ -75,6 +78,39 @@ describe('The AI generation rollup (e2e)', () => {
       where: { day: at(`${day}T00:00:00.000Z`) },
       orderBy: { purpose: 'asc' },
     });
+
+  it('**with auth down, the nightly rollup step FAILS and writes no buckets**', async () => {
+    // The shared lookup over a client whose call fails, as an auth outage
+    // does: no empty map, so no tenant is bucketed in UTC and kept.
+    listOrganizationTimezones.mockImplementation((ids: string[]) =>
+      sharedTimezones(
+        {
+          listOrganizationTimezones: () =>
+            throwError(() =>
+              Object.assign(new Error('auth down'), { code: 14 }),
+            ),
+        } as never,
+        ids,
+      ),
+    );
+    await generation({ createdAt: new Date(Date.now() - 30 * 60 * 60 * 1000) });
+    // A backfilled deployment's cursor, so the only step failing is this one.
+    await fx.prisma.projectionCursor.create({
+      data: { name: 'chunk-usage-projection', until: new Date() },
+    });
+
+    const outcome = await fx.moduleRef
+      .get(LedgerDailySequence)
+      .run({ seedCursor: false });
+
+    expect(outcome.failed).toEqual(['ai-generation-rollup']);
+    await expect(fx.prisma.aiGenerationDailyStat.count()).resolves.toBe(0);
+    const step = await fx.prisma.jobRun.findUniqueOrThrow({
+      where: { jobName: 'ai-generation-rollup' },
+    });
+    expect(step.lastSucceededAt).toBeNull();
+    expect(step.consecutiveFailures).toBe(1);
+  });
 
   describe('idempotency and backfill', () => {
     it('1. Re-running the same day does not double the counters', async () => {

@@ -1177,6 +1177,20 @@ describe('Documents (e2e)', () => {
       expect(usage.limitBytes).toBe(DEFAULT_STORAGE_LIMIT);
       expect(usage.documentCount).toBe(2);
     });
+
+    it('**7a. counts only the caller’s workspace**, never another tenant’s files', async () => {
+      // The cross-tenant probe can't see this one: the answer ignores the
+      // request's id, so a leak would read the same for A's id and a missing
+      // one. Asserted here instead.
+      await createDocument(fx.prisma, tenant, { fileSizeBytes: BigInt(1000) });
+      const other = buildTenant();
+      await createDocument(fx.prisma, other, { fileSizeBytes: BigInt(5000) });
+
+      const usage = await documents.getStorageUsage(manager());
+
+      expect(usage.usedBytes).toBe(1000);
+      expect(usage.documentCount).toBe(1);
+    });
   });
 
   // --------------------------------------------------------- lifecycle

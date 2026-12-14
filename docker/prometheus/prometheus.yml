@@ -26,6 +26,7 @@ global:
 
 rule_files:
   - /etc/prometheus/job-alerts.yml
+  - /etc/prometheus/ai-spend-alerts.yml
 
 scrape_configs:
   - job_name: api-gateway

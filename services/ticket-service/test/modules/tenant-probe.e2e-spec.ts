@@ -17,6 +17,10 @@ import {
 } from '@synapsedesk/grpc-proto';
 import { pageRequest } from '@synapsedesk/grpc-proto/testing/page';
 import {
+  scopedAuth,
+  type Holdings,
+} from '@synapsedesk/grpc-proto/testing/scoped-auth';
+import {
   CLEAN,
   controllerCall,
   type IdTakingMethod,
@@ -29,6 +33,7 @@ import {
 } from '@synapsedesk/grpc-proto/testing/tenant-probe';
 import { memberContext, superAdminContext } from '@synapsedesk/testing/context';
 import { E2eFixture, bootstrapE2eTest } from '../utils/bootstrap';
+import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
 import {
   buildTenant,
   createAiMessage,
@@ -69,9 +74,29 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
 
   type A = Awaited<ReturnType<typeof seedA>>;
 
+  /**
+   * What each tenant holds, as auth-service knows it. auth-service isn't
+   * running here, and a call that dies on it answers the same for A's ids and
+   * missing ones, which the probe would read as clean without reaching the
+   * check; `scopedAuth` answers as auth scopes them instead.
+   */
+  const holdings: Holdings = new Map([
+    [
+      B.organizationId,
+      {
+        users: new Set([B.userId, B.agentId]),
+        departments: new Set([B.departmentId]),
+      },
+    ],
+  ]);
+
   /** Tenant A with one of everything this service stores. */
   async function seedA() {
     const tenant = buildTenant();
+    holdings.set(tenant.organizationId, {
+      users: new Set([tenant.userId, tenant.agentId]),
+      departments: new Set([tenant.departmentId]),
+    });
     const { ticket } = await createAssignedTicket(fx.prisma, tenant);
     const message = await createMessage(fx.prisma, ticket.id, {
       senderId: tenant.userId,
@@ -115,6 +140,8 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
         messageId: inboundMessageId,
       },
     });
+    // In flight, on the department, range and visibility B's CreateExport asks
+    // for: only the tenant and the requester tell the two apart.
     const exported = await fx.prisma.export.create({
       data: {
         organizationId: tenant.organizationId,
@@ -122,6 +149,8 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
         kind: ExportKind.TICKET,
         fromDay: new Date('2026-11-01'),
         toDay: new Date('2026-11-07'),
+        departmentId: tenant.departmentId,
+        unrestricted: true,
       },
     });
     await fx.prisma.ticketDailyStat.create({
@@ -388,6 +417,17 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
       MessageService: fx.moduleRef.get(MessagesGrpcController),
       TicketService: fx.moduleRef.get(TicketsGrpcController),
     };
+
+    const authReference = fx.moduleRef.get(AuthReferenceService);
+    const auth = scopedAuth(holdings);
+    Reflect.set(authReference, 'userService', auth.userService);
+    Reflect.set(authReference, 'departmentService', auth.departmentService);
+    // Time zones decide no tenancy; they only have to resolve.
+    jest
+      .spyOn(authReference, 'listOrganizationTimezones')
+      .mockImplementation((ids) =>
+        Promise.resolve(new Map(ids.map((id) => [id, 'UTC']))),
+      );
   });
 
   afterAll(async () => fx.close());

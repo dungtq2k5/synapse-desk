@@ -35,10 +35,13 @@ import { readFileSync } from 'node:fs';
 const EXPECTED = [
   {
     match: /cheap-tier call/i,
-    // Secrets are not exposed to pull requests from forks, so this skip is
-    // honest there and a failure anywhere the key exists.
-    legitimateWhen: () => !process.env.GEMINI_API_KEY,
-    absent: 'GEMINI_API_KEY',
+    // The live test runs only with a key AND the opt-in. Secrets are not
+    // exposed to pull requests from forks, and a run without RAG_LIVE_TESTS=1
+    // is offline on purpose, so the skip is honest there and a failure
+    // anywhere both are set.
+    legitimateWhen: () =>
+      !process.env.GEMINI_API_KEY || process.env.RAG_LIVE_TESTS !== '1',
+    absent: 'GEMINI_API_KEY with RAG_LIVE_TESTS=1',
   },
   {
     match: /pdftoppm|poppler/i,

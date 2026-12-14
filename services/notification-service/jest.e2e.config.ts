@@ -34,6 +34,8 @@ const config: Config = {
   // Real Postgres round trips. The 5s jest default is tight for a suite that
   // truncates and re-inserts between tests.
   testTimeout: 30_000,
+  // Starts each run on an empty e2e broker (`nats-test`).
+  globalSetup: '<rootDir>/../../jest.e2e-global-setup.ts',
 };
 
 export default config;

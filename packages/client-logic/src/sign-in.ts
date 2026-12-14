@@ -42,7 +42,7 @@ export function signInStep(
 }
 
 /** A plausible email address: what the field checks before sending. */
-export const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+export const EMAIL = /^[^\s@"]+@[^\s@."]+(?:\.[^\s@."]+)+$/;
 
 /**
  * The minutes a `Retry-After` of this many seconds reads as, at least 1.

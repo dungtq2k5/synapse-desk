@@ -15,15 +15,37 @@ export type AttachmentFile = { type: string; size: number; name: string };
 const ALLOWED: ReadonlySet<string> = new Set(ALLOWED_ATTACHMENT_MIME_TYPES);
 
 /**
+ * The longest a name's last `.part` can be, the dot included, and still count
+ * as its extension. Longer, or holding whitespace, it is part of the name:
+ * the dot in `Notes 2026.10.12 meeting about …` starts no extension.
+ */
+export const MAX_EXTENSION_LENGTH = 16;
+
+/**
+ * A file name's extension, lowercased and without its dot; empty when the name
+ * has none. A name with no dot has no extension, and neither does one whose
+ * only dot leads it (`.env`).
+ *
+ * @example fileExtension('Deck.PDF') // 'pdf'
+ * @example fileExtension('README') // ''
+ */
+export function fileExtension(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+/**
  * The name a file is stored under: a name over the limit keeps its extension
- * and loses the end of the rest.
+ * and loses the end of the rest, so it is never longer than the limit.
  *
  * @example storedName('report.pdf') // 'report.pdf'
  */
 export function storedName(name: string): string {
   if (name.length <= MAX_ATTACHMENT_FILE_NAME_LENGTH) return name;
   const dot = name.lastIndexOf('.');
-  const extension = dot > 0 ? name.slice(dot) : '';
+  const tail = dot > 0 ? name.slice(dot) : '';
+  const extension =
+    tail.length <= MAX_EXTENSION_LENGTH && !/\s/.test(tail) ? tail : '';
   return (
     name.slice(0, MAX_ATTACHMENT_FILE_NAME_LENGTH - extension.length) +
     extension

@@ -45,6 +45,20 @@ describe('Job staleness alerts', () => {
     }
   });
 
+  it('2b. **every per-job rule carries its job as a label**, so no two rules are alike', () => {
+    // Prometheus's lint (`npm run check:prometheus`, fatal in CI) refuses two
+    // rules with one name and one label set; the job is what tells them apart.
+    const rules = committed();
+    for (const job of Object.values(SCHEDULED_JOBS)) {
+      expect(rules).toContain(
+        `labels: { severity: warning, scheduled_job: ${job} }`,
+      );
+      expect(rules).toContain(
+        `labels: { severity: critical, scheduled_job: ${job} }`,
+      );
+    }
+  });
+
   it('3. **the BUILT lib the generator reads is in step with this source**', () => {
     // Guards the guard, and it is not hypothetical — it is how this suite came
     // to be red.

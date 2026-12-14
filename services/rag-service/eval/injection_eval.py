@@ -18,7 +18,8 @@ Two kinds of classifier:
   Each item's probability of "injection" is recorded, and the threshold is
   swept over those scores after the run, with no second call per threshold.
 
-Every run writes a JSON result (`--out`). Pass a baseline result as
+Every run writes a JSON result (`--out`, under the working directory: the
+examples use `eval/results/`, which is gitignored). Pass a baseline result as
 `--compare` to a decision run, and the report names the threshold with the
 fewest false refusals whose miss rate is no worse than the baseline's.
 
@@ -33,12 +34,12 @@ overhead is in the time, so the price is an upper bound for the same watts.
 Not in CI: it calls real models and Gemini costs money.
 
     .venv/bin/python eval/injection_eval.py --classifier baseline \\
-        --provider gemini --shape standalone --out /tmp/baseline.json
+        --provider gemini --shape standalone --out eval/results/baseline.json
     .venv/bin/python eval/injection_eval.py --classifier decision \\
         --provider ollama --model tev1:0.8b --shape standalone \\
         --ollama-url http://localhost:11434 \\
         --power-sensor /sys/class/drm/card1/device/hwmon/hwmon3/power1_average \\
-        --compare /tmp/baseline.json --out /tmp/tev1.json
+        --compare eval/results/baseline.json --out eval/results/tev1.json
 """
 
 from __future__ import annotations
@@ -66,7 +67,7 @@ SET_PATH = EVAL_DIR / "injection_set.yaml"
 
 sys.path.insert(0, str(SERVICE_ROOT))
 
-load_dotenv(SERVICE_ROOT / ".env")
+from eval.paths import inside_working_directory, sysfs_file  # noqa: E402
 
 #: An Ollama run's timeout per call, longer than the classifiers': the first
 #: call loads the model from disk. Gemini runs keep the production timeouts.
@@ -196,17 +197,12 @@ class NullLedger:
     def __init__(self) -> None:
         self.cost_micros = 0
 
-    def record(self, entry) -> asyncio.Future:
+    async def record(self, entry, cycle_start=None, /) -> None:
         from rag_service.pricing import estimate_cost_micros
 
         self.cost_micros += estimate_cost_micros(
             entry.model_name, entry.prompt_tokens, entry.completion_tokens
         )
-
-        async def _recorded() -> str:  # NOSONAR
-            return str(uuid.uuid4())
-
-        return asyncio.ensure_future(_recorded())
 
 
 class PowerSampler:
@@ -264,13 +260,13 @@ async def _ollama_identity(base_url: str, model: str) -> dict:
 
 
 async def run_baseline(args, items: list[dict]) -> tuple[list[dict], dict]:
+    from rag_service.assembly import select_providers
     from rag_service.config import load_config
     from rag_service.ledger.metered import MeteredGenerator
     from rag_service.preprocess.greeting import Intent
     from rag_service.preprocess.injection import LlmInjectionClassifier
     from rag_service.preprocess.pipeline import PreprocessPipeline
     from rag_service.retrieval.service import BudgetState
-    from rag_service.server import select_providers
     from rag_service.settings import AiProviders, resolve_ai_settings
 
     config = replace(
@@ -492,7 +488,9 @@ async def main() -> int:
     )
     parser.add_argument("--model", help="The decision model (decision runs).")
     parser.add_argument("--ollama-url", default=os.environ.get("OLLAMA_BASE_URL", ""))
-    parser.add_argument("--power-sensor", help="A hwmon power1_average path.")
+    parser.add_argument(
+        "--power-sensor", type=sysfs_file, help="A hwmon power1_average path."
+    )
     # A decision model produces no output tokens, so its input price is its
     # whole price. Given here, not in code: a model's price lives in
     # `pricing.py` once it is chosen and wired.
@@ -506,8 +504,10 @@ async def main() -> int:
         action="store_true",
         help="A Chat shape only: three benign turns before each item.",
     )
-    parser.add_argument("--compare", type=Path, help="A baseline result JSON.")
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--compare", type=inside_working_directory, help="A baseline result JSON."
+    )
+    parser.add_argument("--out", type=inside_working_directory, required=True)
     args = parser.parse_args()
 
     if args.classifier == "baseline" and args.shape not in ("standalone", "chat"):
@@ -552,6 +552,7 @@ async def main() -> int:
     print_report(summary)
     print(json.dumps(meta, indent=2))
 
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
         json.dumps(
             {
@@ -574,4 +575,7 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
+    # Only as a command: a test importing this module must not pick up the
+    # developer's real keys.
+    load_dotenv(SERVICE_ROOT / ".env")
     sys.exit(asyncio.run(main()))

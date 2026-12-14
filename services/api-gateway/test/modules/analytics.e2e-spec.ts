@@ -739,6 +739,18 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
       expect(fx.stubs.analytics.createExport).not.toHaveBeenCalled();
     });
 
+    it('25a. Rejects a day that does not exist, naming the field, before dialing the service', async () => {
+      // 30 February matches YYYY-MM-DD; read as a Date it is 2 March, so
+      // without the calendar check the export silently covers other days.
+      const res = await agent()
+        .post(`${API}/analytics/export`)
+        .send({ kind: 'TICKET_DAILY', from: '2026-02-30', to: TO });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('from must be a date (YYYY-MM-DD)!');
+      expect(fx.stubs.analytics.createExport).not.toHaveBeenCalled();
+    });
+
     it('26. Carries the URL and the ROLLUP RUN once ready', async () => {
       // The disputed-number guard reaching the client: two exports of "last
       // quarter" that disagree are explainable in ten seconds rather than

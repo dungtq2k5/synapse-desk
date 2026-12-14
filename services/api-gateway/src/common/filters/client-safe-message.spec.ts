@@ -143,7 +143,7 @@ describe('clientSafeError', () => {
     );
 
     expect(clientSafeError(bug, { isProduction: true, logger: quiet })).toEqual(
-      { statusCode: 500, message: 'Internal server error' },
+      { statusCode: 500, message: 'Internal server error!' },
     );
     expect(
       clientSafeError(bug, { isProduction: false, logger: quiet }).message,
@@ -156,6 +156,6 @@ describe('clientSafeError', () => {
         isProduction: true,
         logger: quiet,
       }),
-    ).toEqual({ statusCode: 500, message: 'Internal server error' });
+    ).toEqual({ statusCode: 500, message: 'Internal server error!' });
   });
 });

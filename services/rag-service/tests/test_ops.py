@@ -20,13 +20,13 @@ from grpc_health.v1 import (
 )
 from grpc_health.v1 import health_pb2
 
+from rag_service.assembly import log_level
 from rag_service.generated.synapsedesk.ops import ops_pb2
 from rag_service.server import (
     READINESS_SERVICE,
     OpsServicer,
     _readiness_status,
     _refresh_readiness,
-    log_level,
 )
 
 SERVING = health_pb2.HealthCheckResponse.SERVING
@@ -37,6 +37,7 @@ NOT_SERVING = health_pb2.HealthCheckResponse.NOT_SERVING
 async def deps(qdrant, pool, redis_client, embeddings, reranker, ledger, generator):
     from rag_service.server import Dependencies
     from rag_service.settings import AiSettingsResolver
+    from tests.conftest import FixedEntitlements
 
     return Dependencies(
         qdrant=qdrant,
@@ -47,6 +48,7 @@ async def deps(qdrant, pool, redis_client, embeddings, reranker, ledger, generat
         generator=generator,
         ledger=ledger,
         settings=AiSettingsResolver(),
+        entitlements=FixedEntitlements(lambda: 2**62),  # type: ignore[bad-argument-type]
     )
 
 

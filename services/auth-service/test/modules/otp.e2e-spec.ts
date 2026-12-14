@@ -69,6 +69,38 @@ describe('OTP (e2e)', () => {
       });
       expect(seeded.codeHash.startsWith('scrypt$')).toBe(true);
     });
+    it('**1c. an address already verified is refused, and no code is issued**', async () => {
+      const { user } = await seedTenantWithUser(fx.prisma, {
+        user: { isEmailVerified: true },
+      });
+
+      await expect(
+        otp.requestEmailVerification({ userId: user.id }),
+      ).rejects.toMatchObject({
+        error: {
+          code: status.FAILED_PRECONDITION,
+          message: 'Email address is already verified',
+        },
+      });
+      await expect(
+        fx.prisma.otp.count({ where: { userId: user.id } }),
+      ).resolves.toBe(0);
+    });
+  });
+
+  describe('getOtpStatus', () => {
+    it('**refuses a status request without a purpose**', async () => {
+      const { user } = await seedTenantWithUser(fx.prisma);
+
+      await expect(
+        otp.getOtpStatus({ userId: user.id, purpose: 0 }),
+      ).rejects.toMatchObject({
+        error: {
+          code: status.INVALID_ARGUMENT,
+          message: 'An OTP purpose is required',
+        },
+      });
+    });
   });
 
   describe('verifyEmail', () => {
@@ -199,6 +231,24 @@ describe('OTP (e2e)', () => {
         where: { userId: user.id, purpose: OtpPurpose.PHONE_VERIFICATION },
       });
       expect(pending.target).toBe('+15559999999');
+    });
+
+    it('4a. the number the code went to comes back masked, the short one included', async () => {
+      // Shown before the code is entered, so only the last digits survive.
+      const { user } = await seedTenantWithUser(fx.prisma);
+
+      const long = await otp.requestPhoneVerification({
+        userId: user.id,
+        phoneNumber: '+15559999999',
+      });
+      expect(long.target).toBe('+15******9999');
+
+      // Niue's seven digits: a mask keeping four would hide one.
+      const short = await otp.requestPhoneVerification({
+        userId: user.id,
+        phoneNumber: '+6834002',
+      });
+      expect(short.target).toBe('******02');
     });
 
     it('4b. verifying the phone code moves the number across', async () => {

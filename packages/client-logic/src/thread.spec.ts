@@ -1,6 +1,3 @@
-/**
- * @jest-environment node
- */
 import type {
   MessageResponseDto,
   TicketResponseDto,
@@ -191,6 +188,134 @@ describe('buildThread', () => {
   });
 });
 
+describe('buildThread entries', () => {
+  const base = {
+    ticket,
+    messages: [] as MessageResponseDto[],
+    history: [] as TicketStatusChangeResponseDto[],
+    pending: [],
+    answers: [],
+    notices: [],
+    viewerId: 'priya',
+  };
+  const at = '2026-10-10T09:12:05Z';
+
+  it('a cap escalation shows an AI-unavailable notice, then the escalation, both on the left', () => {
+    const entries = buildThread({
+      ...base,
+      history: [
+        {
+          id: 'h1',
+          toStatus: 'ESCALATED',
+          reason:
+            'Escalated automatically: the workspace is at its AI budget cap',
+          changedAt: at,
+        },
+      ] as TicketStatusChangeResponseDto[],
+    });
+    expect(entries.slice(1)).toEqual([
+      {
+        kind: 'notice',
+        id: 'notice:cap:h1',
+        at,
+        mine: false,
+        notice: { kind: 'ai-unavailable', at, id: 'cap:h1' },
+      },
+      {
+        kind: 'notice',
+        id: 'notice:h1',
+        at,
+        mine: false,
+        notice: { kind: 'escalated', at, id: 'h1' },
+      },
+    ]);
+  });
+
+  it('a live notice joins the thread on the left, in time order', () => {
+    const notice = {
+      kind: 'ai-unavailable' as const,
+      id: 'n1',
+      at: '2026-10-10T09:14:00Z',
+    };
+    const entries = buildThread({
+      ...base,
+      notices: [notice],
+      messages: [message({ id: 'later', createdAt: '2026-10-10T09:15:00Z' })],
+    });
+    expect(entries.map((entry) => entry.id)).toEqual([
+      'description:t1',
+      'notice:n1',
+      'later',
+    ]);
+    expect(entries[1]).toEqual({
+      kind: 'notice',
+      id: 'notice:n1',
+      at: notice.at,
+      mine: false,
+      notice,
+    });
+  });
+
+  it("a reply being sent is on the sender's side, a live answer on the other", () => {
+    const entries = buildThread({
+      ...base,
+      pending: [
+        {
+          clientMessageId: 'c1',
+          content: 'hi',
+          isInternalNote: false,
+          createdAt: '2026-10-10T09:13:00Z',
+          state: 'sending' as const,
+        },
+      ],
+      answers: [
+        {
+          streamId: 's1',
+          text: 'Half',
+          startedAt: '2026-10-10T09:14:00Z',
+          state: 'streaming' as const,
+        },
+      ],
+    });
+    expect(kinds(entries)).toEqual([
+      'description:right',
+      'pending:right',
+      'answer:left',
+    ]);
+  });
+
+  it('entries at the same instant keep their order: description, message, reply, answer', () => {
+    const same = ticket.createdAt;
+    const entries = buildThread({
+      ...base,
+      messages: [message({ id: 'm1', createdAt: same })],
+      pending: [
+        {
+          clientMessageId: 'c1',
+          content: 'hi',
+          isInternalNote: false,
+          createdAt: same,
+          state: 'failed' as const,
+        },
+      ],
+      answers: [
+        {
+          streamId: 's1',
+          text: '',
+          startedAt: same,
+          state: 'streaming' as const,
+        },
+      ],
+    });
+    expect(entries.map((entry) => entry.id)).toEqual([
+      'description:t1',
+      'm1',
+      'pending:c1',
+      'answer:s1',
+    ]);
+  });
+});
+
 describe('lastNonAnswerId', () => {
   it('finds the latest non-answer: a refusal, a miss, or a stream that failed or stopped', () => {
     const entries = buildThread({
@@ -219,5 +344,46 @@ describe('lastNonAnswerId', () => {
     });
     expect(lastNonAnswerId(entries)).toBe('miss');
     expect(lastNonAnswerId(entries.slice(0, 1))).toBeNull();
+  });
+
+  it('a refusal, and a live answer that failed or stopped, carry the hand-over; one still streaming does not', () => {
+    const ai = (id: string, answerStatus: MessageResponseDto['answerStatus']) =>
+      message({ id, senderId: null, isAiGenerated: true, answerStatus });
+    const live = (
+      streamId: string,
+      state: 'streaming' | 'failed' | 'stopped',
+    ) => ({
+      streamId,
+      text: '',
+      startedAt: '2026-10-10T09:20:00Z',
+      state,
+    });
+    const thread = (
+      messages: MessageResponseDto[],
+      answers: ReturnType<typeof live>[] = [],
+    ) =>
+      buildThread({
+        ticket,
+        viewerId: 'priya',
+        history: [],
+        pending: [],
+        notices: [],
+        messages,
+        answers,
+      });
+
+    expect(lastNonAnswerId(thread([ai('refused', 'REFUSED')]))).toBe('refused');
+    expect(lastNonAnswerId(thread([], [live('s1', 'failed')]))).toBe(
+      'answer:s1',
+    );
+    expect(lastNonAnswerId(thread([], [live('s2', 'stopped')]))).toBe(
+      'answer:s2',
+    );
+    expect(lastNonAnswerId(thread([], [live('s3', 'streaming')]))).toBeNull();
+    expect(
+      lastNonAnswerId(
+        thread([message({ id: 'person', answerStatus: 'REFUSED' })]),
+      ),
+    ).toBeNull();
   });
 });

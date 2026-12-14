@@ -4,6 +4,7 @@ import { createServer, type Server } from 'node:http';
 import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 import { MetricsRegistry } from './metrics.registry';
 import { JobMetricsCollector } from './job-metrics.collector';
+import { LedgerOutboxMetricsCollector } from './ledger-outbox-metrics.collector';
 
 /**
  * `/metrics`, on its OWN listener.
@@ -32,6 +33,7 @@ export class MetricsServer {
   constructor(
     private readonly metrics: MetricsRegistry,
     private readonly jobs: JobMetricsCollector,
+    private readonly outbox: LedgerOutboxMetricsCollector,
     private readonly configService: ConfigService,
     coordinator: ShutdownCoordinator,
   ) {
@@ -83,7 +85,7 @@ export class MetricsServer {
     try {
       // Refreshed ON SCRAPE, so the job gauge is never staler than the scrape
       // interval and nothing polls in a pod nobody is scraping.
-      await this.jobs.refresh();
+      await Promise.all([this.jobs.refresh(), this.outbox.refresh()]);
 
       response.writeHead(200, { 'Content-Type': this.metrics.contentType });
       response.end(await this.metrics.scrape());

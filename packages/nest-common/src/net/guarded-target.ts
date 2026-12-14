@@ -42,23 +42,60 @@ export type LookupCallback = (
 ) => void;
 
 /**
- * Every range this service must never connect to.
+ * Every IPv4 block this service must never connect to: public unicast only.
  *
- * Not just RFC1918: loopback, link-local (`169.254.0.0/16` is the cloud
- * metadata endpoint), the IPv6 equivalents — and every IPv6 form that EMBEDS
- * an IPv4 address (mapped, compatible, NAT64), which is why v6 is parsed to
- * bytes and classified numerically rather than string-matched: the same
- * sixteen bytes have more spellings than any list of them stays ahead of.
+ * The IANA "IPv4 Special-Purpose Address Registry", every block in it,
+ * including the few it marks globally reachable (the PCP and TURN anycasts in
+ * 192.0.0.0/24, AS112, AMT), since nobody hosts a webhook or a document there;
+ * and multicast, which that registry does not list because it is not unicast.
+ * `169.254.0.0/16` is the cloud metadata endpoint's.
  */
 const DENIED_V4: readonly { base: number; maskBits: number }[] = [
   cidr('0.0.0.0', 8), // "this network"
   cidr('10.0.0.0', 8),
-  cidr('100.64.0.0', 10), // CGNAT — cloud-internal in practice
+  cidr('100.64.0.0', 10), // shared address space (CGNAT)
   cidr('127.0.0.0', 8),
   cidr('169.254.0.0', 16),
   cidr('172.16.0.0', 12),
+  cidr('192.0.0.0', 24), // IETF protocol assignments
+  cidr('192.0.2.0', 24), // documentation
+  cidr('192.31.196.0', 24), // AS112
+  cidr('192.52.193.0', 24), // AMT
+  cidr('192.88.99.0', 24), // deprecated 6to4 relay anycast
   cidr('192.168.0.0', 16),
+  cidr('192.175.48.0', 24), // AS112 direct delegation
+  cidr('198.18.0.0', 15), // benchmarking
+  cidr('198.51.100.0', 24), // documentation
+  cidr('203.0.113.0', 24), // documentation
+  cidr('224.0.0.0', 4), // multicast
+  cidr('240.0.0.0', 4), // reserved, and 255.255.255.255
 ];
+
+/**
+ * The special-purpose blocks INSIDE global unicast `2000::/3`, from the IANA
+ * "IPv6 Special-Purpose Address Registry": the address-embedding ones (Teredo
+ * in 2001::/32, 6to4 in 2002::/16 carry an IPv4 address) and those not
+ * globally reachable, plus AS112 for the same reason as IPv4's.
+ */
+const DENIED_V6: readonly { prefix: readonly number[]; bits: number }[] = [
+  { prefix: [0x2001, 0x0000], bits: 23 }, // IETF protocol assignments, Teredo
+  { prefix: [0x2001, 0x0db8], bits: 32 }, // documentation
+  { prefix: [0x2002], bits: 16 }, // 6to4
+  { prefix: [0x2620, 0x004f, 0x8000], bits: 48 }, // AS112 direct delegation
+  { prefix: [0x3fff, 0x0000], bits: 20 }, // documentation
+];
+
+function v6InPrefix(
+  hextets: readonly number[],
+  { prefix, bits }: { prefix: readonly number[]; bits: number },
+): boolean {
+  for (let index = 0; index * 16 < bits; index++) {
+    const take = Math.min(16, bits - index * 16);
+    const mask = (0xffff << (16 - take)) & 0xffff;
+    if ((hextets[index] & mask) !== ((prefix[index] ?? 0) & mask)) return false;
+  }
+  return true;
+}
 
 function cidr(
   base: string,
@@ -182,6 +219,8 @@ export function addressIsDenied(address: string): boolean {
 
   if ((hextets[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
   if ((hextets[0] & 0xfe00) === 0xfc00) return true; // ULA fc00::/7
+
+  if (DENIED_V6.some((block) => v6InPrefix(hextets, block))) return true;
 
   // **The inversion — allow only global unicast `2000::/3`, deny the rest.**
   // Two loopback spellings slipped through the previous deny-list shape, and

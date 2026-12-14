@@ -17,6 +17,9 @@
  * not a breaking change, and so nobody hand-constructs one.
  */
 
+import { RpcException } from '@nestjs/microservices';
+import { status } from '@grpc/grpc-js';
+
 export type FeedCursor = {
   createdAt: Date;
   id: string;
@@ -40,6 +43,21 @@ export function encodeCursor(cursor: FeedCursor): string {
 export function decodeCursor(value: string | undefined): FeedCursor | null {
   if (!value) return null;
 
+  const cursor = readCursor(value);
+  // Refused, never read as the first page: a client that sent it would append
+  // page one again below what it already shows. A cursor only breaks by
+  // tampering, or by a format change across a deploy.
+  if (!cursor) {
+    throw new RpcException({
+      code: status.INVALID_ARGUMENT,
+      message: 'The cursor is not one this feed issued',
+    });
+  }
+
+  return cursor;
+}
+
+function readCursor(value: string): FeedCursor | null {
   try {
     const parsed: unknown = JSON.parse(
       Buffer.from(value, 'base64url').toString('utf8'),
@@ -59,14 +77,6 @@ export function decodeCursor(value: string | undefined): FeedCursor | null {
   }
 }
 
-/**
- * The "strictly older than the cursor" predicate, as Prisma's `OR` form.
- *
- * Written out rather than as a raw tuple comparison (`(created_at, id) < (…)`)
- * because Prisma has no expression for row-value comparison — and getting the
- * second clause wrong is the classic off-by-one that drops exactly the rows
- * sharing a timestamp with the page boundary.
- */
 export function cursorPredicate(cursor: FeedCursor) {
   return {
     OR: [

@@ -373,6 +373,27 @@ export async function stopService(pkg: string): Promise<void> {
 }
 
 /** Polls until `condition` holds, or throws what `onTimeout` says. */
+/**
+ * Starts one service again after `stopService`, and waits for it to answer:
+ * for a row that takes a peer down and has to bring it back. Its old PID entry
+ * is replaced, so teardown stops the new process.
+ *
+ * @example await stopService(INGESTION); …; await startService(INGESTION);
+ */
+export async function startService(pkg: string): Promise<void> {
+  const spec = SERVICES.find((candidate) => candidate.pkg === pkg);
+  if (!spec) throw new Error(`${pkg} is not a service the stack runs`);
+  useTestProviders();
+  writePids(readPids().filter((entry) => entry.pkg !== pkg));
+  const entry = start(spec);
+  await waitFor(
+    () => isReady(spec),
+    READY_TIMEOUT_MS,
+    () =>
+      `${pkg} never answered on ${spec.port} after its restart\n${tailOf(entry)}`,
+  );
+}
+
 async function waitFor(
   condition: () => Promise<boolean>,
   timeoutMs: number,

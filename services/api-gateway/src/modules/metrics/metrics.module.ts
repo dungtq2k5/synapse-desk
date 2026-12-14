@@ -2,6 +2,8 @@ import { Global, Module } from '@nestjs/common';
 import { MetricsRegistry } from './metrics.registry';
 import { MetricsServer } from './metrics.server';
 import { JobMetricsCollector } from './job-metrics.collector';
+import { LedgerOutboxClient } from './ledger-outbox.client';
+import { LedgerOutboxMetricsCollector } from './ledger-outbox-metrics.collector';
 import { PlatformJobsModule } from '../platform-jobs/platform-jobs.module';
 
 /**
@@ -18,7 +20,13 @@ import { PlatformJobsModule } from '../platform-jobs/platform-jobs.module';
 @Global()
 @Module({
   imports: [PlatformJobsModule],
-  providers: [MetricsRegistry, JobMetricsCollector, MetricsServer],
+  providers: [
+    MetricsRegistry,
+    JobMetricsCollector,
+    LedgerOutboxClient,
+    LedgerOutboxMetricsCollector,
+    MetricsServer,
+  ],
   exports: [MetricsRegistry, MetricsServer],
 })
 export class MetricsModule {}

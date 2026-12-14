@@ -390,7 +390,7 @@ class DecisionInjectionClassifier:
             budget.cycle_start,
             estimate_cost_micros(model, decision.input_tokens, 0),
         )
-        self._ledger.record(
+        await self._ledger.record(
             GenerationEntry(
                 organization_id=budget.organization_id,
                 user_id=user_id,
@@ -399,7 +399,8 @@ class DecisionInjectionClassifier:
                 prompt_tokens=decision.input_tokens,
                 completion_tokens=0,
                 latency_ms=int((time.monotonic() - started) * 1000),
-            )
+            ),
+            budget.cycle_start,
         )
         return decision
 

@@ -25,15 +25,12 @@ export function maskEmail(email: string): string {
  * @example maskedLabel('+44******1234') // 'a number ending in 1234'
  */
 export function maskedLabel(masked: string): string {
-  const email = /^(.)?\*+(.)?@(.+)$/.exec(masked);
+  const email = /^([^*])\*+(.)?@(.+)$/.exec(masked);
   if (email) {
     const [, first, last, domain] = email;
-    if (first && last) {
-      return `an address starting with ${first} and ending in ${last}, at ${domain}`;
-    }
-    return first
-      ? `an address starting with ${first}, at ${domain}`
-      : `an address at ${domain}`;
+    return last
+      ? `an address starting with ${first} and ending in ${last}, at ${domain}`
+      : `an address starting with ${first}, at ${domain}`;
   }
   const digits = /(\d{1,4})$/.exec(masked);
   return digits ? `a number ending in ${digits[1]}` : masked;

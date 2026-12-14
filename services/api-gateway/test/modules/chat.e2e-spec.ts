@@ -60,6 +60,8 @@ describe('Self-service chat at the HTTP boundary (e2e)', () => {
           skippedAttachments: [],
         }),
       );
+      // The opening question's answer is row 1b's; here it only has to answer.
+      fx.stubs.message.answerOpening.mockReturnValue(of({}));
 
       const res = await authenticatedAgent(fx.app, { permissionCodes: [] })
         .post(`${API}/chat/conversations`)

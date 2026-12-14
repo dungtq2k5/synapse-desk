@@ -53,8 +53,8 @@ export async function readAnalyticsRangeDays(
 
 /**
  * Each tenant's IANA timezone, for bucketing by local day. A tenant without
- * one is absent, and a failed call answers an empty map (logged): the caller
- * buckets in UTC, which a backfill repairs.
+ * one is absent. A failed call is UNAVAILABLE (logged), never an empty map: a
+ * rollup or export that went on would bucket every tenant in UTC and keep it.
  *
  * @example await listOrganizationTimezones(organizations, [orgId]) // Map { orgId => 'Asia/Ho_Chi_Minh' }
  */
@@ -83,13 +83,30 @@ export async function listOrganizationTimezones(
     );
   } catch (error) {
     logger.error(
-      `Could not resolve timezones for ${organizationIds.length} tenant(s); ` +
-        `bucketing in UTC: ${formatErrorMsg(error)}`,
+      `Could not resolve timezones for ${organizationIds.length} tenant(s): ` +
+        formatErrorMsg(error),
     );
 
-    return new Map();
+    throw new RpcException({
+      code: status.UNAVAILABLE,
+      message: 'Could not resolve the tenants’ time zones',
+    });
   }
 }
+
+/**
+ * The refusal for an id this tenant doesn't hold: the same sentence whether
+ * the id is another tenant's or nobody's, so it tells the caller nothing
+ * about other tenants. Pass it to {@link assertResolves}.
+ *
+ * @example notInWorkspace('user', id) // "No user with id '…' in this workspace"
+ */
+export function notInWorkspace(thing: string, id: string): string {
+  return `No ${thing} with id '${id}' in this workspace`;
+}
+
+/** {@link notInWorkspace}'s sentence, for the cross-tenant probe to recognize. */
+export const NOT_IN_WORKSPACE = /^No [a-z]+ with id '[^']*' in this workspace$/;
 
 /**
  * Runs an auth-service lookup that only has to succeed: NOT_FOUND or

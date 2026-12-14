@@ -6,8 +6,9 @@ import {
 } from '@synapsedesk/contracts';
 import { AttachmentExtractorClient } from '../ai-client/attachment-extractor.client';
 import {
-  isTransient,
+  isWorthKeeping,
   LedgerClientService,
+  OUTCOME_NOT_FOUND_RETRY_HOURS,
 } from '../ai-client/ledger-client.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -103,10 +104,12 @@ export class OutageRetries {
    * Sends again each draft outcome `recordOutcome` kept when ingestion-service
    * didn't answer, with the text as sent.
    *
-   * Deleted on success, and on a refusal no retry can change (`NOT_FOUND`,
-   * `INVALID_ARGUMENT`, …), logged. Kept only while the failure is
-   * `UNAVAILABLE`, a deadline, or no answer. A reply whose ticket is gone has
-   * nothing left to attribute, so its row is deleted too.
+   * Deleted on success, and on a refusal no retry can change
+   * (`INVALID_ARGUMENT`, …), logged. Kept while the failure is `UNAVAILABLE`,
+   * a deadline, or no answer; and while it is `NOT_FOUND` for up to
+   * {@link OUTCOME_NOT_FOUND_RETRY_HOURS} from when it was kept, since the
+   * generation may still be in rag-service's outbox. A reply whose ticket is
+   * gone has nothing left to attribute, so its row is deleted too.
    *
    * @returns how many outcomes were recorded.
    */
@@ -147,7 +150,16 @@ export class OutageRetries {
       if (result.ok) {
         await this.forget(row.generationId);
         recorded += 1;
-      } else if (!isTransient(result.code)) {
+      } else if (
+        result.code === status.NOT_FOUND &&
+        Date.now() - row.createdAt.getTime() >
+          OUTCOME_NOT_FOUND_RETRY_HOURS * 3_600_000
+      ) {
+        this.logger.warn(
+          `Outcome of generation ${row.generationId} dropped: its generation never reached the ledger in ${OUTCOME_NOT_FOUND_RETRY_HOURS} h`,
+        );
+        await this.forget(row.generationId);
+      } else if (!isWorthKeeping(result.code)) {
         this.logger.warn(
           `Outcome of generation ${row.generationId} dropped: ingestion-service refused it (code ${result.code})`,
         );

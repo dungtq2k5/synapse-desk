@@ -25,6 +25,14 @@ const config: Config = {
   },
   // A console call during a test fails it; see the file.
   setupFilesAfterEnv: ['<rootDir>/../../packages/testing/src/no-console.ts'],
+  // The shared packages from source, as the services' base config resolves
+  // them: their built `dist/` is whatever was last built.
+  moduleNameMapper: {
+    '^@synapsedesk/contracts$':
+      '<rootDir>/../../packages/contracts/src/index.ts',
+    '^@synapsedesk/grpc-proto$':
+      '<rootDir>/../../packages/grpc-proto/src/index.ts',
+  },
   testTimeout: 30_000,
 };
 

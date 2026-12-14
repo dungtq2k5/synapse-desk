@@ -150,6 +150,22 @@ describe('The GraphQL surface (e2e)', () => {
       expect(messages.some((m: string) => /levels deep/.test(m))).toBe(true);
     });
 
+    it('**the limit is inclusive: at the maximum no depth error, one past it names both**', async () => {
+      // Unknown fields fail validation on their own, so the row reads only the
+      // depth message: absent at the maximum, exact one level past it.
+      const nested = (depth: number) =>
+        `{ ${'a { '.repeat(depth - 1)}b${' }'.repeat(depth - 1)} }`;
+      const depthErrors = async (depth: number) =>
+        (await gql(nested(depth))).body.errors
+          .map((error: { message: string }) => error.message)
+          .filter((m: string) => /levels deep/.test(m));
+
+      expect(await depthErrors(MAX_QUERY_DEPTH)).toEqual([]);
+      expect(await depthErrors(MAX_QUERY_DEPTH + 1)).toEqual([
+        `Query is nested ${MAX_QUERY_DEPTH + 1} levels deep, exceeding the maximum of ${MAX_QUERY_DEPTH}.`,
+      ]);
+    });
+
     it('and NO gRPC call was made for it', () => {
       // The half that makes test 1 mean something. The stubs are shared across
       // this suite, so this asserts on the peer the depth query would have hit.
@@ -471,6 +487,37 @@ describe('The GraphQL surface (e2e)', () => {
       // the REFUSAL is the property, not the status code.
       expect(graph.body.data?.ticket ?? null).toBeNull();
       expect(JSON.stringify(graph.body.errors)).toMatch(/Unauthorized/i);
+    });
+
+    it('**page 0 is refused before any call; page 1 is answered**', async () => {
+      fx.stubs.ticket.listTickets.mockClear();
+      fx.stubs.ticket.listTickets.mockReturnValue(
+        of({
+          items: [],
+          meta: {
+            totalItems: 0,
+            itemCount: 0,
+            itemsPerPage: 10,
+            totalPages: 0,
+            currentPage: 1,
+          },
+        }),
+      );
+
+      const refused = await agent()
+        .post('/graphql')
+        .send({ query: '{ tickets(page: 0) { items { id } } }' });
+      expect(JSON.stringify(refused.body.errors)).toContain(
+        'page must not be less than 1',
+      );
+      expect(fx.stubs.ticket.listTickets).not.toHaveBeenCalled();
+
+      const answered = await agent()
+        .post('/graphql')
+        .send({ query: '{ tickets(page: 1) { items { id } } }' })
+        .expect(200);
+      expect(answered.body.errors).toBeUndefined();
+      expect(fx.stubs.ticket.listTickets).toHaveBeenCalledTimes(1);
     });
 
     it('5. **`first: 500` is CLAMPED to 100, not rejected**', async () => {
@@ -1863,6 +1910,22 @@ describe('The GraphQL surface (e2e)', () => {
         title: 'Refund policy (renamed)',
       });
       expect(fx.stubs.document.listDocumentsByIds).toHaveBeenCalledTimes(1);
+    });
+
+    it('3a. **a day the calendar lacks is refused at the edge**, naming the field', async () => {
+      const dialed = fx.stubs.ledger.getKnowledgeGaps.mock.calls.length;
+      const response = await agent()
+        .post('/graphql')
+        .send({
+          query: `{ analyticsKnowledgeGaps(from: "2026-02-30", to: "2026-03-09") {
+            emptyRetrievalRate { rate }
+          } }`,
+        });
+
+      expect(JSON.stringify(response.body.errors)).toContain(
+        'from must be a date (YYYY-MM-DD)',
+      );
+      expect(fx.stubs.ledger.getKnowledgeGaps.mock.calls.length).toBe(dialed);
     });
 
     it('4. **the chart series stay OUT of the schema**', () => {

@@ -90,12 +90,12 @@
       "completionMicrosPerMillion": 2500000
     },
     "qwen2.5:7b-instruct-q4_K_M": {
-      "promptMicrosPerMillion": 47962,
-      "completionMicrosPerMillion": 385581
+      "promptMicrosPerMillion": 47978,
+      "completionMicrosPerMillion": 386377
     },
     "qwen2.5:3b-instruct-q4_K_M": {
-      "promptMicrosPerMillion": 22472,
-      "completionMicrosPerMillion": 171200
+      "promptMicrosPerMillion": 22464,
+      "completionMicrosPerMillion": 171470
     },
     "nomic-embed-text:v1.5": {
       "promptMicrosPerMillion": 1870,

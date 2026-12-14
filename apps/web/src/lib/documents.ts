@@ -15,7 +15,7 @@ import type {
   IngestionJobResponseDto,
 } from '@synapsedesk/api-client';
 import { isKeyOf } from './utils';
-import { dayDate, calendarDay } from '@synapsedesk/client-logic';
+import { dayDate, calendarDay, fileExtension } from '@synapsedesk/client-logic';
 
 export type DocumentStatus = NonNullable<DocumentResponseDtoStatus>;
 export type FlagType = NonNullable<DocumentFlagResponseDtoFlagType>;
@@ -35,11 +35,12 @@ export const FILE_TYPE_LABEL: Partial<
   Record<DocumentResponseDtoFileType, string>
 > = { pdf: 'PDF', docx: 'Word', md: 'Markdown', txt: 'Text' };
 
-/** A stored extension in words: "PDF", "Word"; anything else upper-cased. */
+/** A stored extension in words: "PDF", "Word"; anything else upper-cased, and none "File". */
 export function fileTypeLabel(fileType: string): string {
   return (
     (isKeyOf(FILE_TYPE_LABEL, fileType) && FILE_TYPE_LABEL[fileType]) ||
-    fileType.toUpperCase()
+    fileType.toUpperCase() ||
+    'File'
   );
 }
 
@@ -264,7 +265,7 @@ const MIME_BY_EXTENSION: Record<string, AllowedDocumentMimeType> = {
 export function checkFile(
   file: File,
 ): { contentType: AllowedDocumentMimeType } | { refusal: string } {
-  const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+  const extension = fileExtension(file.name);
   const contentType =
     MIME_BY_EXTENSION[extension] ??
     ALLOWED_DOCUMENT_MIME_TYPES.find((type) => type === file.type);

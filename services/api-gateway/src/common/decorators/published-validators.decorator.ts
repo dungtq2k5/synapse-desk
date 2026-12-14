@@ -1,13 +1,21 @@
 import { applyDecorators } from '@nestjs/common';
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  IsEmail,
+  isEmail,
   IsISO8601,
+  isISO8601,
   IsNumberString,
   IsStrongPassword,
   Matches,
+  registerDecorator,
   type ValidationOptions,
 } from 'class-validator';
-import { PASSWORD_POLICY } from '@synapsedesk/contracts';
+import {
+  ISO_DATE_PATTERN,
+  isPlainAddress,
+  PASSWORD_POLICY,
+} from '@synapsedesk/contracts';
 
 /**
  * Validators that publish what they enforce. Each applies the
@@ -113,6 +121,40 @@ export function PublishedDateTime(): PropertyDecorator {
   );
 }
 
+/**
+ * A calendar day, `YYYY-MM-DD`, published as {@link ISO_DATE_PATTERN}, and
+ * refusing a day the calendar lacks with the same message: the pattern takes
+ * `2026-02-30`, which `new Date()` reads as 2 March.
+ *
+ * @example `@PublishedIsoDay() readonly from!: string;`
+ */
+export function PublishedIsoDay(): PropertyDecorator {
+  const message = '$property must be a date (YYYY-MM-DD)';
+  return applyDecorators(
+    Matches(ISO_DATE_PATTERN, { message }),
+    RealDay(message),
+    ApiProperty({ pattern: ISO_DATE_PATTERN.source }),
+  );
+}
+
+/** The calendar half of {@link PublishedIsoDay}. */
+function RealDay(message: string): PropertyDecorator {
+  return (object, propertyName) =>
+    registerDecorator({
+      name: 'isRealDay',
+      target: object.constructor,
+      propertyName: String(propertyName),
+      validator: {
+        // Not the pattern is `Matches`' complaint: one message per field.
+        validate: (value: unknown) =>
+          typeof value !== 'string' ||
+          !ISO_DATE_PATTERN.test(value) ||
+          isISO8601(value, { strict: true }),
+        defaultMessage: () => message,
+      },
+    });
+}
+
 /** `@IsNumberString()`, published as {@link NUMBER_STRING_PATTERN}. */
 export function PublishedNumberString(
   validationOptions?: ValidationOptions,
@@ -125,4 +167,42 @@ export function PublishedNumberString(
 
 function atLeast(count: number, characterClass: string): string {
   return `(?=${`[\\s\\S]*${characterClass}`.repeat(count)})`;
+}
+
+/**
+ * `@IsEmail()`, published as `format: email`, and refusing a quoted local part
+ * or a second `@` ({@link isPlainAddress}) with the same message.
+ *
+ * `isEmail` accepts `"x@acme.com@"@evil.example`, an evil.example mailbox that
+ * a domain split reads as acme.com; every address the gateway takes goes
+ * through this, never the bare `@IsEmail()`.
+ */
+export function PublishedEmail(
+  validationOptions?: ValidationOptions,
+): PropertyDecorator {
+  return applyDecorators(
+    IsEmail({}, validationOptions),
+    PlainAddress(validationOptions),
+    ApiProperty({ format: 'email' }),
+  );
+}
+
+/** The {@link isPlainAddress} half of {@link PublishedEmail}. */
+function PlainAddress(
+  validationOptions?: ValidationOptions,
+): PropertyDecorator {
+  return (object, propertyName) =>
+    registerDecorator({
+      name: 'isPlainAddress',
+      target: object.constructor,
+      propertyName: String(propertyName),
+      options: validationOptions,
+      validator: {
+        // Not a string is `@IsEmail()`'s complaint, and so is a malformed
+        // address: one message per field, never two.
+        validate: (value: unknown) =>
+          typeof value !== 'string' || !isEmail(value) || isPlainAddress(value),
+        defaultMessage: () => '$property must be an email',
+      },
+    });
 }
