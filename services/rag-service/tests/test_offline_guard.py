@@ -1,4 +1,5 @@
-"""The offline run's guard: an outside host is refused, loopback is not."""
+"""The run's network guard: an outside host is refused, loopback is not, and
+only a live run lets the live model's host through."""
 
 import os
 import socket
@@ -7,17 +8,53 @@ import pytest
 
 from tests import offline_guard
 
-pytestmark = pytest.mark.skipif(
-    offline_guard.live_tests_enabled(),
-    reason="a live run (RAG_LIVE_TESTS=1) does not install the guard",
-)
-
 
 def test_an_outside_lookup_is_refused_naming_the_host():
     with pytest.raises(offline_guard.OfflineViolation) as raised:
-        socket.getaddrinfo("generativelanguage.googleapis.com", 443)
+        socket.getaddrinfo("api.resend.com", 443)
 
-    assert raised.value.host == "generativelanguage.googleapis.com"
+    assert raised.value.host == "api.resend.com"
+
+
+def test_the_guard_lets_through_the_live_host_only_on_a_live_run():
+    if offline_guard.live_tests_enabled():
+        assert offline_guard.installed_allowance == offline_guard.LIVE_HOSTS
+    else:
+        assert offline_guard.installed_allowance == frozenset()
+        with pytest.raises(offline_guard.OfflineViolation):
+            socket.getaddrinfo(next(iter(offline_guard.LIVE_HOSTS)), 443)
+
+
+def _fake_guards(allowed):
+    """The guard over stand-ins: a lookup answers 203.0.113.7, a connect returns "ok"."""
+    answer = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("203.0.113.7", 443))]
+    return offline_guard.guards(
+        allowed,
+        lambda host, *args, **kwargs: answer,
+        lambda self, address: "ok",
+        lambda self, address: 0,
+    )
+
+
+def test_an_allowed_host_resolves_and_connects_to_what_it_resolved_to():
+    getaddrinfo, connect, connect_ex = _fake_guards({"Model.Example"})
+
+    assert getaddrinfo("model.example", 443)[0][4] == ("203.0.113.7", 443)
+    assert connect(None, ("203.0.113.7", 443)) == "ok"
+    assert connect_ex(None, ("203.0.113.7", 443)) == 0
+
+
+def test_an_address_no_allowed_lookup_returned_is_refused():
+    getaddrinfo, connect, connect_ex = _fake_guards({"model.example"})
+
+    with pytest.raises(offline_guard.OfflineViolation):
+        connect(None, ("203.0.113.7", 443))
+    with pytest.raises(offline_guard.OfflineViolation):
+        getaddrinfo(b"other.example", 443)
+    getaddrinfo("model.example", 443)
+    with pytest.raises(offline_guard.OfflineViolation) as raised:
+        connect_ex(None, ("198.51.100.1", 443))
+    assert raised.value.host == "198.51.100.1"
 
 
 def test_an_outside_connect_is_refused_before_any_packet():
@@ -33,6 +70,9 @@ def test_loopback_still_connects():
             pass
 
 
+@pytest.mark.skipif(
+    offline_guard.live_tests_enabled(), reason="a live run carries the key"
+)
 def test_the_live_model_key_is_empty():
     assert os.environ.get("GEMINI_API_KEY") == ""
 

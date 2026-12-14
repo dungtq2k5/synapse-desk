@@ -59,6 +59,15 @@ const EXPECTED = [
       "the Gemini key's daily quota is used up — the acceptance test did not run (retry after the quota resets)",
   },
   {
+    // The one row a live run skips: it asserts the offline run's empty key, and
+    // a live run carries a real one. Tied to its row, so the same reason on any
+    // other test is still unaccounted for.
+    name: 'test_the_live_model_key_is_empty',
+    match: /a live run carries the key/i,
+    legitimateWhen: () => process.env.RAG_LIVE_TESTS === '1',
+    absent: 'an offline run (RAG_LIVE_TESTS=1 is set)',
+  },
+  {
     // A 503 or a per-minute limit that outlasted three tries: an outage at
     // Google, not a broken feature.
     match: /provider stayed busy/i,
@@ -134,7 +143,10 @@ console.log(`${cases} test cases, ${skipped.length} skipped`);
 const problems = [];
 
 for (const { name, message } of skipped) {
-  const expected = EXPECTED.find((entry) => entry.match.test(message));
+  const expected = EXPECTED.find(
+    (entry) =>
+      entry.match.test(message) && (!entry.name || entry.name === name),
+  );
 
   if (!expected) {
     problems.push(`${name}: unrecognized skip — "${message}"`);
