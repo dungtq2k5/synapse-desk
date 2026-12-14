@@ -39,6 +39,13 @@ MODEL_URL = (
 #: The file FlashRank loads; its presence is what "the model is here" means.
 MODEL_FILE = "flashrank-TinyBERT-L-2-v2.onnx"
 
+#: Written by `unpack()` into the model's directory: the pin it came from, so a
+#: model fetched under an older pin is told apart from the pinned one.
+PIN_FILE = ".pin"
+
+#: What the marker holds for the current pin.
+PIN = f"{MODEL_REVISION} {MODEL_SHA256}\n"
+
 #: `.models/` beside the `rag_service` package.
 MODEL_DIR = Path(__file__).resolve().parents[2] / ".models"
 
@@ -52,12 +59,24 @@ class RerankModelMismatch(RuntimeError):
 
 
 def require(model_dir: Path = MODEL_DIR) -> Path:
-    """The model's directory, or `RerankModelMissing` naming it and the fix."""
+    """The model's directory, or `RerankModelMissing` naming it and the fix.
+
+    Refuses a model whose `.pin` marker is missing or names another pin: one
+    fetched before the pin changed, or restored from an older cache.
+    """
     path = model_dir / MODEL_NAME
     if not (path / MODEL_FILE).is_file():
         raise RerankModelMissing(
             f"No reranker model at {path}. Run `npm run setup:py`, which fetches "
             f"{MODEL_NAME} at revision {MODEL_REVISION}; the image ships it."
+        )
+    marker = path / PIN_FILE
+    found = marker.read_text().strip() if marker.is_file() else None
+    if found != PIN.strip():
+        raise RerankModelMissing(
+            f"The reranker model at {path} is from "
+            f"{f'pin {found}' if found else 'no recorded pin'}, not the pinned "
+            f"{PIN.strip()}. Run `npm run setup:py` to fetch the pinned one."
         )
     return path
 
@@ -84,6 +103,7 @@ def unpack(archive: bytes, model_dir: Path) -> Path:
                 name for name in zipped.namelist() if name.startswith(f"{MODEL_NAME}/")
             ]
             zipped.extractall(staging, members)
+        (Path(staging) / MODEL_NAME / PIN_FILE).write_text(PIN)
         target = model_dir / MODEL_NAME
         shutil.rmtree(target, ignore_errors=True)
         (Path(staging) / MODEL_NAME).rename(target)
@@ -92,7 +112,7 @@ def unpack(archive: bytes, model_dir: Path) -> Path:
 
 
 def fetch(model_dir: Path = MODEL_DIR) -> Path:
-    """The pinned model in `model_dir`, downloaded only when it isn't there."""
+    """The pinned model in `model_dir`, downloaded unless it's there under this pin."""
     try:
         return require(model_dir)
     except RerankModelMissing:

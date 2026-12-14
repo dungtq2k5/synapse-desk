@@ -13,11 +13,16 @@ from rag_service.retrieval import rerank_model
 from rag_service.retrieval.rerank_model import (
     MODEL_FILE,
     MODEL_NAME,
+    PIN,
+    PIN_FILE,
     RerankModelMismatch,
+    RerankModelMissing,
     fetch,
     require,
     unpack,
 )
+
+OLD_PIN = f"{'0' * 40} {'1' * 64}\n"
 
 
 def _archive() -> bytes:
@@ -52,11 +57,19 @@ def test_the_pinned_archive_extracts_only_the_model_s_directory(tmp_path, monkey
     assert path == tmp_path / MODEL_NAME
     assert sorted(p.name for p in tmp_path.iterdir()) == [MODEL_NAME]
     assert (path / MODEL_FILE).read_bytes() == b"onnx"
+    assert (path / PIN_FILE).read_text() == PIN
+
+
+def _present(model_dir, pin: str | None) -> None:
+    """A model in `model_dir`, with `pin` as its marker (none when `None`)."""
+    (model_dir / MODEL_NAME).mkdir()
+    (model_dir / MODEL_NAME / MODEL_FILE).write_bytes(b"onnx")
+    if pin is not None:
+        (model_dir / MODEL_NAME / PIN_FILE).write_text(pin)
 
 
 def test_a_model_already_present_is_not_fetched(tmp_path, monkeypatch):
-    (tmp_path / MODEL_NAME).mkdir()
-    (tmp_path / MODEL_NAME / MODEL_FILE).write_bytes(b"onnx")
+    _present(tmp_path, PIN)
 
     def no_network(*args, **kwargs):
         raise AssertionError("fetched a model that was already there")
@@ -70,3 +83,39 @@ def test_the_pin_is_an_exact_revision_and_checksum():
     assert len(rerank_model.MODEL_REVISION) == 40
     assert f"/resolve/{rerank_model.MODEL_REVISION}/" in rerank_model.MODEL_URL
     assert len(rerank_model.MODEL_SHA256) == 64
+
+
+@pytest.mark.parametrize(
+    ("pin", "says"), [(OLD_PIN, f"pin {OLD_PIN.strip()}"), (None, "no recorded pin")]
+)
+def test_a_model_from_another_pin_or_none_is_refused_naming_both(tmp_path, pin, says):
+    _present(tmp_path, pin)
+
+    with pytest.raises(RerankModelMissing) as raised:
+        require(tmp_path)
+
+    message = str(raised.value)
+    assert says in message
+    assert PIN.strip() in message
+    assert "npm run setup:py" in message
+
+
+@pytest.mark.parametrize("pin", [OLD_PIN, None])
+def test_a_model_from_another_pin_or_none_is_fetched_again(tmp_path, monkeypatch, pin):
+    _present(tmp_path, pin)
+    archive = _archive()
+    monkeypatch.setattr(
+        rerank_model, "MODEL_SHA256", hashlib.sha256(archive).hexdigest()
+    )
+    fetched: list[str] = []
+
+    def urlopen(url, timeout):
+        fetched.append(url)
+        return io.BytesIO(archive)
+
+    monkeypatch.setattr(rerank_model.urllib.request, "urlopen", urlopen)
+
+    path = fetch(tmp_path)
+
+    assert fetched == [rerank_model.MODEL_URL]
+    assert (path / PIN_FILE).read_text() == PIN
