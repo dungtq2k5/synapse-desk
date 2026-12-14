@@ -40,11 +40,17 @@ import { VALIDATION_PIPE_OPTIONS } from '../../src/common/config/validation.conf
 import { RedisHealthService } from '../../src/modules/health/redis-health.service';
 import { RedisService } from '../../src/common/redis/redis.service';
 import { getStorageToken } from '@nestjs/throttler';
+import {
+  startFakeResend,
+  type FakeResend,
+} from '@synapsedesk/testing/fake-resend';
 
 export type E2eFixture = {
   app: INestApplication<Server>;
   moduleRef: TestingModule;
   stubs: GrpcStubs;
+  /** Where the Resend SDK sends: a call no row stubbed lands here, never at Resend. */
+  resend: FakeResend;
   close: () => Promise<void>;
 };
 
@@ -61,6 +67,11 @@ export async function bootstrapE2eTest(
   configure?: (builder: TestingModuleBuilder) => void,
 ): Promise<E2eFixture> {
   const { stubs, clientGrpc } = stubGrpcServices();
+
+  // Before the module compiles: the Resend SDK reads `RESEND_BASE_URL` in its
+  // constructor, and the inbound client is built with the container.
+  const resend = await startFakeResend();
+  process.env.RESEND_BASE_URL = resend.url;
 
   // A default for the tenant lifecycle gate.
   //
@@ -169,6 +180,7 @@ export async function bootstrapE2eTest(
     await untilRedisServes(app);
   } catch (error) {
     await app.close();
+    await resend.close();
     throw error;
   }
 
@@ -176,7 +188,11 @@ export async function bootstrapE2eTest(
     app,
     moduleRef,
     stubs,
-    close: () => app.close(),
+    resend,
+    close: async () => {
+      await app.close();
+      await resend.close();
+    },
   };
 }
 
