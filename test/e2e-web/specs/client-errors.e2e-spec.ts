@@ -10,12 +10,6 @@ import {
 
 test.beforeEach(clearThrottles);
 
-/**
- * A browser error, followed to the gateway: the test page throws outside
- * React, the web reports it, and the gateway's log has one line for it, with
- * the path but not its query.
- */
-
 /** The `client_error` lines carrying `message` in the gateway's log, parsed. */
 function linesFor(message: string): Record<string, unknown>[] {
   const log = join(process.env.SYSTEM_LOG_DIR ?? '', 'api-gateway.log');
@@ -38,6 +32,11 @@ function linesFor(message: string): Record<string, unknown>[] {
 
 const MESSAGE = 'Thrown by the test page';
 
+/**
+ * A browser error, followed to the gateway: the test page throws outside
+ * React, the web reports it, and the gateway's log has one line for it, with
+ * the path but not its query.
+ */
 test('a browser error signed out reaches the gateway’s log, without the query', async ({
   page,
 }) => {

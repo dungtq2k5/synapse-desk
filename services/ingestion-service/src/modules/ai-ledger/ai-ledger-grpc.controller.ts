@@ -42,6 +42,12 @@ import { AiAnalyticsService } from '../analytics/ai-analytics.service';
 import { AiGenerationRollupJob } from '../analytics/ai-generation-rollup.job';
 import { LedgerDailySequence } from '../scheduler/ledger-daily.sequence';
 
+/** How far ahead of the ledger's clock a caller's `occurred_at` may be. */
+const OCCURRED_AT_MAX_AHEAD_MS = 5 * 60 * 1000;
+
+/** A UUID of any version, as the `ai_generations.id` column stores it. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * The ledger's remote write path — `ai_generations` keeps ONE writer.
  *
@@ -56,12 +62,6 @@ import { LedgerDailySequence } from '../scheduler/ledger-daily.sequence';
  * an ingestion embedding, a scheduled sweep. What protects this surface is that
  * it is service-to-service only and never routed by the gateway.
  */
-/** How far ahead of the ledger's clock a caller's `occurred_at` may be. */
-const OCCURRED_AT_MAX_AHEAD_MS = 5 * 60 * 1000;
-
-/** A UUID of any version, as the `ai_generations.id` column stores it. */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 @Controller()
 @AiLedgerServiceControllerMethods()
 export class AiLedgerGrpcController implements AiLedgerServiceController {
@@ -182,15 +182,6 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
   }
 
   /**
-   * The acceptance loop's other end — `ticket-service` calls this when an agent
-   * posts a draft-derived reply.
-   *
-   * Awaited rather than fire-and-forget, unlike `recordGeneration`: this is an
-   * UPDATE to an existing row and the caller needs the classification in its
-   * own response. That is precisely why it is a gRPC call rather than an event.
-   *
-   */
-  /**
    * A tenant's budget and billing-cycle start, for rag-service, which charges
    * the quota counter itself and must key it by the real cycle. System callers
    * only; the tenant is the request field.
@@ -210,6 +201,15 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
     };
   }
 
+  /**
+   * The acceptance loop's other end — `ticket-service` calls this when an agent
+   * posts a draft-derived reply.
+   *
+   * Awaited rather than fire-and-forget, unlike `recordGeneration`: this is an
+   * UPDATE to an existing row and the caller needs the classification in its
+   * own response. That is precisely why it is a gRPC call rather than an event.
+   *
+   */
   async recordGenerationOutcome(
     request: RecordGenerationOutcomeRequest,
     metadata?: Metadata,
@@ -238,6 +238,7 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
 
     return { outcome: toProtoAiGenerationOutcome(outcome) };
   }
+
   // ------------------------------------------------- the reads
 
   /**

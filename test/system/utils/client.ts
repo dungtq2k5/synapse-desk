@@ -128,13 +128,6 @@ export async function anonymous<T>(path: string): Promise<Response<T>> {
 }
 
 /**
- * The ops routes, which sit OUTSIDE the global prefix.
- *
- * `OPS_ROUTES` is excluded from `setGlobalPrefix`, so `/health/ready` is not
- * `/api/v1/health/ready`. Getting this wrong produces a smoke test that reports
- * the deployment down when it is up.
- */
-/**
  * Asserts a 2xx and returns the payload, quoting the API's own message when it
  * is not.
  *
@@ -153,6 +146,13 @@ export function expectOk<T>(response: Response<T>, what: string): T {
   );
 }
 
+/**
+ * The ops routes, which sit OUTSIDE the global prefix.
+ *
+ * `OPS_ROUTES` is excluded from `setGlobalPrefix`, so `/health/ready` is not
+ * `/api/v1/health/ready`. Getting this wrong produces a smoke test that reports
+ * the deployment down when it is up.
+ */
 export async function ops(
   path: string,
 ): Promise<{ status: number; body: string }> {

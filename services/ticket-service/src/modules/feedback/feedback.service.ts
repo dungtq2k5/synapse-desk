@@ -398,14 +398,6 @@ export class FeedbackService {
   }
 
   /**
-   * "May this caller see the message they are rating?"
-   *
-   * `ticket_messages` has no tenant column, so the answer only exists one hop
-   * up — and an internal note the caller cannot read must not be ratable
-   * either, which is why this reuses the ticket visibility check rather than
-   * merely confirming the message row exists.
-   */
-  /**
    * Each rated message's ticket, by message id, in one read. The row has no
    * relation to its message (the message may be redacted or gone), so this is
    * a lookup, and a missing message leaves its row without a ticket.
@@ -424,6 +416,14 @@ export class FeedbackService {
     return new Map(messages.map((message) => [message.id, message.ticket]));
   }
 
+  /**
+   * "May this caller see the message they are rating?"
+   *
+   * `ticket_messages` has no tenant column, so the answer only exists one hop
+   * up — and an internal note the caller cannot read must not be ratable
+   * either, which is why this reuses the ticket visibility check rather than
+   * merely confirming the message row exists.
+   */
   private async assertMessageVisible(
     ticketMessageId: string,
     context: CallerContext,

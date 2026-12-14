@@ -1401,8 +1401,7 @@ export class UsersService {
    *
    * An absent field means "leave unchanged"; an empty string clears. Collapsing
    * the two would make a date of birth impossible to remove once set.
-   */
-  /**
+   *
    * Deliberately cannot write `avatarUrl`. That column is owned by the
    * presign -> upload -> confirm flow, which is what proves the object exists
    * and belongs to the caller, and what supersedes the previous one. A profile

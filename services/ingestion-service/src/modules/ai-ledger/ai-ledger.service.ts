@@ -332,14 +332,6 @@ export class AiLedgerService {
   }
 
   /**
-   * The entry's chunk ids, narrowed to chunks of its own tenant.
-   *
-   * The ids come from a service-to-service caller, and the chunk-usage
-   * projection counts them onto the chunks they name; another tenant's id
-   * would be counted on that tenant's chunk. Dropped, and logged, because a
-   * caller sending one is a bug upstream.
-   */
-  /**
    * A write of an id already recorded: the same tenant's is a retry and writes
    * nothing; another tenant's is an error, never a match.
    */
@@ -357,6 +349,14 @@ export class AiLedgerService {
     }
   }
 
+  /**
+   * The entry's chunk ids, narrowed to chunks of its own tenant.
+   *
+   * The ids come from a service-to-service caller, and the chunk-usage
+   * projection counts them onto the chunks they name; another tenant's id
+   * would be counted on that tenant's chunk. Dropped, and logged, because a
+   * caller sending one is a bug upstream.
+   */
   private async ownChunks(
     db: ReturnType<PrismaService['scoped']>,
     entry: AiGenerationEntry,

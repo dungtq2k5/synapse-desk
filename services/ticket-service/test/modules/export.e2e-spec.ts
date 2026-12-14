@@ -79,6 +79,11 @@ describe('The analytics export (e2e)', () => {
     );
   };
 
+  /** The default upload result: a plain 200. */
+  type UploadResult = { ok: boolean; status: number; statusText: string };
+
+  const OK_UPLOAD: UploadResult = { ok: true, status: 200, statusText: 'OK' };
+
   /**
    * A `fetch` that records the PUT body and succeeds.
    *
@@ -87,11 +92,6 @@ describe('The analytics export (e2e)', () => {
    * for every test after it — which is precisely how test 13 first failed, on
    * an error test 12 had injected.
    */
-  /** The default upload result: a plain 200. */
-  type UploadResult = { ok: boolean; status: number; statusText: string };
-
-  const OK_UPLOAD: UploadResult = { ok: true, status: 200, statusText: 'OK' };
-
   const stubUpload = (
     // Named, not an inline literal. A literal default is re-evaluated per call,
     // so every caller silently gets its OWN object — which reads as a shared

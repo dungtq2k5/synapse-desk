@@ -137,15 +137,6 @@ export class UpdateMessageDto {
   readonly content!: string;
 }
 
-/**
- * Attachment metadata, validated HERE as the first of two layers.
- *
- * `storage-service` will check the same things against its own `PURPOSE_POLICY`
- * in storage-service. That is not redundancy for its own sake: this
- * layer rejects a 2 GB request before it costs a network hop, and that layer
- * holds regardless of which service asks — neither can be removed on the
- * grounds that the other exists.
- */
 /** Step 5 of presign → upload → confirm: the client says the bytes landed. */
 export class ConfirmAttachmentDto {
   /**

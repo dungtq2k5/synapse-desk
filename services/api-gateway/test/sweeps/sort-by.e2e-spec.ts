@@ -23,10 +23,6 @@ describe('sortBy is refused at the edge on every list route', () => {
 
   const TICKET = '11111111-1111-4111-8111-111111111111';
 
-  /**
-   * Route, whether it is the platform's (a Super Admin's), and one column its
-   * allowlist accepts.
-   */
   /** A route, whether it is the platform's, a column it sorts by, and the call behind it. */
   const ROUTES: readonly (readonly [
     string,

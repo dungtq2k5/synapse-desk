@@ -376,8 +376,7 @@ describe('the manifest contract', () => {
      * So this states "is a credential" a SECOND time, from the name alone and
      * independently of `generate-k8s-config.mjs`'s list. Two statements of one
      * fact is what makes a single edit to either of them fail.
-     */
-    /**
+     *
      * **Anchored at the END, and that is the whole difficulty.** A first
      * version matched the noun anywhere and flagged three real config keys:
      * `DEVICE_TOKEN_NAME` (a cookie name), `REFRESH_TOKEN_TTL_DAYS` and

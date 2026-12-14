@@ -32,13 +32,6 @@ export const TENANT_RULES = {
   ProjectionCursor: { kind: 'none' },
 } satisfies Record<Prisma.ModelName, TenantRule>;
 
-/**
- * ingestion-service's own Prisma client, against its own database.
- *
- * Deliberately NOT shared with auth-service's: this is a different physical
- * Postgres, which is the whole reason cross-service ids carry no foreign key.
- * The two clients are generated from two schemas and are not interchangeable.
- */
 /** The tenant-scoped client `scoped()` returns. */
 export type ScopedClient = ReturnType<PrismaService['scoped']>;
 
@@ -50,6 +43,13 @@ export type ScopedTransaction = Parameters<
   >
 >[0];
 
+/**
+ * ingestion-service's own Prisma client, against its own database.
+ *
+ * Deliberately NOT shared with auth-service's: this is a different physical
+ * Postgres, which is the whole reason cross-service ids carry no foreign key.
+ * The two clients are generated from two schemas and are not interchangeable.
+ */
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit {
   constructor(configService: ConfigService, coordinator: ShutdownCoordinator) {

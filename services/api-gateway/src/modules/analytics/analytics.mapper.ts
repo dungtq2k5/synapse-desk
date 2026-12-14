@@ -213,10 +213,10 @@ export function toSatisfactionResponseDto(
   };
 }
 
-/** Converts a `AiUsageResponse` off the wire into its REST DTO. */
 /** The allowance's fields, read live rather than cached with the range. */
 type AllowanceFields = 'cycleSpentMicros' | 'planName' | 'cycleResetsAt';
 
+/** Converts a `AiUsageResponse` off the wire into its REST DTO. */
 export function toAiUsageResponseDto(
   response: AiUsageResponse,
 ): Omit<AiUsageResponseDto, AllowanceFields> {

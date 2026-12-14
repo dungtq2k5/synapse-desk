@@ -13,19 +13,19 @@ import {
   type MimeType,
 } from './mime.config';
 
+/**
+ * The RELATIONSHIPS between the MIME lists — the half the type system cannot
+ * reach.
+ *
+ * `MimeType` makes every list spell a type the same way, and `PURPOSE_POLICY`
+ * now REFERENCES these lists rather than restating them, so "the gateway
+ * accepts what storage refuses" is a shape the code can no longer take. What
+ * remains is subset-ness BETWEEN different lists, which nothing structural
+ * enforces: every storable attachment must be AI-eligible, every uploadable
+ * type must have an extension, and the vocabulary must carry no member no
+ * list uses.
+ */
 describe('the MIME lists agree with each other', () => {
-  /**
-   * The RELATIONSHIPS between the MIME lists — the half the type system cannot
-   * reach.
-   *
-   * `MimeType` makes every list spell a type the same way, and `PURPOSE_POLICY`
-   * now REFERENCES these lists rather than restating them, so "the gateway
-   * accepts what storage refuses" is a shape the code can no longer take. What
-   * remains is subset-ness BETWEEN different lists, which nothing structural
-   * enforces: every storable attachment must be AI-eligible, every uploadable
-   * type must have an extension, and the vocabulary must carry no member no
-   * list uses.
-   */
   /** Every list a storage policy names — `PURPOSE_POLICY` is built from these. */
   const POLICY_LISTS: readonly (readonly string[])[] = [
     AVATAR_MIME_TYPES,
