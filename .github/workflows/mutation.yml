@@ -47,6 +47,7 @@ jobs:
             ingestion-service-parser,
             ingestion-service-ocr,
             web,
+            mobile,
           ]
     steps:
       - uses: actions/checkout@v7
@@ -109,6 +110,11 @@ jobs:
       # measured at 6.3 min, a worker at 2.3 GB, at 2.
       - if: matrix.package == 'web'
         run: npm run mutation:web -- --force --concurrency 2
+      # The app's pure modules against their own specs, a worker restarted
+      # every 20 mutants (stryker.config.mjs): measured at 9.2 min, a worker
+      # at 2.4 GB, at 2.
+      - if: matrix.package == 'mobile'
+        run: npm run mutation:mobile -- --force --concurrency 2
 
       - uses: actions/upload-artifact@v7
         if: always()
