@@ -120,6 +120,16 @@ describe('userAgent and deviceName', () => {
     expect(userAgent()).toBe('SynapseDesk app (Android)');
   });
 
+  it('reads an empty release or model as missing', () => {
+    constants.mockReturnValue({
+      ...Platform.constants,
+      Release: '',
+      Model: '',
+    });
+    expect(userAgent()).toBe('SynapseDesk app (Android)');
+    expect(deviceName()).toBe('SynapseDesk app on Android');
+  });
+
   it('still names Android when the phone says nothing more', () => {
     constants.mockReturnValue({
       ...Platform.constants,
