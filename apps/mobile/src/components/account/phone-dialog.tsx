@@ -7,6 +7,7 @@ import {
   maskedLabel,
   minutesFrom,
   wrongCode,
+  type CodeProblem,
 } from '@synapsedesk/client-logic';
 import {
   CircleAlertIcon,
@@ -24,7 +25,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
-import { useCodeChallenge, type CodeProblem } from './use-code-challenge';
+import { useCodeChallenge } from './use-code-challenge';
 
 /** A number with its country code: `+`, then 7 to 15 digits. */
 const PHONE = /^\+[1-9]\d{6,14}$/;

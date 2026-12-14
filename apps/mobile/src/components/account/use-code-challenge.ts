@@ -1,33 +1,24 @@
-import {
-  ApiError,
-  type OtpStatusResponseDto,
-  type RequestOtpResponseDto,
-  type VerifyOtpResponseDto,
+import type {
+  OtpStatusResponseDto,
+  RequestOtpResponseDto,
+  VerifyOtpResponseDto,
 } from '@synapsedesk/api-client';
-import { RESEND_WAIT_SECONDS } from '@synapsedesk/client-logic';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  checkAnswer,
+  checkRefusal,
+  isSpent,
+  pendingChallenge,
+  RESEND_WAIT_SECONDS,
+  resendIn,
+  sendRefusal,
+  type CodeChallenge,
+  type CodeProblem,
+} from '@synapsedesk/client-logic';
 import { AccessibilityInfo } from 'react-native';
 
 const announce = (message: string) =>
   AccessibilityInfo.announceForAccessibility(message);
-
-/** The code that's out: where it went, how long it lasts, its digits. */
-export type Challenge = {
-  target: string;
-  expiresInMinutes: number;
-  codeLength: number;
-};
-
-/** Why the code field can't take the code as it stands. */
-export type CodeProblem =
-  | { kind: 'wrong'; attemptsRemaining: number }
-  /** The fifth wrong code: a 429 without `Retry-After`. Request a new one. */
-  | { kind: 'out-of-attempts' }
-  /** No code is pending any more (expired, or used up). */
-  | { kind: 'expired' }
-  /** Checking is paused for a while: a 429 with `Retry-After`. */
-  | { kind: 'paused'; seconds: number | null }
-  | { kind: 'failed'; message: string };
 
 /**
  * One emailed or texted code, from sending to verified, as the web's: the status first (a
@@ -52,7 +43,7 @@ export function useCodeChallenge({
   const [phase, setPhase] = useState<
     'loading' | 'sending' | 'ready' | 'verifying' | 'verified'
   >('loading');
-  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [challenge, setChallenge] = useState<CodeChallenge | null>(null);
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<CodeProblem | null>(null);
   /** A 429 on requesting a code: minutes until another is allowed. */
@@ -79,19 +70,13 @@ export function useCodeChallenge({
       setResendAt(Date.now() + RESEND_WAIT_SECONDS * 1000);
       announce('Code sent.');
     } catch (failure) {
-      if (failure instanceof ApiError && failure.status === 429) {
-        const seconds = failure.retryAfterSeconds ?? RESEND_WAIT_SECONDS;
-        setLimited({ seconds });
+      const refused = sendRefusal(failure);
+      if (refused.kind === 'limited') {
+        setLimited({ seconds: refused.seconds });
         setNow(Date.now());
-        setResendAt(Date.now() + seconds * 1000);
+        setResendAt(Date.now() + refused.seconds * 1000);
       } else {
-        setProblem({
-          kind: 'failed',
-          message:
-            failure instanceof Error
-              ? failure.message
-              : 'Check your connection and try again.',
-        });
+        setProblem(refused.problem);
       }
     }
     setPhase('ready');
@@ -103,15 +88,9 @@ export function useCodeChallenge({
     started.current = true;
     void (async () => {
       const pending = status ? await status().catch(() => undefined) : null;
-      if (pending?.pending && pending.target && pending.expiresAt) {
-        setChallenge({
-          target: pending.target,
-          expiresInMinutes: Math.max(
-            1,
-            Math.ceil((Date.parse(pending.expiresAt) - Date.now()) / 60_000),
-          ),
-          codeLength: pending.codeLength,
-        });
+      const out = pendingChallenge(pending, Date.now());
+      if (out) {
+        setChallenge(out);
         setPhase('ready');
       } else {
         await send();
@@ -137,35 +116,16 @@ export function useCodeChallenge({
     setProblem(null);
     try {
       const answer = await verify(value);
-      if (answer?.verified) {
+      const wrong = checkAnswer(answer);
+      if (!wrong) {
         setPhase('verified');
         onVerified?.();
         return;
       }
-      setProblem({
-        kind: 'wrong',
-        attemptsRemaining: answer?.attemptsRemaining ?? 0,
-      });
-      // Cleared, so the next try is typed from slot 1, where focus goes.
+      setProblem(wrong);
       setCode('');
     } catch (failure) {
-      if (failure instanceof ApiError && failure.status === 429) {
-        setProblem(
-          failure.retryAfterSeconds === null
-            ? { kind: 'out-of-attempts' }
-            : { kind: 'paused', seconds: failure.retryAfterSeconds },
-        );
-      } else if (failure instanceof ApiError && failure.status < 500) {
-        setProblem({ kind: 'expired' });
-      } else {
-        setProblem({
-          kind: 'failed',
-          message:
-            failure instanceof Error
-              ? failure.message
-              : 'Check your connection and try again.',
-        });
-      }
+      setProblem(checkRefusal(failure));
     }
     setPhase('ready');
   };
@@ -177,9 +137,9 @@ export function useCodeChallenge({
     setCode,
     problem,
     /** The slots can't take a code: request a new one instead. */
-    spent: problem?.kind === 'out-of-attempts' || problem?.kind === 'expired',
+    spent: isSpent(problem),
     limited,
-    resendIn: waiting ? (resendAt - now) / 1000 : 0,
+    resendIn: resendIn(resendAt, now),
     send,
     check,
   };
