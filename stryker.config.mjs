@@ -136,6 +136,40 @@ const PACKAGES = {
     testRegex: String.raw`src/(lib/.*|hooks/use-viewer|components/(settings/use-organization-cache|ticket/use-directory|documents/use-document-live|account/use-code-challenge))\.spec\.tsx?$`,
     floor: 80,
   },
+  mobile: {
+    dir: 'apps/mobile',
+    reads: ['/packages/api-client/src', '/packages/client-logic/src'],
+    // `src/lib`, and the hooks that are logic only. Left out, by what they
+    // touch: use-live-ticket (AppState, expo-crypto), use-google-sign-in and
+    // lib/google-sign-in (native Google sign-in), and lib/use-push
+    // (expo-notifications' listeners and permission prompt). Components are
+    // the screen specs' and the Maestro flows'.
+    only: ['lib/**/*.{ts,tsx}', 'components/account/use-code-challenge.ts'],
+    // Only the pure modules' own specs, as the web's entry: a component spec
+    // that renders through `src/lib` doesn't hold its logic.
+    skip: [
+      'lib/use-push.ts',
+      // Firebase and Google sign-in through their native SDKs: what survives
+      // is the options handed to them, which only the device checks.
+      'lib/google-sign-in.ts',
+      // Each holds no logic a unit row could check: the app config's origins
+      // read once at import (gateway), a file read and write through
+      // expo-file-system (stored), one list query's constant (tickets) and
+      // the class-name merge (utils).
+      'lib/gateway.ts',
+      'lib/stored.ts',
+      'lib/tickets.ts',
+      'lib/utils.ts',
+    ],
+    // A fresh worker every 20 mutants: at 50, two workers outgrew the machine's
+    // headroom (one reached 3 GB); at 20 a worker peaked at 2.4 GB.
+    reuse: 20,
+    // Its config names `testMatch`, which Jest refuses beside a `testRegex`.
+    testMatch: [
+      '<rootDir>/src/lib/**/*.spec.{ts,tsx}',
+      '<rootDir>/src/components/account/use-code-challenge.spec.{ts,tsx}',
+    ],
+  },
   contracts: { reads: [], floor: 85 },
   // Its password-rules spec reads the gateway's published schema.
   'client-logic': {
@@ -1209,6 +1243,9 @@ export default {
     ...(PACKAGES[name].testRegex && {
       config: { testRegex: PACKAGES[name].testRegex },
     }),
+    ...(PACKAGES[name].testMatch && {
+      config: { testMatch: PACKAGES[name].testMatch },
+    }),
   },
   // `jest.vm-modules.ts` refuses to start Jest without it.
   testRunnerNodeArgs: ['--experimental-vm-modules'],
@@ -1217,13 +1254,14 @@ export default {
   // keeps each test file's realm alive after it finishes (stryker-js#6253), so
   // one worker grew past 4 GB over a run; restarting it bounds that growth
   // (at 100, two workers still reached 2 GB each).
-  maxTestRunnerReuse: 50,
+  maxTestRunnerReuse: PACKAGES[name].reuse ?? 50,
   concurrency: 2,
   mutate: [
     // `only` narrows an entry to part of its source, for a target split into
     // CI matrix entries; each part keeps its own report and floor.
     ...(PACKAGES[name].only ?? ['**/*.ts']).map((glob) => `${dir}/src/${glob}`),
     `!${dir}/src/**/*.spec.ts`,
+    `!${dir}/src/**/*.spec.tsx`,
     `!${dir}/src/**/index.ts`,
     ...(PACKAGES[name].skip ?? []).map((file) => `!${dir}/src/${file}`),
   ],
@@ -1240,6 +1278,11 @@ export default {
     ...keep.map((path) => `!${path}`),
     'dist',
     '.next',
+    // The app's native project (Gradle output) and its Firebase client
+    // config, a secret: never copied into the sandbox.
+    '/apps/mobile/android',
+    '/apps/mobile/ios',
+    '/apps/mobile/google-services.json',
   ],
   tempDirName: join(homedir(), '.cache', 'synapsedesk-stryker'),
   incremental: true,
