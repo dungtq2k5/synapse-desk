@@ -35,12 +35,29 @@ describe('Inbound rejection auto-reply (e2e)', () => {
     occurredAt: new Date().toISOString(),
   });
 
-  /** The handler is fire-and-forget, so a test has to wait for its tail. */
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+  /** The replies the handler started and this row hasn't waited for yet. */
+  const inFlight: Promise<unknown>[] = [];
+
+  /**
+   * Waits for every reply the handler has started, however long they take:
+   * the handler is fire-and-forget, and a fixed sleep lost to a slow database.
+   */
+  const settle = () => Promise.allSettled(inFlight.splice(0));
 
   beforeAll(async () => {
     fx = await bootstrapE2eTest();
     consumer = fx.moduleRef.get(InboundRejectionConsumer);
+    // `reply` is the handler's private async half; the real one runs, and its
+    // promise is kept so a row can wait for exactly its own replies.
+    const handler = consumer as unknown as {
+      reply: (event: InboundEmailRejectedEvent) => Promise<void>;
+    };
+    const reply = handler.reply.bind(consumer);
+    jest.spyOn(handler, 'reply').mockImplementation((event) => {
+      const started = reply(event);
+      inFlight.push(started);
+      return started;
+    });
   }, 30_000);
 
   beforeEach(async () => {
@@ -50,7 +67,11 @@ describe('Inbound rejection auto-reply (e2e)', () => {
       .mockResolvedValue({ messageId: '<sent@test>' });
   });
 
-  afterEach(() => send.mockRestore());
+  afterEach(async () => {
+    // No reply outlives its row: a late one would reach the real send.
+    await settle();
+    send.mockRestore();
+  });
 
   afterAll(() => fx.close());
 
