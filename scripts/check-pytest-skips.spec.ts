@@ -67,7 +67,33 @@ describe('check-pytest-skips', () => {
 
     expect(status).toBe(1);
     expect(output).toContain(
-      'skipped although its precondition is available — an offline run',
+      'test_the_live_model_key_is_empty: the empty-key row skipped on an offline run (RAG_LIVE_TESTS is not 1), where it must run',
+    );
+  });
+
+  it('says why the empty-key row was allowed to skip on a live run', () => {
+    const { status, output } = run(
+      ['a live run carries the key'],
+      ['test_the_live_model_key_is_empty'],
+      { RAG_LIVE_TESTS: '1' },
+    );
+
+    expect(status).toBe(0);
+    expect(output).toContain(
+      'allowed skip (a live run carries the key): test_the_live_model_key_is_empty',
+    );
+  });
+
+  it('fails the live test skipping when the key and the flag are both set', () => {
+    const { status, output } = run(
+      ['a real cheap-tier call: needs RAG_LIVE_TESTS=1'],
+      [],
+      { RAG_LIVE_TESTS: '1' },
+    );
+
+    expect(status).toBe(1);
+    expect(output).toContain(
+      'test_live_0: skipped although its precondition is available — GEMINI_API_KEY with RAG_LIVE_TESTS=1',
     );
   });
 

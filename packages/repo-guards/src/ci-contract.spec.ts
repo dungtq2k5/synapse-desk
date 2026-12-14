@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
 import ts from 'typescript';
+import { load } from 'js-yaml';
 import { envDocumentedKeys, parseEnvFile } from '@synapsedesk/testing/env-file';
 import {
   readListed,
@@ -633,6 +634,34 @@ describe('the CI contract', () => {
       expect(workflows().map(({ path }) => path)).toContain(
         '.github/workflows/ci.yml',
       );
+    });
+  });
+
+  // ------------------------------------------- the python job's live run
+
+  describe('the skip check sees the run the tests saw', () => {
+    type Step = { name?: string; run?: string; env?: Record<string, string> };
+    type Job = { env?: Record<string, string>; steps: Step[] };
+
+    const pythonJob = (): Job =>
+      (load(read('.github/workflows/ci.yml')) as { jobs: Record<string, Job> })
+        .jobs.python;
+
+    it('the live flag is the job’s, and the tests and the check hold the same key', () => {
+      const job = pythonJob();
+      const stepOf = (script: string) =>
+        job.steps.find((step) => step.run?.includes(script));
+      const tests = stepOf('npm run test:py');
+      const check = stepOf('check-pytest-skips.mjs');
+
+      // A step-level flag on the tests alone made the check judge an offline
+      // run, and wave the live test's skip through.
+      expect(job.env?.RAG_LIVE_TESTS).toBe('1');
+      expect(
+        job.steps.filter((step) => step.env && 'RAG_LIVE_TESTS' in step.env),
+      ).toEqual([]);
+      expect(tests?.env?.GEMINI_API_KEY).toBeDefined();
+      expect(check?.env?.GEMINI_API_KEY).toBe(tests?.env?.GEMINI_API_KEY);
     });
   });
 });

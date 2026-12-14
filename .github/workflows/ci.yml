@@ -708,6 +708,12 @@ jobs:
   python:
     name: python (rag-service)
     runs-on: ubuntu-latest
+    # The one opt-in for a live model call, for the whole job: the tests read
+    # it (without it the suite stays offline whatever key is set,
+    # tests/offline_guard.py), and so does the skip check, which judges a
+    # live run's skips by it.
+    env:
+      RAG_LIVE_TESTS: '1'
     steps:
       - uses: actions/checkout@v7
       # The one job that would otherwise run `npm run` four times and a `node`
@@ -771,9 +777,6 @@ jobs:
       - name: tests
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          # The one opt-in for a live model call: without it the suite stays
-          # offline whatever key is set (tests/offline_guard.py).
-          RAG_LIVE_TESTS: '1'
         run: npm run test:py -- --junitxml=pytest.xml -rs --cov=rag_service --cov=eval --cov-report=xml:coverage.xml
 
       # **The half that works with or without a key.** A test that quietly
@@ -783,6 +786,10 @@ jobs:
       # the known floor.
       - name: skips are accounted for
         if: always()
+        # The key as the tests had it: a skip of the live test is legitimate
+        # only where the key is absent (a fork's pull request).
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/check-pytest-skips.mjs services/rag-service/pytest.xml
 
       - uses: actions/upload-artifact@v7
