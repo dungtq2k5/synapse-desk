@@ -5,7 +5,7 @@
 # Not storage-service: it refuses an emulator under NODE_ENV=production.
 services:
   firebase:
-    image: andreysenov/firebase-tools:15.25.1
+    image: andreysenov/firebase-tools:15.36.0
     working_dir: /home/node
     command: firebase emulators:start --only storage,auth --project synapsedesk-test
     volumes:
