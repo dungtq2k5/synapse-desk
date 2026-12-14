@@ -477,7 +477,7 @@ Mask instead: `maskEmail()` (`a***e@acme.com`), `maskPhoneNumber()` (`+44******0
 
 `NODE_ENV === 'production'` **MUST** gate:
 
-- `AllHttpExceptionFilter` → `'Internal server error'` instead of the real message.
+- `AllHttpExceptionFilter` → `'Internal server error!'` instead of the real message.
 - `PermissionGuard` → generic 403 instead of `Requires one of: …`.
 - `LoggingInterceptor` → no per-request line. **Errors are always logged.**
 
