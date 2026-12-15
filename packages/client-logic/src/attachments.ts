@@ -22,6 +22,19 @@ const ALLOWED: ReadonlySet<string> = new Set(ALLOWED_ATTACHMENT_MIME_TYPES);
 export const MAX_EXTENSION_LENGTH = 16;
 
 /**
+ * A file name's extension, lowercased and without its dot; empty when the name
+ * has none. A name with no dot has no extension, and neither does one whose
+ * only dot leads it (`.env`).
+ *
+ * @example fileExtension('Deck.PDF') // 'pdf'
+ * @example fileExtension('README') // ''
+ */
+export function fileExtension(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+/**
  * The name a file is stored under: a name over the limit keeps its extension
  * and loses the end of the rest, so it is never longer than the limit.
  *

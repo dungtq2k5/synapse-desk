@@ -10,7 +10,7 @@ import { GATEWAY_URL } from './gateway';
 const phone = () =>
   Platform.constants as { Release?: unknown; Model?: unknown };
 const named = (value: unknown): string | null =>
-  typeof value === 'string' && value !== '' ? value : null;
+  typeof value === 'string' ? value : null;
 
 /**
  * The `User-Agent` every call sends, naming Android so the sessions list

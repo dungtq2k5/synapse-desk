@@ -268,20 +268,31 @@ describe('The notification feed (e2e)', () => {
       expect(new Set(ids).size).toBe(4);
     });
 
-    it('10. A MALFORMED cursor serves the first page rather than erroring', async () => {
-      // Almost always a stale client or a truncated URL. Answering page one is
-      // a better outcome than a 400 the user cannot act on — the one thing it
-      // must not do is fall through into an unfiltered query, which tests 1 and
-      // 2 cover.
-      await seed(3);
+    it.each([
+      ['not base64 JSON', 'not-a-cursor'],
+      ['JSON without the pair', Buffer.from('{"t":1}').toString('base64url')],
+      [
+        'a pair whose time is not a date',
+        Buffer.from('{"t":"x","i":"y"}').toString('base64url'),
+      ],
+    ])(
+      '**10. A cursor that is %s is REFUSED**, never read as the first page',
+      async (_, cursor) => {
+        // Read as page one, it was appended again below the list the client
+        // already showed. A cursor only breaks by tampering or by a format
+        // change across a deploy, and the client reloads from the top on this.
+        await seed(3);
 
-      const { items } = await feed.list(
-        listRequest({ cursor: 'not-a-cursor' }),
-        me(),
-      );
+        const refused = feed.list(listRequest({ cursor }), me());
 
-      expect(items).toHaveLength(3);
-    });
+        await expectRpc(refused, status.INVALID_ARGUMENT);
+        await expect(refused).rejects.toMatchObject({
+          error: expect.objectContaining({
+            message: 'The cursor is not one this feed issued',
+          }),
+        });
+      },
+    );
   });
 
   describe('unread count', () => {

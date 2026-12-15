@@ -16,6 +16,7 @@ import {
   type AlertThreshold,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
+import { of, throwError } from 'rxjs';
 import { UnprocessableMessage } from '@synapsedesk/nest-common';
 import {
   missingObjects,
@@ -531,15 +532,20 @@ describe('In-app notification delivery (e2e)', () => {
       // nothing consumes those webhooks yet.
       await inApp.deliver(quotaAlert(100));
 
-      const [delivery] = await fx.prisma.notificationDelivery.findMany({
+      const deliveries = await fx.prisma.notificationDelivery.findMany({
         where: { channel: NotificationChannel.EMAIL },
       });
 
-      expect(delivery.status).toBe(DeliveryStatus.SENT);
-      expect(delivery.providerMessageId).toBe('<sent-1@synapsedesk>');
+      // One per recipient, in no particular order: the query has none.
       // The address AT SEND TIME, snapshotted — preserved if the user later
       // changes it, so the record still says where the mail actually went.
-      expect(delivery.target).toBe(ADMINS[0].email);
+      expect(deliveries.map(({ target }) => target).sort()).toEqual(
+        ADMINS.map(({ email }) => email).sort(),
+      );
+      for (const delivery of deliveries) {
+        expect(delivery.status).toBe(DeliveryStatus.SENT);
+        expect(delivery.providerMessageId).toBe('<sent-1@synapsedesk>');
+      }
     });
 
     it('19. Records FAILED with the error when the transport throws', async () => {
@@ -685,16 +691,58 @@ describe('In-app notification delivery (e2e)', () => {
       await expect(fx.prisma.notification.count()).resolves.toBe(0);
     });
 
-    it('27. Drops the event rather than mailing everyone when auth-service is down', async () => {
-      // The resolver returns an empty audience on an outage — the OPPOSITE
-      // direction from the entitlement read, deliberately. An unreadable budget
-      // must not be treated as unlimited because that spends money; an
-      // unresolvable audience costs one notification.
-      listPermissionHolders.mockResolvedValue([]);
+    it('**27. An auth outage is retried, and the notification arrives once auth answers, exactly once**', async () => {
+      // The real lookup, against a gRPC client that fails once and then
+      // answers. It used to answer an empty audience on failure, which acked
+      // the message and lost the notification although JetStream would have
+      // redelivered it (ADR 0041).
+      const authReference = fx.moduleRef.get(AuthReferenceService);
+      const real = Reflect.get(authReference, 'userService') as unknown;
+      const holders = jest
+        .fn()
+        .mockReturnValueOnce(throwError(() => new Error('14 UNAVAILABLE')))
+        .mockReturnValue(of({ items: ADMINS }));
+      Reflect.set(authReference, 'userService', {
+        listPermissionHolders: holders,
+      });
+      listPermissionHolders.mockImplementation(function (
+        this: AuthReferenceService,
+        ...args: Parameters<AuthReferenceService['listPermissionHolders']>
+      ) {
+        return AuthReferenceService.prototype.listPermissionHolders.apply(
+          this,
+          args,
+        );
+      });
+      const controller = fx.moduleRef.get(NotificationsController);
+      const alert = quotaAlert(100);
 
-      await inApp.deliver(quotaAlert(100));
+      try {
+        // The first delivery fails as a retry, not a parked message.
+        const first = controller.handleInAppNotification(alert);
+        await expect(first).rejects.toThrow(
+          `Could not resolve '${AUDIENCE}' holders for ${ORG}`,
+        );
+        await expect(first).rejects.not.toBeInstanceOf(UnprocessableMessage);
+        await expect(fx.prisma.notification.count()).resolves.toBe(0);
+        expect(sendEmail).not.toHaveBeenCalled();
 
-      expect(sendEmail).not.toHaveBeenCalled();
+        // The redelivery, once auth answers: one row per holder.
+        await controller.handleInAppNotification(alert);
+        await expect(fx.prisma.notification.count()).resolves.toBe(
+          ADMINS.length,
+        );
+        const sent = sendEmail.mock.calls.length;
+
+        // A further redelivery (an ack lost after the work) adds nothing.
+        await controller.handleInAppNotification(alert);
+        await expect(fx.prisma.notification.count()).resolves.toBe(
+          ADMINS.length,
+        );
+        expect(sendEmail.mock.calls.length).toBe(sent);
+      } finally {
+        Reflect.set(authReference, 'userService', real);
+      }
     });
 
     it('28. One recipient failing does not cost the others theirs', async () => {

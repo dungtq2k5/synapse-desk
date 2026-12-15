@@ -1,5 +1,6 @@
 export * from './answer-footer';
 export * from './attachments';
+export * from './code-challenge';
 export * from './codes';
 export * from './format';
 export * from './notifications';

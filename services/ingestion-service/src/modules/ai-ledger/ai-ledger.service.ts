@@ -29,6 +29,13 @@ import { QuotaAlertService } from './quota-alert.service';
 
 /** One AI call, as it is written to the ledger. */
 export type AiGenerationEntry = {
+  /**
+   * The row's id, when the caller minted it (rag-service does): a write of an
+   * id this tenant already recorded writes nothing. Minted here when absent.
+   */
+  id?: string;
+  /** When the generation happened: the row's `created_at`. Now when absent. */
+  occurredAt?: Date;
   organizationId: string;
   /** NULL for system-initiated work — ingestion embeddings, scheduled jobs. */
   userId?: string | null;
@@ -53,6 +60,18 @@ export type AiGenerationEntry = {
    */
   billingKey?: string;
 };
+
+/** A caller-minted id another tenant already recorded: never a match. */
+export class GenerationIdTakenError extends Error {
+  constructor(id: string, organizationId: string) {
+    super(
+      `Generation id ${id} is already recorded for another tenant, not ${organizationId}`,
+    );
+  }
+}
+
+/** The primary key's index: a second write of a caller-minted id meets it. */
+export const PRIMARY_KEY_INDEX = 'ai_generations_pkey';
 
 /**
  * The partial unique index that allows one BILLED row per billing key. Lives
@@ -86,12 +105,13 @@ export function embeddingBillingKey(
  *   - **`charge`** is SYNCHRONOUS and awaited. One INCRBY, sub-millisecond,
  *     deliberately on the hot path — the only thing between a burst of
  *     concurrent requests and all of them passing a stale gate.
- *   - **`record`** is fire-and-forget and NON-THROWING. The generation already
- *     cost money; failing the request because bookkeeping failed loses the work
- *     AND the money. Reconciliation fixes the drift.
+ *   - **`record`** is awaited and resolves once the row is committed. A write
+ *     that fails is logged and rethrown, for the caller to retry: rag-service
+ *     keeps it in its outbox, and an embedding batch fails and is retried by
+ *     its job. Retrying is safe because the caller mints the generation id.
  *
  * Merging charge into record reopens the exact hole the counter closes, by
- * making the increment asynchronous.
+ * making the increment wait on the database.
  *
  * See `docs/decisions/0005-meter-cost-not-tokens.md`.
  */
@@ -244,23 +264,19 @@ export class AiLedgerService {
   }
 
   /**
-   * The durable row. Fire-and-forget, non-throwing, returns immediately.
-   *
-   * Returns the id SYNCHRONOUSLY — before the write completes — because the
-   * caller needs it in the response body (`generatedFromId` closes the draft
-   * acceptance loop) and awaiting a durable write for an id we already know
-   * would put a Postgres round trip on the streaming path.
+   * The durable row: resolves with its id once the row is committed, or found
+   * already committed for this tenant (a retried write of the same id).
+   * Rejects when it can't be written, logged at error naming the tenant and
+   * purpose, so the caller can retry rather than lose the spend.
    *
    * **A repeat of a unit already billed is kept, unbilled.** The call
    * happened, so its row stays on the ledger with its cost; `billed = false`
    * keeps it out of spend. The index refuses a second BILLED row for the key,
    * never the row, and its refusal is the one line that names the repeat.
    */
-  record(entry: AiGenerationEntry): string {
-    const id = randomUUID();
-
+  async record(entry: AiGenerationEntry): Promise<string> {
+    const id = entry.id ?? randomUUID();
     const costMicros = this.safeCost(entry);
-
     const db = this.prisma.scoped(systemContext(entry.organizationId));
     const write = (
       chunks: { retrieved: string[]; cited: string[] },
@@ -269,6 +285,7 @@ export class AiLedgerService {
       db.aiGeneration.create({
         data: {
           id,
+          createdAt: entry.occurredAt,
           organizationId: entry.organizationId,
           userId: entry.userId ?? null,
           ticketId: entry.ticketId ?? null,
@@ -287,30 +304,49 @@ export class AiLedgerService {
         },
       });
 
-    void this.ownChunks(db, entry)
-      .then((chunks) =>
-        write(chunks, true).catch((error: unknown) => {
-          if (!isUniqueConstraintViolation(error, BILLED_KEY_INDEX)) {
-            throw error;
-          }
-          this.logger.warn(
-            `Charge for ${entry.billingKey} already booked; recorded unbilled (${costMicros} micros)`,
-          );
-          return write(chunks, false);
-        }),
-      )
-      .catch((error: unknown) => {
-        // Swallowed and logged, like `AuditPublisher`. The consequence is
-        // honest: the Redis counter and `SUM()` will now DISAGREE, and
-        // reconciliation is what restores agreement. A test asserts the
-        // divergence and the convergence, rather than pretending they always
-        // match.
-        this.logger.error(
-          `Ledger write failed for ${entry.organizationId} (${entry.purpose}): ${formatErrorMsg(error)}`,
+    try {
+      const chunks = await this.ownChunks(db, entry);
+      try {
+        await write(chunks, true);
+      } catch (error) {
+        if (isUniqueConstraintViolation(error, PRIMARY_KEY_INDEX)) {
+          await this.alreadyRecorded(db, id, entry);
+          return id;
+        }
+        if (!isUniqueConstraintViolation(error, BILLED_KEY_INDEX)) {
+          throw error;
+        }
+        this.logger.warn(
+          `Charge for ${entry.billingKey} already booked; recorded unbilled (${costMicros} micros)`,
         );
-      });
+        await write(chunks, false);
+      }
+    } catch (error) {
+      this.logger.error(
+        `Ledger write failed for ${entry.organizationId} (${entry.purpose}): ${formatErrorMsg(error)}`,
+      );
+      throw error;
+    }
 
     return id;
+  }
+
+  /**
+   * A write of an id already recorded: the same tenant's is a retry and writes
+   * nothing; another tenant's is an error, never a match.
+   */
+  private async alreadyRecorded(
+    db: ReturnType<PrismaService['scoped']>,
+    id: string,
+    entry: AiGenerationEntry,
+  ): Promise<void> {
+    const own = await db.aiGeneration.findFirst({
+      where: { id },
+      select: { id: true },
+    });
+    if (!own) {
+      throw new GenerationIdTakenError(id, entry.organizationId);
+    }
   }
 
   /**
@@ -349,6 +385,45 @@ export class AiLedgerService {
       retrieved: retrieved.filter((chunkId) => own.has(chunkId)),
       cited: cited.filter((chunkId) => own.has(chunkId)),
     };
+  }
+
+  /**
+   * A tenant's AI allowance, as auth-service holds it: the budget, and the
+   * start of the billing cycle its counter is keyed by. Fails closed: an
+   * unreadable allowance is UNAVAILABLE "Could not verify the AI allowance",
+   * never unlimited.
+   *
+   * @example const { budgetMicros, billingCycleStart } = await ledger.entitlement(organizationId);
+   */
+  entitlement(
+    organizationId: string,
+  ): Promise<{ budgetMicros: bigint; billingCycleStart: Date }> {
+    return this.authReference.getAiEntitlement(systemContext(organizationId));
+  }
+
+  /**
+   * Fires any quota threshold the tenant's counter has reached and not yet
+   * announced this cycle (`maybeAlert`'s guard is per cycle).
+   *
+   * For spend charged elsewhere: rag-service increments the counter itself,
+   * so its spend is checked when its ledger row commits, and the hourly
+   * reconciliation checks every counter it reads, which also covers a charge
+   * whose row never arrived. A threshold already announced never fires twice.
+   *
+   * @example await ledger.alertOnCounter(organizationId);
+   */
+  async alertOnCounter(organizationId: string): Promise<void> {
+    const entitlement = await this.entitlement(organizationId);
+    const total = await this.counter.spentMicros(
+      organizationId,
+      entitlement.billingCycleStart,
+    );
+    this.alerts.maybeAlert(
+      organizationId,
+      entitlement.billingCycleStart,
+      total,
+      entitlement.budgetMicros,
+    );
   }
 
   /**

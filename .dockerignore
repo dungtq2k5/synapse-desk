@@ -118,6 +118,7 @@ deploy
 # Local and CI output, all gitignored.
 ci-artifacts
 reports
+services/rag-service-mutants
 coverage-e2e
 pytest.xml
 **/.swc

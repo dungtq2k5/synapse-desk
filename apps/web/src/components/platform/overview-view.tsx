@@ -38,8 +38,6 @@ import { ConsoleStatusBadge, HealthBadge } from './badges';
 import { ConsoleCard, ConsolePage } from './console-page';
 import { MAX_FINANCE_RANGE_DAYS, type OrgStatus } from '@synapsedesk/contracts';
 
-/** The longest billing-events range the server answers. */
-
 /** The four Stripe events the deck names, in its order. */
 const EVENTS: [string, string][] = [
   ['customer.subscription.created', 'New subscriptions'],
@@ -48,14 +46,14 @@ const EVENTS: [string, string][] = [
   ['invoice.payment_failed', 'Failed payments'],
 ];
 
+/** The overview's six tiles: one column on a phone, three on a desktop. */
+const TILE_GRID = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+
 /**
  * The platform at a glance (design 11): tiles, what needs attention, the plan
  * mix and the billing events. Three reads, each failing on its own part; the
  * page is an error only when none of them answered.
  */
-/** The overview's six tiles: one column on a phone, three on a desktop. */
-const TILE_GRID = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
-
 export function OverviewView() {
   const metrics = usePlatformControllerGetMetricsV1({
     query: { retry: false },

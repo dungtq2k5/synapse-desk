@@ -357,16 +357,6 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
   }
 
   /**
-   * PostgreSQL does not treat NULLs as equal, so the `@@unique([organizationId,
-   * name])` constraint does not stop two global roles sharing a name. Without
-   * this partial index, two service replicas booting at once would each pass
-   * the "does it exist?" check and insert a duplicate "Org Admin".
-   *
-   * This belongs in a migration; it is asserted here as well because the
-   * seeder's correctness depends on it and `prisma/migrations` does not exist
-   * yet. `IF NOT EXISTS` makes it a no-op once the migration lands.
-   */
-  /**
    * Every index that cannot live in schema.prisma, applied in one place.
    *
    * Prisma's `@@unique` compiles to a FULL unique index with no WHERE support

@@ -89,3 +89,41 @@ export function isWithinQuietHours(
     ? current >= start && current < end
     : current >= start || current < end;
 }
+
+/**
+ * The stored quiet-hours values that are present but can't be read: a time
+ * that isn't "HH:mm" within the day, or a zone `Intl` does not know. Each is
+ * ignored where it's used (no window, or UTC), so the caller names them.
+ */
+export function unreadableQuietHours(quietHours: {
+  quietHoursStart: string | null;
+  quietHoursEnd: string | null;
+  timezone: string | null;
+}): {
+  field: 'quietHoursStart' | 'quietHoursEnd' | 'timezone';
+  value: string;
+}[] {
+  const unreadable: {
+    field: 'quietHoursStart' | 'quietHoursEnd' | 'timezone';
+    value: string;
+  }[] = [];
+  for (const field of ['quietHoursStart', 'quietHoursEnd'] as const) {
+    const value = quietHours[field];
+    if (value && parseTimeOfDay(value) === null)
+      unreadable.push({ field, value });
+  }
+  const zone = quietHours.timezone;
+  if (zone && !isKnownTimeZone(zone)) {
+    unreadable.push({ field: 'timezone', value: zone });
+  }
+  return unreadable;
+}
+
+function isKnownTimeZone(timeZone: string): boolean {
+  try {
+    zonedParts(new Date(0), timeZone);
+    return true;
+  } catch {
+    return false;
+  }
+}

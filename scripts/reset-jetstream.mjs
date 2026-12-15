@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
- * Drops the durable JetStream streams, and every consumer with them.
+ * Drops the durable JetStream streams, and every consumer with them, on the
+ * broker it is told to clear.
  *
- *   npm run nats:reset
+ *   npm run nats:reset        # --broker=dev: the dev stack's broker, by hand
+ *   npm run nats:reset:test   # --broker=test: the e2e suites' broker
  *
  * WHY THIS EXISTS
  * ---------------
@@ -11,11 +13,22 @@
  * a durable left behind by a process that is no longer running BLOCKS every
  * later consumer of that subject. Nothing clears it: durables outlive the
  * process that made them, the stream, a service restart, and a `docker compose
- * restart`, because JetStream persists to disk.
+ * restart` of a broker that persists to disk, as the dev one does.
  *
- * The symptom is an e2e suite failing wholesale with `filtered consumer not
- * unique on workqueue stream`, which names neither the subject nor the consumer
+ * The symptom is a suite failing wholesale with `filtered consumer not unique
+ * on workqueue stream`, which names neither the subject nor the consumer
  * holding it. `PullConsumerRunner` now answers both and points here.
+ *
+ * Each e2e run clears its own broker first (the suites' global setup runs
+ * `--broker=test`), so an aborted run's durable or backlog never reaches the
+ * next. The dev broker is cleared by hand, and by `test:system`, which drives
+ * the real stack.
+ *
+ * WHICH BROKER
+ * ------------
+ * Both brokers are local, so the target is named (`--broker=dev|test`, no
+ * default), and a name that resolves to the other one's port is refused
+ * (`lib/nats-target.cjs`).
  *
  * WHY DELETING STREAMS RATHER THAN CONSUMERS
  * ------------------------------------------
@@ -29,12 +42,33 @@
  * every queued notification goes with it. It refuses to run against a server
  * that is not local unless `--force` is passed.
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { jetstreamManager } from '@nats-io/jetstream';
 import { connect } from '@nats-io/transport-node';
 
-const url = process.env.NATS_URL ?? 'nats://localhost:4222';
-const force = process.argv.includes('--force');
+const require = createRequire(import.meta.url);
+const { resolveBroker, brokerPorts } = require('./lib/nats-target.cjs');
 
+const root = new URL('..', import.meta.url);
+const envFiles = ['.env', '.env.example']
+  .map((name) => new URL(name, root))
+  .filter((file) => existsSync(file))
+  .map((file) => readFileSync(file, 'utf8'));
+
+let url;
+try {
+  url = resolveBroker(
+    process.argv,
+    process.env,
+    brokerPorts(process.env, envFiles),
+  );
+} catch (error) {
+  console.error(`nats:reset: ${error.message}`);
+  process.exit(1);
+}
+
+const force = process.argv.includes('--force');
 const isLocal =
   /(?:\/\/|@)(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?::|$)/.test(url);
 

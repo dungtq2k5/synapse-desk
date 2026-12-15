@@ -26,6 +26,7 @@ import {
   packRequestContext,
 } from '@synapsedesk/grpc-proto';
 import { compareAlphabetically } from '@synapsedesk/core';
+import { freePort } from '@synapsedesk/testing/shutdown';
 import { AppModule } from '../src/app.module';
 
 /**
@@ -110,10 +111,10 @@ describe('gRPC wire contract (e2e)', () => {
   };
 
   beforeAll(async () => {
-    // A high, fixed port rather than 0: Nest's gRPC transport binds during
-    // `listen()` and does not report back which port it took, so there is
-    // nothing to read an ephemeral choice from.
-    url = '127.0.0.1:50251';
+    // A port found free first, rather than 0 (Nest's gRPC transport doesn't
+    // report the port it took) or a fixed one (the 5025x family is the dev
+    // stack's, so a fixed port collides whenever it is up).
+    url = `127.0.0.1:${await freePort()}`;
 
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
@@ -382,7 +383,8 @@ describe('ops surface over gRPC (e2e)', () => {
   let health: Record<string, unknown>;
   let ops: Record<string, unknown>;
 
-  const url = '127.0.0.1:50252';
+  // Found free in `beforeAll`, as above.
+  let url: string;
 
   const invoke = <T>(
     client: Record<string, unknown>,
@@ -409,6 +411,7 @@ describe('ops surface over gRPC (e2e)', () => {
   };
 
   beforeAll(async () => {
+    url = `127.0.0.1:${await freePort()}`;
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();

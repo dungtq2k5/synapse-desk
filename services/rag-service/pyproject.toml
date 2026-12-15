@@ -115,6 +115,40 @@ asyncio_default_fixture_loop_scope = "function"
 # time. It costs one line of output when everything is available.
 addopts = "-rs"
 
+[tool.mutmut]
+# Mutation testing: `npm run mutation:rag-service`. Offline like every test run
+# (tests/offline_guard.py), with a data cap: some loop mutants allocate without end.
+source_paths = ["rag_service/"]
+# protoc's output, rewritten on every generation: not code written here.
+do_not_mutate = [
+  "rag_service/generated/*",
+  "rag_service/generated/**/*",
+  # The boot: only a running server reaches it. `npm run test:system` holds it
+  # (the stack must come up and report ready; a provider or store it can't
+  # reach stops the boot), each flipped by hand. The ledger channel's wiring is
+  # held there too: the AI rows read the allowance and send the spend through
+  # it, and a dead channel refuses the answer or never drains the outbox.
+  "rag_service/bootstrap.py",
+]
+pytest_add_cli_args_test_selection = ["tests/"]
+# The guards that parse rag_service/*.py as source text read mutmut's rewritten
+# copy rather than this code; they run in the normal suite.
+pytest_add_cli_args = [
+  "--ignore=tests/test_call_sites.py",
+  "--ignore=tests/test_retrieval_boundary.py",
+  "--ignore=tests/test_enums.py",
+  "--ignore=tests/test_env_contract.py",
+  "--ignore=tests/test_entrypoint.py",
+]
+# What the suite reads beside the package: its own config, its env file and
+# the eval harness three tests import, and the reranker's pinned model.
+also_copy = ["tests/", "eval/", ".env.test", "pyproject.toml", ".models/"]
+# A sibling of this directory, not inside it: several tests climb
+# `parents[3]` to the repository root, which only holds at the same depth.
+mutants_dir = "../rag-service-mutants"
+# grpc is not fork-safe; workers fork from a process that never imported it.
+process_isolation = "forkserver"
+
 [tool.pyrefly]
 # Pyrefly reads `[tool.pyright]` above when it finds no config of its own, which
 # is why the CLI looked healthy long after the editor stopped being — the two

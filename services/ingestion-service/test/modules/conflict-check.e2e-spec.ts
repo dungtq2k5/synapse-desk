@@ -577,8 +577,16 @@ describe('The conflict check (e2e)', () => {
     });
     const quiet = buildTenant();
     await createDocument(fx.prisma, quiet, { status: DocumentStatus.INDEXED });
+    // A backfilled deployment's cursor, so the sequence's other steps run as
+    // they do in production rather than failing behind this row.
+    await fx.prisma.projectionCursor.create({
+      data: { name: 'chunk-usage-projection', until: new Date() },
+    });
 
-    await fx.moduleRef.get(LedgerDailySequence).run({ seedCursor: false });
+    const outcome = await fx.moduleRef
+      .get(LedgerDailySequence)
+      .run({ seedCursor: false });
+    expect(outcome.failed).toEqual([]);
 
     const queued = enqueue.mock.calls.map(([id]) => id);
     const documents = await fx.prisma.document.findMany({

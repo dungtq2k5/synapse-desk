@@ -20,6 +20,7 @@ import logging
 import time
 from collections.abc import Awaitable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from rag_service.generation.parts import Prompt
@@ -63,11 +64,11 @@ class LedgerRecorder(Protocol):
     positionally should say so.
     """
 
-    #: Returns the scheduled write. `MeteredGenerator` discards it — the money
-    #: is already spent by the time the row lands — but `CopilotService` shields
-    #: and awaits it for the generation id, so the protocol has to promise
-    #: something awaitable rather than `object`.
-    def record(self, entry: GenerationEntry, /) -> Awaitable[str]: ...
+    #: Awaited: resolves once the entry is safe in the outbox, before it is
+    #: sent. The cycle start names the tenant's pending sum.
+    def record(
+        self, entry: GenerationEntry, cycle_start: datetime, /
+    ) -> Awaitable[None]: ...
 
 
 class QuotaCharger(Protocol):
@@ -137,7 +138,7 @@ class MeteredGenerator:
             estimate_cost_micros(model, output.prompt_tokens, output.completion_tokens),
         )
 
-        self._ledger.record(
+        await self._ledger.record(
             GenerationEntry(
                 organization_id=budget.organization_id,
                 user_id=user_id,
@@ -146,7 +147,8 @@ class MeteredGenerator:
                 prompt_tokens=output.prompt_tokens,
                 completion_tokens=output.completion_tokens,
                 latency_ms=latency_ms,
-            )
+            ),
+            budget.cycle_start,
         )
 
         return output

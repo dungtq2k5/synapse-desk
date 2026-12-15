@@ -4,12 +4,15 @@ import {
   launchImageLibraryAsync,
   requestCameraPermissionsAsync,
 } from 'expo-image-picker';
+import { ticketsControllerPresignOpeningAttachmentV1 } from '@synapsedesk/api-client';
 import { act, renderHook } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import {
   leaveOpeningSkipped,
   pickFiles,
   photoName,
   pickPhotos,
+  presignOpening,
   sendFile,
   takePhoto,
   useAttachments,
@@ -37,6 +40,10 @@ jest.mock('expo-file-system', () => ({
   },
 }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
+jest.mock('@synapsedesk/api-client', () => ({
+  ...jest.requireActual<object>('@synapsedesk/api-client'),
+  ticketsControllerPresignOpeningAttachmentV1: jest.fn(),
+}));
 jest.mock('expo-image-picker', () => ({
   launchCameraAsync: jest.fn(),
   launchImageLibraryAsync: jest.fn(),
@@ -92,10 +99,39 @@ describe('sendFile', () => {
     expect(percents).toEqual([50]);
   });
 
+  it('reports no progress while the size is unknown', async () => {
+    const percents: number[] = [];
+    mockUpload.mockImplementation((_uri, _url, options) => {
+      options.onProgress({ bytesSent: 0, totalBytes: 0 });
+      return Promise.resolve({ status: 200, body: '', headers: {} });
+    });
+
+    await sendFile(SIGNED, 'file:///x', (percent) => percents.push(percent));
+    expect(percents).toEqual([]);
+  });
+
   it('fails when storage refuses it', async () => {
     mockUpload.mockResolvedValue({ status: 403, body: '', headers: {} });
     await expect(sendFile(SIGNED, 'file:///x', jest.fn())).rejects.toThrow(
       'Storage answered 403',
+    );
+  });
+});
+
+describe('presignOpening', () => {
+  it('asks for an opening’s presign with the file as given, and gives its answer', async () => {
+    jest
+      .mocked(ticketsControllerPresignOpeningAttachmentV1)
+      .mockResolvedValue({ success: true, data: SIGNED } as never);
+    const file = {
+      fileName: 'receipt.pdf',
+      mimeType: 'application/pdf',
+      fileSizeBytes: 2048,
+    };
+
+    expect(await presignOpening(file)).toEqual(SIGNED);
+    expect(ticketsControllerPresignOpeningAttachmentV1).toHaveBeenCalledWith(
+      file,
     );
   });
 });
@@ -197,6 +233,18 @@ describe('the pickers', () => {
       .mocked(getDocumentAsync)
       .mockResolvedValue({ canceled: true, assets: null } as never);
     expect(await pickFiles()).toEqual([]);
+    jest
+      .mocked(launchImageLibraryAsync)
+      .mockResolvedValue({ canceled: true, assets: null } as never);
+    expect(await pickPhotos(5)).toEqual([]);
+    jest
+      .mocked(requestCameraPermissionsAsync)
+      .mockResolvedValue({ granted: true } as never);
+    jest
+      .mocked(launchCameraAsync)
+      .mockResolvedValue({ canceled: true, assets: null } as never);
+    expect(await takePhoto()).toEqual([]);
+    expect(launchCameraAsync).toHaveBeenCalledWith({ mediaTypes: 'images' });
   });
 });
 
@@ -214,7 +262,17 @@ describe('useAttachments', () => {
   const presign = jest.fn<ReturnType<Presign>, Parameters<Presign>>();
   const flush = () => act(() => new Promise((done) => setTimeout(done, 0)));
 
-  beforeEach(() => presign.mockResolvedValue(SIGNED));
+  const announced = () =>
+    jest
+      .mocked(AccessibilityInfo.announceForAccessibility)
+      .mock.calls.map(([text]) => text);
+
+  beforeEach(() => {
+    presign.mockResolvedValue(SIGNED);
+    jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+  });
 
   it('presigns, uploads and holds a file ready to bind, under its stored name', async () => {
     const long = `${'a'.repeat(300)}.pdf`;
@@ -282,6 +340,117 @@ describe('useAttachments', () => {
     await act(() => result.current.retry(result.current.items[0].key));
     await flush();
     expect(result.current.items[0].state).toBe('done');
+  });
+
+  it('says a file attached, and says how many when one pick adds several', async () => {
+    const { result } = await renderHook(() => useAttachments(presign));
+
+    await act(() => result.current.add([pdf()]));
+    await flush();
+    expect(announced()).toEqual(['receipt.pdf attached']);
+
+    await act(() =>
+      result.current.add([pdf({ name: 'a.pdf' }), pdf({ name: 'b.pdf' })]),
+    );
+    await flush();
+    expect(announced()).toEqual([
+      'receipt.pdf attached',
+      '2 files added',
+      'a.pdf attached',
+      'b.pdf attached',
+    ]);
+  });
+
+  it('says a file failed, its neighbors unharmed', async () => {
+    mockUpload.mockRejectedValueOnce(new Error('offline'));
+    jest.spyOn(console, 'warn').mockImplementation();
+    const { result } = await renderHook(() => useAttachments(presign));
+
+    await act(() =>
+      result.current.add([pdf({ name: 'a.pdf' }), pdf({ name: 'b.pdf' })]),
+    );
+    await flush();
+    expect(
+      result.current.items.map(({ name, state }) => [name, state]),
+    ).toEqual([
+      ['a.pdf', 'failed'],
+      ['b.pdf', 'done'],
+    ]);
+    expect(announced()).toContain('a.pdf failed');
+    expect(result.current.ready).toEqual([
+      { objectPath: SIGNED.objectPath, fileName: 'b.pdf' },
+    ]);
+  });
+
+  it('fails a file with no upload URL, binding nothing', async () => {
+    presign.mockResolvedValue(null);
+    const warn = jest.spyOn(console, 'warn').mockImplementation();
+    const { result } = await renderHook(() => useAttachments(presign));
+
+    await act(() => result.current.add([pdf()]));
+    await flush();
+    expect(result.current.items[0].state).toBe('failed');
+    expect(warn).toHaveBeenCalledWith(
+      'Uploading receipt.pdf failed',
+      new Error('No upload URL'),
+    );
+    expect(mockUpload).not.toHaveBeenCalled();
+  });
+
+  it('binds no file whose presign named no object', async () => {
+    presign.mockResolvedValue({ ...SIGNED, objectPath: undefined } as never);
+    const { result } = await renderHook(() => useAttachments(presign));
+
+    await act(() => result.current.add([pdf()]));
+    await flush();
+    expect(result.current.items[0].state).toBe('done');
+    expect(result.current.ready).toEqual([]);
+  });
+
+  it('is uploading while any file is, with its progress, and starts a retry from nothing', async () => {
+    let finish!: (answer: unknown) => void;
+    mockUpload.mockImplementationOnce((_uri, _url, options) => {
+      options.onProgress({ bytesSent: 1, totalBytes: 2 });
+      return new Promise((done) => (finish = done));
+    });
+    const { result } = await renderHook(() => useAttachments(presign));
+
+    await act(() =>
+      result.current.add([pdf({ name: 'a.pdf' }), pdf({ name: 'b.pdf' })]),
+    );
+    await flush();
+    expect(result.current.items.map(({ state }) => state)).toEqual([
+      'uploading',
+      'done',
+    ]);
+    expect(result.current.items[0].percent).toBe(50);
+    expect(result.current.uploading).toBe(true);
+    expect(result.current.full).toBe(false);
+
+    jest.spyOn(console, 'warn').mockImplementation();
+    await act(() => finish({ status: 500, body: '', headers: {} }));
+    await flush();
+    expect(result.current.items[0].state).toBe('failed');
+    expect(result.current.uploading).toBe(false);
+
+    mockUpload.mockImplementationOnce(() => new Promise(() => {}));
+    await act(() => result.current.retry(result.current.items[0].key));
+    await flush();
+    expect(result.current.items[0]).toMatchObject({
+      state: 'uploading',
+      percent: 0,
+    });
+  });
+
+  it('retries nothing for a key it doesn’t hold', async () => {
+    const { result } = await renderHook(() => useAttachments(presign));
+    await act(() => result.current.add([pdf()]));
+    await flush();
+    presign.mockClear();
+
+    await act(() => result.current.retry('file-99'));
+    await flush();
+    expect(presign).not.toHaveBeenCalled();
   });
 
   it('removes a file and clears them all', async () => {

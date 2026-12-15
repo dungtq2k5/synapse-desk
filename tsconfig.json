@@ -32,7 +32,10 @@
     "test/load/*.ts",
     // The demo's offline Worker: deployed to Cloudflare as it is, so a type
     // error is one in front of the public site.
-    "deploy/demo/offline-worker/**/*"
+    "deploy/demo/offline-worker/**/*",
+    // The service e2e suites' global setup: it decides which broker gets
+    // cleared, so a type error there is one aimed at the wrong broker.
+    "jest.e2e-global-setup.ts"
   ],
   // The two harness jest configs are the header's jest-config case again: they
   // import each other with the explicit `.ts` extension jest's ESM loading

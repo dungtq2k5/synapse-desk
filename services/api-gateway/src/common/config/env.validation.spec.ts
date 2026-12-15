@@ -47,6 +47,26 @@ describe('the gateway’s inbound-email configuration', () => {
     expect(validate(baseline()).error).toBeUndefined();
   });
 
+  it.each([
+    [
+      'RESEND_GATEWAY_API_KEY',
+      'rx_test_key',
+      'RESEND_GATEWAY_API_KEY must start with re_',
+    ],
+    [
+      'RESEND_WEBHOOK_SECRET',
+      'whsex_secret',
+      'RESEND_WEBHOOK_SECRET must start with whsec_',
+    ],
+  ])(
+    '**refuses to boot when %s lacks its prefix**, saying which one',
+    (key, value, message) => {
+      const env = { ...baseline(), [key]: value };
+
+      expect(validate(env).error?.message).toContain(message);
+    },
+  );
+
   it.each(['EMAIL_SENDER', 'INBOUND_EMAIL_SECRET', 'INBOUND_EMAIL_DOMAIN'])(
     '**refuses to boot without %s**',
     (key) => {

@@ -22,6 +22,10 @@ node_modules/
 package-lock.json
 **/package-lock.json
 
+# The reranker's model, fetched by `npm run setup:py` and pinned by checksum:
+# a vendor's files, which reformatting would change from the pinned bytes.
+**/.models/
+
 # pytest's JUnit report, written by `npm run test:py -- --junitxml=pytest.xml`.
 # Generated, and present on any machine that has run the Python suite once.
 **/pytest.xml

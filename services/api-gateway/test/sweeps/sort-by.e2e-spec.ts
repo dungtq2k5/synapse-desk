@@ -9,6 +9,8 @@ import {
   flushTestRedis,
   superAdminAgent,
 } from '../utils';
+import type { GrpcStubs } from '../utils/grpc-stub';
+import { wirePage } from '../fixtures/wire';
 
 /**
  * Every list route with a sortable allowlist refuses an unknown `sortBy` at
@@ -21,21 +23,48 @@ describe('sortBy is refused at the edge on every list route', () => {
 
   const TICKET = '11111111-1111-4111-8111-111111111111';
 
-  /**
-   * Route, whether it is the platform's (a Super Admin's), and one column its
-   * allowlist accepts.
-   */
-  const ROUTES: readonly (readonly [string, boolean, string])[] = [
-    ['/audit-logs', false, 'action'],
-    ['/platform/audit-logs', true, 'action'],
-    ['/platform/roles', true, 'userAssigned'],
-    ['/feedback', false, 'rating'],
-    ['/documents', false, 'title'],
-    ['/documents/flags', false, 'detectedAt'],
-    ['/ingestion-jobs', false, 'status'],
-    ['/knowledge/articles', false, 'title'],
-    [`/tickets/${TICKET}/messages`, false, 'createdAt'],
-    [`/chat/conversations/${TICKET}/messages`, false, 'createdAt'],
+  /** A route, whether it is the platform's, a column it sorts by, and the call behind it. */
+  const ROUTES: readonly (readonly [
+    string,
+    boolean,
+    string,
+    (stubs: GrpcStubs) => jest.Mock,
+  ])[] = [
+    ['/audit-logs', false, 'action', (s) => s.audit.listAuditLogs],
+    ['/platform/audit-logs', true, 'action', (s) => s.audit.listAuditLogs],
+    [
+      '/platform/roles',
+      true,
+      'userAssigned',
+      (s) => s.platform.listGlobalRoles,
+    ],
+    ['/feedback', false, 'rating', (s) => s.feedback.listFeedback],
+    ['/documents', false, 'title', (s) => s.document.listDocuments],
+    [
+      '/documents/flags',
+      false,
+      'detectedAt',
+      (s) => s.document.listDocumentFlags,
+    ],
+    ['/ingestion-jobs', false, 'status', (s) => s.document.listIngestionJobs],
+    [
+      '/knowledge/articles',
+      false,
+      'title',
+      (s) => s.document.listKnowledgeArticles,
+    ],
+    [
+      `/tickets/${TICKET}/messages`,
+      false,
+      'createdAt',
+      (s) => s.message.listMessages,
+    ],
+    [
+      `/chat/conversations/${TICKET}/messages`,
+      false,
+      'createdAt',
+      (s) => s.message.listMessages,
+    ],
   ];
 
   beforeAll(async () => {
@@ -47,6 +76,20 @@ describe('sortBy is refused at the edge on every list route', () => {
     jest.clearAllMocks();
     fx.stubs.organization.getOrganizationStatus.mockReturnValue(
       of({ status: toProtoOrgStatus(OrgStatus.ACTIVE), deleted: false }),
+    );
+    // The audit lists also name who acted; they only have to answer here.
+    fx.stubs.organization.resolveTenantAuditNames.mockReturnValue(
+      of({
+        users: {},
+        departments: {},
+        roles: {},
+        invitations: {},
+        organizations: {},
+        plans: {},
+      }),
+    );
+    fx.stubs.platform.resolveAuditNames.mockReturnValue(
+      of({ users: {}, organizations: {}, plans: {} }),
     );
   });
 
@@ -61,7 +104,7 @@ describe('sortBy is refused at the edge on every list route', () => {
 
   it.each(ROUTES)(
     '%s: an unknown sortBy is a 400 naming the allowed values',
-    async (route, platform) => {
+    async (route, platform, ...[, call]) => {
       const res = await agentFor(platform).get(
         `${API}${route}?sortBy=passwordHash`,
       );
@@ -70,20 +113,24 @@ describe('sortBy is refused at the edge on every list route', () => {
       expect(JSON.stringify(res.body)).toContain(
         'sortBy must be one of the following values',
       );
+      // Refused at the edge: the service never sees it.
+      expect(call(fx.stubs)).not.toHaveBeenCalled();
     },
   );
 
   it.each(ROUTES)(
-    '%s: a column its own allowlist holds passes validation',
-    async (route, platform, column) => {
+    '**%s: a column its own allowlist holds is served**, and reaches the service',
+    async (route, platform, column, call) => {
+      call(fx.stubs).mockReturnValue(of(wirePage([])));
+
       const res = await agentFor(platform).get(
         `${API}${route}?sortBy=${column}`,
       );
 
-      expect([route, JSON.stringify(res.body)]).not.toEqual([
-        route,
-        expect.stringContaining('sortBy must be one of'),
-      ]);
+      expect([route, res.status]).toEqual([route, 200]);
+      expect(JSON.stringify(call(fx.stubs).mock.calls[0]?.[0])).toContain(
+        `"${column}"`,
+      );
     },
   );
 });

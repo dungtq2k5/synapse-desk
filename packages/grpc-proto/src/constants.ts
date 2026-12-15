@@ -163,10 +163,6 @@ export const GRPC_LOADER_OPTIONS = {
 };
 
 /**
- * Channel options shared by every gRPC peer in the system.
- * Both ends must use these — mismatched limits fail only on large payloads.
- */
-/**
  * Client-side deadline for a unary call. A gRPC call with no deadline hangs
  * forever if the peer stops responding, so this is not optional tuning — it is
  * the difference between a 504 and a leaked request.
@@ -183,6 +179,10 @@ export const GRPC_DEADLINE_MS = 5_000;
  */
 export const STORAGE_DOWNLOAD_DEADLINE_MS = 120_000;
 
+/**
+ * Channel options shared by every gRPC peer in the system.
+ * Both ends must use these — mismatched limits fail only on large payloads.
+ */
 export const GRPC_CHANNEL_OPTIONS = {
   maxReceiveMessageLength: 10 * 1024 * 1024,
   maxSendMessageLength: 10 * 1024 * 1024,

@@ -27,14 +27,35 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [contracts, client-logic, core, nest-common]
+        package:
+          [
+            contracts,
+            client-logic,
+            core,
+            nest-common,
+            grpc-proto,
+            storage-service,
+            notification-service,
+            ticket-service,
+            auth-service,
+            api-gateway,
+            api-gateway-common,
+            api-gateway-graphql,
+            api-gateway-inbound-email,
+            ingestion-service,
+            ingestion-service-ingestion,
+            ingestion-service-parser,
+            ingestion-service-ocr,
+            web,
+            mobile,
+          ]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci --ignore-scripts
+      - uses: ./.github/actions/setup-node-deps
+
+      # The gitignored Prisma clients the service suites load, as the unit job
+      # generates them.
+      - run: npm run db:generate
 
       # The unit job's reason, narrowed: client-logic's suite imports the
       # generated API client, which resolves to its built `dist`.
@@ -50,10 +71,123 @@ jobs:
         run: npm run mutation:core -- --force --concurrency 4
       - if: matrix.package == 'nest-common'
         run: npm run mutation:nest-common -- --force --concurrency 4
+      - if: matrix.package == 'grpc-proto'
+        run: npm run mutation:grpc-proto -- --force --concurrency 4
+      - if: matrix.package == 'storage-service'
+        run: npm run mutation:storage-service -- --force --concurrency 4
+      - if: matrix.package == 'notification-service'
+        run: npm run mutation:notification-service -- --force --concurrency 4
+      - if: matrix.package == 'ticket-service'
+        run: npm run mutation:ticket-service -- --force --concurrency 4
+      # Two workers: an auth worker reaches ~4 GB, and the runner has 16.
+      - if: matrix.package == 'auth-service'
+        run: npm run mutation:auth-service -- --force --concurrency 2
+      # Two workers: a gateway worker reaches ~4.8 GB. Four entries, each
+      # measured at under 25 minutes with one worker.
+      - if: matrix.package == 'api-gateway'
+        run: npm run mutation:api-gateway -- --force --concurrency 2
+      - if: matrix.package == 'api-gateway-common'
+        run: npm run mutation:api-gateway-common -- --force --concurrency 2
+      - if: matrix.package == 'api-gateway-graphql'
+        run: npm run mutation:api-gateway-graphql -- --force --concurrency 2
+      - if: matrix.package == 'api-gateway-inbound-email'
+        run: npm run mutation:api-gateway-inbound-email -- --force --concurrency 2
+      # Two workers, not four: an ingestion worker reaches ~5 GB (the parsers,
+      # OCR and tokenizer load into it), and the runner has 16.
+      - if: matrix.package == 'ingestion-service'
+        run: npm run mutation:ingestion-service -- --force --concurrency 2
+      - if: matrix.package == 'ingestion-service-ingestion'
+        run: npm run mutation:ingestion-service-ingestion -- --force --concurrency 2
+      - if: matrix.package == 'ingestion-service-parser'
+        run: npm run mutation:ingestion-service-parser -- --force --concurrency 2
+      - if: matrix.package == 'ingestion-service-ocr'
+        run: npm run mutation:ingestion-service-ocr -- --force --concurrency 2
+      # The web's pure modules against their own specs (stryker.config.mjs):
+      # measured at 6.3 min, a worker at 2.3 GB, at 2.
+      - if: matrix.package == 'web'
+        run: npm run mutation:web -- --force --concurrency 2
+      # The app's pure modules against their own specs, a worker restarted
+      # every 20 mutants (stryker.config.mjs): measured at 9.9 min, a worker
+      # at 2.3 GB, at 2.
+      - if: matrix.package == 'mobile'
+        run: npm run mutation:mobile -- --force --concurrency 2
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mutation-${{ matrix.package }}
           path: reports/mutation/${{ matrix.package }}/
+          if-no-files-found: error
+
+  # rag-service, with mutmut against its pytest suite (`[tool.mutmut]` in its
+  # pyproject.toml), split into five parts by module so each fits the timeout.
+  # Measured on a fresh mutants copy at 4 children: server 13.3 min,
+  # generation 12.2, providers 9.9, retrieval 15.3, config 9.4.
+  mutation-rag-service:
+    name: mutation (rag-service-${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # mutmut has no break threshold, so the floor is checked by the step
+        # below: each 3 points under the score measured when it was set.
+        include:
+          - part: server
+            floor: 88
+          - part: generation
+            floor: 88
+          - part: providers
+            floor: 93
+          - part: retrieval
+            floor: 96
+          - part: config
+            floor: 96
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node-deps
+      # Python 3.12, the reranker's cached model, then `npm run setup:py`.
+      - uses: ./.github/actions/setup-rag-python
+
+      # The stores the suite reads, and the ingestion test database with its
+      # schema, as the python job in ci.yml starts them. No key and no
+      # RAG_LIVE_TESTS: the suite stays offline (tests/offline_guard.py).
+      - name: stack env
+        run: cp .env.example .env
+      - run: docker compose up -d --wait qdrant postgres-ingestion redis
+      - run: ./node_modules/.bin/turbo run build --filter=@synapsedesk/ingestion-service...
+      - run: npm run db:reset -- --test-only ingestion-service
+
+      # One step per part, each naming its script (`ci-contract.spec.ts`).
+      - if: matrix.part == 'server'
+        run: npm run mutation:rag-service-server
+      - if: matrix.part == 'generation'
+        run: npm run mutation:rag-service-generation
+      - if: matrix.part == 'providers'
+        run: npm run mutation:rag-service-providers
+      - if: matrix.part == 'retrieval'
+        run: npm run mutation:rag-service-retrieval
+      - if: matrix.part == 'config'
+        run: npm run mutation:rag-service-config
+
+      - name: report
+        if: always()
+        working-directory: services/rag-service
+        run: |
+          out=../../reports/mutation/rag-service-${{ matrix.part }}
+          mkdir -p "$out"
+          .venv/bin/mutmut export-cicd-stats
+          cp ../rag-service-mutants/mutmut-cicd-stats.json "$out/"
+          # The mutants this part left, without the other parts' "not checked".
+          .venv/bin/mutmut results > "$RUNNER_TEMP/results.txt"
+          # grep exits 1 when every mutant was killed: an empty list, not an error.
+          grep -v ': not checked$' "$RUNNER_TEMP/results.txt" > "$out/results.txt" || [ $? -eq 1 ]
+      - name: floor
+        run: node scripts/check-mutmut-floor.mjs reports/mutation/rag-service-${{ matrix.part }}/mutmut-cicd-stats.json ${{ matrix.floor }}
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mutation-rag-service-${{ matrix.part }}
+          path: reports/mutation/rag-service-${{ matrix.part }}/
           if-no-files-found: error

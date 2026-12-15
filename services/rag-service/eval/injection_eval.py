@@ -69,8 +69,6 @@ sys.path.insert(0, str(SERVICE_ROOT))
 
 from eval.paths import inside_working_directory, sysfs_file  # noqa: E402
 
-load_dotenv(SERVICE_ROOT / ".env")
-
 #: An Ollama run's timeout per call, longer than the classifiers': the first
 #: call loads the model from disk. Gemini runs keep the production timeouts.
 OLLAMA_MEASUREMENT_TIMEOUT_S = 120.0
@@ -199,17 +197,12 @@ class NullLedger:
     def __init__(self) -> None:
         self.cost_micros = 0
 
-    def record(self, entry) -> asyncio.Future:
+    async def record(self, entry, cycle_start=None, /) -> None:
         from rag_service.pricing import estimate_cost_micros
 
         self.cost_micros += estimate_cost_micros(
             entry.model_name, entry.prompt_tokens, entry.completion_tokens
         )
-
-        async def _recorded() -> str:  # NOSONAR
-            return str(uuid.uuid4())
-
-        return asyncio.ensure_future(_recorded())
 
 
 class PowerSampler:
@@ -267,13 +260,13 @@ async def _ollama_identity(base_url: str, model: str) -> dict:
 
 
 async def run_baseline(args, items: list[dict]) -> tuple[list[dict], dict]:
+    from rag_service.assembly import select_providers
     from rag_service.config import load_config
     from rag_service.ledger.metered import MeteredGenerator
     from rag_service.preprocess.greeting import Intent
     from rag_service.preprocess.injection import LlmInjectionClassifier
     from rag_service.preprocess.pipeline import PreprocessPipeline
     from rag_service.retrieval.service import BudgetState
-    from rag_service.server import select_providers
     from rag_service.settings import AiProviders, resolve_ai_settings
 
     config = replace(
@@ -582,4 +575,7 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
+    # Only as a command: a test importing this module must not pick up the
+    # developer's real keys.
+    load_dotenv(SERVICE_ROOT / ".env")
     sys.exit(asyncio.run(main()))

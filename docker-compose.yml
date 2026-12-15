@@ -147,8 +147,7 @@ services:
     # message dies with the next `compose up`. A durable subject on that broker
     # is worse than a core one: core loses the message visibly, JetStream acks
     # the publisher first. `assertDurableStore` refuses to boot against it.
-    command:
-      ['-js', '-sd', '/data', '-m', '${NATS_DASHBOARD_PORT}'] # JetStream with a PERSISTENT store, + monitoring on 8222
+    command: ['-js', '-sd', '/data', '-m', '${NATS_DASHBOARD_PORT}'] # JetStream with a PERSISTENT store, + monitoring on 8222
     ports:
       - '${NATS_PORT}:4222' # NATS Client Port
       - '${NATS_DASHBOARD_PORT}:8222' # HTTP Management/Monitoring UI
@@ -164,6 +163,31 @@ services:
     # `wget` is present in this image and the monitor port is already exposed
     # for NATS_MONITOR_URL; `/healthz` is JetStream-aware, so this waits for
     # the store to be ready rather than just the socket.
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8222/healthz']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # The service e2e suites' own broker (every `.env.test` names it), so a
+  # suite never consumes the dev stack's messages, deletes its durables, or
+  # leaves it a backlog. `test:system`, `test:e2e:web` and `test:load` drive
+  # the real stack and stay on `nats` above.
+  #
+  # **Deliberately throwaway.** Its store is a tmpfs, so a container start is
+  # clean, and each e2e run also clears it first (`npm run nats:reset:test`,
+  # from the suites' global setup). `assertDurableStore` still sees
+  # `-sd /data` and passes: its purpose, a dev or prod store surviving a
+  # recreate, doesn't apply to a broker that is meant to forget.
+  nats-test:
+    image: nats:2.10-alpine
+    container_name: synapsedesk-nats-test
+    command: ['-js', '-sd', '/data', '-m', '8222']
+    ports:
+      - '${NATS_TEST_PORT:-24222}:4222'
+      - '${NATS_TEST_DASHBOARD_PORT:-28222}:8222'
+    tmpfs:
+      - /data
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8222/healthz']
       interval: 5s

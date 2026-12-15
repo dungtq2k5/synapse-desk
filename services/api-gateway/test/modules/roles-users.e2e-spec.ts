@@ -43,6 +43,43 @@ describe('Role membership at the HTTP boundary (e2e)', () => {
 
   afterAll(() => fx.close());
 
+  describe('reading roles', () => {
+    const reader = () =>
+      authenticatedAgent(fx.app, { permissionCodes: ['role.read'] });
+
+    it('**GET /roles/:id asks for the role in the path**', async () => {
+      fx.stubs.role.getRole.mockReturnValue(of(wireRole()));
+
+      await reader().get(`${API}/roles/${roleId}`).expect(200);
+
+      expect(fx.stubs.role.getRole.mock.calls[0][0]).toEqual({ id: roleId });
+    });
+
+    it('**GET /roles sends its page and whether system roles are wanted**', async () => {
+      fx.stubs.role.listRoles.mockReturnValue(
+        of({
+          items: [wireRole()],
+          meta: {
+            totalItems: 1,
+            itemCount: 1,
+            itemsPerPage: 5,
+            totalPages: 1,
+            currentPage: 2,
+          },
+        }),
+      );
+
+      await reader()
+        .get(`${API}/roles?page=2&limit=5&searchTerm=agent&includeSystem=true`)
+        .expect(200);
+
+      expect(fx.stubs.role.listRoles.mock.calls[0][0]).toMatchObject({
+        page: { page: 2, limit: 5, searchTerm: 'agent' },
+        includeSystem: true,
+      });
+    });
+  });
+
   describe('POST /roles/:id/users', () => {
     it('1. forwards the role and the user ids, and returns the ROLE', async () => {
       // The role carries `userAssigned` — the number the caller's screen shows

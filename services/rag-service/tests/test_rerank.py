@@ -10,8 +10,9 @@ It could not: `rerank()` reached for `.content_text` on a chunk that carries
 ids and a score and no text, so every reranked search raised `AttributeError` —
 in production only, on the hot path of every question.
 
-These tests are deliberately few and deliberately real. The model is ~3MB,
-downloaded once and cached; a fake is exactly what hid the defect.
+These tests are deliberately few and deliberately real. The model is the
+pinned one `npm run setup:py` fetches into `.models/`; a fake is exactly what
+hid the defect.
 
 See docs/decisions/0008-hydrate-before-rerank.md.
 """
@@ -21,6 +22,7 @@ from __future__ import annotations
 import pytest
 
 from rag_service.retrieval.rerank import FlashRankReranker, apply_rerank
+from rag_service.retrieval.rerank_model import MODEL_NAME, RerankModelMissing
 from rag_service.retrieval.service import HydratedChunk
 
 CAFETERIA = "The office cafeteria serves lunch between noon and two."
@@ -126,3 +128,43 @@ class TestApplyRerank:
 
         assert len(kept) == 1
         assert kept[0].content_text == LEAVE
+
+
+class _FixedRanker:
+    """Answers with fixed ids and scores, in its own order."""
+
+    def __init__(self, ranked: list[dict]) -> None:
+        self.ranked = ranked
+
+    def rerank(self, request):
+        return self.ranked
+
+
+def test_each_returned_chunk_carries_the_ranker_s_own_score():
+    reranker = FlashRankReranker()
+    reranker._ranker = _FixedRanker(
+        [{"id": 1, "score": 0.875}, {"id": 0, "score": 0.25}]
+    )
+
+    ranked = reranker.rerank("q", [chunk(1, CAFETERIA), chunk(2, LEAVE)])
+
+    assert [(c.chunk_id, c.score) for c in ranked] == [
+        ("chunk-2", 0.875),
+        ("chunk-1", 0.25),
+    ]
+
+
+def test_a_reranker_without_its_model_refuses_to_load_naming_the_path_and_the_fix(
+    tmp_path,
+):
+    # No fallback to the fused order: that left every answer unranked with a
+    # warning per request. Boot calls `load()`, so the service doesn't start.
+    reranker = FlashRankReranker(tmp_path)
+
+    with pytest.raises(RerankModelMissing) as raised:
+        reranker.load()
+
+    assert str(tmp_path / MODEL_NAME) in str(raised.value)
+    assert "npm run setup:py" in str(raised.value)
+    with pytest.raises(RerankModelMissing):
+        reranker.rerank("q", [chunk(1, CAFETERIA)])

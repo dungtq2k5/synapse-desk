@@ -1047,20 +1047,20 @@ describe('Roles & Permissions (e2e)', () => {
 
   // ------------------------------------------- retired codes, and who holds them
 
+  /**
+   * known-gaps #10, and the reason it is latent.
+   *
+   * A code removed from `PERMISSION_CODES` is deliberately left in the
+   * `permissions` table: tenant custom roles may still reference it, and
+   * deleting the row would cascade that grant away silently (ADR 0038). The
+   * codes alone say what is dead; the report names who still grants it, which
+   * is the only form an operator can act on.
+   *
+   * **`PERMISSION_CODES` and the table match exactly today**, so the report
+   * is empty on every real boot and this is the only way to see it work — the
+   * retired row has to be manufactured.
+   */
   describe('the boot report names the roles holding a RETIRED code', () => {
-    /**
-     * known-gaps #10, and the reason it is latent.
-     *
-     * A code removed from `PERMISSION_CODES` is deliberately left in the
-     * `permissions` table: tenant custom roles may still reference it, and
-     * deleting the row would cascade that grant away silently (ADR 0038). The
-     * codes alone say what is dead; the report names who still grants it, which
-     * is the only form an operator can act on.
-     *
-     * **`PERMISSION_CODES` and the table match exactly today**, so the report
-     * is empty on every real boot and this is the only way to see it work — the
-     * retired row has to be manufactured.
-     */
     /**
      * A role granting the retired code, built in two steps.
      *

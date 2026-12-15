@@ -33,6 +33,8 @@ const config: Config = {
   testRegex: String.raw`\.e2e-spec\.ts$`,
   testPathIgnorePatterns: ['/node_modules/'],
   testTimeout: 30_000,
+  // Starts each run on an empty e2e broker (`nats-test`).
+  globalSetup: '<rootDir>/../../jest.e2e-global-setup.ts',
   setupFilesAfterEnv: [
     '<rootDir>/test/fail-open.setup.ts',
     // A console call during a test fails it, as in the unit suites.

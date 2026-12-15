@@ -1,5 +1,5 @@
 /**
- * @jest-environment node
+ * @jest-environment ./jest/node-environment.cjs
  */
 jest.mock('server-only', () => ({}));
 jest.mock('next/headers', () => ({ headers: jest.fn() }));

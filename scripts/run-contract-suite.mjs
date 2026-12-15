@@ -36,9 +36,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// The repo's own turbo by absolute path, not whatever `npx` finds on PATH
+// (ci.yml spawns it the same way).
 const build = spawnSync(
-  'npx',
-  ['turbo', 'run', 'build', '--filter=@synapsedesk/api-gateway...'],
+  join(ROOT, 'node_modules', '.bin', 'turbo'),
+  ['run', 'build', '--filter=@synapsedesk/api-gateway...'],
   { cwd: ROOT, stdio: 'inherit', env: process.env },
 );
 

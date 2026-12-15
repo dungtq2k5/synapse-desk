@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { formatErrorMsg, assertTablesExist } from '@synapsedesk/nest-common';
 import { PrismaService } from './prisma.service';
+import { seedCursorOnEmptyLedger } from '../scheduled/chunk-usage.projection';
 
 /**
  * Bootstrap DDL for ingestion-service.
@@ -92,6 +93,13 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
 
     try {
       await this.applyIndexes();
+      // A brand-new database starts its nightly projection green; any other
+      // keeps `projection:backfill` as its one way in (see the function).
+      if (await seedCursorOnEmptyLedger(this.db)) {
+        this.logger.log(
+          'Seeded the chunk-usage projection cursor on an empty ledger',
+        );
+      }
       this.logger.log('ingestion-service schema seed complete');
     } catch (error) {
       this.logger.error(`Schema seed failed: ${formatErrorMsg(error)}`);

@@ -120,14 +120,6 @@ export function toUserSummaryResponse(
 }
 
 /**
- * The columns a notification recipient needs, in ONE place.
- *
- * Shared by both audience reads so they cannot drift: the quiet-hours fields
- * were added for `listUsersByIds` and are just as necessary for
- * `listPermissionHolders`, and a second copy would have gained them later or
- * never.
- */
-/**
  * What a GraphQL edge is allowed to see
  *
  * **No `email`.** `Ticket.assignee` is reachable with ticket access alone, and
@@ -163,6 +155,14 @@ export function toUserSummary(user: {
   };
 }
 
+/**
+ * The columns a notification recipient needs, in ONE place.
+ *
+ * Shared by both audience reads so they cannot drift: the quiet-hours fields
+ * were added for `listUsersByIds` and are just as necessary for
+ * `listPermissionHolders`, and a second copy would have gained them later or
+ * never.
+ */
 export const NOTIFICATION_RECIPIENT_SELECT = {
   id: true,
   email: true,

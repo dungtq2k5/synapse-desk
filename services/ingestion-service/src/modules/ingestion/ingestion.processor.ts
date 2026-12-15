@@ -940,10 +940,10 @@ export class IngestionProcessor {
         billingKey,
       );
 
-      // RECORD second, fire-and-forget. The embedding already happened and
-      // already cost money; failing the job because bookkeeping failed loses
-      // the work AND the money.
-      this.ledger.record({
+      // RECORD second, awaited. A write that fails fails the batch, and the
+      // job's retry writes the row: the charge above is keyed, so the retry
+      // pays nothing more, and the call it re-makes is recorded.
+      await this.ledger.record({
         organizationId: data.organizationId,
         purpose: AiGenerationPurpose.EMBEDDING,
         modelName: settings.embeddingModel,

@@ -13,7 +13,7 @@ groups:
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="analytics-daily"} > 172800
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, scheduled_job: analytics-daily }
         annotations:
           summary: '{{ $labels.scheduled_job }} has not succeeded in over 172800s'
           description: >-
@@ -28,7 +28,7 @@ groups:
       - alert: ScheduledJobMissing
         expr: absent(job_last_success_timestamp_seconds{scheduled_job="analytics-daily"})
         for: 30m
-        labels: { severity: critical }
+        labels: { severity: critical, scheduled_job: analytics-daily }
         annotations:
           summary: 'analytics-daily has never reported a successful run'
           description: >-
@@ -39,7 +39,7 @@ groups:
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="auth-daily"} > 172800
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, scheduled_job: auth-daily }
         annotations:
           summary: '{{ $labels.scheduled_job }} has not succeeded in over 172800s'
           description: >-
@@ -54,7 +54,7 @@ groups:
       - alert: ScheduledJobMissing
         expr: absent(job_last_success_timestamp_seconds{scheduled_job="auth-daily"})
         for: 30m
-        labels: { severity: critical }
+        labels: { severity: critical, scheduled_job: auth-daily }
         annotations:
           summary: 'auth-daily has never reported a successful run'
           description: >-
@@ -65,7 +65,7 @@ groups:
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="auth-hourly"} > 7200
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, scheduled_job: auth-hourly }
         annotations:
           summary: '{{ $labels.scheduled_job }} has not succeeded in over 7200s'
           description: >-
@@ -80,7 +80,7 @@ groups:
       - alert: ScheduledJobMissing
         expr: absent(job_last_success_timestamp_seconds{scheduled_job="auth-hourly"})
         for: 30m
-        labels: { severity: critical }
+        labels: { severity: critical, scheduled_job: auth-hourly }
         annotations:
           summary: 'auth-hourly has never reported a successful run'
           description: >-
@@ -91,7 +91,7 @@ groups:
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="billing-snapshot"} > 7200
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, scheduled_job: billing-snapshot }
         annotations:
           summary: '{{ $labels.scheduled_job }} has not succeeded in over 7200s'
           description: >-
@@ -106,7 +106,7 @@ groups:
       - alert: ScheduledJobMissing
         expr: absent(job_last_success_timestamp_seconds{scheduled_job="billing-snapshot"})
         for: 30m
-        labels: { severity: critical }
+        labels: { severity: critical, scheduled_job: billing-snapshot }
         annotations:
           summary: 'billing-snapshot has never reported a successful run'
           description: >-
@@ -117,7 +117,7 @@ groups:
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="ingestion-reconcile"} > 1200
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, scheduled_job: ingestion-reconcile }
         annotations:
           summary: '{{ $labels.scheduled_job }} has not succeeded in over 1200s'
           description: >-
@@ -132,7 +132,7 @@ groups:
       - alert: ScheduledJobMissing
         expr: absent(job_last_success_timestamp_seconds{scheduled_job="ingestion-reconcile"})
         for: 30m
-        labels: { severity: critical }
+        labels: { severity: critical, scheduled_job: ingestion-reconcile }
         annotations:
           summary: 'ingestion-reconcile has never reported a successful run'
           description: >-
@@ -143,7 +143,7 @@ groups:
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="ledger-daily"} > 172800
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, scheduled_job: ledger-daily }
         annotations:
           summary: '{{ $labels.scheduled_job }} has not succeeded in over 172800s'
           description: >-
@@ -158,7 +158,7 @@ groups:
       - alert: ScheduledJobMissing
         expr: absent(job_last_success_timestamp_seconds{scheduled_job="ledger-daily"})
         for: 30m
-        labels: { severity: critical }
+        labels: { severity: critical, scheduled_job: ledger-daily }
         annotations:
           summary: 'ledger-daily has never reported a successful run'
           description: >-
@@ -169,7 +169,7 @@ groups:
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="ledger-hourly"} > 7200
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, scheduled_job: ledger-hourly }
         annotations:
           summary: '{{ $labels.scheduled_job }} has not succeeded in over 7200s'
           description: >-
@@ -184,7 +184,7 @@ groups:
       - alert: ScheduledJobMissing
         expr: absent(job_last_success_timestamp_seconds{scheduled_job="ledger-hourly"})
         for: 30m
-        labels: { severity: critical }
+        labels: { severity: critical, scheduled_job: ledger-hourly }
         annotations:
           summary: 'ledger-hourly has never reported a successful run'
           description: >-
@@ -195,7 +195,7 @@ groups:
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="scope-reconcile"} > 7200
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, scheduled_job: scope-reconcile }
         annotations:
           summary: '{{ $labels.scheduled_job }} has not succeeded in over 7200s'
           description: >-
@@ -210,7 +210,7 @@ groups:
       - alert: ScheduledJobMissing
         expr: absent(job_last_success_timestamp_seconds{scheduled_job="scope-reconcile"})
         for: 30m
-        labels: { severity: critical }
+        labels: { severity: critical, scheduled_job: scope-reconcile }
         annotations:
           summary: 'scope-reconcile has never reported a successful run'
           description: >-
@@ -221,7 +221,7 @@ groups:
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="ticket-hourly"} > 7200
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, scheduled_job: ticket-hourly }
         annotations:
           summary: '{{ $labels.scheduled_job }} has not succeeded in over 7200s'
           description: >-
@@ -236,7 +236,7 @@ groups:
       - alert: ScheduledJobMissing
         expr: absent(job_last_success_timestamp_seconds{scheduled_job="ticket-hourly"})
         for: 30m
-        labels: { severity: critical }
+        labels: { severity: critical, scheduled_job: ticket-hourly }
         annotations:
           summary: 'ticket-hourly has never reported a successful run'
           description: >-
@@ -247,7 +247,7 @@ groups:
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="webhook-retention"} > 172800
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, scheduled_job: webhook-retention }
         annotations:
           summary: '{{ $labels.scheduled_job }} has not succeeded in over 172800s'
           description: >-
@@ -262,7 +262,7 @@ groups:
       - alert: ScheduledJobMissing
         expr: absent(job_last_success_timestamp_seconds{scheduled_job="webhook-retention"})
         for: 30m
-        labels: { severity: critical }
+        labels: { severity: critical, scheduled_job: webhook-retention }
         annotations:
           summary: 'webhook-retention has never reported a successful run'
           description: >-

@@ -55,7 +55,7 @@ const rules = Object.values(SCHEDULED_JOBS)
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="${job}"} > ${seconds}
         for: 10m
-        labels: { severity: warning }
+        labels: { severity: warning, scheduled_job: ${job} }
         annotations:
           summary: '{{ $labels.scheduled_job }} has not succeeded in over ${seconds}s'
           description: >-
@@ -70,7 +70,7 @@ const rules = Object.values(SCHEDULED_JOBS)
       - alert: ScheduledJobMissing
         expr: absent(job_last_success_timestamp_seconds{scheduled_job="${job}"})
         for: 30m
-        labels: { severity: critical }
+        labels: { severity: critical, scheduled_job: ${job} }
         annotations:
           summary: '${job} has never reported a successful run'
           description: >-

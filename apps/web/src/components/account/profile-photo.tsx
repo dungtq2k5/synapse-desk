@@ -25,12 +25,6 @@ import { sendFile } from '@/lib/upload';
 type Problem = 'too-large' | 'failed';
 
 /**
- * Sends the file where storage said: straight to Firebase Storage with the
- * method the presign named (PUT to a signed URL; POST to the local emulator),
- * with the declared type the signature pins, reporting progress as it goes.
- * XHR rather than `fetch`, which can't report upload progress.
- */
-/**
  * The profile photo: upload or change it (JPEG, PNG or WebP, up to 2 MB),
  * shown at once and uploaded straight to storage, then confirmed; or remove
  * it. The type and size are checked before uploading, and the server's

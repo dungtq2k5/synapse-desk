@@ -95,10 +95,10 @@ describe('the session fetcher', () => {
   });
 });
 
-describe('userAgent', () => {
+describe('userAgent and deviceName', () => {
   const constants = jest.spyOn(Platform, 'constants', 'get');
   afterAll(() => constants.mockRestore());
-  const { userAgent } =
+  const { userAgent, deviceName } =
     jest.requireActual<typeof import('./session')>('./session');
 
   it('names Android, its release and the phone’s model', () => {
@@ -110,6 +110,26 @@ describe('userAgent', () => {
     expect(userAgent()).toBe('SynapseDesk app (Android 16; Pixel 8)');
   });
 
+  it('names no model the phone reports as anything but text', () => {
+    constants.mockReturnValue({
+      ...Platform.constants,
+      // Typed as text, though Android's bridge promises nothing.
+      Release: 16 as never,
+      Model: { name: 'Pixel 8' } as never,
+    });
+    expect(userAgent()).toBe('SynapseDesk app (Android)');
+  });
+
+  it('reads an empty release or model as missing', () => {
+    constants.mockReturnValue({
+      ...Platform.constants,
+      Release: '',
+      Model: '',
+    });
+    expect(userAgent()).toBe('SynapseDesk app (Android)');
+    expect(deviceName()).toBe('SynapseDesk app on Android');
+  });
+
   it('still names Android when the phone says nothing more', () => {
     constants.mockReturnValue({
       ...Platform.constants,
@@ -117,5 +137,12 @@ describe('userAgent', () => {
       Model: undefined,
     });
     expect(userAgent()).toBe('SynapseDesk app (Android)');
+  });
+
+  it('names the phone’s model in the device’s label, or Android when it has none', () => {
+    constants.mockReturnValue({ ...Platform.constants, Model: 'Pixel 8' });
+    expect(deviceName()).toBe('SynapseDesk app on Pixel 8');
+    constants.mockReturnValue({ ...Platform.constants, Model: '' });
+    expect(deviceName()).toBe('SynapseDesk app on Android');
   });
 });

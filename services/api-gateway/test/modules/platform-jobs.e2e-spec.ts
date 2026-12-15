@@ -362,6 +362,8 @@ describe('Platform job health (e2e)', () => {
         tenants: 3,
         rows: 52,
       });
+      // The route's own `@ResponseMessage`, not the default or a neighbor's.
+      expect(response.body.message).toBe('Job run complete');
     });
 
     it('8. the ledger job routes to INGESTION, not to ticket-service', async () => {
@@ -420,7 +422,7 @@ describe('Platform job health (e2e)', () => {
         of({ tenants: 1, ticketRows: 30, agentRows: 0 }),
       );
 
-      await superAdmin()
+      const response = await superAdmin()
         .post(`${API}/platform/jobs/${SCHEDULED_JOBS.ANALYTICS_DAILY}/backfill`)
         .send({
           from: '2026-01-01',
@@ -428,6 +430,9 @@ describe('Platform job health (e2e)', () => {
           reason: 'deflection denominator fix',
         })
         .expect(200);
+
+      // A different decorator, a different message: no constant passes both.
+      expect(response.body.message).toBe('Backfill complete');
 
       expect(fx.stubs.analytics.runRollup).toHaveBeenCalledWith(
         expect.objectContaining({

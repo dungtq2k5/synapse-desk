@@ -132,3 +132,61 @@ describe('downloadStorageObject', () => {
     });
   });
 });
+
+describe('what the storage reads ask for', () => {
+  const context = { sub: 'u', organizationId: 'o' } as CallerContext;
+  beforeEach(() =>
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {}),
+  );
+  afterEach(() => jest.restoreAllMocks());
+
+  it('**resolveReadUrl asks for exactly its path**, and reads a response with no map as no URL', async () => {
+    const getSignedReadUrls = jest.fn(() =>
+      of({} as GetSignedReadUrlsResponse),
+    );
+    const storage = { getSignedReadUrls } as unknown as StorageServiceClient;
+
+    await expect(
+      resolveReadUrl(storage, 'a/b.pdf', context),
+    ).resolves.toBeNull();
+    expect(getSignedReadUrls).toHaveBeenCalledWith(
+      { objectPaths: ['a/b.pdf'] },
+      expect.anything(),
+    );
+  });
+
+  it('**resolveReadUrls asks for the non-empty paths only**, and reads no map as none', async () => {
+    const getSignedReadUrls = jest.fn(() =>
+      of({} as GetSignedReadUrlsResponse),
+    );
+    const storage = { getSignedReadUrls } as unknown as StorageServiceClient;
+
+    await expect(
+      resolveReadUrls(storage, ['a', '', 'b'], context),
+    ).resolves.toEqual({});
+    expect(getSignedReadUrls).toHaveBeenCalledWith(
+      { objectPaths: ['a', 'b'] },
+      expect.anything(),
+    );
+  });
+
+  it('downloadStorageObject asks for its path, and skips an empty chunk', async () => {
+    const downloadObject = jest.fn(() =>
+      of(
+        { data: Buffer.from('ab') },
+        { data: new Uint8Array() },
+        {} as { data: Uint8Array },
+        { data: Buffer.from('cd') },
+      ),
+    );
+    const storage = { downloadObject } as unknown as StorageServiceClient;
+
+    const bytes = await downloadStorageObject(storage, 'o/f.txt', context);
+
+    expect(bytes.toString()).toBe('abcd');
+    expect(downloadObject).toHaveBeenCalledWith(
+      { objectPath: 'o/f.txt' },
+      expect.anything(),
+    );
+  });
+});

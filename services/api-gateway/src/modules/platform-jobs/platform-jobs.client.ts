@@ -39,7 +39,6 @@ type HeartbeatCaller = RequestContext | RequestOrigin;
  */
 const RUN_DEADLINE_MS = 300_000;
 
-/** A heartbeat row plus which service it came from. */
 /** A backfill's days, both inclusive, and optionally one organization. */
 export type BackfillRange = {
   from: string;
@@ -47,6 +46,7 @@ export type BackfillRange = {
   organizationId?: string;
 };
 
+/** A heartbeat row plus which service it came from. */
 export type ServiceHeartbeats = {
   service: GrpcPeer;
   rows: Omit<JobRunStatusResponseDto, 'health'>[];

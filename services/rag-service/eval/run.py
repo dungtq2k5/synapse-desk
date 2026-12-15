@@ -68,9 +68,6 @@ SERVICE_ROOT = EVAL_DIR.parent
 sys.path.insert(0, str(SERVICE_ROOT))
 
 from eval.paths import inside_working_directory  # noqa: E402
-
-load_dotenv(SERVICE_ROOT / ".env")
-
 from rag_service.config import load_config  # noqa: E402
 from rag_service.generated.synapsedesk.rag import rag_pb2  # noqa: E402
 from rag_service.pricing import estimate_cost_micros  # noqa: E402
@@ -701,8 +698,9 @@ async def main() -> int:  # NOSONAR
 
     import redis.asyncio as redis
 
+    from rag_service.assembly import select_providers
     from rag_service.retrieval.rerank import FlashRankReranker
-    from rag_service.server import Dependencies, RagServicer, select_providers
+    from rag_service.server import Dependencies, RagServicer
 
     embeddings, provider_generator = select_providers(config)
     redis_client = redis.from_url(
@@ -719,8 +717,8 @@ async def main() -> int:  # NOSONAR
     # would leave Layer B silently absent — and this harness is the acceptance
     # gate for Layer B. A default that measured nothing
     # would report a perfect score for a layer that never ran.
+    from rag_service.assembly import build_injection_guard
     from rag_service.ledger.metered import MeteredGenerator
-    from rag_service.server import build_injection_guard
 
     injection = build_injection_guard(
         config, MeteredGenerator(generator, ledger, _NullQuota())
@@ -741,23 +739,12 @@ async def main() -> int:  # NOSONAR
             ledger=ledger,  # type: ignore[bad-argument-type]
             settings=_FixedTier(args.tier, providers),
             knowledge=knowledge,
+            # An unlimited allowance. The eval measures ANSWER quality; the
+            # budget gate has its own suite, and a run that half-refused at a
+            # cap would look exactly like a quality regression.
+            entitlements=_UnlimitedEntitlements(),  # type: ignore[bad-argument-type]
         )
     )
-
-    # An unlimited allowance. The eval measures ANSWER quality; the budget gate
-    # has its own suite, and a run that half-refused because it hit a cap would
-    # look exactly like a quality regression.
-    # `async` with nothing awaited, and REQUIRED rather than stylistic: this
-    # replaces `RagServicer._entitlement`, which the servicer awaits directly
-    # (`server.py` — `await self._entitlement(...)`). Dropping the keyword makes
-    # that `await` raise "object tuple can't be used in 'await' expression" on
-    # the first question the harness asks.
-    async def entitlement(_organization_id: str):  # NOSONAR
-        from datetime import datetime, timezone
-
-        return datetime(2026, 1, 1, tzinfo=timezone.utc), 2**62
-
-    servicer._entitlement = entitlement  # type: ignore[method-assign]
 
     try:
         await ingest_corpus(pool, qdrant, args.provider, config, model, organization_id)
@@ -840,6 +827,19 @@ class _FixedTier(AiSettingsResolver):
         return self._tier
 
 
+class _UnlimitedEntitlements:
+    """Every tenant's allowance, unlimited, from a fixed cycle start."""
+
+    async def entitlement(self, _organization_id: str):  # NOSONAR
+        from datetime import datetime, timezone
+
+        from rag_service.ledger.entitlement import Entitlement
+
+        return Entitlement(
+            cycle_start=datetime(2026, 1, 1, tzinfo=timezone.utc), budget_micros=2**62
+        )
+
+
 class _NullLedger:
     """Writes nothing, and adds up what each generation cost.
 
@@ -852,20 +852,10 @@ class _NullLedger:
     def __init__(self) -> None:
         self.cost_micros = 0
 
-    def record(self, entry):
+    async def record(self, entry, cycle_start=None, /) -> None:
         self.cost_micros += estimate_cost_micros(
             entry.model_name, entry.prompt_tokens, entry.completion_tokens
         )
-
-        # `async` is what makes this a COROUTINE, which is the only thing
-        # `ensure_future` below accepts — a plain function returning a str
-        # raises "a coroutine or an awaitable is required". Callers do
-        # `asyncio.wait_for(asyncio.shield(task), ...)` on the result, so a Task
-        # is the contract, not an implementation detail.
-        async def _noop():  # NOSONAR
-            return str(uuid.uuid4())
-
-        return asyncio.ensure_future(_noop())
 
     # Awaited on shutdown (`await deps.ledger.drain()`), so the keyword is the
     # interface. A real `LedgerClient.drain` waits on its in-flight writes;
@@ -988,4 +978,7 @@ async def structured_outputs(servicer, recorder, settings, organization_id) -> d
 
 
 if __name__ == "__main__":
+    # Only as a command: a test importing this module must not pick up the
+    # developer's real keys.
+    load_dotenv(SERVICE_ROOT / ".env")
     raise SystemExit(asyncio.run(main()))

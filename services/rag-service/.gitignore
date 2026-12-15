@@ -7,6 +7,9 @@ __pycache__/
 # Virtual environment
 .venv/
 
+# The reranker's pinned model, fetched by `npm run setup:py`
+.models/
+
 # Testing
 .pytest_cache/
 

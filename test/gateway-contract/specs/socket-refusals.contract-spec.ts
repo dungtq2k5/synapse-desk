@@ -37,12 +37,17 @@ describe('a refused socket call', () => {
   const sockets: Socket[] = [];
 
   /** A connected agent socket for a user of its own (its own event budget). */
-  const connect = async (sub = randomUUID(), organizationId = ORGANIZATION) => {
+  const connect = async (
+    sub = randomUUID(),
+    organizationId = ORGANIZATION,
+    origin?: string,
+  ) => {
     const socket = io(`${gateway.wsUrl}${REALTIME_SOCKET.namespace}`, {
       transports: ['websocket'],
       reconnection: false,
       forceNew: true,
       extraHeaders: {
+        ...(origin && { origin }),
         cookie: `${GATEWAY_ENV.JWT_ACCESS_NAME}=${sign(
           {
             sub,
@@ -137,6 +142,33 @@ describe('a refused socket call', () => {
       deleted: false,
     });
   });
+
+  rowFor('Tickets')(
+    '**a socket from an origin CORS does not list is refused at the handshake**; a listed one connects',
+    async () => {
+      await expect(
+        connect(randomUUID(), ORGANIZATION, 'https://evil.example.com'),
+      ).rejects.toThrow();
+
+      const { socket } = await connect(
+        randomUUID(),
+        ORGANIZATION,
+        'http://localhost:5173',
+      );
+      expect(socket.connected).toBe(true);
+    },
+  );
+
+  rowFor('Tickets')(
+    'a message exactly at the length limit passes validation and reaches the ticket service',
+    async () => {
+      const { socket } = await connect();
+
+      await send(socket, { content: 'x'.repeat(MAX_MESSAGE_CONTENT_LENGTH) });
+
+      expect(peers.ticket.calls().length).toBeGreaterThan(0);
+    },
+  );
 
   rowFor('Tickets')(
     '**an invalid body is a 400 naming the field**, before any peer is called',

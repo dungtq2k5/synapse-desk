@@ -369,3 +369,20 @@ message ChatResponse {
   repeated Citation citations = 3;
   string generation_id = 4;
 }
+
+// The AI-spend outbox: what rag-service still owes the ledger. Read by the
+// gateway's `/metrics` on scrape, as the job heartbeats are.
+message LedgerOutboxRequest {}
+
+message LedgerOutboxResponse {
+  // Entries waiting for the ledger to commit them.
+  int64 entries = 1;
+  // How long the oldest of them has waited; 0 when there are none.
+  int64 oldest_age_seconds = 2;
+  // Entries the ledger refused, kept for an operator to look at and replay.
+  int64 dead_entries = 3;
+}
+
+service LedgerOutboxService {
+  rpc GetLedgerOutbox(LedgerOutboxRequest) returns (LedgerOutboxResponse);
+}

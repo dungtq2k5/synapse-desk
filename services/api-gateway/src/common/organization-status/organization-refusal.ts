@@ -43,8 +43,6 @@ function explain(status: OrgStatus): string {
       return 'This workspace is suspended for non-payment. It is read-only until billing is settled.';
     case OrgStatus.FROZEN:
       return 'This workspace is frozen. Contact support to restore access.';
-    case OrgStatus.PENDING_ONBOARDING:
-      return 'This workspace has not finished onboarding yet.';
     default:
       return 'This workspace cannot perform that action in its current state.';
   }

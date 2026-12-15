@@ -13,9 +13,11 @@ in-process on the CPU.
 
 from __future__ import annotations
 
-import logging
 from dataclasses import replace
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
+
+from rag_service.retrieval.rerank_model import MODEL_DIR, MODEL_NAME, require
 
 if TYPE_CHECKING:
     # Type-checking only, and it has to be: `service` imports THIS module for
@@ -24,8 +26,6 @@ if TYPE_CHECKING:
     # touches the class at runtime — `dataclasses.replace` works off the
     # instance.
     from rag_service.retrieval.service import HydratedChunk
-
-logger = logging.getLogger(__name__)
 
 
 class Reranker(Protocol):
@@ -51,15 +51,37 @@ class Reranker(Protocol):
 
 
 class FlashRankReranker:
-    """FlashRank, loaded lazily.
+    """FlashRank over the pinned model in `model_dir` (see `rerank_model.py`).
 
-    Lazily because the model is tens of megabytes read from disk, and importing
-    it at module load makes every process that merely IMPORTS this module — the
-    test collector, a migration, a shell — pay for a model it will not use.
+    `load()` runs at boot: a missing model stops the service there, naming the
+    path, rather than leaving every answer unranked. Not at import, because the
+    model is megabytes read from disk, and a process that merely IMPORTS this
+    module (the test collector, a shell) shouldn't pay for it.
+
+    There is no fallback: a scoring error propagates like any other. Results go
+    out unranked only by one of two deliberate skips, never on a failure:
+    `apply_rerank` skips when the pool is no bigger than `final_context_k`, and
+    a search asked with `skip_rerank` skips it.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, model_dir: Path = MODEL_DIR) -> None:
+        self._model_dir = model_dir
         self._ranker = None
+
+    def load(self):
+        """The ranker, loaded once.
+
+        Raises:
+            RerankModelMissing: the model isn't in `model_dir`; the message
+                names the path and how to fetch it.
+        """
+        if self._ranker is None:
+            require(self._model_dir)
+            from flashrank import Ranker
+
+            self._ranker = Ranker(model_name=MODEL_NAME, cache_dir=str(self._model_dir))
+
+        return self._ranker
 
     def rerank(
         self, query: str, candidates: list[HydratedChunk]
@@ -67,26 +89,13 @@ class FlashRankReranker:
         if not candidates:
             return []
 
-        try:
-            ranker = self._load()
-        except Exception as error:
-            # Deliberately broad and deliberately non-fatal. A reranker that
-            # cannot load is a QUALITY regression, not an outage: the fused
-            # order is already a reasonable answer. Failing the request instead
-            # would turn a missing model file into every user's search being
-            # down.
-            logger.warning(
-                "Reranker unavailable; falling back to fused order: %s", error
-            )
-            return candidates
-
         from flashrank import RerankRequest
 
         passages = [
             {"id": index, "text": entry.content_text}
             for index, entry in enumerate(candidates)
         ]
-        ranked = ranker.rerank(RerankRequest(query=query, passages=passages))
+        ranked = self.load().rerank(RerankRequest(query=query, passages=passages))
 
         # Rebuilt from the ORIGINAL list by index, so the reranker cannot
         # introduce a chunk that was not a candidate, and the returned objects
@@ -95,14 +104,6 @@ class FlashRankReranker:
             replace(candidates[int(result["id"])], score=float(result["score"]))
             for result in ranked
         ]
-
-    def _load(self):
-        if self._ranker is None:
-            from flashrank import Ranker
-
-            self._ranker = Ranker()
-
-        return self._ranker
 
 
 def apply_rerank(

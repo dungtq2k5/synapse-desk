@@ -32,7 +32,12 @@ from rag_service.generation.boundary import (
     wrap_question,
     wrap_sources,
 )
-from rag_service.generation.parts import Attachment, Prompt, attachments_of
+from rag_service.generation.parts import (
+    Attachment,
+    Prompt,
+    attachments_of,
+    prompt_text,
+)
 from rag_service.generation.review import (
     REFINE_MAX_TOKENS,
     REVIEW_MAX_TOKENS,
@@ -138,7 +143,6 @@ MAX_REPORTED_TERMS = 120
 
 
 def doc_missing_answer(
-    purpose: str,
     *,
     can_escalate: bool,
     search_terms: str | None = None,
@@ -159,7 +163,6 @@ def doc_missing_answer(
     so putting it here puts it in the thread, where the agent is already
     looking.
     """
-    _ = purpose
 
     base = DOC_MISSING_WITH_HANDOFF if can_escalate else DOC_MISSING_NO_HANDOFF
     if not search_terms:
@@ -489,7 +492,6 @@ class CoRagGenerator:
         if not chunks:
             answer = GeneratedAnswer(
                 content=doc_missing_answer(
-                    purpose,
                     can_escalate=can_escalate,
                     # The reformulated query, and ONLY when a file was sent —
                     # Without an attachment the query is the user's
@@ -559,7 +561,7 @@ class CoRagGenerator:
                 content="".join(parts),
                 status=AiGenerationStatus.CANCELLED,
                 citations=extract_citations("".join(parts), chunks),
-                prompt_tokens=prompt_tokens,
+                prompt_tokens=prompt_tokens or _estimate_prompt(prompt),
                 completion_tokens=completion_tokens or _estimate(parts),
             )
             self._schedule_canceled_record(
@@ -780,7 +782,8 @@ class CoRagGenerator:
         return GeneratedAnswer(
             content=scrub_boundary(text),
             status=answer.status,
-            citations=extract_citations(text, chunks),
+            # No citations here: `_finalize` re-derives them from the final
+            # content, and nothing reads a draft's between passes.
             # The LATEST generation's id, so the acceptance loop compares
             # against the text the agent was actually shown.
             generation_id=self._last_generation_id or answer.generation_id,
@@ -807,19 +810,20 @@ class CoRagGenerator:
 
         started_at = time.monotonic()
         parts: list[str] = []
-        prompt_tokens = 0
-        completion_tokens = 0
+        usage: tuple[int, int] | None = None
 
         try:
             async for delta in self._generator.stream(prompt, model, max_output_tokens):
                 if delta.text:
                     parts.append(delta.text)
                 if delta.done:
-                    prompt_tokens = delta.prompt_tokens
-                    completion_tokens = delta.completion_tokens
+                    usage = (delta.prompt_tokens, delta.completion_tokens)
         except Exception as error:
             logger.warning("%s pass failed: %s", purpose, error)
             return None
+        prompt_tokens, completion_tokens = usage_or_estimate(
+            usage, prompt, parts, model=model, purpose=purpose
+        )
 
         content = scrub_boundary("".join(parts))
 
@@ -855,23 +859,10 @@ class CoRagGenerator:
             # here without anyone remembering to say so.
             attachment_count=len(attachments_of(prompt)),
         )
-        task = self._ledger.record(entry)
+        await self._ledger.record(entry, budget.cycle_start)
 
         if content_is_draft:
-            try:
-                self._last_generation_id = (
-                    await asyncio.wait_for(asyncio.shield(task), timeout=2.0) or ""
-                )
-            # `Exception` alone. `asyncio.TimeoutError` IS the builtin
-            # `TimeoutError` on 3.11+, which derives from it, so naming both
-            # read as "the timeout is handled differently here" when nothing
-            # distinguishes it.
-            #
-            # What this does NOT catch is the point: `CancelledError` derives
-            # from `BaseException`, so cancellation still propagates — and this
-            # method's whole `shield` dance exists to get that right.
-            except Exception:
-                self._last_generation_id = ""
+            self._last_generation_id = entry.generation_id
 
         return content
 
@@ -927,48 +918,72 @@ class CoRagGenerator:
                 ),
             )
 
-        task = self._ledger.record(
-            GenerationEntry(
-                organization_id=budget.organization_id,
-                user_id=user_id,
-                ticket_id=ticket_id,
-                purpose=purpose,
-                model_name=settings.generation_model,
-                prompt_tokens=answer.prompt_tokens,
-                completion_tokens=answer.completion_tokens,
-                latency_ms=latency_ms,
-                status=status,
-                content=answer.content,
-                retrieved_chunk_ids=retrieved_chunk_ids,
-                # ALWAYS a subset of what was retrieved. The difference is what
-                # the model was given and chose not to use.
-                cited_chunk_ids=[citation.chunk_id for citation in answer.citations],
-                attachment_count=attachment_count,
-            )
+        entry = GenerationEntry(
+            organization_id=budget.organization_id,
+            user_id=user_id,
+            ticket_id=ticket_id,
+            purpose=purpose,
+            model_name=settings.generation_model,
+            prompt_tokens=answer.prompt_tokens,
+            completion_tokens=answer.completion_tokens,
+            latency_ms=latency_ms,
+            status=status,
+            content=answer.content,
+            retrieved_chunk_ids=retrieved_chunk_ids,
+            # ALWAYS a subset of what was retrieved. The difference is what
+            # the model was given and chose not to use.
+            cited_chunk_ids=[citation.chunk_id for citation in answer.citations],
+            attachment_count=attachment_count,
         )
+        await self._ledger.record(entry, budget.cycle_start)
 
-        # The id is needed in the RESPONSE — it becomes `generatedFromId` when
-        # an agent posts a draft-derived reply — so this one await is not
-        # bookkeeping latency, it is the value the caller returns.
-        try:
-            return await asyncio.wait_for(asyncio.shield(task), timeout=2.0) or ""
-        # `Exception` alone — `asyncio.TimeoutError` is the builtin
-        # `TimeoutError`, already covered. `CancelledError` is a `BaseException`
-        # and deliberately still escapes.
-        except Exception:
-            # A missing id costs the acceptance loop for one draft. Failing the
-            # request would cost the user their answer, which already cost
-            # money to produce.
-            return ""
+        # The id is needed in the RESPONSE: it becomes `generatedFromId` when an
+        # agent posts a draft-derived reply. Minted here, so nothing waits on
+        # the ledger for it.
+        return entry.generation_id
+
+
+def usage_or_estimate(
+    usage: tuple[int, int] | None,
+    prompt: Prompt,
+    parts: list[str],
+    *,
+    model: str,
+    purpose: str,
+) -> tuple[int, int]:
+    """The usage a stream reported, or, when it ended without its final frame,
+    the cancel path's estimate: (prompt tokens, completion tokens).
+
+    A missing frame means an adapter broke its contract (both raise rather
+    than end without one), so it is logged at error. The answer still goes
+    out: the generation happened and is charged, at the estimate rather than
+    free.
+    """
+    if usage is not None:
+        return usage
+    logger.error(
+        "%s stream from %s ended without its usage; charging an estimate",
+        purpose,
+        model,
+    )
+    return _estimate_prompt(prompt), _estimate(parts)
+
+
+def _estimate_prompt(prompt: Prompt) -> int:
+    """Prompt tokens for a stream that never reported usage: its text, at the
+    same four characters a token as `_estimate`. Attachments' bytes are not
+    counted; their text parts are, as `prompt_text` reads them.
+    """
+    return max(1, len(prompt_text(prompt)) // 4)
 
 
 def _estimate(parts: list[str]) -> int:
     """Completion tokens for a stream that never reported usage.
 
-    Only reachable on cancellation, where the provider never sent its final
-    frame. An estimate errs high rather than reporting zero — a zero-token
-    cancellation meters as free, and cancellations are common enough that the
-    hole would be real.
+    Reached on cancellation, where the provider never sent its final frame,
+    and when a stream ended without one (`usage_or_estimate`). An estimate errs
+    high rather than reporting zero: a zero-token cancellation meters as free,
+    and cancellations are common enough that the hole would be real.
     """
     return max(1, sum(len(part) for part in parts) // 4)
 

@@ -256,7 +256,7 @@ describe('Knowledge', () => {
     let asks = 0;
     const { calls, user } = show({
       ask: () =>
-        ++asks === 1 ? fail(500, 'Internal server error') : ok(ANSWER),
+        ++asks === 1 ? fail(500, 'Internal server error!') : ok(ANSWER),
     });
     await search(user);
     await user.keyboard('{Enter}');
@@ -290,7 +290,7 @@ describe('Knowledge', () => {
   });
 
   it('says a failed search is ours, and an answer can still be asked', async () => {
-    const { user } = show({ search: fail(500, 'Internal server error') });
+    const { user } = show({ search: fail(500, 'Internal server error!') });
     await search(user);
 
     expect(

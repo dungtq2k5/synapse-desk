@@ -302,3 +302,17 @@ class ChatResponse(_message.Message):
     citations: _containers.RepeatedCompositeFieldContainer[Citation]
     generation_id: str
     def __init__(self, content: _Optional[str] = ..., status: _Optional[_Union[AnswerStatus, str]] = ..., citations: _Optional[_Iterable[_Union[Citation, _Mapping]]] = ..., generation_id: _Optional[str] = ...) -> None: ...
+
+class LedgerOutboxRequest(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class LedgerOutboxResponse(_message.Message):
+    __slots__ = ("entries", "oldest_age_seconds", "dead_entries")
+    ENTRIES_FIELD_NUMBER: _ClassVar[int]
+    OLDEST_AGE_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    DEAD_ENTRIES_FIELD_NUMBER: _ClassVar[int]
+    entries: int
+    oldest_age_seconds: int
+    dead_entries: int
+    def __init__(self, entries: _Optional[int] = ..., oldest_age_seconds: _Optional[int] = ..., dead_entries: _Optional[int] = ...) -> None: ...

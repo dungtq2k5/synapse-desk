@@ -8,8 +8,9 @@
  * rag services, and the Storage emulator on `localhost:9199`), Metro
  * (`npm start -w @synapsedesk/mobile`), the debug app installed on the one
  * device `adb` sees, and the demo seed (`.demo-seed/manifest.json`). It points
- * the device's `localhost:3000` and `localhost:9199` (where the emulator's
- * upload URLs lead) at this machine (`adb reverse`), leaves the attachments
+ * the device's `localhost:3000`, `localhost:9199` (where the emulator's
+ * upload URLs lead) and `localhost:8081` (Metro) at this machine
+ * (`adb reverse`), opens the app on Metro's bundle, leaves the attachments
  * flow's files in the device's Downloads, signs the requester out everywhere
  * (so Security's list is short whatever the dev data holds), then runs every
  * flow in
@@ -36,6 +37,10 @@ import {
 import { REPO_ROOT } from '../system/utils/services';
 
 const GATEWAY = 'http://localhost:3000';
+/** Metro, as the device reaches it through `adb reverse`. */
+const METRO = 'http://localhost:8081';
+/** How long the first bundle may take, Metro's cache cleared included. */
+const FIRST_SCREEN_MS = 120_000;
 
 /** Where the attachments flow finds its files on the device. */
 const DOWNLOADS = '/sdcard/Download';
@@ -84,6 +89,79 @@ function pushFlowFiles(): void {
       'external_primary',
     ],
     { stdio: 'inherit' },
+  );
+}
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Whether the app shows its first screen: sign-in, or a tab once signed in. */
+function onFirstScreen(): boolean {
+  try {
+    const screen = execFileSync(
+      'adb',
+      ['exec-out', 'uiautomator', 'dump', '/dev/tty'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+    return /resource-id="(?:[\w.]+:id\/)?(?:sign-in|tab-[\w-]+)"/.test(screen);
+  } catch {
+    // The dump fails while the screen is still changing; try again.
+    return false;
+  }
+}
+
+/**
+ * Opens the app on Metro's bundle by URL, and waits for its first screen.
+ *
+ * Maestro's `launchApp` sends the launcher intent, on which the dev client
+ * loads the last bundle it opened, but only one opened in the last 3 days
+ * (expo-dev-launcher's `TIME_TO_REMOVE` in
+ * `DevLauncherRecentlyOpenedAppsRegistry`); past that it shows its own
+ * launcher instead. An emulator booted from a snapshot without saving keeps
+ * no newer record than the snapshot's, so its first launch fails once the
+ * snapshot is 3 days old. Opening the URL here loads the bundle whatever the
+ * device remembers, and records it for the flows' launches.
+ */
+async function openOnMetro(): Promise<void> {
+  const url = `exp+synapsedesk://expo-development-client/?url=${encodeURIComponent(METRO)}`;
+  // Quoted: `adb shell` hands its words to the device's shell.
+  execFileSync(
+    'adb',
+    [
+      'shell',
+      'am',
+      'start',
+      '-a',
+      'android.intent.action.VIEW',
+      '-d',
+      `'${url}'`,
+    ],
+    { stdio: 'ignore' },
+  );
+  const deadline = Date.now() + FIRST_SCREEN_MS;
+  while (Date.now() < deadline) {
+    if (onFirstScreen()) return;
+    await sleep(2_000);
+  }
+  const shot = join(
+    mkdtempSync(join(tmpdir(), 'synapsedesk-flow-')),
+    'first-screen.png',
+  );
+  writeFileSync(shot, execFileSync('adb', ['exec-out', 'screencap', '-p']));
+  // The dev client's own screens: its launcher, or its error page when the
+  // bundle didn't load.
+  const launcher = /expo\.modules\.devlauncher\.[\w.]*?(\w+Activity)/.exec(
+    execFileSync('adb', ['shell', 'dumpsys', 'activity', 'activities'], {
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .filter((line) => line.includes('ResumedActivity'))
+      .join(' '),
+  )?.[1];
+  throw new Error(
+    launcher
+      ? `The dev client did not load the bundle from ${METRO}: it shows its ${launcher} instead (screenshot: ${shot}).`
+      : `The app's first screen (sign-in, or a tab) didn't show within ${FIRST_SCREEN_MS / 1000} s of opening ${url} (screenshot: ${shot}).`,
   );
 }
 
@@ -216,9 +294,10 @@ async function main(): Promise<number> {
     );
   }
 
-  for (const port of ['tcp:3000', 'tcp:9199']) {
+  for (const port of ['tcp:3000', 'tcp:9199', 'tcp:8081']) {
     execFileSync('adb', ['reverse', port, port], { stdio: 'inherit' });
   }
+  await openOnMetro();
   pushFlowFiles();
   const { admin, requester } = await seededActors();
   const ended = await signOutEverywhere(requester);

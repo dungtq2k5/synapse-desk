@@ -215,7 +215,7 @@ describe('Ask', () => {
   });
 
   it('says a failure is ours', async () => {
-    const { user } = show({ start: fail(500, 'Internal server error') });
+    const { user } = show({ start: fail(500, 'Internal server error!') });
     await user.type(
       screen.getByRole('textbox', { name: 'Your question' }),
       'Where is the expenses form?',

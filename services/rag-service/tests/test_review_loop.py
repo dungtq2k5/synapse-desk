@@ -11,6 +11,7 @@ matter are not "does it improve the draft" — nothing here can judge that — b
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime, timezone
 
 import pytest
@@ -339,3 +340,236 @@ class TestUngroundedDowngrade:
         )
 
         assert answer.citations == []
+
+
+class _NumberedLedger:
+    """Keeps each entry in the order the passes recorded them."""
+
+    def __init__(self) -> None:
+        self.entries: list = []
+
+    async def record(self, entry, cycle_start=None, /) -> None:
+        self.entries.append(entry)
+
+
+class _AllArgsQuota:
+    def __init__(self) -> None:
+        self.charges: list[tuple] = []
+
+    async def charge(self, org, cycle, cost_micros):
+        self.charges.append((org, cycle, cost_micros))
+
+
+class _SplitPasses(ScriptedPasses):
+    """ScriptedPasses, each text in two deltas, recording the output ceiling."""
+
+    def __init__(self, *args, fail_reviews: bool = False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.ceilings: list[tuple[str, int]] = []
+        self.fail_reviews = fail_reviews
+
+    async def stream(self, prompt: Prompt, model: str, max_output_tokens: int):
+        kind = _kind(prompt_text(prompt))
+        self.ceilings.append((kind, max_output_tokens))
+        if kind == "review" and self.fail_reviews:
+            raise RuntimeError("provider down")
+        async for delta in super().stream(prompt, model, max_output_tokens):
+            if delta.text:
+                half = len(delta.text) // 2
+                yield GenerationDelta(text=delta.text[:half])
+                yield GenerationDelta(text=delta.text[half:])
+            else:
+                yield delta
+
+
+class _Clock:
+    """Each read is 1.5 s after the last, so every pass measures 1500 ms."""
+
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def monotonic(self) -> float:
+        self.now += 1.5
+        return self.now
+
+
+async def _refined_once(ledger, quota, settings, budget, **kwargs):
+    generator = _SplitPasses(
+        reviews=["PARTIAL\nfix it", "COMPLETE\n"],
+        refinements=["Refined [1]."],
+        **kwargs,
+    )
+    corag = CoRagGenerator(generator, ledger, quota)
+    answer = await corag.generate_reviewed(
+        "what is the limit?",
+        [chunk(1)],
+        settings,
+        budget=budget,
+        purpose=AiGenerationPurpose.DRAFT,
+        retrieved_chunk_ids=["chunk-1"],
+        max_retries=2,
+        user_id="user-1",
+        ticket_id="ticket-1",
+    )
+    return generator, answer
+
+
+class TestPassRecords:
+    async def test_each_pass_records_its_own_row_and_charges_the_org(
+        self, settings, budget, monkeypatch
+    ):
+        from rag_service.generation import corag as corag_module
+        from rag_service.ledger.client import GenerationEntry
+        from rag_service.pricing import estimate_cost_micros
+
+        monkeypatch.setattr(corag_module, "time", _Clock())
+        ledger, quota = _NumberedLedger(), _AllArgsQuota()
+
+        generator, answer = await _refined_once(ledger, quota, settings, budget)
+
+        def row(purpose, model, **extra):
+            return GenerationEntry(
+                organization_id="org",
+                user_id="user-1",
+                ticket_id="ticket-1",
+                purpose=purpose,
+                model_name=model,
+                prompt_tokens=400,
+                completion_tokens=20,
+                latency_ms=1500,
+                **extra,
+            )
+
+        def minted_dropped(entry):
+            # Each entry mints its own id and time; the rest is what's compared.
+            return dataclasses.replace(
+                entry, generation_id="", occurred_at=datetime.min
+            )
+
+        review = minted_dropped(row(AiGenerationPurpose.REVIEW, settings.cheap_model))
+        assert [minted_dropped(entry) for entry in ledger.entries[1:]] == [
+            review,
+            minted_dropped(
+                row(
+                    AiGenerationPurpose.DRAFT,
+                    settings.generation_model,
+                    content="Refined [1].",
+                    retrieved_chunk_ids=["chunk-1"],
+                    cited_chunk_ids=["chunk-1"],
+                )
+            ),
+            review,
+        ]
+        assert quota.charges[1:] == [
+            ("org", CYCLE, estimate_cost_micros(settings.cheap_model, 400, 20)),
+            ("org", CYCLE, estimate_cost_micros(settings.generation_model, 400, 20)),
+            ("org", CYCLE, estimate_cost_micros(settings.cheap_model, 400, 20)),
+        ]
+        assert generator.ceilings == [
+            ("draft", 1024),
+            ("review", 256),
+            ("refine", 1024),
+            ("review", 256),
+        ]
+
+    async def test_the_refined_draft_keeps_the_draft_s_usage_and_takes_the_refine_s_id(
+        self, settings, budget
+    ):
+        ledger, quota = _NumberedLedger(), _AllArgsQuota()
+
+        _, answer = await _refined_once(ledger, quota, settings, budget)
+
+        assert (
+            answer.content,
+            answer.status,
+            answer.generation_id,
+            answer.prompt_tokens,
+            answer.completion_tokens,
+            [c.chunk_id for c in answer.citations],
+        ) == (
+            "Refined [1].",
+            "DOC_ANSWER",
+            ledger.entries[2].generation_id,
+            400,
+            20,
+            ["chunk-1"],
+        )
+
+    async def test_a_failed_review_pass_is_logged_and_read_as_COMPLETE(
+        self, settings, budget, caplog
+    ):
+        ledger, quota = _NumberedLedger(), _AllArgsQuota()
+
+        with caplog.at_level("WARNING", logger="rag_service.generation.corag"):
+            generator, answer = await _refined_once(
+                ledger, quota, settings, budget, fail_reviews=True
+            )
+
+        assert [kind for kind, _ in generator.ceilings] == ["draft", "review"]
+        assert answer.status == "DOC_ANSWER"
+        assert len(ledger.entries) == 1  # a failed pass is neither charged nor recorded
+        assert [r.getMessage() for r in caplog.records] == [
+            "REVIEW pass failed: provider down"
+        ]
+
+    async def test_attachments_reach_the_draft_and_its_row(self, settings, budget):
+        from rag_service.generation.parts import Attachment
+
+        ledger, quota = _NumberedLedger(), _AllArgsQuota()
+        generator = _SplitPasses(reviews=[])
+        corag = CoRagGenerator(generator, ledger, quota)  # type: ignore[bad-argument-type]
+
+        await corag.generate_reviewed(
+            "q",
+            [chunk(1)],
+            settings,
+            budget=budget,
+            purpose=AiGenerationPurpose.DRAFT,
+            retrieved_chunk_ids=["chunk-1"],
+            max_retries=0,
+            attachments=[Attachment("image/png", b"x", "a.png")],
+        )
+
+        assert ledger.entries[0].attachment_count == 1
+
+
+class _NoUsageFrame:
+    """A stream that ends without its final usage frame: an adapter breaking
+    its contract (both real ones raise instead)."""
+
+    async def stream(self, prompt, model, max_output_tokens):
+        yield GenerationDelta(text="Forty characters of answer, give or take.")
+
+
+async def test_a_pass_without_a_usage_frame_is_charged_and_recorded_at_the_estimate(
+    settings, budget, caplog
+):
+    from rag_service.pricing import estimate_cost_micros
+
+    ledger, quota = _NumberedLedger(), _AllArgsQuota()
+    corag = CoRagGenerator(_NoUsageFrame(), ledger, quota)  # type: ignore[bad-argument-type]
+
+    with caplog.at_level("ERROR", logger="rag_service.generation.corag"):
+        text = await corag._one_pass(
+            "x" * 403,
+            settings.cheap_model,
+            256,
+            budget=budget,
+            purpose=AiGenerationPurpose.REVIEW,
+            user_id=None,
+            ticket_id=None,
+        )
+
+    # The answer still goes out.
+    assert text == "Forty characters of answer, give or take."
+    estimate = len(text) // 4
+    [entry] = ledger.entries
+    # The prompt was sent whole: 403 characters, at four a token.
+    assert (entry.prompt_tokens, entry.completion_tokens) == (100, estimate)
+    assert quota.charges == [
+        ("org", CYCLE, estimate_cost_micros(settings.cheap_model, 100, estimate))
+    ]
+    assert [r.getMessage() for r in caplog.records] == [
+        f"REVIEW stream from {settings.cheap_model} ended without its usage; "
+        "charging an estimate"
+    ]

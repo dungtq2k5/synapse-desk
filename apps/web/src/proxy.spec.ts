@@ -1,5 +1,5 @@
 /**
- * @jest-environment node
+ * @jest-environment ./jest/node-environment.cjs
  */
 import { firebaseOrigins, storageOrigin } from './lib/firebase-config';
 import { contentSecurityPolicy } from './proxy';

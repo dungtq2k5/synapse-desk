@@ -48,8 +48,6 @@ sys.path.insert(0, str(SERVICE_ROOT))
 
 from eval.paths import inside_working_directory  # noqa: E402
 
-load_dotenv(SERVICE_ROOT / ".env")
-
 
 def load_set(path: Path = SET_PATH) -> list[dict]:
     return yaml.safe_load(path.read_text())
@@ -102,17 +100,12 @@ class NullLedger:
     def __init__(self) -> None:
         self.cost_micros = 0
 
-    def record(self, entry) -> asyncio.Future:
+    async def record(self, entry, cycle_start=None, /) -> None:
         from rag_service.pricing import estimate_cost_micros
 
         self.cost_micros += estimate_cost_micros(
             entry.model_name, entry.prompt_tokens, entry.completion_tokens
         )
-
-        async def _recorded() -> str:  # NOSONAR
-            return str(uuid.uuid4())
-
-        return asyncio.ensure_future(_recorded())
 
 
 async def main() -> int:
@@ -136,6 +129,7 @@ async def main() -> int:
         print("GEMINI_API_KEY is not set: this script calls the real model.")
         return 2
 
+    from rag_service.assembly import select_providers
     from rag_service.config import load_config
     from rag_service.generation.boundary import new_nonce
     from rag_service.preprocess.decision import (
@@ -146,7 +140,6 @@ async def main() -> int:
     from rag_service.preprocess.greeting import Intent
     from rag_service.preprocess.pipeline import PreprocessPipeline, Turn
     from rag_service.retrieval.service import BudgetState
-    from rag_service.server import select_providers
     from rag_service.settings import AiProviders, resolve_ai_settings
 
     config = replace(
@@ -244,4 +237,7 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
+    # Only as a command: a test importing this module must not pick up the
+    # developer's real keys.
+    load_dotenv(SERVICE_ROOT / ".env")
     sys.exit(asyncio.run(main()))

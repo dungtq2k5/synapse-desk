@@ -117,7 +117,7 @@ The defaults are container credentials for a stack listening on localhost. Leave
 docker compose up -d --wait
 ```
 
-`--wait` waits only for services that declare a healthcheck. All eight in the default set do — Prometheus sits behind the `observability` profile and is not started by this command.
+`--wait` waits only for services that declare a healthcheck. All nine in the default set do (`nats-test` is the e2e suites' own broker, on 24222, cleared at every run; the services themselves use `nats`) — Prometheus sits behind the `observability` profile and is not started by this command.
 
 #### Optional: Prometheus, to read the alert rules
 
@@ -212,7 +212,7 @@ Also worth setting now, though nothing refuses to boot without them:
 npm run setup:py
 ```
 
-Creates `services/rag-service/.venv`, installs `requirements.lock` with every hash checked, then the development tools from `requirements-dev.txt`. `turbo run dev` launches rag-service from that venv, so it has to exist before step 8 — and `npm run format`, `format:check` and `check` run Ruff from it, so they need it too. After changing `requirements.txt`, `npm run lock:py` regenerates the lock; it needs [`uv`](https://docs.astral.sh/uv/).
+Creates `services/rag-service/.venv`, installs `requirements.lock` with every hash checked, then the development tools from `requirements-dev.txt`, and fetches the reranker's model into `services/rag-service/.models/`, pinned by revision and checksum (the image ships the same model). rag-service refuses to start without it, or with a model from an older pin, and names this command; run it again whenever it says so. `turbo run dev` launches rag-service from that venv, so it has to exist before step 8 — and `npm run format`, `format:check` and `check` run Ruff from it, so they need it too. After changing `requirements.txt`, `npm run lock:py` regenerates the lock; it needs [`uv`](https://docs.astral.sh/uv/).
 
 ### 7. Build, then create the databases
 
@@ -300,12 +300,16 @@ npm test                 # unit, every workspace, in three halves: the web, the 
 npm run test:py          # pytest, rag-service
 npm run test:e2e:mobile  # the app's Maestro flows, on the one device adb sees
 npm run check            # lint, lint:py, format:check, typecheck, typecheck:py
-npm run mutation:core    # mutation testing of one package (also :contracts, :client-logic, :nest-common)
+npm run mutation:core    # mutation testing of one target; every target has its own mutation:<target> script
 ```
 
 Tests print their results, not the services' logs. When a failure needs the logs, `TEST_LOGS=1 npm test` brings them back.
 
-`mutation:<package>` runs StrykerJS against one package's own Jest suite: it changes the source one small edit at a time and reports every edit no test noticed, in `reports/mutation/<package>/index.html`. It isn't part of `npm test` or `check`, and it is heavy (about 1.7 GB per worker), so run it alone. A weekly workflow (`mutation.yml`) runs each package in full and fails one that falls under its floor in `stryker.config.mjs`.
+Mutation testing changes the source one small edit at a time and reports every edit no test noticed. It isn't part of `npm test` or `check`, and it is heavy (a worker can reach about 5 GB), so run one target at a time, alone.
+
+- **TypeScript:** `mutation:<target>` runs StrykerJS against that target's own unit suite, with the report in `reports/mutation/<target>/index.html`. The targets are the shared packages with logic (`contracts`, `client-logic`, `core`, `nest-common`, `grpc-proto`), every Node service, the web's pure modules and the app's (both against their own specs only), and the larger services split into parts (`mutation:api-gateway-graphql`, `mutation:ingestion-service-parser`, and so on). `stryker.config.mjs` holds each target's floor, and every file it leaves out names the suite that tests it instead.
+- **rag-service:** `mutation:rag-service-<part>` runs mutmut against its pytest suite, offline, in five parts (`server`, `generation`, `providers`, `retrieval`, `config`).
+- **The weekly run:** the `mutation.yml` workflow (Mondays, or by hand) runs every target in full and fails one whose score falls under its floor.
 
 `test:e2e:mobile` starts nothing: the dev stack, Metro and the installed app come first, and it isn't part of CI (it needs an emulator). [`apps/mobile/README.md`](apps/mobile/README.md) says how to run it.
 
@@ -317,6 +321,8 @@ End-to-end suites need the stack up and their own databases, made by the same sc
 npm run db:reset -- --test-only   # once, or after a migration you can't apply in place
 npm run test:e2e         # six suites, sequential
 ```
+
+Each suite runs on its own NATS broker (`nats-test`, which every `.env.test` names) and clears it first (`npm run nats:reset:test`), so it never reads, consumes or deletes anything on the dev stack's broker.
 
 With `E2E_COVERAGE_DIR` set, each Node e2e suite also writes `<dir>/<service>/lcov.info`, with paths relative to the repository.
 
@@ -336,7 +342,7 @@ The suite reuses `test:system`'s setup, so it is destructive in the same way. CI
 
 The suite starts rag-service in its model-free mode (`RAG_OFFLINE_MODEL=true`, refused under `APP_ENV=production`), on every machine and in CI, so it needs no `GEMINI_API_KEY` and the AI journeys assert fixed text: embeddings are a fixed function of the words, and an answer reads "This answer comes from the offline model, citing [1]." for each source it found. ingestion-service has the same mode (`INGESTION_OFFLINE_MODEL=true`, refused under `NODE_ENV=production`), whose vectors are rag-service's, so an uploaded document is found by an offline question. The real model stays covered by rag-service's live tests in the Python job. **The Google sign-in rows need the internet:** Firebase's popup sign-in loads `apis.google.com/js/api.js` before it opens, even against the Auth emulator.
 
-**A test run never reaches Resend, Stripe or Firebase for real, whatever your `.env` holds.** Every stack starts through `startStack` (`test/system/utils/stack.ts`), whose providers step points the services at a fake Resend and a fake Stripe (`test/system/utils/fake-resend.ts`, `fake-stripe.ts`) and at the Firebase Auth and Storage emulators, then refuses to start if any of the three would still reach the real service. The fake Resend records every mail (`GET /__sent`) and prints a count when the stack stops. **Gemini is the exception, on purpose:** `test:system`'s AI steps and rag-service's `test_multimodal_e2e.py` call the real models with the `GEMINI_API_KEY` in `.env`, and are billed for it; `test:e2e:web` uses the offline models, since its screens need the same answer every run.
+**A test run never reaches Resend, Stripe or Firebase for real, whatever your `.env` holds.** Every stack starts through `startStack` (`test/system/utils/stack.ts`), whose providers step points the services at a fake Resend and a fake Stripe (`test/system/utils/fake-resend.ts`, `fake-stripe.ts`) and at the Firebase Auth and Storage emulators, blanks Twilio and the push key, which have no fake, then refuses to start if any provider would still reach the real service. The fake Resend records every mail (`GET /__sent`) and prints a count when the stack stops. **Gemini is the exception, on purpose:** `test:system`'s AI steps and rag-service's `test_multimodal_e2e.py` call the real models with the `GEMINI_API_KEY` in `.env`, and are billed for it; `test:e2e:web` uses the offline models, since its screens need the same answer every run.
 
 The specs under `packages/repo-guards/src/` are contract guards rather than unit tests — they check the manifests against the application, the images against the Dockerfiles, the env schemas against the `.env.example` files, and the flow documents against the symbols they cite. A `.env.example` that gains a key without a schema entry fails there.
 

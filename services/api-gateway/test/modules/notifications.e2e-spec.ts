@@ -175,6 +175,24 @@ describe('B Notifications at the HTTP boundary (e2e)', () => {
       expect(res.status).toBe(400);
     });
 
+    it('**7b. A cursor the feed did not issue is a 400 naming it**, the cue to reload from the top', async () => {
+      fx.stubs.notification.listNotifications.mockReturnValue(
+        throwError(() =>
+          grpcError(
+            GrpcStatus.INVALID_ARGUMENT,
+            'The cursor is not one this feed issued',
+          ),
+        ),
+      );
+
+      const res = await authenticatedAgent(fx.app).get(
+        `${API}/notifications?cursor=not-a-cursor`,
+      );
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('The cursor is not one this feed issued!');
+    });
+
     it('8. Requires authentication — the feed has no anonymous form', async () => {
       const res = await anonymousAgent(fx.app).get(`${API}/notifications`);
 

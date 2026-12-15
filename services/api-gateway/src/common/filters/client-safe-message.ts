@@ -62,7 +62,7 @@ export function isGrpcError(error: unknown): error is GrpcError {
 export type ClientSafeOptions = {
   /**
    * Chooses the message for an UNHANDLED error only — the real text outside
-   * production, `'Internal server error'` in it. The transport-class rule
+   * production, `'Internal server error!'` in it. The transport-class rule
    * ignores it: a transport error gets its fixed message in every environment.
    */
   isProduction: boolean;
@@ -84,7 +84,7 @@ export type ClientSafeOptions = {
  * | gRPC, marked `[http:NNN]` | the marked one | the marked text |
  * | gRPC `UNAVAILABLE` / `DEADLINE_EXCEEDED` / `CANCELLED`, unmarked | from the table | a fixed message — the details are logged, never sent |
  * | any other mapped gRPC code | from the table | the service's text |
- * | anything else | 500 | `'Internal server error'` in production, the real text elsewhere |
+ * | anything else | 500 | `'Internal server error!'` in production, the real text elsewhere |
  *
  * The rule for the transport codes is about **who vouched for the text**: a
  * status grpc-js generated and one a peer returned are indistinguishable on the
@@ -157,7 +157,7 @@ export function clientSafeError(
     statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
     // Outside production the real error is far more useful than a
     // placeholder, and there is no untrusted client to leak it to.
-    message: isProduction ? 'Internal server error' : formatErrorMsg(error),
+    message: formatErrorMsg(isProduction ? 'Internal server error' : error),
   };
 }
 

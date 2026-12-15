@@ -26,18 +26,6 @@ export function rowFor(...tags: string[]): jest.It {
 }
 
 /**
- * The tags the rows actually declare, read from the spec SOURCES.
- *
- * **Scanned, not listed.** A hand-kept map beside these files would be the
- * second copy this whole design exists to avoid — and it drifts silently:
- * measured, a `rowFor('Webhookz')` typo left a map saying `Webhooks` and the
- * guard stayed green while the row skipped for ever. The calls are the
- * declaration; this reads them.
- *
- * Direction, as ever: from the rows toward the published document. The
- * reverse would only confirm that the tags someone wrote down exist.
- */
-/**
  * Every tag a `rowFor(...)` call in `source` names as a string literal.
  *
  * **Depth-matched, not `rowFor\(([^)]*)\)`.** A `[^)]*` scan stops at the
@@ -74,6 +62,18 @@ export function tagsIn(source: string): string[] {
   return tags;
 }
 
+/**
+ * The tags the rows actually declare, read from the spec SOURCES.
+ *
+ * **Scanned, not listed.** A hand-kept map beside these files would be the
+ * second copy this whole design exists to avoid — and it drifts silently:
+ * measured, a `rowFor('Webhookz')` typo left a map saying `Webhooks` and the
+ * guard stayed green while the row skipped for ever. The calls are the
+ * declaration; this reads them.
+ *
+ * Direction, as ever: from the rows toward the published document. The
+ * reverse would only confirm that the tags someone wrote down exist.
+ */
 export function declaredTags(): string[] {
   const here = join(REPO_ROOT, 'test/gateway-contract/specs');
   const tags = new Set<string>();

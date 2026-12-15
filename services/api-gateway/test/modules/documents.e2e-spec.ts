@@ -179,6 +179,21 @@ describe('Documents at the HTTP boundary (e2e)', () => {
     });
   });
 
+  describe('GET /documents/:id', () => {
+    it('**asks ingestion for the document in the path**', async () => {
+      const id = faker.string.uuid();
+      fx.stubs.document.getDocument.mockReturnValue(of(wireDocument({ id })));
+
+      const res = await authenticatedAgent(fx.app).get(
+        `${API}/documents/${id}`,
+      );
+
+      expect(res.status).toBe(200);
+      expect(fx.stubs.document.getDocument.mock.calls[0][0]).toEqual({ id });
+      expect(res.body.data.id).toBe(id);
+    });
+  });
+
   describe('POST /documents/presign', () => {
     it('1. requires document.create', async () => {
       const res = await authenticatedAgent(fx.app, { permissionCodes: [] })
@@ -210,6 +225,10 @@ describe('Documents at the HTTP boundary (e2e)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data.uploadUrl).toBeTruthy();
+      // What ingestion is asked to sign: the upload as the caller described it.
+      expect(fx.stubs.document.presignDocument.mock.calls[0][0]).toMatchObject(
+        presign,
+      );
       // Relayed exactly: on a real bucket a PUT without them fails.
       expect(res.body.data.uploadHeaders).toEqual(
         signedUploadHeaders('application/pdf', 4096),

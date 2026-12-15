@@ -291,6 +291,43 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       expect(result.objectPath).not.toContain('//');
     });
 
+    it('**10c. a document is held to the document cap, not the attachment one**', async () => {
+      // 50 MB: over an attachment's limit, under a document's. A document
+      // policy that borrowed the attachment cap would refuse it.
+      const result = await storage.presignUpload(
+        avatarRequest({
+          purpose: ProtoStoragePurpose.STORAGE_PURPOSE_DOCUMENT,
+          ownerId: faker.string.uuid(),
+          contentType: 'application/pdf',
+          sizeBytes: 50 * 1024 * 1024,
+          originalFileName: 'handbook.pdf',
+        }),
+        caller(),
+      );
+
+      expect(result.objectPath).toMatch(
+        new RegExp(`^organizations/${organizationId}/documents/`),
+      );
+    });
+
+    it('**10d. an export lands under its own prefix**, apart from documents', async () => {
+      // The prefix is what the retention and pending sweeps select by.
+      const result = await storage.presignUpload(
+        avatarRequest({
+          purpose: ProtoStoragePurpose.STORAGE_PURPOSE_EXPORT,
+          ownerId: faker.string.uuid(),
+          contentType: 'text/csv',
+          sizeBytes: 2048,
+          originalFileName: 'tickets.csv',
+        }),
+        caller(),
+      );
+
+      expect(result.objectPath).toMatch(
+        new RegExp(`^organizations/${organizationId}/exports/`),
+      );
+    });
+
     it('10b. refuses a secondary owner on a purpose with nowhere to put it', async () => {
       // The half of the old check that still means something. Accepting it
       // would discard the caller's id silently, which is worse than refusing:
@@ -405,6 +442,36 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
         status.NOT_FOUND,
       );
     });
+
+    it.each([
+      ['not JSON', '{not json'],
+      ['JSON null', 'null'],
+      [
+        'a record for another path',
+        '{"objectPath":"organizations/x/avatars/y/z.png"}',
+      ],
+    ])(
+      '**3a. refuses a pending record that is %s**, INTERNAL naming the key, never NOT_FOUND',
+      async (_, value) => {
+        // Only `put` writes the record, so an unreadable one is our bug or
+        // Redis corruption; NOT_FOUND would tell the uploader something false.
+        const presigned = await presignAndUpload();
+        const key = `storage:pending:${presigned.objectPath}`;
+        await fx.redis.set(key, value);
+
+        const confirm = storage.confirmUpload(
+          { objectPath: presigned.objectPath, expectedPurposes: [] },
+          caller(),
+        );
+
+        await expectRpc(confirm, status.INTERNAL);
+        await expect(confirm).rejects.toMatchObject({
+          error: expect.objectContaining({
+            message: `The pending upload record ${key} is unreadable`,
+          }),
+        });
+      },
+    );
 
     it('4. answers NOT_FOUND across TENANTS', async () => {
       // The actual authorization check the pending record exists for. NOT_FOUND rather than
@@ -1415,7 +1482,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
         .map((request) => `${request.method} ${request.path}`);
     };
 
-    const refused = async (
+    const expectRefused = async (
       attempt: Promise<unknown>,
       code: status,
     ): Promise<void> => {
@@ -1435,7 +1502,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
       openHatch();
       source.route('/file.png', { body: PNG_BYTES });
 
-      await refused(
+      await expectRefused(
         ingest({ contentType: 'image/jpeg' }),
         status.INVALID_ARGUMENT,
       );
@@ -1445,7 +1512,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
       openHatch();
       source.route('/empty.txt', { body: '' });
 
-      await refused(
+      await expectRefused(
         ingest({
           contentType: 'text/plain',
           sourceUrl: source.url('/empty.txt'),
@@ -1474,7 +1541,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
         setTimeout(() => response.end(Buffer.alloc(8_000, 0x20)), 300);
       });
 
-      await refused(
+      await expectRefused(
         ingest({
           contentType: 'application/pdf',
           sizeBytes: 100,
@@ -1497,7 +1564,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
         }, 200);
       });
 
-      await refused(
+      await expectRefused(
         ingest({
           contentType: 'application/pdf',
           sizeBytes: 100,
@@ -1516,7 +1583,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
       openHatch();
       source.route('/file.png', { body: PNG_BYTES });
 
-      await refused(
+      await expectRefused(
         ingest({ sizeBytes: 5_000, maxBytes: 1_000 }),
         status.INVALID_ARGUMENT,
       );
@@ -1527,7 +1594,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
       openHatch();
       source.route('/file.png', { body: PNG_BYTES });
 
-      await refused(
+      await expectRefused(
         ingest({
           sizeBytes: MAX_ATTACHMENT_BYTES + 1,
           maxBytes: MAX_ATTACHMENT_BYTES * 10,
@@ -1540,7 +1607,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
     it('a 404 source is FAILED_PRECONDITION', async () => {
       openHatch();
 
-      await refused(
+      await expectRefused(
         ingest({ sourceUrl: source.url('/missing.png') }),
         status.FAILED_PRECONDITION,
       );
@@ -1553,7 +1620,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
       source.route('/c', { status: 302, headers: { location: '/file.png' } });
       source.route('/file.png', { body: PNG_BYTES });
 
-      await refused(
+      await expectRefused(
         ingest({ sourceUrl: source.url('/a') }),
         status.FAILED_PRECONDITION,
       );
@@ -1567,7 +1634,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
         headers: { location: `http://localhost:${source.port}/file.png` },
       });
 
-      await refused(
+      await expectRefused(
         ingest({ sourceUrl: source.url('/a') }),
         status.INVALID_ARGUMENT,
       );
@@ -1584,7 +1651,7 @@ describe('Ingesting an object from a URL (e2e)', () => {
         setTimeout(() => response.destroy(), 2_000);
       });
 
-      await refused(
+      await expectRefused(
         ingest({
           contentType: 'application/pdf',
           sizeBytes: 100,

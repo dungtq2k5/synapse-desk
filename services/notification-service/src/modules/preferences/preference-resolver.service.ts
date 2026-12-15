@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   DeliverySkipReason,
   DigestMode,
@@ -12,7 +12,7 @@ import {
   asMember,
 } from '@synapsedesk/contracts';
 import { PrismaService } from '../prisma/prisma.service';
-import { isWithinQuietHours } from './quiet-hours';
+import { isWithinQuietHours, unreadableQuietHours } from './quiet-hours';
 
 /** What the resolver was asked, and about whom. */
 export type ResolveInput = {
@@ -80,6 +80,8 @@ const DEFAULT_PREFERENCE = {
  */
 @Injectable()
 export class PreferenceResolver {
+  private readonly logger = new Logger(PreferenceResolver.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -108,6 +110,17 @@ export class PreferenceResolver {
     }
 
     const isCritical = input.priority === NotificationPriority.CRITICAL;
+
+    // Writes are validated, so an unreadable stored value is corruption: named
+    // here, and read as it always was (no window, or UTC) so the notification
+    // still goes out.
+    for (const { field, value } of input.quietHours
+      ? unreadableQuietHours(input.quietHours)
+      : []) {
+      this.logger.error(
+        `User ${input.userId}'s ${field} is unreadable ("${value}"), so it is read as ${field === 'timezone' ? 'UTC' : 'no quiet hours'}`,
+      );
+    }
 
     if (
       !isCritical &&

@@ -3,7 +3,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { join, matchesGlob } from 'node:path';
 import { stripComments } from '@synapsedesk/testing/strip-comments';
-import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
+import { load } from 'js-yaml';
+import {
+  readListed,
+  readRepoFiles,
+  repoFiles,
+} from '@synapsedesk/testing/repo-files';
 
 /**
  * The image contract's STATIC half — everything about the Docker build that a
@@ -455,6 +460,41 @@ describe('the image contract (static half)', () => {
 
       expect(image).not.toBeNull();
       expect(read('.nvmrc').trim()).toBe(image?.[1]);
+    });
+
+    it('every setup-node in CI reads `.nvmrc`, in a workflow or a local action', () => {
+      // The other half of the tie above: `.nvmrc` matching the image says
+      // nothing if a job's Node comes from somewhere else. Most jobs take it
+      // from `.github/actions/setup-node-deps`, so that file is read too.
+      type Step = { uses?: string; with?: Record<string, unknown> };
+      const files = readRepoFiles(
+        '.github/workflows/*.yml',
+        '.github/actions/',
+      ).filter(
+        ({ path }) =>
+          path.startsWith('.github/workflows/') ||
+          /^\.github\/actions\/[^/]+\/action\.yml$/.test(path),
+      );
+      const setups = files.flatMap(({ path, text }) => {
+        const parsed = load(text) as {
+          jobs?: Record<string, { steps?: Step[] }>;
+          runs?: { steps?: Step[] };
+        };
+        const steps = [
+          ...Object.values(parsed.jobs ?? {}).flatMap((job) => job.steps ?? []),
+          ...(parsed.runs?.steps ?? []),
+        ];
+        return steps
+          .filter((step) => step.uses?.startsWith('actions/setup-node@'))
+          .map((step) => ({ path, file: step.with?.['node-version-file'] }));
+      });
+
+      expect(setups.filter(({ file }) => file !== '.nvmrc')).toEqual([]);
+      // The action, and the stack job's own (it caches nothing).
+      expect(setups.length).toBeGreaterThanOrEqual(2);
+      expect(setups.map(({ path }) => path)).toContain(
+        '.github/actions/setup-node-deps/action.yml',
+      );
     });
   });
 

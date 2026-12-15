@@ -24,6 +24,8 @@ const config: Config = {
   testPathIgnorePatterns: ['/node_modules/'],
   // Emulator round trips plus signing.
   testTimeout: 30_000,
+  // Starts each run on an empty e2e broker (`nats-test`).
+  globalSetup: '<rootDir>/../../jest.e2e-global-setup.ts',
 };
 
 export default config;

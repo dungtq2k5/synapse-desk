@@ -11,8 +11,11 @@ import {
   anonymousAgent,
   authenticatedAgent,
   bootstrapE2eTest,
+  buildJwtPayload,
   flushTestRedis,
   parseSetCookie,
+  signAccessToken,
+  signTwoFactorToken,
   twoFactorChallengeAgent,
 } from '../utils';
 import {
@@ -384,6 +387,37 @@ describe('auth at the HTTP boundary (e2e)', () => {
 
       expect(setup.status).toBe(401);
       expect(enable.status).toBe(401);
+    });
+
+    it('**an access-key token that still claims a pending challenge is refused**', async () => {
+      // The keys are separate, so this token cannot come from a login; the
+      // strategy's own check is the second layer, held here on its own.
+      const token = signAccessToken({
+        ...buildJwtPayload(),
+        is2faPending: true,
+      } as never);
+
+      const res = await anonymousAgent(fx.app)
+        .get(`${API}/users/me`)
+        .set('Cookie', `${ACCESS_COOKIE}=${token}`);
+
+      expect(res.status).toBe(401);
+      expect(res.body.error).toBe(
+        'Two-factor challenge is not complete; finish it before using this token!',
+      );
+    });
+
+    it('**a 2FA-key token that is not a challenge is refused by the 2FA routes**', async () => {
+      const token = signTwoFactorToken({ sub: 'u-1' } as never);
+
+      const res = await anonymousAgent(fx.app)
+        .post(`${API}/auth/2fa/authenticate`)
+        .set('Cookie', `${TWO_FA_COOKIE}=${token}`)
+        .send({ code: '123456' });
+
+      expect(res.status).toBe(401);
+      expect(res.body.error).toBe('Not a two-factor challenge token!');
+      expect(fx.stubs.twoFactor.authenticateTwoFactor).not.toHaveBeenCalled();
     });
 
     it('a challenge cookie does NOT open an ordinary protected route', async () => {

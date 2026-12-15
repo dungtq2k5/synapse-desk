@@ -33,7 +33,6 @@ describe('the shutdown order (e2e)', () => {
       'readiness:readiness red',
       'accepting:realtime closing',
       'accepting:socket server',
-      'accepting:http server',
       'accepting:event relay',
       'accepting:metrics server',
       'work:revoked-socket sweep',
@@ -47,6 +46,23 @@ describe('the shutdown order (e2e)', () => {
     expect(coordinator.completed.indexOf('accepting:realtime closing')).toBe(
       coordinator.completed.indexOf('accepting:socket server') - 1,
     );
+  });
+
+  it('**the HTTP server is closed by the accepting phase, before any later step runs**', async () => {
+    const coordinator = (await started()).app.get(ShutdownCoordinator);
+    // Nothing in the gateway closes the HTTP listener itself: socket.io's
+    // `Server.close()`, in the socket-server step, closes the server it wraps.
+    // A library behavior, held here: if an upgrade stops doing it, this fails.
+    const server = fx!.app.getHttpServer() as { listening: boolean };
+    let listeningAtWork: boolean | undefined;
+    coordinator.register('work', 'listening probe', () => {
+      listeningAtWork = server.listening;
+    });
+
+    await fx!.close();
+    fx = undefined;
+
+    expect(listeningAtWork).toBe(false);
   });
 
   it('**`/health/ready` answers 503 through the grace period, before the port closes**', async () => {

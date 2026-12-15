@@ -33,6 +33,7 @@ from rag_service.generation.boundary import (
     wrap_question,
     wrap_sources,
 )
+from rag_service.generation.corag import usage_or_estimate
 from rag_service.generation.parts import Attachment, Prompt
 from rag_service.ledger.client import GenerationEntry
 from rag_service.ledger.metered import LedgerRecorder, QuotaCharger
@@ -507,15 +508,16 @@ class CopilotService:
 
         started_at = time.monotonic()
         parts: list[str] = []
-        prompt_tokens = 0
-        completion_tokens = 0
+        usage: tuple[int, int] | None = None
 
         async for delta in self._generator.stream(prompt, model, max_output_tokens):
             if delta.text:
                 parts.append(delta.text)
             if delta.done:
-                prompt_tokens = delta.prompt_tokens
-                completion_tokens = delta.completion_tokens
+                usage = (delta.prompt_tokens, delta.completion_tokens)
+        prompt_tokens, completion_tokens = usage_or_estimate(
+            usage, prompt, parts, model=model, purpose=purpose
+        )
 
         content = "".join(parts)
 
@@ -525,33 +527,20 @@ class CopilotService:
             estimate_cost_micros(model, prompt_tokens, completion_tokens),
         )
 
-        task = self._ledger.record(
-            GenerationEntry(
-                organization_id=budget.organization_id,
-                user_id=user_id,
-                ticket_id=ticket_id,
-                purpose=purpose,
-                model_name=model,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                latency_ms=int((time.monotonic() - started_at) * 1000),
-                content=content if store_content else None,
-            )
+        entry = GenerationEntry(
+            organization_id=budget.organization_id,
+            user_id=user_id,
+            ticket_id=ticket_id,
+            purpose=purpose,
+            model_name=model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            latency_ms=int((time.monotonic() - started_at) * 1000),
+            content=content if store_content else None,
         )
+        await self._ledger.record(entry, budget.cycle_start)
 
-        import asyncio
-
-        try:
-            generation_id = (
-                await asyncio.wait_for(asyncio.shield(task), timeout=2.0) or ""
-            )
-        except Exception:
-            # `Exception` alone: since 3.11 `asyncio.TimeoutError` IS the
-            # builtin `TimeoutError` (TimeoutError -> OSError -> Exception), so
-            # naming both said nothing the second entry did not already cover.
-            #
-            # A missing id costs traceability for one call, not the call.
-            generation_id = ""
+        generation_id = entry.generation_id
 
         return content, generation_id
 

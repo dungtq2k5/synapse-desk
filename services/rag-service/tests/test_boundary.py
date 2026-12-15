@@ -9,7 +9,6 @@ surface whose question can be an email from outside the organization.
 
 from __future__ import annotations
 
-import asyncio
 import inspect
 import re
 
@@ -217,20 +216,10 @@ def _nonce_of(prompt: str) -> str:
 
 
 class _NullLedger:
-    """Records nothing, and returns a COMPLETED write rather than `None`.
+    """Records nothing."""
 
-    `CopilotService` shields and awaits what `record` returns, to read back a
-    generation id. A `None` lands in that method's broad `except Exception`, so
-    the prompt is still built and this test still passes — through the failure
-    path rather than the one production takes. Returning a resolved future
-    exercises the real branch and satisfies `LedgerRecorder`.
-    """
-
-    def record(self, *_args, **_kwargs) -> asyncio.Future[str]:
-        write: asyncio.Future[str] = asyncio.get_running_loop().create_future()
-        write.set_result("")
-
-        return write
+    async def record(self, *_args) -> None:
+        return None
 
 
 class _NullQuota:
@@ -580,3 +569,13 @@ def test_an_answer_can_never_cite_an_ATTACHMENT():
     )
 
     assert [citation.chunk_id for citation in citations] == ["chunk-1"]
+
+
+def test_the_attachment_label_lists_one_file_per_line_with_the_nonce_stripped():
+    from rag_service.generation.boundary import wrap_attachments
+
+    block = wrap_attachments(["a-n0nce.png", "b.pdf"], "n0nce")
+
+    assert block == (
+        '<attachments id="n0nce">\n- a-.png\n- b.pdf\n</attachments id="n0nce">'
+    )

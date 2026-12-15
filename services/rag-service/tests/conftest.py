@@ -14,7 +14,6 @@ they enforce the same rule.
 
 from __future__ import annotations
 
-import asyncio
 import os
 import uuid
 from dataclasses import dataclass, field
@@ -37,6 +36,7 @@ from rag_service.qdrant.collection import (
     EMBEDDING_DIMENSION,
     ensure_collection,
 )
+from tests import offline_guard
 from tests.fakes import FakeAbort
 
 #: A fixed cycle start, so the quota key is stable across a run. A `now()`-based
@@ -82,7 +82,16 @@ def _borrow_api_key_from_dev_env() -> None:
             return
 
 
-_borrow_api_key_from_dev_env()
+if offline_guard.live_tests_enabled():
+    # A live run reaches the live model's host and nothing else past loopback.
+    _borrow_api_key_from_dev_env()
+    offline_guard.install(offline_guard.LIVE_HOSTS)
+else:
+    # No live model unless asked for: the live tests skip, and the guard fails
+    # any test that reaches past loopback. The key is emptied rather than unset
+    # because `load_dotenv` never overrides a set variable.
+    os.environ["GEMINI_API_KEY"] = ""
+    offline_guard.install()
 
 
 @dataclass
@@ -393,22 +402,9 @@ class RecordingLedger:
     def __init__(self) -> None:
         self.entries: list = []
 
-    def record(self, entry):
+    async def record(self, entry, cycle_start=None, /) -> None:
+        # The entry carries its own id, as the real client's does.
         self.entries.append(entry)
-
-        # Returns an ID, like the real client does.
-        #
-        # It used to resolve to `None`, and that made the fake NOT substitutable
-        # for `LedgerClient`: the reviewed-draft path awaits this task to learn
-        # `generation_id`, so every draft in every test came back with an empty
-        # one — and a test asserting the acceptance loop had something to join
-        # on could not have been written.
-        generation_id = str(uuid.uuid4())
-
-        async def _recorded():
-            return generation_id
-
-        return asyncio.ensure_future(_recorded())
 
     # Mirrors LedgerClient.drain's signature deliberately — a fake that
     # dropped the parameter would not be substitutable for the real one. Same
@@ -439,6 +435,21 @@ async def redis_client(config):
 
     yield client
     await client.aclose()
+
+
+class FixedEntitlements:
+    """An `EntitlementReader` stand-in: every tenant's cycle is `_CYCLE_START`,
+    its budget whatever `budget` returns at the time of the call."""
+
+    def __init__(self, budget) -> None:
+        self._budget = budget
+        self.asked: list[str] = []
+
+    async def entitlement(self, organization_id: str):
+        from rag_service.ledger.entitlement import Entitlement
+
+        self.asked.append(organization_id)
+        return Entitlement(cycle_start=_CYCLE_START, budget_micros=self._budget())
 
 
 @pytest.fixture
@@ -533,19 +544,13 @@ async def servicer(
         generator=generator,
         ledger=ledger,
         settings=AiSettingsResolver(),
+        # The allowance is the one variable the budget tests exist to control,
+        # so it is a fake reader serving `budget_limit`, read through the
+        # servicer's real `_entitlement`.
+        entitlements=FixedEntitlements(lambda: budget_limit["limit_micros"]),  # type: ignore[bad-argument-type]
     )
 
-    instance = RagServicer(deps)
-
-    # The entitlement read is auth-service's in production. Overridden here for
-    # the same reason the TypeScript suites spy on it: the allowance is the one
-    # variable the budget tests exist to control.
-    async def entitlement(organization_id: str):
-        return _CYCLE_START, budget_limit["limit_micros"]
-
-    instance._entitlement = entitlement  # type: ignore[method-assign]
-
-    return instance
+    return RagServicer(deps)
 
 
 @pytest.fixture

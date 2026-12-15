@@ -56,6 +56,17 @@ describe('Metrics', () => {
     fx = await bootstrapE2eTest();
   }, 30_000);
 
+  // A scrape asks every service for its job health. Unstubbed, each call
+  // failed and the scrape went on without it; a row about jobs sets its own.
+  beforeEach(() => {
+    fx.stubs.analytics.getJobHealth.mockReturnValue(of({ items: [] }));
+    fx.stubs.ledger.getAiJobHealth.mockReturnValue(of({ items: [] }));
+    fx.stubs.platform.getAuthJobHealth.mockReturnValue(of({ items: [] }));
+    fx.stubs.notification.getNotificationJobHealth.mockReturnValue(
+      of({ items: [] }),
+    );
+  });
+
   afterAll(() => fx.close());
 
   it('1. **`/metrics` is NOT reachable on the public listener**', async () => {

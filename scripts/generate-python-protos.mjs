@@ -45,6 +45,7 @@ const PROTO_ROOT = join(REPO_ROOT, 'packages/grpc-proto/src/proto');
 const RAG_ROOT = join(REPO_ROOT, 'services/rag-service');
 const OUT_DIR = join(RAG_ROOT, 'rag_service/generated');
 const VENV_PYTHON = join(RAG_ROOT, '.venv/bin/python');
+const MYPY_GRPC_PLUGIN = join(RAG_ROOT, '.venv/bin/protoc-gen-mypy_grpc');
 
 /**
  * An absolute `git` and a fixed PATH — the same pair `graphql.e2e-spec.ts` uses
@@ -208,6 +209,11 @@ function main() {
       `--python_out=${OUT_DIR}`,
       `--pyi_out=${OUT_DIR}`,
       `--grpc_python_out=${OUT_DIR}`,
+      // The servicer and stub types (`*_pb2_grpc.pyi`), from mypy-protobuf,
+      // pinned in requirements-dev.txt. Generated here so they can't go stale:
+      // written by hand once, the rag stub had already lost an RPC.
+      `--plugin=protoc-gen-mypy_grpc=${MYPY_GRPC_PLUGIN}`,
+      `--mypy_grpc_out=${OUT_DIR}`,
       ...files,
     ],
     { cwd: REPO_ROOT, stdio: 'inherit' },

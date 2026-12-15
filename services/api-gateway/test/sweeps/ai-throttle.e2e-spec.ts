@@ -188,6 +188,24 @@ describe('AI route rate limiting (e2e)', () => {
     },
   );
 
+  it('**Counts an AI limit in the medium window**, the per-minute tier it overrides', async () => {
+    // The limit's window is the tier's: overriding `short` would price a
+    // per-minute budget in seconds. Read through the response headers the
+    // throttler sends a caller, one per tier.
+    CASES[0].stub(fx);
+
+    const response = await authenticatedAgent(fx.app, {
+      permissionCodes: ['ticket.ai.use'] as never,
+    })
+      .post(`${API}${CASES[0].route.path}`)
+      .send({});
+
+    expect(response.status).toBeLessThan(400);
+    expect(response.headers['x-ratelimit-limit-medium']).toBe(
+      String(ROUTE_THROTTLE.aiDraft.limit),
+    );
+  });
+
   it('Keys the limit per USER, not per IP', async () => {
     // Ten agents behind one office NAT sharing a per-IP limit is a support
     // ticket — and a per-IP limit on an authenticated route is barely a limit
@@ -230,6 +248,10 @@ describe('AI route rate limiting (e2e)', () => {
       }),
     );
 
+    // The usage page also asks ingestion for the storage figure.
+    fx.stubs.document.getStorageUsage.mockReturnValue(
+      of({ usedBytes: 0, limitBytes: 1024, documentCount: 0 }),
+    );
     const agent = authenticatedAgent(fx.app, {
       permissionCodes: ['organization.read'],
     });
@@ -244,6 +266,8 @@ describe('AI route rate limiting (e2e)', () => {
       statuses.push(response.status);
     }
 
-    expect(statuses.every((code) => code !== 429)).toBe(true);
+    // Served every time, not merely never 429: a route failing behind the
+    // throttler would pass a 429 check too.
+    expect(new Set(statuses)).toEqual(new Set([200]));
   });
 });

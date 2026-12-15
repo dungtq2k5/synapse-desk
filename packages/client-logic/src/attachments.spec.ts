@@ -6,6 +6,7 @@ import {
 } from '@synapsedesk/contracts';
 import {
   attachmentRoom,
+  fileExtension,
   isAttachmentMimeType,
   MAX_EXTENSION_LENGTH,
   refusal,
@@ -77,5 +78,13 @@ describe('attachments', () => {
     expect(attachmentRoom(0)).toBe(MAX_ATTACHMENTS_PER_MESSAGE);
     expect(attachmentRoom(MAX_ATTACHMENTS_PER_MESSAGE)).toBe(0);
     expect(attachmentRoom(MAX_ATTACHMENTS_PER_MESSAGE + 1)).toBe(0);
+  });
+
+  it('reads an extension only after a dot that isn’t the first character', () => {
+    expect(fileExtension('Deck.PDF')).toBe('pdf');
+    expect(fileExtension('notes.2026.md')).toBe('md');
+    expect(fileExtension('README')).toBe('');
+    expect(fileExtension('.env')).toBe('');
+    expect(fileExtension('notes.')).toBe('');
   });
 });

@@ -1,4 +1,5 @@
 import {
+  ApiError,
   notificationsControllerArchiveV1,
   notificationsControllerListV1,
   notificationsControllerMarkManyReadV1,
@@ -18,6 +19,7 @@ import {
   within,
 } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { AccessibilityInfo } from 'react-native';
 import { setCount } from '@/lib/notifications';
 import { byDay, MAX_SELECTION, NotificationFeed } from './feed';
 
@@ -78,6 +80,10 @@ const page = (
 });
 
 const list = jest.mocked(notificationsControllerListV1);
+const announced = () =>
+  jest
+    .mocked(AccessibilityInfo.announceForAccessibility)
+    .mock.calls.map(([text]) => text);
 const written = (unreadCount: number) => ({
   data: { unreadCount, countedAt: new Date().toISOString(), updated: 1 },
 });
@@ -106,7 +112,12 @@ async function renderFeed() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // A failed row can leave queued answers behind; they'd reach the next row.
+  list.mockReset();
   serial = 0;
+  jest
+    .spyOn(AccessibilityInfo, 'announceForAccessibility')
+    .mockImplementation(() => undefined);
 });
 
 describe('byDay', () => {
@@ -407,6 +418,100 @@ describe('NotificationFeed', () => {
     );
     expect(screen.getByText(first.title)).toBeOnTheScreen();
     expect(screen.getByText('That’s everything.')).toBeOnTheScreen();
+    expect(announced()).toEqual(['1 more loaded']);
+  });
+
+  it('reloads from the top when the feed refuses the cursor, replacing the list', async () => {
+    const [first, second, fresh] = [note(), note(), note()];
+    list.mockResolvedValueOnce(page([first], { nextCursor: 'c2' }) as never);
+    list.mockResolvedValueOnce(page([second], { nextCursor: 'c3' }) as never);
+    list.mockRejectedValueOnce(
+      new ApiError(400, {
+        error: 'The cursor is not one this feed issued!',
+      }),
+    );
+    let reread!: (value: unknown) => void;
+    list.mockReturnValueOnce(new Promise((done) => (reread = done)) as never);
+    await renderFeed();
+    await fireEvent.press(await screen.findByText('Load more'));
+    await screen.findByText(second.title);
+    jest.mocked(AccessibilityInfo.announceForAccessibility).mockClear();
+
+    await fireEvent.press(screen.getByText('Load more'));
+    await settled();
+    // Page one alone, read from the top; the list stays meanwhile.
+    expect(list).toHaveBeenCalledTimes(4);
+    expect(list.mock.lastCall?.[0]).toEqual({ limit: 20 });
+    expect(screen.getByText(first.title)).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Loading notifications')).toBeNull();
+
+    await act(() => {
+      reread(page([fresh, first, second], { nextCursor: 'c4' }));
+    });
+    await settled();
+    expect(await screen.findByText(fresh.title)).toBeOnTheScreen();
+    for (const item of [first, second]) {
+      expect(screen.getAllByText(item.title)).toHaveLength(1);
+    }
+    expect(list).toHaveBeenCalledTimes(4);
+    expect(announced()).toEqual([
+      'The list was out of date, so it was reloaded from the top',
+    ]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('Load more')).toBeOnTheScreen();
+  });
+
+  it('says the reload failed, in one line, when page one can’t be read again', async () => {
+    const [first, second] = [note(), note()];
+    list.mockResolvedValueOnce(page([first], { nextCursor: 'c2' }) as never);
+    list.mockResolvedValueOnce(page([second], { nextCursor: 'c3' }) as never);
+    list.mockRejectedValueOnce(new ApiError(400, null));
+    list.mockRejectedValueOnce(new ApiError(503, null));
+    await renderFeed();
+    await fireEvent.press(await screen.findByText('Load more'));
+    await screen.findByText(second.title);
+    jest.mocked(AccessibilityInfo.announceForAccessibility).mockClear();
+
+    await fireEvent.press(screen.getByText('Load more'));
+    expect(
+      await screen.findByText(
+        'Couldn’t load more notifications. Try again in a moment.',
+      ),
+    ).toHaveProp('role', 'alert');
+    expect(list).toHaveBeenCalledTimes(4);
+    expect(announced()).toEqual(['Couldn’t load more notifications']);
+    expect(screen.getByText(first.title)).toBeOnTheScreen();
+    expect(screen.getByText('Try again')).toBeOnTheScreen();
+  });
+
+  it('says Load more failed, in one line, and tries again', async () => {
+    const [first, second] = [note(), note()];
+    list.mockResolvedValueOnce(page([first], { nextCursor: 'c2' }) as never);
+    list.mockRejectedValueOnce(new ApiError(503, null));
+    await renderFeed();
+
+    await fireEvent.press(await screen.findByText('Load more'));
+    expect(
+      await screen.findByText(
+        'Couldn’t load more notifications. Try again in a moment.',
+      ),
+    ).toHaveProp('role', 'alert');
+    expect(announced()).toEqual(['Couldn’t load more notifications']);
+    expect(screen.getByText(first.title)).toBeOnTheScreen();
+    expect(list).toHaveBeenCalledTimes(2);
+
+    list.mockResolvedValueOnce(page([second]) as never);
+    await fireEvent.press(screen.getByText('Try again'));
+    expect(await screen.findByText(second.title)).toBeOnTheScreen();
+    expect(list).toHaveBeenLastCalledWith(
+      { limit: 20, cursor: 'c2' },
+      expect.anything(),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(announced()).toEqual([
+      'Couldn’t load more notifications',
+      '1 more loaded',
+    ]);
   });
 
   it('marks a selection read or archives it, then clears it', async () => {

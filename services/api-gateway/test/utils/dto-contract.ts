@@ -147,8 +147,12 @@ function nullabilityMismatches(
   restSource: string,
   gqlSource: string,
 ): string[] {
-  const rest = nullabilityOf(restSource, contract.restClass, restIsNullable);
-  const gql = nullabilityOf(gqlSource, contract.gqlClass, gqlIsNullable);
+  const rest = nullabilityOf(
+    restSource,
+    contract.restClass,
+    restDeclaresNullable,
+  );
+  const gql = nullabilityOf(gqlSource, contract.gqlClass, gqlDeclaresNullable);
 
   return [...rest.entries()]
     .filter(([name, nullable]) => gql.has(name) && gql.get(name) !== nullable)
@@ -186,12 +190,12 @@ function nullabilityOf(
  * check that disagreed with the generated document would be checking a third
  * thing nobody serves.
  */
-function restIsNullable(lines: string[], index: number): boolean {
+function restDeclaresNullable(lines: string[], index: number): boolean {
   return /\|\s*null|\?\s*:/.test(declarationAt(lines, index));
 }
 
 /** GraphQL: `nullable: true` on the `@Field()`, which is the only spelling. */
-function gqlIsNullable(lines: string[], index: number): boolean {
+function gqlDeclaresNullable(lines: string[], index: number): boolean {
   return decoratorsAbove(lines, index).some(
     (decorator) =>
       decorator.startsWith('  @Field(') && /nullable:\s*true/.test(decorator),

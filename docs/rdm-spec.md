@@ -188,14 +188,14 @@ Full reasoning: [ADR 0022](./decisions/0022-no-cross-service-fks.md).
 **The runtime check cannot be the definition.** `SUM(estimated_cost_micros) WHERE organization_id = ? AND created_at > billing_cycle_start` is the *correct definition* of spend and an *unacceptable* hot-path query — a growing scan on every AI request. Enforcement is:
 
 * **Runtime gate:** a Redis counter keyed `quota:{organizationId}:{billingCycleStartEpoch}`, incremented after each generation. O(1), and the cycle in the key means a cycle roll invalidates it for free.
-* **Reconciliation:** a scheduled job re-derives the sum from `ai_generations` and corrects the counter. Redis is the fast answer; the ledger is the true one.
+* **Reconciliation:** a scheduled job re-derives the sum from `ai_generations` and raises the counter to it when the counter is behind. It never lowers the counter: a counter above the ledger plus the spend still waiting in rag-service's outbox means spend was lost or mispriced, and is logged as an error rather than handed back to the tenant. Redis is the fast answer; the ledger is the true one.
 
 **Charging and recording are two operations, and only one of them may be asynchronous.** The natural implementation writes the ledger row and bumps the counter in one fire-and-forget call — and that reopens the hole the counter exists to close. If the counter increments asynchronously, N concurrent requests during a burst all read the same stale value, all pass the gate, and all spend; reconciliation discovers it afterwards, which is after the money is gone. The split:
 
 | Operation | Latency budget | Failure mode |
 | :--- | :--- | :--- |
 | **Charge** — `INCRBY quota:{org}:{cycle}` | **Synchronous, awaited.** Sub-millisecond, safe on the hot path | Redis down → fail closed on the gate, not silently open |
-| **Record** — the durable `ai_generations` row | Fire-and-forget, never awaited | Swallowed and logged; reconciliation restores agreement |
+| **Record** — the durable `ai_generations` row | Off the answer's path, but durable: rag-service queues it in an outbox in Redis and retries until the ledger commits it; ingestion awaits its own writes | Retried until committed, keyed by a caller-minted generation id so a retry is the same row. Lost only when Redis and the ledger are both down, and then logged as spend lost |
 
 The consequence for a service that spends: it increments Redis **directly**, not through the service that owns the ledger table. A cross-service hop to charge would put a network round trip on every AI request to save duplicating one key format — the wrong trade. The key format is therefore a shared constant with a contract test on both sides, since it now has a TypeScript and a Python implementation.
 
@@ -203,7 +203,7 @@ The consequence for a service that spends: it increments Redis **directly**, not
 
 **Reaching the cap is an operational event for the tenant, not a billing footnote.** If self-service is deflecting 70–80% of questions, disabling AI means **every one of those questions becomes a ticket** — a 3–5× overnight spike in agent queue volume. Threshold alerts must say that in those words, because "you have used 80% of your AI budget" prompts nobody to act, while "at 100%, all self-service questions will route to your agents" does.
 
-* **Ladder:** 80% / 95% / 100%, to users holding `organization.update`, not the whole tenant.
+* **Ladder:** 80% / 95% / 100%, to users holding `organization.update`, not the whole tenant. Checked on every charge ingestion makes, after every ledger row rag-service's spend commits, and by the hourly reconciliation, which also covers a charge whose row never arrived.
 * **Idempotency comes free from the existing schema.** `notifications.event_id` under `UNIQUE (recipient_id, event_id)` (Table 23) with `event_id = "quota:{organizationId}:{billingCycleStartEpoch}:{threshold}"` fires each threshold exactly once per cycle with no extra bookkeeping — and because `billing_cycle_start` is in the key, a cycle reset re-arms every alert automatically.
 * **100% uses `priority = CRITICAL`** so it bypasses quiet hours and digest batching (Table 25).
 

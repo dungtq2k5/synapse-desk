@@ -30,15 +30,4 @@ export class RequestContextService {
   // packages/grpc-proto/src/metadata.ts. It never belonged here: the gateway packs
   // metadata and services unpack it, so a reader on this side had no caller and
   // sat unused beside a packer that wrote none of the keys it read.
-
-  /**
-   * Validate tenant-scoped access: request context organization must match resource organization.
-   */
-  static validateOrganizationScoping(
-    context: RequestContext,
-    resourceOrganizationId: string,
-  ): boolean {
-    if (context.isSuperAdmin) return true; // Supper admin can access any tenant
-    return context.organizationId === resourceOrganizationId;
-  }
 }

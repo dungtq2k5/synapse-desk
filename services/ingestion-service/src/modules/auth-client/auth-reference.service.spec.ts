@@ -1,4 +1,5 @@
-import { of } from 'rxjs';
+import { Logger } from '@nestjs/common';
+import { of, throwError, type Observable } from 'rxjs';
 import { DEFAULT_AI_MODEL_TIER } from '@synapsedesk/contracts';
 import { AiModelTier as ProtoAiModelTier } from '@synapsedesk/grpc-proto';
 import { callerContext } from '@synapsedesk/testing/context';
@@ -32,5 +33,48 @@ describe('AuthReferenceService.getAiModelTier', () => {
         callerContext(),
       ),
     ).resolves.toBe('QUALITY');
+  });
+});
+
+describe('AuthReferenceService.listOrganizationCycles', () => {
+  const serviceAnswering = (answer: Observable<unknown>) => {
+    const service = new AuthReferenceService({
+      getService: () => ({ listOrganizationCycles: () => answer }),
+    } as never);
+    service.onModuleInit();
+    return service;
+  };
+  beforeEach(() =>
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {}),
+  );
+  afterEach(() => jest.restoreAllMocks());
+
+  it('maps each tenant to its cycle start', async () => {
+    const start = new Date('2026-03-01T00:00:00.000Z');
+    await expect(
+      serviceAnswering(
+        of({
+          items: [
+            {
+              organizationId: 'org-a',
+              billingCycleStart: { seconds: start.getTime() / 1000, nanos: 0 },
+            },
+          ],
+        }),
+      ).listOrganizationCycles(['org-a']),
+    ).resolves.toEqual(new Map([['org-a', start]]));
+  });
+
+  it('**a failed call is UNAVAILABLE**, never an empty map that reconciles nobody as a success', async () => {
+    await expect(
+      serviceAnswering(
+        throwError(() => Object.assign(new Error('auth down'), { code: 14 })),
+      ).listOrganizationCycles(['org-a']),
+    ).rejects.toMatchObject({
+      error: {
+        code: 14,
+        message: 'Could not resolve the tenants’ billing cycles',
+      },
+    });
   });
 });

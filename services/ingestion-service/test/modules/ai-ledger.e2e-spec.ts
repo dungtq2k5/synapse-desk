@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { waitUntil } from '@synapsedesk/testing/wait';
@@ -16,6 +17,7 @@ import {
   NOTIFICATION_PATTERNS,
   NotificationPriority,
   quotaCounterKey,
+  quotaPendingKey,
   quotaThresholdEventId,
   systemContext,
 } from '@synapsedesk/contracts';
@@ -46,6 +48,7 @@ import { faultInjector } from '@synapsedesk/testing/fault';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import {
   packRequestContext,
+  toProtoTimestamp,
   type RecordGenerationRequest,
 } from '@synapsedesk/grpc-proto';
 import { AiLedgerGrpcController } from '../../src/modules/ai-ledger/ai-ledger-grpc.controller';
@@ -453,37 +456,40 @@ describe('The AI ledger and quota gate (e2e)', () => {
   // --------------------------------------------------------------- the record
 
   describe('record', () => {
-    it('1. returns a generationId SYNCHRONOUSLY', async () => {
-      // Before the write completes, because the caller needs it in the response
-      // body (`generatedFromId` closes the draft-acceptance loop) and awaiting a
-      // durable write for an id we already know would put a Postgres round trip
-      // on the streaming path.
-      const id = ledger.record(entry());
+    it('1. **resolves once the row is committed**, with its id', async () => {
+      const id = await ledger.record(entry());
 
       expect(id).toMatch(/^[0-9a-f-]{36}$/);
-      expect(await waitForRows(1)).toBe(true);
+      // No waiting: the row is there when the promise resolves.
+      await expect(
+        fx.prisma.aiGeneration.findUniqueOrThrow({ where: { id } }),
+      ).resolves.toMatchObject({ organizationId: tenant.organizationId });
     });
 
-    it('2. SWALLOWS a write failure and still returns an id', async () => {
+    it('2. **REJECTS a write that fails**, logged at error naming tenant and purpose', async () => {
       faults.failScoped(
         fx.prisma,
         'aiGeneration',
         'create',
         new Error('injected failure'),
       );
+      const error = faults.spy(Logger.prototype, 'error');
 
-      const id = ledger.record(entry());
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await expect(ledger.record(entry())).rejects.toThrow('injected failure');
 
-      expect(id).toMatch(/^[0-9a-f-]{36}$/);
       expect(await fx.prisma.aiGeneration.count()).toBe(0);
+      expect(error).toHaveBeenCalledWith(
+        `Ledger write failed for ${tenant.organizationId} (${AiGenerationPurpose.CHAT_ANSWER}): injected failure!`,
+      );
     });
 
     it('3. computes COST from the model and tokens, not tokens alone', async () => {
       // Money is what a budget protects. Cost per token varies by an order of
       // magnitude across tiers, so a token budget stops meaning anything the
       // moment model choice becomes sellable.
-      ledger.record(entry({ modelName: GENERATION_MODEL_BY_TIER.QUALITY }));
+      await ledger.record(
+        entry({ modelName: GENERATION_MODEL_BY_TIER.QUALITY }),
+      );
       await waitForRows(1);
 
       const row = await fx.prisma.aiGeneration.findFirstOrThrow();
@@ -493,8 +499,10 @@ describe('The AI ledger and quota gate (e2e)', () => {
     });
 
     it('4. the SAME tokens cost different money on different models', async () => {
-      ledger.record(entry({ modelName: GENERATION_MODEL_BY_TIER.FAST }));
-      ledger.record(entry({ modelName: GENERATION_MODEL_BY_TIER.QUALITY }));
+      await ledger.record(entry({ modelName: GENERATION_MODEL_BY_TIER.FAST }));
+      await ledger.record(
+        entry({ modelName: GENERATION_MODEL_BY_TIER.QUALITY }),
+      );
       await waitForRows(2);
 
       const rows = await fx.prisma.aiGeneration.findMany({
@@ -508,7 +516,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
     it('5. records a FAILED call — it still consumed prompt tokens', async () => {
       // Recording only successes under-counts spend, and under-counting is the
       // direction that lets a tenant keep spending past their cap.
-      ledger.record(
+      await ledger.record(
         entry({ status: AiGenerationStatus.FAILED, completionTokens: 0 }),
       );
       await waitForRows(1);
@@ -527,10 +535,9 @@ describe('The AI ledger and quota gate (e2e)', () => {
       // guard is a startup check rather than this branch: see
       // `assertPricingTableCovers` in `ai-pricing.config.spec.ts`. This test
       // only pins that the fallback is survivable, not that it is acceptable.
-      expect(() =>
+      await expect(
         ledger.record(entry({ modelName: 'some-unpriced-model' })),
-      ).not.toThrow();
-      await waitForRows(1);
+      ).resolves.toMatch(/^[0-9a-f-]{36}$/);
 
       const row = await fx.prisma.aiGeneration.findFirstOrThrow();
       expect(row.estimatedCostMicros).toBe(0n);
@@ -548,7 +555,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
           orderBy: { chunkIndex: 'asc' },
         })
       ).map((chunk) => chunk.id);
-      ledger.record(
+      await ledger.record(
         entry({ retrievedChunkIds: retrieved, citedChunkIds: [retrieved[0]] }),
       );
       await waitForRows(1);
@@ -570,7 +577,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
         where: { documentId: theirs.id },
       });
 
-      ledger.record(
+      await ledger.record(
         entry({
           retrievedChunkIds: [mine.id, foreign.id],
           citedChunkIds: [foreign.id],
@@ -587,7 +594,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
     });
 
     it('8. leaves userId NULL for system work', async () => {
-      ledger.record(
+      await ledger.record(
         entry({ userId: null, purpose: AiGenerationPurpose.EMBEDDING }),
       );
       await waitForRows(1);
@@ -598,6 +605,39 @@ describe('The AI ledger and quota gate (e2e)', () => {
   });
 
   // ------------------------------------------------ the RPC rag-service calls
+
+  describe("a tenant's AI entitlement, as rag-service reads it", () => {
+    const ask = () =>
+      fx.moduleRef
+        .get(AiLedgerGrpcController)
+        .getAiEntitlement(
+          { organizationId: tenant.organizationId },
+          packRequestContext(systemContext(tenant.organizationId)),
+        );
+
+    it("1. **answers auth's budget and cycle start for the tenant**", async () => {
+      await expect(ask()).resolves.toEqual({
+        budgetMicros: Number(BUDGET_MICROS),
+        billingCycleStart: toProtoTimestamp(CYCLE_START),
+      });
+    });
+
+    it('2. **an allowance auth cannot give is UNAVAILABLE, never a default**', async () => {
+      getAiEntitlement.mockRejectedValue(
+        new RpcException({
+          code: status.UNAVAILABLE,
+          message: 'Could not verify the AI allowance',
+        }),
+      );
+
+      const refused = ask();
+
+      await expectRpc(refused, status.UNAVAILABLE);
+      await expect(refused).rejects.toThrow(
+        'Could not verify the AI allowance',
+      );
+    });
+  });
 
   describe('recordGeneration, as rag-service sends it', () => {
     const send = (overrides: Partial<RecordGenerationRequest> = {}) =>
@@ -613,9 +653,13 @@ describe('The AI ledger and quota gate (e2e)', () => {
           retrievedChunkIds: [],
           citedChunkIds: [],
           attachmentCount: 0,
+          generationId: randomUUID(),
+          occurredAt: toProtoTimestamp(new Date()),
           ...overrides,
         },
-        packRequestContext(systemContext(tenant.organizationId)),
+        packRequestContext(
+          systemContext(overrides.organizationId ?? tenant.organizationId),
+        ),
       );
 
     it('1. **refuses a status this build does not know**, naming the field', async () => {
@@ -632,7 +676,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
       // The money is already spent: losing the row would lose the spend.
       const error = faults.spy(Logger.prototype, 'error');
 
-      send({ purpose: 'TRANSLATE' });
+      await send({ purpose: 'TRANSLATE' });
       await waitForRows(1);
 
       const row = await fx.prisma.aiGeneration.findFirstOrThrow();
@@ -641,67 +685,220 @@ describe('The AI ledger and quota gate (e2e)', () => {
         expect.stringContaining("Unknown generation purpose 'TRANSLATE'"),
       );
     });
-  });
 
-  // ------------------------------------------------------- reconciliation
+    it('3. **a retried write is one row**: the same id twice answers that id and writes once', async () => {
+      const generationId = randomUUID();
+      const error = faults.spy(Logger.prototype, 'error');
 
-  describe('reconciliation', () => {
-    it('1. counter and SUM diverge after a swallowed failure, and reconciliation converges', async () => {
-      // The ACTUAL invariant. Asserting the two always agree would directly
-      // contradict `record()` swallowing failures: if it swallows, they WILL
-      // diverge, and what must hold is that reconciliation restores agreement.
-      await ledger.chargeAndRecord(entry(), context());
-      await waitForRows(1);
+      await expect(send({ generationId })).resolves.toEqual({ generationId });
+      await expect(send({ generationId })).resolves.toEqual({ generationId });
 
-      // Now a charge whose ledger write fails — the counter moves, the ledger
-      // does not.
-      // Restored by the injector's `afterEach` — but this test needs the write
-      // working again BEFORE its own next assertion, so it is restored here as
-      // well. `mockRestore()` twice is a no-op; not restoring at all would make
-      // the reconciliation below write into a mock that always rejects.
-      const create = faults.failScoped(
+      expect(await fx.prisma.aiGeneration.count()).toBe(1);
+      await expect(
+        fx.prisma.aiGeneration.findFirstOrThrow(),
+      ).resolves.toMatchObject({ id: generationId, billed: true });
+      // A retry is not a failure: nothing is logged as a lost write.
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it("4. **another tenant's id is never a match**: nothing written for it, logged at error", async () => {
+      const generationId = randomUUID();
+      const other = buildTenant();
+      await send({ generationId });
+      const error = faults.spy(Logger.prototype, 'error');
+
+      const refused = send({
+        generationId,
+        organizationId: other.organizationId,
+      });
+
+      // Not UNAVAILABLE: a retry can never make another tenant's id a match.
+      await expectRpc(refused, status.ALREADY_EXISTS);
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `Generation id ${generationId} is already recorded for another tenant, not ${other.organizationId}`,
+        ),
+      );
+      expect(
+        await fx.prisma.aiGeneration.count({
+          where: { organizationId: other.organizationId },
+        }),
+      ).toBe(0);
+    });
+
+    it('5. **the row is dated by the caller**: occurred_at is its created_at', async () => {
+      const occurred = new Date('2026-11-30T23:59:59.250Z');
+
+      await send({ occurredAt: toProtoTimestamp(occurred) });
+
+      const row = await fx.prisma.aiGeneration.findFirstOrThrow();
+      expect(row.createdAt.toISOString()).toBe(occurred.toISOString());
+    });
+
+    it('6. **refuses a request without its id**, writing nothing', async () => {
+      const refused = Promise.resolve().then(() => send({ generationId: '' }));
+
+      await expectRpc(refused, status.INVALID_ARGUMENT);
+      await expect(refused).rejects.toThrow(
+        "in field 'generation_id' is not a UUID",
+      );
+      expect(await fx.prisma.aiGeneration.count()).toBe(0);
+    });
+
+    it('7. **answers only once the row is committed**', async () => {
+      const { generationId } = await send();
+
+      // No waiting: the answer means the row is there.
+      await expect(
+        fx.prisma.aiGeneration.findUniqueOrThrow({
+          where: { id: generationId },
+        }),
+      ).resolves.toMatchObject({ organizationId: tenant.organizationId });
+    });
+
+    it('8. **a write that fails answers UNAVAILABLE naming the id**, so the caller retries it', async () => {
+      faults.failScoped(
         fx.prisma,
         'aiGeneration',
         'create',
         new Error('injected failure'),
       );
-      await ledger.chargeAndRecord(entry(), context());
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      create.mockRestore();
+      const generationId = randomUUID();
 
-      const drifted = await counter.spentMicros(
-        tenant.organizationId,
-        CYCLE_START,
+      const refused = send({ generationId });
+
+      await expectRpc(refused, status.UNAVAILABLE);
+      await expect(refused).rejects.toThrow(
+        `The ledger could not record generation ${generationId}; retry it`,
       );
+      expect(await fx.prisma.aiGeneration.count()).toBe(0);
+    });
+  });
+
+  // ------------------------------------------------------- reconciliation
+
+  describe('reconciliation', () => {
+    const ledgerRow = (micros: bigint) =>
+      fx.prisma.aiGeneration.create({
+        data: {
+          organizationId: tenant.organizationId,
+          purpose: AiGenerationPurpose.CHAT_ANSWER,
+          modelName: GENERATION_MODEL_BY_TIER.FAST,
+          estimatedCostMicros: micros,
+        },
+      });
+    const setPending = (micros: bigint) =>
+      redis.set(
+        quotaPendingKey(tenant.organizationId, CYCLE_START),
+        micros.toString(),
+      );
+    const spent = () => counter.spentMicros(tenant.organizationId, CYCLE_START);
+
+    it('1. **a charge whose row never landed keeps the counter above the ledger**, reported at error, never lowered', async () => {
+      await ledger.chargeAndRecord(entry(), context());
+      faults.failScoped(
+        fx.prisma,
+        'aiGeneration',
+        'create',
+        new Error('injected failure'),
+        { once: true },
+      );
+      await expect(ledger.chargeAndRecord(entry(), context())).rejects.toThrow(
+        'injected failure',
+      );
+      const drifted = await spent();
+      const error = faults.spy(Logger.prototype, 'error');
+
       const trueSpend = await reconciliation.reconcile(
         tenant.organizationId,
         CYCLE_START,
       );
 
-      // They disagreed...
       expect(drifted).toBeGreaterThan(trueSpend);
-      // ...and now they do not.
-      expect(
-        await counter.spentMicros(tenant.organizationId, CYCLE_START),
-      ).toBe(trueSpend);
+      expect(await spent()).toBe(drifted);
+      expect(error).toHaveBeenCalledWith(
+        `Counter for ${tenant.organizationId} is ${drifted - trueSpend} micros above the ledger plus pending spend (counter ${drifted}, pending 0, ledger ${trueSpend}): spend lost or mispriced; the counter is kept`,
+      );
     });
 
-    it('2. SETS rather than increments, so drift is corrected not compounded', async () => {
-      await setSpend(999_999n);
-      await fx.prisma.aiGeneration.create({
-        data: {
-          organizationId: tenant.organizationId,
-          purpose: AiGenerationPurpose.CHAT_ANSWER,
-          modelName: GENERATION_MODEL_BY_TIER.FAST,
-          estimatedCostMicros: 100n,
-        },
-      });
+    it('2. **raises a counter below the ledger**, and SETS rather than increments', async () => {
+      await setSpend(40n);
+      await ledgerRow(100n);
+      const warn = faults.spy(Logger.prototype, 'warn');
 
       await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
 
-      expect(
-        await counter.spentMicros(tenant.organizationId, CYCLE_START),
-      ).toBe(100n);
+      expect(await spent()).toBe(100n);
+      expect(warn).toHaveBeenCalledWith(
+        `Reconciled ${tenant.organizationId}: counter 40 raised to ledger 100 (now 100)`,
+      );
+    });
+
+    it('2a. **the raise compares and sets in one step**: a charge that landed after the read is kept', async () => {
+      // The job read 40 and the ledger said 100; then a charge took the
+      // counter to 140 before the raise ran.
+      await setSpend(140n);
+
+      await expect(
+        counter.raiseTo(tenant.organizationId, CYCLE_START, 100n),
+      ).resolves.toBe(140n);
+      expect(await spent()).toBe(140n);
+    });
+
+    it('2b. **never lowers a counter above the ledger**', async () => {
+      await setSpend(999_999n);
+      await ledgerRow(100n);
+
+      await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
+
+      expect(await spent()).toBe(999_999n);
+    });
+
+    it('2c. **spend still in the outbox is not an error**; a micro beyond it is', async () => {
+      await ledgerRow(100n);
+      await setPending(200n);
+      const error = faults.spy(Logger.prototype, 'error');
+
+      await setSpend(300n);
+      await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
+      expect(error).not.toHaveBeenCalled();
+
+      await setSpend(301n);
+      await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `Counter for ${tenant.organizationId} is 1 micros above the ledger plus pending spend (counter 301, pending 200, ledger 100)`,
+        ),
+      );
+      expect(await spent()).toBe(301n);
+    });
+
+    it('2d. **an entry settled while the job reads is never a false loss**', async () => {
+      // 100 on the ledger, 200 still in the outbox, the counter at 300. The
+      // drainer settles the 200 the moment the ledger's sum has been read:
+      // its row lands and it leaves the pending sum. Read before the counter
+      // and pending, that sum would miss it while pending no longer holds it.
+      await ledgerRow(100n);
+      await setPending(200n);
+      await setSpend(300n);
+      const real = fx.prisma.scoped(systemContext(tenant.organizationId));
+      faults.replaceScoped(
+        fx.prisma,
+        'aiGeneration',
+        'aggregate',
+        async (args: never) => {
+          const sum = await real.aiGeneration.aggregate(args);
+          await ledgerRow(200n);
+          await setPending(0n);
+          return sum;
+        },
+      );
+      const error = faults.spy(Logger.prototype, 'error');
+
+      await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
+
+      expect(error).not.toHaveBeenCalled();
+      expect(await spent()).toBe(300n);
     });
 
     it('3. ignores rows from a PREVIOUS cycle', async () => {
@@ -757,9 +954,9 @@ describe('The AI ledger and quota gate (e2e)', () => {
     it('2. **a unit recorded twice keeps both rows, the second unbilled, with one line naming the key**', async () => {
       const warn = faults.spy(Logger.prototype, 'warn');
 
-      ledger.record(entry({ billingKey: KEY }));
+      await ledger.record(entry({ billingKey: KEY }));
       await waitForRows(1);
-      ledger.record(entry({ billingKey: KEY }));
+      await ledger.record(entry({ billingKey: KEY }));
       await waitForRows(2);
 
       const rows = await billed(KEY);
@@ -794,9 +991,9 @@ describe('The AI ledger and quota gate (e2e)', () => {
     });
 
     it('4. **Reconciliation sums billed cost only**', async () => {
-      ledger.record(entry({ billingKey: KEY }));
+      await ledger.record(entry({ billingKey: KEY }));
       await waitForRows(1);
-      ledger.record(entry({ billingKey: KEY }));
+      await ledger.record(entry({ billingKey: KEY }));
       await waitForRows(2);
       const [first] = await billed(KEY);
 
@@ -864,6 +1061,88 @@ describe('The AI ledger and quota gate (e2e)', () => {
       // And the ORIGINATING event, never the transport subject — without this
       // a user could turn every notification off or none, and nothing between.
       expect(command.type).toBe('quota.threshold');
+    });
+
+    /** rag-service's ledger write, as it sends it. */
+    const ragWrite = () =>
+      fx.moduleRef.get(AiLedgerGrpcController).recordGeneration(
+        {
+          organizationId: tenant.organizationId,
+          purpose: AiGenerationPurpose.CHAT_ANSWER,
+          modelName: GENERATION_MODEL_BY_TIER.FAST,
+          promptTokens: 1_000,
+          completionTokens: 500,
+          status: AiGenerationStatus.SUCCESS,
+          retrievedChunkIds: [],
+          citedChunkIds: [],
+          attachmentCount: 0,
+          generationId: randomUUID(),
+          occurredAt: toProtoTimestamp(new Date()),
+        },
+        packRequestContext(systemContext(tenant.organizationId)),
+      );
+    const thresholdsAnnounced = () =>
+      alertCommands().map(
+        (call) => (call[1] as { data: { threshold: number } }).data.threshold,
+      );
+
+    it('4a. **rag-service spend that crossed 80% is announced once its row commits**', async () => {
+      // rag-service charged the counter itself, so ingestion never saw the
+      // charge: the row's arrival is where the threshold is checked.
+      await setSpend(850_000n);
+
+      await ragWrite();
+
+      await waitUntil(() => alertCommands().length > 0, 2_000);
+      expect(thresholdsAnnounced()).toEqual([80]);
+    });
+
+    it('4b. **a second write still above 80% announces nothing again**', async () => {
+      await setSpend(850_000n);
+      await ragWrite();
+      await waitUntil(() => alertCommands().length > 0, 2_000);
+
+      await ragWrite();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      expect(thresholdsAnnounced()).toEqual([80]);
+    });
+
+    it('4c. **reconciliation announces a threshold for a counter charged with no ledger row**', async () => {
+      // The write that never arrived: Redis and the ledger both down, or a
+      // refusal in the dead list. The counter was charged all the same.
+      await setSpend(960_000n);
+
+      await reconciliation.reconcile(tenant.organizationId, CYCLE_START);
+
+      await waitUntil(() => alertCommands().length >= 2, 2_000);
+      expect(thresholdsAnnounced().sort()).toEqual([80, 95]);
+    });
+
+    it('4d. **a threshold announced last cycle is announced again this cycle**', async () => {
+      await setSpend(850_000n);
+      await ragWrite();
+      await waitUntil(() => alertCommands().length > 0, 2_000);
+      const nextCycle = new Date(CYCLE_START.getTime() + 31 * 24 * 3_600_000);
+      getAiEntitlement.mockResolvedValue({
+        budgetMicros: BUDGET_MICROS,
+        billingCycleStart: nextCycle,
+      });
+      await redis.set(
+        quotaCounterKey(tenant.organizationId, nextCycle),
+        '850000',
+      );
+
+      await ragWrite();
+
+      await waitUntil(() => alertCommands().length > 1, 2_000);
+      const ids = alertCommands().map(
+        (call) => (call[1] as { eventId: string }).eventId,
+      );
+      expect(ids).toEqual([
+        quotaThresholdEventId(tenant.organizationId, CYCLE_START, 80),
+        quotaThresholdEventId(tenant.organizationId, nextCycle, 80),
+      ]);
     });
 
     it('4. marks the 100% alert CRITICAL, the others NORMAL', async () => {

@@ -192,6 +192,55 @@ describe('Tickets at the HTTP boundary (e2e)', () => {
       expect(res.status).toBe(404);
     });
 
+    it('**names its author and department**, each looked up by its id', async () => {
+      const authorId = faker.string.uuid();
+      const departmentId = faker.string.uuid();
+      fx.stubs.ticket.getTicket.mockReturnValue(
+        of(wireTicket({ authorId, currentDepartmentId: departmentId })),
+      );
+      fx.stubs.user.listUsersByIds.mockReturnValue(
+        of({
+          items: [],
+          summaries: [
+            {
+              userId: authorId,
+              fullName: 'Ada Lovelace',
+              avatarUrl: undefined,
+              isLocked: false,
+            },
+          ],
+        }),
+      );
+      fx.stubs.department.listDepartmentsByIds.mockReturnValue(
+        of({
+          items: [
+            {
+              id: departmentId,
+              name: 'Support',
+              description: '',
+              memberCount: 1,
+              createdAt: timestamp(),
+              updatedAt: timestamp(),
+            },
+          ],
+        }),
+      );
+
+      const res = await authenticatedAgent(fx.app).get(
+        `${API}/tickets/${faker.string.uuid()}`,
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.author).toMatchObject({
+        id: authorId,
+        fullName: 'Ada Lovelace',
+      });
+      expect(res.body.data.department).toEqual({
+        id: departmentId,
+        name: 'Support',
+      });
+    });
+
     it('a malformed id is 400 before the peer is called', async () => {
       const res = await authenticatedAgent(fx.app).get(
         `${API}/tickets/not-a-uuid`,
@@ -834,6 +883,19 @@ describe('Tickets at the HTTP boundary (e2e)', () => {
       const [request] = fx.stubs.ticket.markTicketRead.mock.calls[0];
       expect(request.ticketId).toBe(ticketId);
       expect(request.readAt?.seconds).toBe(Math.floor(readAt.getTime() / 1000));
+    });
+
+    it('**a readAt with no offset is refused, saying an offset is needed**', async () => {
+      // A time without an offset doesn't say which instant it is.
+      const res = await authenticatedAgent(fx.app, { permissionCodes: [] })
+        .post(`${API}/tickets/${ticketId}/read`)
+        .send({ readAt: '2026-08-21T10:00:00' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe(
+        'readAt must be a date-time with an offset, such as 2026-11-22T10:00:00Z!',
+      );
+      expect(fx.stubs.ticket.markTicketRead).not.toHaveBeenCalled();
     });
 
     it('accepts no body at all — a client with nothing rendered', async () => {

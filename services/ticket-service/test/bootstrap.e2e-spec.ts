@@ -14,6 +14,7 @@ import {
 } from '@synapsedesk/grpc-proto';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { createNatsTransport } from '@synapsedesk/nest-common';
+import { freePort } from '@synapsedesk/testing/shutdown';
 import { bootstrapE2eTest, E2eFixture } from './utils/bootstrap';
 import { buildTenant, buildTicket } from './factories';
 import { AppModule } from '../src/app.module';
@@ -226,9 +227,12 @@ describe('e2e bootstrap (ticket-service)', () => {
 describe('2. ticket-service boots as a hybrid app (e2e)', () => {
   let app: INestApplication;
   let nats: NatsConnection;
-  const url = '127.0.0.1:50253';
+  // A free port, never a fixed one: 50253 is storage-service's dev gRPC port,
+  // so a fixed one collided whenever the dev stack was up.
+  let url: string;
 
   beforeAll(async () => {
+    url = `127.0.0.1:${await freePort()}`;
     app = await NestFactory.create(AppModule, { logger: false });
     const configService = app.get(ConfigService);
 

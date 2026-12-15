@@ -29,6 +29,16 @@ export type ChunkPoint = {
   isDeleted: boolean;
 };
 
+/** How long a collection another service just created may take to load. */
+export const READ_ATTEMPTS = 20;
+export const READ_DELAY_MS = 500;
+
+/** How often a held service asks again whether its model's alias exists. */
+export const RECHECK_MS = 10_000;
+
+/** How long a held job waits before it is tried again. */
+export const HOLD_MS = 30_000;
+
 /**
  * The WRITE side of Qdrant. `rag-service` owns the read side.
  *
@@ -44,17 +54,6 @@ export type ChunkPoint = {
  * `organization_id`: the filter excludes nothing it cannot see, so a payload
  * omission is a cross-tenant disclosure with no failing query anywhere.
  */
-
-/** How long a collection another service just created may take to load. */
-export const READ_ATTEMPTS = 20;
-export const READ_DELAY_MS = 500;
-
-/** How often a held service asks again whether its model's alias exists. */
-export const RECHECK_MS = 10_000;
-
-/** How long a held job waits before it is tried again. */
-export const HOLD_MS = 30_000;
-
 @Injectable()
 export class QdrantService implements OnApplicationBootstrap {
   private readonly logger = new Logger(QdrantService.name);

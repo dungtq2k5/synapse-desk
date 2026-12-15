@@ -467,11 +467,11 @@ function Entries({
   );
 }
 
-/** A recorded value in words; a byte count (a `…Bytes…` field) as a size. */
 /** An ISO instant, as the services record a moment in an entry's metadata. */
 const ISO_INSTANT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
+/** A recorded value in words; a byte count (a `…Bytes…` field) as a size. */
 const show = (value: unknown, key = ''): string => {
   if (value === null || value === undefined || value === '') return '—';
   // A moment (`lockedUntil`, `expiresAt`) is written as a person reads one.
