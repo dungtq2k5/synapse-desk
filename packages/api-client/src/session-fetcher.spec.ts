@@ -1,3 +1,5 @@
+import { REFRESH_RETRY_DELAY_MS } from '@synapsedesk/contracts';
+import { ApiError } from './api-error';
 import { createSessionFetcher } from './session-fetcher';
 
 const json = (status: number, body: unknown): Response =>
@@ -141,5 +143,140 @@ describe('createSessionFetcher', () => {
     expect(
       fetchMock.mock.calls.filter(([url]) => url.endsWith('/auth/refresh')),
     ).toHaveLength(1);
+  });
+
+  describe('a refresh that gets no answer', () => {
+    const REFRESH = `${BASE}/api/v1/auth/refresh`;
+    const refreshes = () =>
+      fetchMock.mock.calls.filter(([url]) => url === REFRESH).length;
+    const fetcher = (onSignedOut = jest.fn()) =>
+      createSessionFetcher({
+        baseUrl: BASE,
+        credentials: 'include',
+        onSignedOut,
+      });
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('is tried once more after the retry delay, and its success retries the call', async () => {
+      fetchMock
+        .mockResolvedValueOnce(json(401, { statusCode: 401 }))
+        .mockResolvedValueOnce(json(503, { statusCode: 503 }))
+        .mockResolvedValueOnce(json(200, { success: true }))
+        .mockResolvedValueOnce(json(200, { data: 'retried' }));
+      const onSignedOut = jest.fn();
+
+      const call = fetcher(onSignedOut)('/api/v1/tickets', { method: 'GET' });
+      await jest.advanceTimersByTimeAsync(REFRESH_RETRY_DELAY_MS - 1);
+      expect(refreshes()).toBe(1);
+      await jest.advanceTimersByTimeAsync(1);
+
+      await expect(call).resolves.toEqual({ data: 'retried' });
+      expect(refreshes()).toBe(2);
+      expect(onSignedOut).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a 503', () => json(503, { statusCode: 503 }), 503],
+      ['a 504', () => json(504, { statusCode: 504 }), 504],
+      ['a 429', () => json(429, { statusCode: 429 }), 429],
+    ])(
+      'twice (%s): the call fails with that error, once retried, and the session stays',
+      async (_, answer, status) => {
+        fetchMock
+          .mockResolvedValueOnce(json(401, { statusCode: 401 }))
+          .mockResolvedValueOnce(answer())
+          .mockResolvedValueOnce(answer());
+        const onSignedOut = jest.fn();
+
+        const call = fetcher(onSignedOut)('/api/v1/tickets', {
+          method: 'GET',
+        });
+        const failed = expect(call).rejects.toMatchObject({ status });
+        await jest.advanceTimersByTimeAsync(REFRESH_RETRY_DELAY_MS);
+        await failed;
+        await expect(call).rejects.toBeInstanceOf(ApiError);
+
+        expect(refreshes()).toBe(2);
+        expect(onSignedOut).not.toHaveBeenCalled();
+      },
+    );
+
+    it('twice (a network error): the call fails with it, and the session stays', async () => {
+      const offline = new TypeError('Network request failed');
+      fetchMock
+        .mockResolvedValueOnce(json(401, { statusCode: 401 }))
+        .mockRejectedValueOnce(offline)
+        .mockRejectedValueOnce(offline);
+      const onSignedOut = jest.fn();
+
+      const call = fetcher(onSignedOut)('/api/v1/tickets', { method: 'GET' });
+      const failed = expect(call).rejects.toBe(offline);
+      await jest.advanceTimersByTimeAsync(REFRESH_RETRY_DELAY_MS);
+      await failed;
+
+      expect(refreshes()).toBe(2);
+      expect(onSignedOut).not.toHaveBeenCalled();
+    });
+
+    it('then a 401 on the retry: that is a refusal, and signs out', async () => {
+      fetchMock
+        .mockResolvedValueOnce(json(401, { statusCode: 401 }))
+        .mockResolvedValueOnce(json(503, { statusCode: 503 }))
+        .mockResolvedValueOnce(json(401, { statusCode: 401 }));
+      const onSignedOut = jest.fn();
+
+      const call = fetcher(onSignedOut)('/api/v1/tickets', { method: 'GET' });
+      const failed = expect(call).rejects.toMatchObject({ status: 401 });
+      await jest.advanceTimersByTimeAsync(REFRESH_RETRY_DELAY_MS);
+      await failed;
+
+      expect(onSignedOut).toHaveBeenCalledTimes(1);
+    });
+
+    it('any other answer (a 400) is not retried and does not sign out', async () => {
+      fetchMock
+        .mockResolvedValueOnce(json(401, { statusCode: 401 }))
+        .mockResolvedValueOnce(json(400, { statusCode: 400 }));
+      const onSignedOut = jest.fn();
+
+      await expect(
+        fetcher(onSignedOut)('/api/v1/tickets', { method: 'GET' }),
+      ).rejects.toMatchObject({ status: 400 });
+
+      expect(refreshes()).toBe(1);
+      expect(onSignedOut).not.toHaveBeenCalled();
+    });
+
+    it('is shared, retry included, by every call waiting on it', async () => {
+      let refreshed = false;
+      let refreshAttempts = 0;
+      fetchMock.mockImplementation((url) => {
+        if (url === REFRESH) {
+          refreshAttempts += 1;
+          refreshed = refreshAttempts === 2;
+          return Promise.resolve(
+            refreshed ? json(200, { success: true }) : json(503, {}),
+          );
+        }
+        return Promise.resolve(
+          refreshed ? json(200, { url }) : json(401, { statusCode: 401 }),
+        );
+      });
+      const shared = fetcher();
+
+      const both = Promise.all([
+        shared('/api/v1/tickets', { method: 'GET' }),
+        shared('/api/v1/notifications', { method: 'GET' }),
+      ]);
+      await jest.advanceTimersByTimeAsync(REFRESH_RETRY_DELAY_MS);
+
+      await expect(both).resolves.toEqual([
+        { url: `${BASE}/api/v1/tickets` },
+        { url: `${BASE}/api/v1/notifications` },
+      ]);
+      expect(refreshAttempts).toBe(2);
+    });
   });
 });
