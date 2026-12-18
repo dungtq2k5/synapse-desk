@@ -105,6 +105,16 @@ Logs rotate at 5 × 20 MB per service.
 
 The demo runs `main`. After a pull request merges, rebuild and start as above with `main`'s new commit. `up -d` replaces what changed, and the migrate services run before their services start again.
 
+### Once, on a demo with AI history: the chunk-usage cursor
+
+The nightly chunk-usage projection reads from a cursor and refuses to run without one. A fresh database gets the cursor from its schema step, but a demo database that already held AI generations does not, and its log then shows `chunk-usage-projection FAILED … No 'chunk-usage-projection' row in projection_cursors` every night. Write the cursor once, with Postgres running and outside the 02:00 nightly run:
+
+```sh
+docker compose run --rm --no-deps ingestion-service node dist/src/projection-backfill.js
+```
+
+It exits 0 with "Backfill applied N chunk counter update(s)". Running it again is safe: with the cursor present it only projects what is outstanding.
+
 ## Local models (Ollama)
 
 The demo runs on Gemini. Each role can move to local models instead: `AI_GENERATION_PROVIDER` in `env/rag-service.env`, and `AI_EMBEDDING_PROVIDER` in `env/rag-service.env` **and** `env/ingestion-service.env` (always the same value), each `gemini` or `ollama`.
