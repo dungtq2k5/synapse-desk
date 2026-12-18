@@ -2,6 +2,7 @@ import {
   CONNECTION_REFUSED_CODES,
   REALTIME_EVENTS,
   REALTIME_SOCKET,
+  REFRESH_RETRY_DELAY_MS,
 } from '@synapsedesk/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
@@ -261,6 +262,30 @@ describe('the realtime provider', () => {
     // Let the failed refresh settle before checking nothing reconnected yet.
     await act(() => Promise.resolve());
     expect(socket.connects).toBe(1);
+  });
+
+  it('a refresh that gets no answer reconnects later, and the next UNAUTHENTICATED refreshes again', async () => {
+    jest.useFakeTimers();
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+    const calls = stubApi({
+      'GET /api/v1/users/me': fail(401, 'Unauthorized'),
+      'POST /api/v1/auth/refresh': fail(503, 'Down'),
+    });
+    const sessionReads = () =>
+      calls.filter((call) => call.url === '/api/v1/users/me').length;
+    const { socket } = setup();
+
+    act(() => refuse(socket, CONNECTION_REFUSED_CODES.unauthenticated));
+    // The refresh, its one retry, then the socket's own wait.
+    await act(() => jest.advanceTimersByTimeAsync(REFRESH_RETRY_DELAY_MS));
+    await act(() => jest.advanceTimersByTimeAsync(1_000));
+    expect(socket.connects).toBe(2);
+    expect(sessionReads()).toBe(1);
+
+    // Still signed in, so the cookie may be good again: ask once more.
+    act(() => refuse(socket, CONNECTION_REFUSED_CODES.unauthenticated));
+    await act(() => jest.advanceTimersByTimeAsync(0));
+    expect(sessionReads()).toBe(2);
   });
 
   it.each([

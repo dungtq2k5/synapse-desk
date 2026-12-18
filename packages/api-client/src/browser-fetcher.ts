@@ -4,8 +4,9 @@ import { createSessionFetcher } from './session-fetcher';
 export { needsSession } from './session-fetcher';
 
 /**
- * The browser's session: same-origin, cookies only. A refresh that fails sends
- * the browser to `/login?next=…`, keeping where it was.
+ * The browser's session: same-origin, cookies only. A refresh refused with a
+ * 401 sends the browser to `/login?next=…`, keeping where it was; one that got
+ * no answer fails the call and keeps the session.
  */
 const sessionFetch = createSessionFetcher({
   baseUrl: '',
