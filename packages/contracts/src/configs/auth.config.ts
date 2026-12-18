@@ -134,3 +134,9 @@ export const REFRESH_DEADLINE_MS = 5_000;
 
 /** How long a client waits before retrying a refresh that got no answer. */
 export const REFRESH_RETRY_DELAY_MS = 1_000;
+
+/**
+ * What auth-service says when a refresh token is a replay; the gateway counts
+ * a refusal with this message apart from any other, so it is written once.
+ */
+export const REFRESH_REPLAYED_MESSAGE = 'Refresh token has already been used';

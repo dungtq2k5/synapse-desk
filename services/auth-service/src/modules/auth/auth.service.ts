@@ -36,6 +36,7 @@ import {
   MAX_REMEMBERED_ACCOUNTS_PER_BROWSER,
   OrgStatus,
   REFRESH_REANSWER_WINDOW_MS,
+  REFRESH_REPLAYED_MESSAGE,
   RequestOrigin,
   SystemRoleName,
   TenantSelectionJwtPayload,
@@ -1373,7 +1374,7 @@ export class AuthService {
 
     throw new RpcException({
       code: status.UNAUTHENTICATED,
-      message: 'Refresh token has already been used',
+      message: REFRESH_REPLAYED_MESSAGE,
     });
   }
 
