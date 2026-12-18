@@ -39,6 +39,10 @@ import { REPO_ROOT } from '../system/utils/services';
 const GATEWAY = 'http://localhost:3000';
 /** Metro, as the device reaches it through `adb reverse`. */
 const METRO = 'http://localhost:8081';
+/** The app's id on the device. */
+const APP_ID = 'com.synapsedesk.mobile';
+/** Room for adb's answers: a screenshot runs past `execFileSync`'s 1 MB. */
+const ADB_BUFFER = 64 * 1024 * 1024;
 /** How long the first bundle may take, Metro's cache cleared included. */
 const FIRST_SCREEN_MS = 120_000;
 
@@ -101,7 +105,11 @@ function onFirstScreen(): boolean {
     const screen = execFileSync(
       'adb',
       ['exec-out', 'uiautomator', 'dump', '/dev/tty'],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        maxBuffer: ADB_BUFFER,
+      },
     );
     return /resource-id="(?:[\w.]+:id\/)?(?:sign-in|tab-[\w-]+)"/.test(screen);
   } catch {
@@ -124,6 +132,11 @@ function onFirstScreen(): boolean {
  */
 async function openOnMetro(): Promise<void> {
   const url = `exp+synapsedesk://expo-development-client/?url=${encodeURIComponent(METRO)}`;
+  // Stopped first: the dev client crashes on a URL that reaches it with an
+  // app already loaded ("App react context shouldn't be created before").
+  execFileSync('adb', ['shell', 'am', 'force-stop', APP_ID], {
+    stdio: 'ignore',
+  });
   // Quoted: `adb shell` hands its words to the device's shell.
   execFileSync(
     'adb',
@@ -147,12 +160,18 @@ async function openOnMetro(): Promise<void> {
     mkdtempSync(join(tmpdir(), 'synapsedesk-flow-')),
     'first-screen.png',
   );
-  writeFileSync(shot, execFileSync('adb', ['exec-out', 'screencap', '-p']));
+  writeFileSync(
+    shot,
+    execFileSync('adb', ['exec-out', 'screencap', '-p'], {
+      maxBuffer: ADB_BUFFER,
+    }),
+  );
   // The dev client's own screens: its launcher, or its error page when the
   // bundle didn't load.
   const launcher = /expo\.modules\.devlauncher\.[\w.]*?(\w+Activity)/.exec(
     execFileSync('adb', ['shell', 'dumpsys', 'activity', 'activities'], {
       encoding: 'utf8',
+      maxBuffer: ADB_BUFFER,
     })
       .split('\n')
       .filter((line) => line.includes('ResumedActivity'))
