@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  ApiError,
   chatControllerStartV1,
   useKnowledgeControllerListArticlesV1,
   useOrganizationsControllerGetV1,
@@ -45,7 +44,9 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useViewer } from '@/hooks/use-viewer';
 import {
+  questionIds,
   relativeTime,
+  sendQuestion,
   titleFrom,
   minutesFrom,
 } from '@synapsedesk/client-logic';
@@ -78,7 +79,11 @@ function handedQuestion(): string {
   }
 }
 
-type Failure = { kind: 'failed' } | { kind: 'busy'; minutes: number };
+type Failure =
+  | { kind: 'failed' }
+  | { kind: 'busy'; minutes: number }
+  /** No answer through every retry: it may arrive in My requests. */
+  | { kind: 'pending' };
 
 /**
  * Ask: one question, sent as a new conversation (`POST /chat/conversations`)
@@ -99,6 +104,9 @@ export function AskView() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  // One id per question, kept while its text and files stay the same, so a
+  // retry (the person's, or `sendQuestion`'s own) never makes a second one.
+  const ids = useRef(questionIds());
   const fileInput = useRef<HTMLInputElement>(null);
   const files = useAttachments(presignOpening);
   const drop = useFileDrop((dropped) => !files.full && files.add(dropped));
@@ -134,33 +142,42 @@ export function AskView() {
     }
     setBusy(true);
     setFailure(null);
-    try {
-      const answer = await chatControllerStartV1({
-        title,
-        message: question.trim(),
-        attachments: files.ready,
-      });
-      if (!answer.data) throw new Error('No conversation');
-      leaveOpeningSkipped(answer.data.id, answer.data.skippedAttachments);
+    const body = {
+      title,
+      message: question.trim(),
+      attachments: files.ready,
+      clientRequestId: ids.current.for(
+        question,
+        files.ready.map((file) => file.objectPath),
+      ),
+    };
+    const outcome = await sendQuestion(() => chatControllerStartV1(body));
+    const started = outcome.kind === 'sent' ? outcome.value.data : undefined;
+    if (started) {
+      leaveOpeningSkipped(started.id, started.skippedAttachments);
       void queryClient.invalidateQueries({ queryKey: ['/api/v1/tickets'] });
-      router.push(`/tickets/${answer.data.id}`);
-    } catch (error) {
-      const next: Failure =
-        error instanceof ApiError && error.status === 429
-          ? {
-              kind: 'busy',
-              minutes: minutesFrom(error.retryAfterSeconds ?? 60),
-            }
-          : { kind: 'failed' };
-      setFailure(next);
-      setBusy(false);
-      announce(
-        next.kind === 'busy'
-          ? 'Too many questions'
-          : 'Couldn’t send your question',
-        'assertive',
-      );
+      router.push(`/tickets/${started.id}`);
+      return;
     }
+    const next: Failure =
+      outcome.kind === 'busy'
+        ? {
+            kind: 'busy',
+            minutes: minutesFrom(outcome.retryAfterSeconds ?? 60),
+          }
+        : outcome.kind === 'pending'
+          ? { kind: 'pending' }
+          : { kind: 'failed' };
+    setFailure(next);
+    setBusy(false);
+    announce(
+      next.kind === 'busy'
+        ? 'Too many questions'
+        : next.kind === 'pending'
+          ? 'Your question is still being sent'
+          : 'Couldn’t send your question',
+      next.kind === 'pending' ? 'polite' : 'assertive',
+    );
   };
 
   return (
@@ -176,7 +193,22 @@ export function AskView() {
         </p>
       </div>
 
-      {failure && (
+      {failure?.kind === 'pending' && (
+        <Alert>
+          <InfoIcon aria-hidden />
+          <AlertTitle>Your question is still being sent</AlertTitle>
+          <AlertDescription>
+            <p>
+              It will appear in{' '}
+              <Link href="/requests" className="underline underline-offset-4">
+                {isAgent ? 'Tickets' : 'My requests'}
+              </Link>
+              , with its answer. There’s no need to ask it again.
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
+      {failure && failure.kind !== 'pending' && (
         <Alert variant="destructive">
           <CircleAlertIcon aria-hidden />
           {failure.kind === 'busy' ? (

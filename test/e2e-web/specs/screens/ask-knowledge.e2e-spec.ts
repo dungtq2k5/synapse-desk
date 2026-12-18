@@ -282,12 +282,28 @@ test.describe('Ask, as an end user', () => {
 
   test('failed', async ({ page }) => {
     await knowledge(page);
-    await page.route(START, (route) => route.fulfill(failed(500)));
+    // A refusal it can't retry: no answer at all (a 5xx) is retried instead.
+    await page.route(START, (route) => route.fulfill(failed(400)));
     await open(page);
     await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
     await page.getByRole('button', { name: 'Ask', exact: true }).click();
     await expect(alert(page)).toContainText('Couldn’t send your question');
     await look(page, 'ask-failed');
+  });
+
+  test('still being sent', async ({ page }) => {
+    await knowledge(page);
+    // Every try finds the question still being created: past the retries
+    // (about 15 seconds) it says so, and is no error.
+    await page.route(START, (route) => route.fulfill(failed(409)));
+    await open(page);
+    await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
+    await page.getByRole('button', { name: 'Ask', exact: true }).click();
+    await expect(
+      // In the page, not the announcer that repeats the words for a screen reader.
+      page.locator('#main').getByText('Your question is still being sent'),
+    ).toBeVisible({ timeout: 30_000 });
+    await look(page, 'ask-still-sending');
   });
 
   test('too many questions', async ({ page }) => {
