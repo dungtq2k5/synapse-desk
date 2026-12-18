@@ -10,6 +10,7 @@ import {
   tenant,
   type Tenant,
 } from '../utils/screens/tenant';
+import { retirePlans } from '../utils/plans';
 import { superAdmin, type SuperAdmin } from '../utils/super-admin';
 import {
   api,
@@ -24,6 +25,20 @@ import {
  * stack: each makes its own Super Admin, with its own TOTP secret, so no two
  * rows share a 30-second code; organizations come from their own tenants.
  */
+
+/** Plans this row created, retired after it however it ended. */
+const createdPlans: string[] = [];
+
+/** A fresh plan name, retired after the row. */
+function newPlanName(): string {
+  const name = `Team ${Date.now()}`;
+  createdPlans.push(name);
+  return name;
+}
+
+test.afterEach(async () => {
+  await retirePlans(createdPlans.splice(0));
+});
 
 /** Signs in through the page as a person would: password, then the code. */
 async function consoleSignIn(page: Page, admin: SuperAdmin): Promise<void> {
@@ -239,7 +254,7 @@ test('create a negotiated plan, assign it, apply an edit, release: each preview 
   await consoleSignIn(page, admin);
 
   await page.goto('/platform/plans/new');
-  const name = `Team ${Date.now()}`;
+  const name = newPlanName();
   await page.getByLabel('Name').fill(name);
   for (const [label, value] of [
     ['Seats', '1'],
@@ -323,7 +338,7 @@ test('add a price to a plan sold through Stripe: its amount comes from Stripe, a
   await consoleSignIn(page, admin);
 
   await page.goto('/platform/plans/new');
-  const name = `Team ${Date.now()}`;
+  const name = newPlanName();
   await page.getByLabel('Name').fill(name);
   await page
     .getByLabel('Stripe product (optional)')

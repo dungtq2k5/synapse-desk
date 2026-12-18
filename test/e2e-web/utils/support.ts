@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { generateSync } from 'otplib';
 import Redis from 'ioredis';
@@ -7,6 +9,7 @@ export {
   manifest,
   seededActors,
 } from '../../system/utils/seeded-actor';
+import { REPO_ROOT } from '../../system/utils/services';
 
 /**
  * Clears the gateway's rate-limit counters. Sign-in allows 5 attempts per
@@ -105,4 +108,12 @@ export async function api<T>(
     true,
   );
   return ((await response.json()) as { data: T }).data;
+}
+
+/** A service's database, as its own `.env` names it. */
+export function databaseUrl(service: string): string {
+  const env = readFileSync(join(REPO_ROOT, `services/${service}/.env`), 'utf8');
+  const url = /^DATABASE_URL\s*=\s*(.*)$/m.exec(env)?.[1]?.trim();
+  if (!url) throw new Error(`No DATABASE_URL in ${service}/.env`);
+  return url;
 }
