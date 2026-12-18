@@ -131,14 +131,12 @@ type UserWithAccess = Prisma.UserGetPayload<{
   include: typeof USER_WITH_ACCESS;
 }>;
 
-/**
- * A freshly minted session. `sessionId` is what lets the 2FA flow mark this
- * exact device trusted after the challenge succeeds.
- */
+/** A freshly minted session, as `issueSession` answers it. */
 export type IssuedSession = {
   accessToken: string;
   refreshToken: string;
-  sessionId: string;
+  /** The raw remembered-device token, when the session was issued with `trust`. */
+  deviceToken?: string;
   user: UserResponse;
 };
 
@@ -1218,6 +1216,19 @@ export class AuthService {
       });
     }
 
+    // Before the transaction, so nothing slow follows the commit: an answer
+    // that outlives the gateway's deadline after the rotation commits leaves
+    // the client holding a spent token.
+    const answered = toUserResponse(
+      user,
+      // Pre-auth path: no CallerContext exists yet, so the tenant comes
+      // from the row. See `resolveOwnReadUrls`.
+      await this.storage.resolveOwnReadUrls(
+        user.avatarUrl ? [user.avatarUrl] : [],
+        user.organizationId,
+        user.id,
+      ),
+    );
     const refreshToken = generateSecureToken();
 
     const spent = await this.prisma
@@ -1263,16 +1274,7 @@ export class AuthService {
         this.buildJwtPayload(user, session.familyId),
       ),
       refreshToken,
-      user: toUserResponse(
-        user,
-        // Pre-auth path: no CallerContext exists yet, so the tenant comes
-        // from the row. See `resolveOwnReadUrls`.
-        await this.storage.resolveOwnReadUrls(
-          user.avatarUrl ? [user.avatarUrl] : [],
-          user.organizationId,
-          user.id,
-        ),
-      ),
+      user: answered,
     };
   }
 
@@ -1300,47 +1302,6 @@ export class AuthService {
   }
 
   /**
-   * Grant "remember this device" to an existing session and return the raw
-   * device token for the gateway to store in its own HttpOnly cookie.
-   *
-   * Two rules from Step 5.2 are enforced here rather than left to the caller:
-   * trust is only ever granted on an existing session (i.e. after a completed
-   * 2FA challenge), and `trustedUntil` is capped at the configured horizon
-   * instead of inheriting the session's own, longer, expiry.
-   *
-   * Called by `TwoFactorAuthService.authenticateTwoFactor` when the user ticks
-   * "remember this device" — the only path that reaches it, and the only place
-   * a device token is ever minted.
-   */
-  async trustDevice(userId: string, deviceSessionId: string): Promise<string> {
-    const deviceToken = generateSecureToken();
-
-    // A `trusted_devices` row of its own, which outlives the session: a
-    // sign-out ends the session and keeps the trust. The session names it.
-    await this.prisma.unscoped('before a tenant').$transaction(async (tx) => {
-      const session = await tx.deviceSession.findUniqueOrThrow({
-        where: { id: deviceSessionId, userId },
-        select: { deviceName: true },
-      });
-      const device = await tx.trustedDevice.create({
-        data: {
-          userId,
-          tokenHash: hashToken(deviceToken),
-          deviceName: session.deviceName,
-          trustedUntil: addDays(new Date(), this.TRUSTED_DEVICE_TTL_DAYS),
-        },
-        select: { id: true },
-      });
-      await tx.deviceSession.update({
-        where: { id: deviceSessionId },
-        data: { trustedDeviceId: device.id },
-      });
-    });
-
-    return deviceToken;
-  }
-
-  /**
    * Mint the access/refresh pair and record the session.
    *
    * The refresh token is opaque random bytes, NOT a JWT. That is the whole
@@ -1350,13 +1311,50 @@ export class AuthService {
    */
   async issueSession(
     user: UserWithAccess,
-    device: RequestOrigin & { name?: string; trustedDeviceId?: string },
+    device: RequestOrigin & {
+      name?: string;
+      trustedDeviceId?: string;
+      /**
+       * Remember this device: a `trusted_devices` row created with the session
+       * in one transaction, and its raw token returned. Only
+       * `authenticateTwoFactor` passes it, after a passed challenge and the
+       * person's explicit consent: the only place a device token is minted.
+       */
+      trust?: boolean;
+    },
   ): Promise<IssuedSession> {
+    // Before the transaction, so nothing slow follows the commit: a session
+    // whose answer is lost leaves the client without it.
+    const answered = toUserResponse(
+      user,
+      // Pre-auth path: no CallerContext exists yet, so the tenant comes
+      // from the row. See `resolveOwnReadUrls`.
+      await this.storage.resolveOwnReadUrls(
+        user.avatarUrl ? [user.avatarUrl] : [],
+        user.organizationId,
+        user.id,
+      ),
+    );
     const refreshToken = generateSecureToken();
+    const deviceToken = device.trust ? generateSecureToken() : undefined;
 
     const session = await this.prisma
       .unscoped('before a tenant')
       .$transaction(async (tx) => {
+        // A `trusted_devices` row of its own, which outlives the session: a
+        // sign-out ends the session and keeps the trust. `trustedUntil` is
+        // capped at the trust horizon, not the session's longer expiry.
+        const trusted = deviceToken
+          ? await tx.trustedDevice.create({
+              data: {
+                userId: user.id,
+                tokenHash: hashToken(deviceToken),
+                deviceName: device.name,
+                trustedUntil: addDays(new Date(), this.TRUSTED_DEVICE_TTL_DAYS),
+              },
+              select: { id: true },
+            })
+          : null;
         const created = await tx.deviceSession.create({
           data: {
             userId: user.id,
@@ -1364,10 +1362,10 @@ export class AuthService {
             deviceName: device.name,
             ipAddress: device.ip,
             userAgent: device.userAgent,
-            // Set only when the sign-in skipped the code on a remembered
-            // device. Trust itself is granted only after a passed two-step
-            // challenge with explicit consent (`trustDevice`).
-            trustedDeviceId: device.trustedDeviceId,
+            // The device trusted just now, or the remembered device the
+            // sign-in skipped the code on. Trust itself is granted only after
+            // a passed two-step challenge with explicit consent (`trust`).
+            trustedDeviceId: trusted?.id ?? device.trustedDeviceId,
             expiresAt: addDays(new Date(), this.REFRESH_TOKEN_TTL_DAYS),
           },
           select: { id: true, familyId: true },
@@ -1388,19 +1386,8 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
-      // Returned so the 2FA flow can mark THIS session trusted; there is no
-      // other way to name the row it just created.
-      sessionId: session.id,
-      user: toUserResponse(
-        user,
-        // Pre-auth path: no CallerContext exists yet, so the tenant comes
-        // from the row. See `resolveOwnReadUrls`.
-        await this.storage.resolveOwnReadUrls(
-          user.avatarUrl ? [user.avatarUrl] : [],
-          user.organizationId,
-          user.id,
-        ),
-      ),
+      deviceToken,
+      user: answered,
     };
   }
 

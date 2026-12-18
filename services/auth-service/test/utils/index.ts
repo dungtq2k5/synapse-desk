@@ -9,3 +9,4 @@
 export * from './actors';
 export * from './bootstrap';
 export * from './context';
+export * from './storage-hold';

@@ -14,6 +14,7 @@ import { compareAlphabetically, readErrorDetails } from '@synapsedesk/core';
 import {
   E2eFixture,
   bootstrapE2eTest,
+  holdStorage,
   memberContext,
   requestOrigin,
 } from '../utils';
@@ -630,6 +631,36 @@ describe('Auth core (e2e)', () => {
       );
     });
 
+    it('**a sign-in creates its session only after storage answered**', async () => {
+      // Every way a session is issued (sign-in, two-step, invitations) asks
+      // storage for the avatar's URL first, so no session row exists while an
+      // answer could still outlive the gateway's deadline.
+      const { user } = await seedTenantWithUser(fx.prisma);
+      await fx.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          avatarUrl: `organizations/${user.organizationId}/avatars/a.png`,
+        },
+      });
+      const held = holdStorage(fx);
+
+      const pending = auth.login(
+        { email: user.email, password: TEST_PASSWORD },
+        requestOrigin(),
+      );
+      await held.reached();
+
+      expect(
+        await fx.prisma.deviceSession.count({ where: { userId: user.id } }),
+      ).toBe(0);
+
+      held.release();
+      expect((await pending).refreshToken).toBeTruthy();
+      expect(
+        await fx.prisma.deviceSession.count({ where: { userId: user.id } }),
+      ).toBe(1);
+    });
+
     it('11. tenant selection is resolved BEFORE 2FA is evaluated', async () => {
       // 2FA policy is a per-tenant setting, so it is unanswerable until the
       // tenant is known. If the order flipped, a user would be challenged by
@@ -920,6 +951,41 @@ describe('Auth core (e2e)', () => {
           where: { familyId: session.familyId },
         }),
       ).toBe(0);
+    });
+
+    it('**nothing commits before storage answers, so nothing slow follows the commit**', async () => {
+      // The answer needs the avatar's signed URL from storage-service. Asked
+      // after the rotation committed, a slow storage made the gateway's
+      // deadline expire with the token already spent and the client never
+      // told: its next refresh was a replay. Asked first, the rotation waits.
+      const { user } = await seedTenantWithUser(fx.prisma);
+      await fx.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          avatarUrl: `organizations/${user.organizationId}/avatars/a.png`,
+        },
+      });
+      const { session, refreshToken } = await createDeviceSession(
+        fx.prisma,
+        user.id,
+      );
+      const held = holdStorage(fx);
+
+      const pending = auth.refreshToken({ refreshToken }, requestOrigin());
+      await held.reached();
+
+      const meanwhile = await fx.prisma.deviceSession.findMany({
+        where: { familyId: session.familyId },
+      });
+      expect(meanwhile.map((row) => row.rotatedAt)).toEqual([null]);
+
+      held.release();
+      await pending;
+      expect(
+        await fx.prisma.deviceSession.count({
+          where: { familyId: session.familyId },
+        }),
+      ).toBe(2);
     });
 
     it('an expired session is refused and the row removed', async () => {
