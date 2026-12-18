@@ -191,7 +191,14 @@ function AttachmentRow({
         />
       )}
       <View className="min-w-0 flex-1 gap-1">
-        <Text numberOfLines={1} className="text-sm font-medium">
+        {/* Shortened in the middle, as the thread's chips: the extension shows.
+            The padding keeps the last letter's overhang ("f") from being cut
+            where the line meets the row's edge. */}
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="middle"
+          className="pr-0.5 text-sm font-medium"
+        >
           {item.name}
         </Text>
         <Meta item={item} />

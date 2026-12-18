@@ -164,6 +164,9 @@ describe('AttachmentList', () => {
     await render(<AttachmentList files={attachments} />);
 
     expect(screen.getByText('Uploading… 40%')).toBeOnTheScreen();
+    // A name too long for the row: one line, shortened in the middle.
+    expect(screen.getByText('b.pdf')).toHaveProp('numberOfLines', 1);
+    expect(screen.getByText('b.pdf')).toHaveProp('ellipsizeMode', 'middle');
     expect(screen.getByText('Upload failed.')).toBeOnTheScreen();
     expect(
       screen.getByText('11.0 MB is over the 10 MB limit.'),

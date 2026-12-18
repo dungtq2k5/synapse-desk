@@ -167,9 +167,11 @@ export function PersonEntry({
           {!removed && attachments && attachments.length > 0 && (
             <View className="flex-row flex-wrap gap-2">
               {attachments.map((attachment) => (
+                // Never wider than the bubble: the name gives way, the size
+                // and Delete stay.
                 <View
                   key={attachment.id}
-                  className="flex-row items-center gap-1"
+                  className="max-w-full shrink flex-row items-center gap-1"
                 >
                   <AttachmentChip attachment={attachment} />
                   {onDeleteAttachment && (
@@ -255,14 +257,19 @@ function AttachmentChip({ attachment }: { attachment: AttachmentResponseDto }) {
     }
   };
   return (
-    <View className="gap-1">
+    <View className="min-w-0 shrink gap-1">
       <Pressable
         role="link"
         onPress={() => void open()}
-        className="flex-row items-center gap-2 rounded-md border border-input bg-background px-2 py-1 active:bg-accent"
+        className="min-w-0 shrink flex-row items-center gap-2 rounded-md border border-input bg-background px-2 py-1 active:bg-accent"
       >
         <Icon as={FileTextIcon} className="size-4 text-muted-foreground" />
-        <Text className="font-medium text-foreground">
+        {/* One line, shortened in the middle so the extension shows. */}
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="middle"
+          className="shrink font-medium text-foreground"
+        >
           {attachment.fileName}
         </Text>
         <Text className="text-xs text-muted-foreground">

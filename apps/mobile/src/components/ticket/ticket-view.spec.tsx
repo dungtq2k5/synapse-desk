@@ -362,6 +362,39 @@ describe('TicketView', () => {
     expect(screen.queryByLabelText('Delete receipt.pdf?')).toBeNull();
   });
 
+  it('keeps a long file name inside the bubble: one line, shortened in the middle, the size and Delete beside it', async () => {
+    const long = `Scan_${'x'.repeat(240)}_final.pdf`;
+    given(
+      ticket({
+        attachments: [file('f1', long, null)] as never,
+        openingFilesDeletableUntil: new Date(
+          Date.now() + 10 * 60_000,
+        ).toISOString(),
+      }),
+    );
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    const name = screen.getByText(long);
+    expect(name).toHaveProp('numberOfLines', 1);
+    expect(name).toHaveProp('ellipsizeMode', 'middle');
+    expect(name.props.className).toContain('shrink');
+    // The chip and the row holding it and Delete give way to the bubble.
+    const classes: string[] = [];
+    for (let at = name.parent; at; at = at.parent) {
+      if (typeof at.props.className === 'string') {
+        classes.push(at.props.className);
+      }
+    }
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/\bmin-w-0 shrink flex-row\b/),
+        expect.stringMatching(/\bmax-w-full shrink flex-row\b/),
+      ]),
+    );
+    expect(screen.getByText('2 KB')).toBeOnTheScreen();
+    expect(screen.getByLabelText(`Delete ${long}`)).toBeOnTheScreen();
+  });
+
   it('offers no Delete once the window closed, or on a message no longer editable', async () => {
     const message = (editableUntil: string | null) =>
       ({
