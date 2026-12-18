@@ -3,7 +3,7 @@ export type Perspective = 'agent' | 'requester' | 'requester-escalated';
 
 /** The footer copy under an AI answer, per outcome and perspective. */
 export const ANSWER_FOOTER: Record<
-  'DOC_MISSING' | 'REFUSED' | 'failed' | 'stopped',
+  'DOC_MISSING' | 'REFUSED' | 'failed' | 'stopped' | 'unreached',
   Record<Perspective, string>
 > = {
   DOC_MISSING: {
@@ -30,5 +30,14 @@ export const ANSWER_FOOTER: Record<
     requester: 'Answer stopped. Ask again, or ask a person to take over.',
     'requester-escalated': 'Answer stopped. The support team will reply here.',
     agent: 'Stopped by the requester.',
+  },
+  // No answer was ever started (the question's answer was never asked for,
+  // or never began): not "stopped", which says one did.
+  unreached: {
+    requester:
+      'The assistant couldn’t be reached for this question. Ask a person to take over.',
+    'requester-escalated':
+      'The assistant couldn’t be reached. The support team will reply here.',
+    agent: 'The assistant couldn’t be reached; no answer was started.',
   },
 };

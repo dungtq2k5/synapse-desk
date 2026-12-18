@@ -24,7 +24,11 @@ export type LiveAnswer = {
   streamId: string;
   text: string;
   startedAt: string;
-  state: 'streaming' | 'failed' | 'stopped' | 'done';
+  /**
+   * `unreached`: never streamed at all, which the thread infers when the
+   * opening's answer hasn't come in its wait (never a server state).
+   */
+  state: 'streaming' | 'failed' | 'stopped' | 'done' | 'unreached';
   /** Set when done: the stored message that replaces this entry. */
   messageId?: string;
 };
