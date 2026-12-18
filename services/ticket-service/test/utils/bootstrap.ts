@@ -136,6 +136,10 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
           -- redelivery, which fails as ALREADY_EXISTS — a failure that reads as
           -- a dedup bug rather than as a dirty fixture.
           "inbound_emails",
+          -- Question claims. A claim surviving into the next test would hand a
+          -- create that reuses no id nothing, but one that does a ticket from
+          -- another test's run.
+          "ticket_create_claims",
           "ticket_daily_stats",
           "agent_daily_stats",
           -- The heartbeat. Not tenant data, but a row surviving into the next

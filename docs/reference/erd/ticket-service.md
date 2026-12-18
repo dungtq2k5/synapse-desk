@@ -219,6 +219,15 @@ erDiagram
     DateTime created_at
     }
 
+
+  "ticket_create_claims" {
+    String organization_id
+    String author_id
+    String client_request_id
+    String ticket_id "❓"
+    DateTime claimed_at
+    }
+
     "inbound_emails" }o--|o tickets : "ticket"
     "ticket_status_changes" }o--|| tickets : "ticket"
     "ticket_read_states" }o--|| tickets : "ticket"

@@ -930,3 +930,30 @@ model PendingDraftOutcome {
   @@index([createdAt])
   @@map("pending_draft_outcomes")
 }
+
+/// One question being created, claimed before any of its files is confirmed.
+///
+/// **Why a claim and not a unique column on `tickets`:** a create confirms its
+/// files (seconds, a network call each) before its insert, and a client's retry
+/// can arrive in that window. With only the ticket's own key, the retry finds
+/// nothing, has no files left to confirm (the first create consumed them), and
+/// inserts first; the first create then loses with every file. The claim is
+/// taken before any confirm, so the retry waits for the first ticket instead.
+///
+/// `ticket_id` is set in the same transaction as the ticket's insert. A claim
+/// still without one after `CREATE_CLAIM_STALE_MS` belonged to a create that
+/// died, and is taken over; claims are swept after `CREATE_CLAIM_RETENTION_MS`.
+model TicketCreateClaim {
+  organizationId  String   @map("organization_id") @db.Uuid
+  /// The ticket's author: a question is one person's.
+  authorId        String   @map("author_id") @db.Uuid
+  /// The client's own id for the question, kept across its retries.
+  clientRequestId String   @map("client_request_id") @db.Uuid
+  ticketId        String?  @map("ticket_id") @db.Uuid
+  claimedAt       DateTime @default(now()) @map("claimed_at") @db.Timestamptz
+
+  @@id([organizationId, authorId, clientRequestId])
+  @@index([claimedAt])
+  @@map("ticket_create_claims")
+}
+

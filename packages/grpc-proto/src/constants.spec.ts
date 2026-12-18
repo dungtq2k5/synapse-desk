@@ -2,8 +2,14 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { Transport } from '@nestjs/microservices';
 import {
+  CREATE_CLAIM_POLL_MS,
+  CREATE_CLAIM_STALE_MS,
+  CREATE_CLAIM_WAIT_MS,
+} from '@synapsedesk/contracts';
+import {
   AUTH_PROTO_PATHS,
   GRPC_CHANNEL_OPTIONS,
+  GRPC_DEADLINE_MS,
   GRPC_LOADER_OPTIONS,
   HEALTH_PACKAGE_NAME,
   INGESTION_PROTO_PATHS,
@@ -82,5 +88,16 @@ describe('the ops package names', () => {
 
     expect([...OPS_PACKAGE_NAMES]).toEqual(declared);
     expect(HEALTH_PACKAGE_NAME).toBe(declared[0]);
+  });
+});
+
+describe('a create that waits on its own question', () => {
+  it('ends its wait inside the gateway deadline, and calls a claim stale only long after', () => {
+    // A wait as long as the deadline would turn "still being sent" into a 504
+    // the client can't tell from a lost answer.
+    expect(CREATE_CLAIM_WAIT_MS + CREATE_CLAIM_POLL_MS).toBeLessThan(
+      GRPC_DEADLINE_MS,
+    );
+    expect(CREATE_CLAIM_STALE_MS).toBeGreaterThan(10 * GRPC_DEADLINE_MS);
   });
 });

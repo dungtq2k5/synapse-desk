@@ -30,6 +30,11 @@ message CreateTicketRequest {
   // ticket's opening in the same write. A path that fails its confirm is
   // skipped and named; the ticket is created regardless.
   repeated NewAttachment attachments = 7;
+
+  // The client's own id for this question, kept across its retries. A create
+  // that finds it already claimed returns that ticket (waiting briefly while
+  // it is still being created) instead of making a second one.
+  optional string client_request_id = 8;
 }
 
 // What `CreateTicket` answers with: the ticket, and the files it couldn't

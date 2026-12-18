@@ -53,6 +53,12 @@ import {
 } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  claimedTicketId,
+  finishClaim,
+  takeClaim,
+  type ClaimKey,
+} from './create-claims';
+import {
   recordInboundEmail,
   refuseRedelivery,
   withInboundDedup,
@@ -323,6 +329,17 @@ export class TicketsService {
       await this.authReference.assertUserExists(authorId, context);
     }
 
+    // The question's claim, BEFORE any file is confirmed: a retry of a create
+    // still confirming its files waits for that ticket rather than racing it
+    // with none (see `TicketCreateClaim`).
+    const claimKey: ClaimKey | null = request.clientRequestId
+      ? { organizationId, authorId, clientRequestId: request.clientRequestId }
+      : null;
+    if (claimKey) {
+      const claim = await takeClaim(this.prisma.scoped(context), claimKey);
+      if (!claim.mine) return this.respondClaimed(claim.ticketId, context);
+    }
+
     // The opening's files. A redelivered mail is refused before any is
     // confirmed (so they stay under `pending/`), the count is held to the
     // per-message cap (the opening is one entry), and each path is confirmed
@@ -353,30 +370,20 @@ export class TicketsService {
       openingAttachments: { create: confirmed },
     };
 
-    // **The dedup row and the ticket share one transaction**.
-    // Recorded separately, a request that inserted the row and then failed
-    // would make the provider's retry a no-op, losing the mail on the one
-    // delivery that could still have saved it.
-    //
-    // No `inbound_message_id` means no transaction is needed: every other
-    // transport has its own idempotency, and wrapping a single insert would be
-    // ceremony.
-    const ticket = request.inboundMessageId
-      ? await withInboundDedup(() =>
-          this.prisma.scoped(context).$transaction(async (tx) => {
-            const created = await tx.ticket.create({ data });
-
-            await recordInboundEmail(
-              tx,
-              organizationId,
-              request.inboundMessageId!,
-              created.id,
-            );
-
-            return created;
-          }),
-        )
-      : await this.prisma.scoped(context).ticket.create({ data });
+    let ticket: Ticket;
+    try {
+      ticket = await this.insertTicket(data, request, claimKey, context);
+    } catch (error) {
+      // Another create took the claim over and finished first: its ticket.
+      if (error instanceof ClaimLostError && claimKey) {
+        const winner = await claimedTicketId(
+          this.prisma.scoped(context),
+          claimKey,
+        );
+        if (winner) return this.respondClaimed(winner, context);
+      }
+      throw error;
+    }
 
     // AFTER the commit, never inside it. An event announcing a ticket a later
     // rollback erases is an event no consumer can un-handle — the same rule
@@ -393,6 +400,67 @@ export class TicketsService {
     });
 
     return { ticket: await this.respond(ticket, context), skippedAttachments };
+  }
+
+  /**
+   * The ticket's insert, with what has to commit with it.
+   *
+   * **The dedup row and the ticket share one transaction**. Recorded
+   * separately, a request that inserted the row and then failed would make the
+   * provider's retry a no-op, losing the mail on the one delivery that could
+   * still have saved it. **So does the claim's ticket id**: a claim marked
+   * done for a ticket that rolled back would hand every retry a ticket that
+   * doesn't exist.
+   *
+   * Neither means no transaction: a single insert needs none.
+   *
+   * @throws ClaimLostError when another create took the claim over and
+   *   finished first; the transaction has rolled back.
+   */
+  private async insertTicket(
+    data: Prisma.TicketUncheckedCreateInput,
+    request: CreateTicketRequest,
+    claimKey: ClaimKey | null,
+    context: CallerContext,
+  ): Promise<Ticket> {
+    const organizationId = requireTenant(context);
+    const db = this.prisma.scoped(context);
+    if (!request.inboundMessageId && !claimKey) {
+      return db.ticket.create({ data });
+    }
+    const write = () =>
+      db.$transaction(async (tx) => {
+        const created = await tx.ticket.create({ data });
+        if (request.inboundMessageId) {
+          await recordInboundEmail(
+            tx,
+            organizationId,
+            request.inboundMessageId,
+            created.id,
+          );
+        }
+        if (claimKey && !(await finishClaim(tx, claimKey, created.id))) {
+          throw new ClaimLostError();
+        }
+        return created;
+      });
+    return request.inboundMessageId ? withInboundDedup(write) : write();
+  }
+
+  /** A ticket another create of the same question made: no files to report. */
+  private async respondClaimed(
+    ticketId: string,
+    context: CallerContext,
+  ): Promise<CreateTicketResponse> {
+    const ticket = await this.prisma
+      .scoped(context)
+      .ticket.findUniqueOrThrow({ where: { id: ticketId } });
+    // No skipped list: the create that made it reported its own, and
+    // re-confirming here would fail every path a second time.
+    return {
+      ticket: await this.respond(ticket, context),
+      skippedAttachments: [],
+    };
   }
 
   async updateTicket(
@@ -1060,3 +1128,6 @@ function assertReasonLength(reason: string | undefined): string | undefined {
 
   return trimmed;
 }
+
+/** Another create of the same question took its claim over and finished first. */
+class ClaimLostError extends Error {}

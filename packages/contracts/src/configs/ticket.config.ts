@@ -625,3 +625,24 @@ export function rowTruncationMarker(shown: number, total: number): string {
 export function sectionTruncationMarker(shown: number, total: number): string {
   return `\n\n> [Truncated: ${shown} of ${total} sections shown — size limit reached]`;
 }
+
+/**
+ * How long a create that finds its question already being sent waits for that
+ * ticket before answering "still being sent" (`ABORTED`, a 409). Inside the
+ * gateway's unary deadline, so the wait ends in an answer rather than a 504;
+ * a retry after it finds the finished ticket.
+ */
+export const CREATE_CLAIM_WAIT_MS = 4_000;
+
+/** How often that wait looks at the claim again. */
+export const CREATE_CLAIM_POLL_MS = 250;
+
+/**
+ * A claim with no ticket this long after it was taken belongs to a create that
+ * died: the next try with the same id takes it over. Far past the longest
+ * create (every file's confirm, one after another).
+ */
+export const CREATE_CLAIM_STALE_MS = 120_000;
+
+/** How long a claim is kept, so a late retry still finds its ticket. */
+export const CREATE_CLAIM_RETENTION_MS = 24 * 60 * 60 * 1000;

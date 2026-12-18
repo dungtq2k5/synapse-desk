@@ -49,6 +49,14 @@ describe('Every tenant rule of the scoped client (e2e)', () => {
     await db.inboundEmail.create({
       data: { organizationId, messageId: `<${randomUUID()}@x>` },
     });
+    await db.ticketCreateClaim.create({
+      data: {
+        organizationId,
+        authorId: user,
+        clientRequestId: randomUUID(),
+        ticketId: ticket.id,
+      },
+    });
     await db.ticketStatusChange.create({
       data: {
         ticketId: ticket.id,
@@ -112,6 +120,7 @@ describe('Every tenant rule of the scoped client (e2e)', () => {
   const MODELS = {
     Ticket: 'ticket',
     InboundEmail: 'inboundEmail',
+    TicketCreateClaim: 'ticketCreateClaim',
     TicketStatusChange: 'ticketStatusChange',
     TicketReadState: 'ticketReadState',
     AiResponseFeedback: 'aiResponseFeedback',

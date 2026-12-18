@@ -131,6 +131,7 @@ export const JOB_WORDS: Record<string, string> = {
   'attachment-extraction': 'Attachment text retry',
   'draft-outcomes': 'Draft outcomes retry',
   'pending-sweep': 'Abandoned uploads sweep',
+  'create-claims-sweep': 'Sent questions cleanup',
   'chunk-usage-projection': 'Passage usage counts',
   'ai-generation-rollup': 'AI usage rollup',
   'document-flags': 'Document quality flags',

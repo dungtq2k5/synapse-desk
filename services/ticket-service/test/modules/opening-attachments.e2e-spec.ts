@@ -2,7 +2,10 @@ import { faker } from '@faker-js/faker';
 import { status } from '@grpc/grpc-js';
 import { RpcException } from '@nestjs/microservices';
 import { expectRpc } from '@synapsedesk/testing/rpc';
-import type { PermissionCode } from '@synapsedesk/contracts';
+import {
+  CREATE_CLAIM_STALE_MS,
+  type PermissionCode,
+} from '@synapsedesk/contracts';
 import {
   TicketPriority,
   TicketSource,
@@ -22,6 +25,8 @@ import { AttachmentExtractorClient } from '../../src/modules/ai-client/attachmen
 import { RagClientService } from '../../src/modules/ai-client/rag-client.service';
 import { StorageReferenceService } from '../../src/modules/storage-client/storage-reference.service';
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
+import { PrismaService } from '../../src/modules/prisma/prisma.service';
+import { sweepClaims } from '../../src/modules/tickets/create-claims';
 
 /**
  * Files on a ticket's opening: uploaded before the ticket exists, bound by
@@ -557,6 +562,159 @@ describe('Files on the opening (e2e)', () => {
         expect(JSON.stringify(call[1])).not.toContain(DESCRIPTION);
         expect(JSON.stringify(call[1])).not.toContain(OPENING_WITHHELD);
       }
+    });
+  });
+
+  describe('a retried create (one question, one ticket)', () => {
+    /**
+     * Confirms as storage-service does: a path's pending record is consumed by
+     * its first confirm, so a second confirm of it is NOT_FOUND. With `gate`,
+     * every confirm waits for it: the first create is still in its confirms.
+     */
+    const confirmOnce = (gate?: Promise<void>) => {
+      const consumed = new Set<string>();
+      confirmUpload.mockImplementation(async (objectPath: string) => {
+        await gate;
+        if (consumed.has(objectPath)) {
+          throw new RpcException({
+            code: status.NOT_FOUND,
+            message: 'No pending upload for that object path',
+          });
+        }
+        consumed.add(objectPath);
+        return {
+          objectPath: objectPath.replace('/pending/', '/'),
+          sizeBytes: PNG.length,
+          contentType: 'image/png',
+        };
+      });
+    };
+    const files = () => [uploaded('one.png'), uploaded('two.png')];
+    const asked = (clientRequestId: string, sent: ReturnType<typeof files>) =>
+      open(sent, { clientRequestId });
+    const ticketCount = () =>
+      fx.prisma.ticket.count({
+        where: { organizationId: tenant.organizationId },
+      });
+
+    it('**a retry while the first is still confirming its files waits, and returns the first ticket with them**', async () => {
+      let release!: () => void;
+      confirmOnce(new Promise<void>((resolve) => (release = resolve)));
+      const id = faker.string.uuid();
+      const sent = files();
+
+      const first = asked(id, sent);
+      while (confirmUpload.mock.calls.length === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      let retried = false;
+      const retry = asked(id, sent).finally(() => (retried = true));
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      // Still waiting on the first: it has not made a ticket of its own.
+      expect(retried).toBe(false);
+      release();
+
+      const [made, again] = await Promise.all([first, retry]);
+      expect(again.ticket?.id).toBe(made.ticket?.id);
+      expect(again.ticket?.attachments.map((file) => file.fileName)).toEqual([
+        'one.png',
+        'two.png',
+      ]);
+      expect(again.skippedAttachments).toEqual([]);
+      expect(await ticketCount()).toBe(1);
+      // The retry confirmed nothing: every confirm was the first create's.
+      expect(confirmUpload).toHaveBeenCalledTimes(2);
+    });
+
+    it('**a retry after the commit returns that ticket at once, files and all, confirming nothing**', async () => {
+      confirmOnce();
+      const id = faker.string.uuid();
+      const sent = files();
+      const made = await asked(id, sent);
+      confirmUpload.mockClear();
+
+      const again = await asked(id, sent);
+
+      expect(again.ticket?.id).toBe(made.ticket?.id);
+      expect(again.ticket?.attachments).toHaveLength(2);
+      expect(confirmUpload).not.toHaveBeenCalled();
+      expect(await ticketCount()).toBe(1);
+    });
+
+    it('**two at once make one ticket, with its files**', async () => {
+      confirmOnce();
+      const id = faker.string.uuid();
+      const sent = files();
+
+      const [one, other] = await Promise.all([
+        asked(id, sent),
+        asked(id, sent),
+      ]);
+
+      expect(other.ticket?.id).toBe(one.ticket?.id);
+      expect(one.ticket?.attachments).toHaveLength(2);
+      expect(await ticketCount()).toBe(1);
+    });
+
+    it('**a claim whose create died is taken over**: the retry makes the ticket', async () => {
+      confirmOnce();
+      const id = faker.string.uuid();
+      await fx.prisma.ticketCreateClaim.create({
+        data: {
+          organizationId: tenant.organizationId,
+          authorId: tenant.userId,
+          clientRequestId: id,
+          claimedAt: new Date(Date.now() - CREATE_CLAIM_STALE_MS - 1_000),
+        },
+      });
+
+      const made = await asked(id, files());
+
+      expect(made.ticket?.attachments).toHaveLength(2);
+      const claim = await fx.prisma.ticketCreateClaim.findFirstOrThrow({
+        where: { clientRequestId: id },
+      });
+      expect(claim.ticketId).toBe(made.ticket?.id);
+    });
+
+    it('**a question still being sent past the wait answers ABORTED**, and makes no ticket', async () => {
+      const id = faker.string.uuid();
+      await fx.prisma.ticketCreateClaim.create({
+        data: {
+          organizationId: tenant.organizationId,
+          authorId: tenant.userId,
+          clientRequestId: id,
+        },
+      });
+
+      await expectRpc(asked(id, files()), status.ABORTED);
+      expect(await ticketCount()).toBe(0);
+      expect(confirmUpload).not.toHaveBeenCalled();
+    }, 15_000);
+
+    it('**the sweep deletes claims a day old and keeps a recent one**', async () => {
+      const claim = (clientRequestId: string, claimedAt: Date) =>
+        fx.prisma.ticketCreateClaim.create({
+          data: {
+            organizationId: tenant.organizationId,
+            authorId: tenant.userId,
+            clientRequestId,
+            claimedAt,
+          },
+        });
+      const old = faker.string.uuid();
+      const recent = faker.string.uuid();
+      await claim(old, new Date(Date.now() - 25 * 60 * 60 * 1000));
+      await claim(recent, new Date());
+
+      await sweepClaims(
+        fx.moduleRef.get(PrismaService).unscoped('cross-tenant job'),
+      );
+
+      const left = await fx.prisma.ticketCreateClaim.findMany({
+        select: { clientRequestId: true },
+      });
+      expect(left.map((row) => row.clientRequestId)).toEqual([recent]);
     });
   });
 });
