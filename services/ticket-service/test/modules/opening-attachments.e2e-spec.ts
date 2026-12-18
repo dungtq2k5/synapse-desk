@@ -159,6 +159,80 @@ describe('Files on the opening (e2e)', () => {
       expect(await fx.prisma.ticketMessage.count()).toBe(0);
     });
 
+    it('**confirms every file at once**: all three are asked for before any answers', async () => {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      confirmUpload.mockImplementation(async (objectPath: string) => {
+        await held;
+        return {
+          objectPath: objectPath.replace('/pending/', '/'),
+          sizeBytes: PNG.length,
+          contentType: 'image/png',
+        };
+      });
+
+      const creating = open([
+        uploaded('one.png'),
+        uploaded('two.png'),
+        uploaded('three.png'),
+      ]);
+      // One after another, only the first would be asked for while it's held.
+      for (
+        let tries = 0;
+        tries < 50 && confirmUpload.mock.calls.length < 3;
+        tries++
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(confirmUpload).toHaveBeenCalledTimes(3);
+      release();
+
+      const { ticket } = await creating;
+      expect(ticket?.attachments).toHaveLength(3);
+    });
+
+    it('**keeps the request’s order** when the confirms finish out of it', async () => {
+      const delays: Record<string, number> = {
+        'one.png': 60,
+        'two.png': 30,
+        'three.png': 0,
+      };
+      const sent = [
+        uploaded('one.png'),
+        uploaded('two.png'),
+        uploaded('three.png'),
+      ];
+      const nameOf = new Map(
+        sent.map((file) => [file.objectPath, file.fileName]),
+      );
+      confirmUpload.mockImplementation(async (objectPath: string) => {
+        await new Promise((resolve) =>
+          setTimeout(resolve, delays[nameOf.get(objectPath)!]),
+        );
+        return {
+          objectPath: objectPath.replace('/pending/', '/'),
+          sizeBytes: PNG.length,
+          contentType: 'image/png',
+        };
+      });
+
+      const { ticket } = await open(sent);
+
+      expect(ticket?.attachments.map((file) => file.fileName)).toEqual([
+        'one.png',
+        'two.png',
+        'three.png',
+      ]);
+    });
+
+    it('**a blank file name refuses the write before any file is confirmed**', async () => {
+      await expectRpc(
+        open([uploaded('one.png'), { ...uploaded('x.png'), fileName: '  ' }]),
+        status.INVALID_ARGUMENT,
+      );
+      expect(confirmUpload).not.toHaveBeenCalled();
+    });
+
     it('**extracts a document’s text at create**, through the one hook', async () => {
       confirmUpload.mockResolvedValue({
         objectPath: `organizations/${tenant.organizationId}/ticket-openings/${tenant.userId}/notes.docx`,

@@ -35,10 +35,13 @@ export class AttachmentBinder {
   /**
    * Confirms every uploaded path, and reports the ones that did not.
    *
-   * Sequential rather than `Promise.all`: these are writes against a peer, the
-   * count is capped at the tenant's per-message limit, and a burst of
-   * parallel confirms buys milliseconds while making the failure modes harder
-   * to reason about.
+   * **All at once**, not one after another: each confirm is several round
+   * trips from storage-service to the bucket, a few seconds on a real one, and
+   * in sequence three photos outlived the caller's deadline. Each file's
+   * failure is still its own (named in `skippedAttachments`), the count is
+   * capped at the tenant's per-message limit, and the result keeps the
+   * request's order. Every name is checked before any confirm starts, so a bad
+   * one refuses the write with no upload consumed.
    */
   async confirmNewAttachments(
     attachments: NewAttachment[],
@@ -47,66 +50,74 @@ export class AttachmentBinder {
     confirmed: ConfirmedAttachment[];
     skippedAttachments: string[];
   }> {
+    const fileNames = attachments.map((attachment) =>
+      requireFileName(attachment.fileName),
+    );
+    const rows = await Promise.all(
+      attachments.map(
+        async (attachment, index): Promise<ConfirmedAttachment | null> => {
+          const fileName = fileNames[index];
+          try {
+            const object = await this.storage.confirmUpload(
+              attachment.objectPath,
+              context,
+            );
+
+            return {
+              fileName,
+              // An object PATH, never a URL — the same rule `confirmAttachment`
+              // follows, so a read resolves a fresh signed URL rather than trusting
+              // one stored months ago.
+              //
+              // **`object.objectPath`, not `attachment.objectPath`**
+              // The caller presigned into `pending/` and the object has
+              // just moved out of it; storing what the client sent would record the
+              // one path a lifecycle sweep is entitled to delete.
+              fileUrl: object.objectPath,
+              // Read back from the OBJECT, never from what the client declared.
+              // Moving the confirm did not move that: a row built from the caller's
+              // claims would record whatever they felt like claiming.
+              fileSizeBytes: BigInt(object.sizeBytes),
+              mimeType: object.contentType,
+              // **The single extraction hook, and it has to be this one.** Both
+              // attachment routes reach here — a client confirming its own upload,
+              // and `createMessage` writing a message that arrived with files
+              // already in storage. That second one is the path inbound email's
+              // attachments take: objects already in storage arrive as paths, and
+              // this is where they are confirmed.
+              //
+              // Hooking `confirmAttachment` alone would have left every emailed
+              // office attachment unextracted, permanently and silently — on the
+              // surface `injection.py` calls the highest-trust position an
+              // untrusted file reaches in this system, because nobody sending it
+              // ever authenticated.
+              //
+              // `object.contentType` for the same reason the column above uses it.
+              extractedText: await this.extractIfParseable(
+                object.objectPath,
+                object.contentType,
+                context,
+              ),
+            };
+          } catch (error) {
+            // **Named, not thrown.** An expired presign, a forged path and an
+            // already-confirmed one are indistinguishable by design, so there is no
+            // message this could produce that is both honest and useful — and the
+            // typed message must survive either way.
+            this.logger.warn(
+              `Attachment could not be confirmed: ${formatErrorMsg(error)}`,
+            );
+            return null;
+          }
+        },
+      ),
+    );
+
     const confirmed: ConfirmedAttachment[] = [];
     const skippedAttachments: string[] = [];
-
-    for (const attachment of attachments) {
-      const fileName = requireFileName(attachment.fileName);
-
-      try {
-        const object = await this.storage.confirmUpload(
-          attachment.objectPath,
-          context,
-        );
-
-        confirmed.push({
-          fileName,
-          // An object PATH, never a URL — the same rule `confirmAttachment`
-          // follows, so a read resolves a fresh signed URL rather than trusting
-          // one stored months ago.
-          //
-          // **`object.objectPath`, not `attachment.objectPath`**
-          // The caller presigned into `pending/` and the object has
-          // just moved out of it; storing what the client sent would record the
-          // one path a lifecycle sweep is entitled to delete.
-          fileUrl: object.objectPath,
-          // Read back from the OBJECT, never from what the client declared.
-          // Moving the confirm did not move that: a row built from the caller's
-          // claims would record whatever they felt like claiming.
-          fileSizeBytes: BigInt(object.sizeBytes),
-          mimeType: object.contentType,
-          // **The single extraction hook, and it has to be this one.** Both
-          // attachment routes reach here — a client confirming its own upload,
-          // and `createMessage` writing a message that arrived with files
-          // already in storage. That second one is the path inbound email's
-          // attachments take: objects already in storage arrive as paths, and
-          // this is where they are confirmed.
-          //
-          // Hooking `confirmAttachment` alone would have left every emailed
-          // office attachment unextracted, permanently and silently — on the
-          // surface `injection.py` calls the highest-trust position an
-          // untrusted file reaches in this system, because nobody sending it
-          // ever authenticated.
-          //
-          // `object.contentType` for the same reason the column above uses it.
-          extractedText: await this.extractIfParseable(
-            object.objectPath,
-            object.contentType,
-            context,
-          ),
-        });
-      } catch (error) {
-        // **Named, not thrown.** An expired presign, a forged path and an
-        // already-confirmed one are indistinguishable by design, so there is no
-        // message this could produce that is both honest and useful — and the
-        // typed message must survive either way.
-        this.logger.warn(
-          `Attachment could not be confirmed: ${formatErrorMsg(error)}`,
-        );
-        skippedAttachments.push(fileName);
-      }
-    }
-
+    rows.forEach((row, index) =>
+      row ? confirmed.push(row) : skippedAttachments.push(fileNames[index]),
+    );
     return { confirmed, skippedAttachments };
   }
 
