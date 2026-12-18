@@ -19,7 +19,7 @@ ARG PYTHON_VERSION=3.12.14-slim-trixie
 # --------------------------------------------------------------- build-args gate
 # First stage and dependency-free, so a missing arg fails in seconds rather than
 # after pip has resolved the whole dependency tree.
-FROM busybox:1.37 AS build-args
+FROM busybox:1.38 AS build-args
 ARG GIT_SHA
 ARG BUILD_TIME
 RUN test -n "$GIT_SHA" \

@@ -63,7 +63,7 @@ ARG NODE_VERSION=24.22.1-alpine3.24
 # starts happily and cannot say what it is — at exactly the moment, mid
 # incident, when "did the fix actually roll out?" is the only question anyone is
 # asking. An unidentifiable image is worse than a failed build.
-FROM busybox:1.37 AS build-args
+FROM busybox:1.38 AS build-args
 ARG SERVICE
 ARG GIT_SHA
 ARG BUILD_TIME
@@ -343,7 +343,7 @@ CMD ["sh", "-c", "exec node \"$ENTRY\""]
 # are the large ones, and a demo that reads English scans should not carry
 # Japanese and Chinese models to do it. Adding a language is one word here plus
 # nothing else — the code already accepts all eight.
-FROM busybox:1.37 AS ocr-args
+FROM busybox:1.38 AS ocr-args
 ARG SERVICE
 # `runtime-ocr` was "ingestion-service only" by convention; the heap bound
 # below turned the convention into a correctness rule — a mis-targeted build
