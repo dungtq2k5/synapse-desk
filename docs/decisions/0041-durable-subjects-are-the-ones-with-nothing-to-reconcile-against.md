@@ -27,7 +27,7 @@ The subjects staying on core each have a specific reason, not an absence of one:
 | :--- | :--- |
 | `ticket.*` | The only consumer is the WS relay. A lost broadcast is a client that reconnects and re-reads — the state is in Postgres and the event is a hint |
 | `document.*` | The `ingestion-reconcile` sweep reconciles from state, within ten minutes |
-| `storage.object.superseded` | A lost message orphans an object. Costs storage, not correctness |
+| `storage.object.superseded` | A lost message orphans an object. Costs storage, not correctness. The one exception is synchronous, not durable: ticket-service's unsent-files sweep deletes through storage-service's `DeleteObjects` RPC, because it holds the only record that those objects exist |
 
 ## Consequences
 
