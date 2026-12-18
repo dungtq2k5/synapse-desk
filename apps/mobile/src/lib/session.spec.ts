@@ -4,8 +4,11 @@ import {
 } from '@synapsedesk/api-client';
 import { Platform } from 'react-native';
 
-/** A gateway answering by `METHOD path` with a status, recording each call. */
-function gateway(answers: Record<string, number>) {
+/**
+ * A gateway answering by `METHOD path` with a status, or with no answer at
+ * all (`'network'`), recording each call.
+ */
+function gateway(answers: Record<string, number | 'network'>) {
   const calls: {
     key: string;
     credentials?: RequestCredentials;
@@ -20,6 +23,9 @@ function gateway(answers: Record<string, number>) {
     });
     const status = answers[key];
     if (status === undefined) throw new Error(`Unexpected call: ${key}`);
+    if (status === 'network') {
+      return Promise.reject(new TypeError('Network request failed'));
+    }
     return Promise.resolve(new Response('{}', { status }));
   }) as unknown as typeof fetch;
   return calls;
@@ -93,6 +99,36 @@ describe('the session fetcher', () => {
     });
     expect(ended).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('the session fetcher, when a refresh gets no answer', () => {
+  // The fetcher tries the refresh again once, a second later; neither try is
+  // a refusal, so the session stays and the call fails with what happened.
+  it.each([
+    ['a 503', 503, { name: 'ApiError', status: 503 }],
+    ['a network error', 'network' as const, { name: 'TypeError' }],
+  ])(
+    'keeps the session on %s: no listener told, the call failing with it',
+    async (_, answer, failure) => {
+      const { onSessionEnded } =
+        jest.requireActual<typeof import('./session')>('./session');
+      const ended = jest.fn();
+      const unsubscribe = onSessionEnded(ended);
+      const calls = gateway({
+        'GET http://gateway.test/api/v1/users/me': 401,
+        'POST http://gateway.test/api/v1/auth/refresh': answer,
+      });
+
+      await expect(usersControllerGetCurrentUserV1()).rejects.toMatchObject(
+        failure,
+      );
+      expect(ended).not.toHaveBeenCalled();
+      expect(
+        calls.filter(({ key }) => key.endsWith('/auth/refresh')),
+      ).toHaveLength(2);
+      unsubscribe();
+    },
+  );
 });
 
 describe('userAgent and deviceName', () => {

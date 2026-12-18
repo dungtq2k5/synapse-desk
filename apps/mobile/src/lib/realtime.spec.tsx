@@ -75,6 +75,8 @@ async function renderProvider(children: React.ReactNode = null) {
 beforeEach(() => {
   mockHandlers.clear();
   jest.clearAllMocks();
+  // A failed row can leave queued answers behind; they'd reach the next row.
+  jest.mocked(usersControllerGetCurrentUserV1).mockReset();
   mockSocket.active = true;
 });
 
@@ -317,6 +319,26 @@ describe('RealtimeProvider', () => {
       await Promise.resolve();
     });
     expect(mockSocket.connect).not.toHaveBeenCalled();
+  });
+
+  it('refreshes again on the next refusal, after the backoff, when a refresh got no answer', async () => {
+    noJitter();
+    jest
+      .mocked(usersControllerGetCurrentUserV1)
+      .mockRejectedValueOnce(new Error('Service unavailable'))
+      .mockResolvedValueOnce({} as never);
+    await renderProvider();
+    mockSocket.connect.mockClear();
+
+    await refused(CONNECTION_REFUSED_CODES.unauthenticated);
+    expect(mockSocket.connect).not.toHaveBeenCalled();
+    await wait(delay(0));
+    expect(mockSocket.connect).toHaveBeenCalledTimes(1);
+
+    // Still expired, so refused again: refreshed again, and connected at once.
+    await refused(CONNECTION_REFUSED_CODES.unauthenticated);
+    expect(usersControllerGetCurrentUserV1).toHaveBeenCalledTimes(2);
+    expect(mockSocket.connect).toHaveBeenCalledTimes(2);
   });
 
   it('reconnects later when the cookie refresh fails', async () => {

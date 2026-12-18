@@ -71,7 +71,7 @@ const AuthContext = createContext<Auth | null>(null);
  * Holds the person's session state for the app. At launch it asks
  * `GET /users/me` with whatever the cookie jar holds: a user is signed in, a
  * 401 is signed out, anything else is "unreachable" (with the error), never
- * a silent sign-out. A session that ends on its own (a refresh failed) while
+ * a silent sign-out. A session that ends on its own (a refresh refused) while
  * signed in returns to sign-in with "Your session ended"; at any time, it
  * deletes the phone's FCM token, so the last person's pushes stop arriving
  * though their row can't be removed. Signed out, for
