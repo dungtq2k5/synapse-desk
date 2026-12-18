@@ -359,6 +359,24 @@ export interface ConfirmAttachmentRequest {
   fileName: string;
 }
 
+/**
+ * A file uploaded through a presign (a ticket's opening or a message's), by
+ * the path the presign gave.
+ */
+export interface ConfirmAttachmentUploadRequest {
+  objectPath: string;
+}
+
+/**
+ * The confirmed file: the path to send with the write (it has left
+ * `pending/`), and what storage read back from the object itself.
+ */
+export interface ConfirmAttachmentUploadResponse {
+  objectPath: string;
+  sizeBytes: number;
+  contentType: string;
+}
+
 export interface DeleteAttachmentRequest {
   attachmentId: string;
 }
@@ -465,6 +483,19 @@ export interface MessageServiceClient {
 
   confirmAttachment(request: ConfirmAttachmentRequest, metadata?: Metadata): Observable<AttachmentResponse>;
 
+  /**
+   * Confirms an uploaded file as soon as its upload finishes, before any
+   * message or ticket exists to hold it: every storage check and the move out
+   * of `pending/` happen here, while the person is still writing, and the
+   * write that sends it only binds it. Asked again for the same upload (an
+   * answer lost), it answers the same file.
+   */
+
+  confirmAttachmentUpload(
+    request: ConfirmAttachmentUploadRequest,
+    metadata?: Metadata,
+  ): Observable<ConfirmAttachmentUploadResponse>;
+
   downloadAttachment(request: DownloadAttachmentRequest, metadata?: Metadata): Observable<DownloadAttachmentResponse>;
 
   /**
@@ -552,6 +583,22 @@ export interface MessageServiceController {
     metadata?: Metadata,
   ): Promise<AttachmentResponse> | Observable<AttachmentResponse> | AttachmentResponse;
 
+  /**
+   * Confirms an uploaded file as soon as its upload finishes, before any
+   * message or ticket exists to hold it: every storage check and the move out
+   * of `pending/` happen here, while the person is still writing, and the
+   * write that sends it only binds it. Asked again for the same upload (an
+   * answer lost), it answers the same file.
+   */
+
+  confirmAttachmentUpload(
+    request: ConfirmAttachmentUploadRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ConfirmAttachmentUploadResponse>
+    | Observable<ConfirmAttachmentUploadResponse>
+    | ConfirmAttachmentUploadResponse;
+
   downloadAttachment(
     request: DownloadAttachmentRequest,
     metadata?: Metadata,
@@ -595,6 +642,7 @@ export function MessageServiceControllerMethods() {
       "uploadAttachment",
       "ingestAttachment",
       "confirmAttachment",
+      "confirmAttachmentUpload",
       "downloadAttachment",
       "getAiAttachments",
       "deleteAttachment",

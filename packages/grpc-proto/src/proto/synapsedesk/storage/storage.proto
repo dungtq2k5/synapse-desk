@@ -64,6 +64,25 @@ message SweepPendingUploadsResponse {
   int32 deleted = 1;
 }
 
+message DeleteObjectsRequest { repeated string object_paths = 1; }
+
+enum DeleteObjectOutcome {
+  DELETE_OBJECT_OUTCOME_UNSPECIFIED = 0;
+  DELETE_OBJECT_OUTCOME_DELETED = 1;
+  // Not there to delete: gone all the same.
+  DELETE_OBJECT_OUTCOME_ALREADY_GONE = 2;
+  // The bucket refused or failed: still there, try again later.
+  DELETE_OBJECT_OUTCOME_FAILED = 3;
+}
+
+message DeletedObject {
+  string object_path = 1;
+  DeleteObjectOutcome outcome = 2;
+}
+
+// One per path asked, in the order asked.
+message DeleteObjectsResponse { repeated DeletedObject results = 1; }
+
 message ConfirmUploadRequest {
   string object_path = 1;
   // The purposes the caller binds this object as. Empty accepts any; a
@@ -145,7 +164,16 @@ service StorageService {
   // and an age inside the confirm window is refused.
   rpc SweepPendingUploads(SweepPendingUploadsRequest) returns (SweepPendingUploadsResponse);
 
-  // No DeleteObject RPC, deliberately. Deletion is NATS-only — the same
-  // "no write path exists in the contract" discipline audit_logs uses, so a
-  // contributor cannot add one without first noticing there is none.
+  // Deletes committed ticket attachments (a message's, or an opening's) by
+  // path, for the caller's tenant, and says per path whether each is gone.
+  // The one delete by path, and narrow on purpose: only the two attachment
+  // shapes, never `pending/`, an avatar, a document or an export.
+  //
+  // **Synchronous because its caller deletes the only record.** Every other
+  // delete is the `objectSuperseded` event, core NATS and at most once
+  // (ADR 0041): a lost one orphans an object, which costs storage, not
+  // correctness. ticket-service's sweep of files confirmed and never sent is
+  // different: its row is the only record the object exists, so it forgets
+  // the row only once this call says the object is gone.
+  rpc DeleteObjects(DeleteObjectsRequest) returns (DeleteObjectsResponse);
 }

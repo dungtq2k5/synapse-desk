@@ -140,6 +140,8 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
           -- create that reuses no id nothing, but one that does a ticket from
           -- another test's run.
           "ticket_create_claims",
+          -- Files confirmed at upload, not yet sent.
+          "confirmed_attachments",
           "ticket_daily_stats",
           "agent_daily_stats",
           -- The heartbeat. Not tenant data, but a row surviving into the next

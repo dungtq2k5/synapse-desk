@@ -87,6 +87,7 @@ import {
   AttachmentBinder,
   type ConfirmedAttachment,
 } from '../attachment-binder/attachment-binder';
+import { consumeConfirmed } from '../attachment-binder/attachment-binder';
 
 @Injectable()
 export class TicketsService {
@@ -353,6 +354,7 @@ export class TicketsService {
     const attachments = request.attachments ?? [];
     let confirmed: ConfirmedAttachment[] = [];
     let skippedAttachments: string[] = [];
+    let confirmedIds: string[] = [];
     if (attachments.length > 0) {
       const limits = await this.authReference.getAttachmentLimits(context);
       if (exceedsLimit(attachments.length, limits.maxPerMessage)) {
@@ -361,7 +363,7 @@ export class TicketsService {
           message: `A ticket can open with at most ${limits.maxPerMessage} attachments`,
         });
       }
-      ({ confirmed, skippedAttachments } =
+      ({ confirmed, skippedAttachments, confirmedIds } =
         await this.binder.confirmNewAttachments(attachments, context));
     }
     // Written WITH the ticket, so no instant has the ticket without its files.
@@ -372,7 +374,13 @@ export class TicketsService {
 
     let ticket: Ticket;
     try {
-      ticket = await this.insertTicket(data, request, claimKey, context);
+      ticket = await this.insertTicket(
+        data,
+        request,
+        claimKey,
+        confirmedIds,
+        context,
+      );
     } catch (error) {
       // Another create took the claim over and finished first: its ticket.
       if (error instanceof ClaimLostError && claimKey) {
@@ -410,9 +418,10 @@ export class TicketsService {
    * provider's retry a no-op, losing the mail on the one delivery that could
    * still have saved it. **So does the claim's ticket id**: a claim marked
    * done for a ticket that rolled back would hand every retry a ticket that
-   * doesn't exist.
+   * doesn't exist. **And the files confirmed at upload are consumed**, so
+   * each joins exactly one write.
    *
-   * Neither means no transaction: a single insert needs none.
+   * None of the three means no transaction: a single insert needs none.
    *
    * @throws ClaimLostError when another create took the claim over and
    *   finished first; the transaction has rolled back.
@@ -421,11 +430,12 @@ export class TicketsService {
     data: Prisma.TicketUncheckedCreateInput,
     request: CreateTicketRequest,
     claimKey: ClaimKey | null,
+    confirmedIds: readonly string[],
     context: CallerContext,
   ): Promise<Ticket> {
     const organizationId = requireTenant(context);
     const db = this.prisma.scoped(context);
-    if (!request.inboundMessageId && !claimKey) {
+    if (!request.inboundMessageId && !claimKey && confirmedIds.length === 0) {
       return db.ticket.create({ data });
     }
     const write = () =>
@@ -442,6 +452,7 @@ export class TicketsService {
         if (claimKey && !(await finishClaim(tx, claimKey, created.id))) {
           throw new ClaimLostError();
         }
+        await consumeConfirmed(tx, confirmedIds);
         return created;
       });
     return request.inboundMessageId ? withInboundDedup(write) : write();

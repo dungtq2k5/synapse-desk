@@ -957,3 +957,38 @@ model TicketCreateClaim {
   @@map("ticket_create_claims")
 }
 
+/// A file confirmed as soon as its upload finished, not yet sent with a
+/// message or a ticket's opening.
+///
+/// **Confirmed early so the write is fast:** every storage check and the move
+/// out of `pending/` ran at upload, so a write only binds the file. Binding
+/// deletes this row in the write's own transaction, so a file joins exactly one
+/// write. Kept here, not in storage-service's Redis, because a lost row there
+/// would leave its object outside `pending/` where nothing sweeps it.
+///
+/// Unsent past `CONFIRMED_ATTACHMENT_GRACE_MS`, the hourly sweep claims the
+/// row (`sweptAt`, after which no write can bind it), asks storage to delete
+/// the object, and deletes the row only once storage says the object is gone.
+/// A failed delete leaves the row claimed for the next run.
+model ConfirmedAttachment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  /// Who uploaded it: only they may send it.
+  actorId        String   @map("actor_id") @db.Uuid
+  /// The path the presign gave, so a confirm asked again finds this row.
+  uploadPath     String   @unique @map("upload_path")
+  /// Where the object is now, outside `pending/`: what the write sends.
+  objectPath     String   @unique @map("object_path")
+  /// Read back from the object, never what the client declared.
+  fileSizeBytes  BigInt   @map("file_size_bytes")
+  mimeType       String   @map("mime_type")
+  /// A document's text, extracted at confirm (`null` when not attempted).
+  extractedText  String?  @map("extracted_text")
+  confirmedAt    DateTime @default(now()) @map("confirmed_at") @db.Timestamptz
+  /// When the sweep claimed it for deletion; `null` while it can be sent.
+  sweptAt        DateTime? @map("swept_at") @db.Timestamptz
+
+  @@index([confirmedAt])
+  @@map("confirmed_attachments")
+}
+

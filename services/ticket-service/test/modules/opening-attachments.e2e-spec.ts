@@ -27,6 +27,10 @@ import { StorageReferenceService } from '../../src/modules/storage-client/storag
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
 import { PrismaService } from '../../src/modules/prisma/prisma.service';
 import { sweepClaims } from '../../src/modules/tickets/create-claims';
+import {
+  AttachmentBinder,
+  sweepConfirmed,
+} from '../../src/modules/attachment-binder/attachment-binder';
 
 /**
  * Files on a ticket's opening: uploaded before the ticket exists, bound by
@@ -789,6 +793,323 @@ describe('Files on the opening (e2e)', () => {
         select: { clientRequestId: true },
       });
       expect(left.map((row) => row.clientRequestId)).toEqual([recent]);
+    });
+  });
+
+  describe('a file confirmed at upload', () => {
+    let binder: AttachmentBinder;
+    beforeEach(() => {
+      binder = fx.moduleRef.get(AttachmentBinder);
+      // As storage-service does: only a `pending/` path confirms, once.
+      const consumed = new Set<string>();
+      confirmUpload.mockImplementation((objectPath: string) => {
+        if (!objectPath.includes('/pending/') || consumed.has(objectPath)) {
+          return Promise.reject(
+            new RpcException({
+              code: status.NOT_FOUND,
+              message: 'No pending upload for that object path',
+            }),
+          );
+        }
+        consumed.add(objectPath);
+        return Promise.resolve({
+          objectPath: objectPath.replace('/pending/', '/'),
+          sizeBytes: PNG.length,
+          contentType: 'image/png',
+        });
+      });
+    });
+    /** Uploads and confirms a file, as the client does when its PUT ends. */
+    const confirmedEarly = async (fileName: string) => {
+      const file = uploaded(fileName);
+      const answer = await binder.confirmUpload(file.objectPath, requester());
+      return { fileName, objectPath: answer.objectPath };
+    };
+    const held = () => fx.prisma.confirmedAttachment.count();
+
+    it('**is confirmed once, at upload**: checked, moved, and kept until a write sends it', async () => {
+      const file = uploaded('screen.png');
+
+      const answer = await binder.confirmUpload(file.objectPath, requester());
+
+      expect(confirmUpload).toHaveBeenCalledWith(
+        file.objectPath,
+        expect.anything(),
+      );
+      expect(answer).toEqual({
+        objectPath: file.objectPath.replace('/pending/', '/'),
+        sizeBytes: PNG.length,
+        contentType: 'image/png',
+      });
+      expect(await held()).toBe(1);
+    });
+
+    it('**a document’s text is read at upload**, and the write carries it', async () => {
+      const docx =
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      confirmUpload.mockResolvedValueOnce({
+        objectPath: `organizations/${tenant.organizationId}/ticket-openings/${tenant.userId}/notes.docx`,
+        sizeBytes: 4096,
+        contentType: docx,
+      });
+      const extract = jest
+        .spyOn(fx.moduleRef.get(AttachmentExtractorClient), 'extract')
+        .mockResolvedValue('# The steps I took');
+
+      const sent = await confirmedEarly('notes.docx');
+      expect(extract).toHaveBeenCalledTimes(1);
+      const { ticket } = await open([sent]);
+
+      expect(extract).toHaveBeenCalledTimes(1);
+      const row = await fx.prisma.messageAttachment.findFirstOrThrow({
+        where: { ticketId: ticket?.id },
+      });
+      expect(row.extractedText).toBe('# The steps I took');
+    });
+
+    it('**asked again for the same upload** (its answer lost), it answers the same file', async () => {
+      const file = uploaded('screen.png');
+      const first = await binder.confirmUpload(file.objectPath, requester());
+
+      const again = await binder.confirmUpload(file.objectPath, requester());
+
+      expect(again).toEqual(first);
+      expect(confirmUpload).toHaveBeenCalledTimes(1);
+      expect(await held()).toBe(1);
+    });
+
+    it('**a create binds it with no storage call**, and the kept row is gone', async () => {
+      const sent = [
+        await confirmedEarly('one.png'),
+        await confirmedEarly('two.png'),
+      ];
+      confirmUpload.mockClear();
+
+      const { ticket, skippedAttachments } = await open(sent);
+
+      expect(confirmUpload).not.toHaveBeenCalled();
+      expect(skippedAttachments).toEqual([]);
+      expect(ticket?.attachments.map((file) => file.fileUrl)).toEqual(
+        sent.map((file) => file.objectPath),
+      );
+      expect(await held()).toBe(0);
+    });
+
+    it('**a message binds it the same way**', async () => {
+      const { ticket } = await open([]);
+      const sent = await confirmedEarly('log.png');
+      confirmUpload.mockClear();
+
+      const { message } = await messages.createMessage(
+        {
+          ticketId: ticket!.id,
+          content: 'And here is the log',
+          isInternalNote: false,
+          invokeAi: false,
+          attachments: [sent],
+        },
+        requester(),
+      );
+
+      expect(confirmUpload).not.toHaveBeenCalled();
+      expect(message?.attachments.map((file) => file.fileUrl)).toEqual([
+        sent.objectPath,
+      ]);
+      expect(await held()).toBe(0);
+    });
+
+    it('**a file joins one write**: sent again, the second write skips it', async () => {
+      const sent = await confirmedEarly('one.png');
+      await open([sent]);
+
+      const { ticket, skippedAttachments } = await open([sent]);
+
+      expect(skippedAttachments).toEqual(['one.png']);
+      expect(ticket?.attachments).toEqual([]);
+    });
+
+    it('**two writes at once with one file: exactly one has it**', async () => {
+      const sent = await confirmedEarly('one.png');
+
+      const results = await Promise.allSettled([open([sent]), open([sent])]);
+
+      // The other write either read the row and lost the consume (refused,
+      // rolled back), or read after it was consumed (and skipped the file).
+      // Both are right; what can't happen is two writes holding it.
+      expect(
+        await fx.prisma.messageAttachment.count({
+          where: { fileUrl: sent.objectPath },
+        }),
+      ).toBe(1);
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          expect((result.reason as RpcException).getError()).toMatchObject({
+            code: status.FAILED_PRECONDITION,
+          });
+        }
+      }
+      expect(results.some((result) => result.status === 'fulfilled')).toBe(
+        true,
+      );
+      expect(await held()).toBe(0);
+    });
+
+    it('**both writes having read the file, the consume decides**: one has it, the other rolls back', async () => {
+      const sent = await confirmedEarly('one.png');
+      // Each write waits, after reading the confirmed row, until both have:
+      // the interleaving where only the consume's count can keep the file in
+      // one write.
+      const original = binder.confirmNewAttachments.bind(binder);
+      let arrived = 0;
+      let release!: () => void;
+      const both = new Promise<void>((resolve) => (release = resolve));
+      jest
+        .spyOn(binder, 'confirmNewAttachments')
+        .mockImplementation(async (...args) => {
+          const bound = await original(...args);
+          if ((arrived += 1) === 2) release();
+          await both;
+          return bound;
+        });
+
+      const results = await Promise.allSettled([open([sent]), open([sent])]);
+
+      expect(results.map((result) => result.status).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ]);
+      const refused = results.find((result) => result.status === 'rejected');
+      expect(
+        ((refused as PromiseRejectedResult).reason as RpcException).getError(),
+      ).toMatchObject({
+        code: status.FAILED_PRECONDITION,
+        message: 'A file was already sent with another message',
+      });
+      expect(await fx.prisma.ticket.count()).toBe(1);
+      expect(
+        await fx.prisma.messageAttachment.count({
+          where: { fileUrl: sent.objectPath },
+        }),
+      ).toBe(1);
+    });
+
+    it('**someone else’s confirmed file is not bound** for the caller', async () => {
+      const theirs = uploaded('theirs.png');
+      const someoneElse = memberContext({
+        id: tenant.agentId,
+        organizationId: tenant.organizationId,
+      });
+      const answer = await binder.confirmUpload(theirs.objectPath, someoneElse);
+
+      const { ticket, skippedAttachments } = await open([
+        { fileName: 'theirs.png', objectPath: answer.objectPath },
+      ]);
+
+      expect(skippedAttachments).toEqual(['theirs.png']);
+      expect(ticket?.attachments).toEqual([]);
+      expect(await held()).toBe(1);
+    });
+
+    describe('the sweep', () => {
+      const sweep = () =>
+        sweepConfirmed(
+          fx.moduleRef.get(PrismaService).unscoped('cross-tenant job'),
+          storage,
+          { error: () => undefined },
+        );
+      const age = (objectPath: string) =>
+        fx.prisma.confirmedAttachment.update({
+          where: { objectPath },
+          data: { confirmedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
+        });
+      /** Storage as it answers: every path asked is gone, unless `failing`. */
+      const deleteObjects = (failing: string[] = []) =>
+        jest
+          .spyOn(storage, 'deleteObjects')
+          .mockImplementation((paths: string[]) =>
+            Promise.resolve(new Set(paths.filter((p) => !failing.includes(p)))),
+          );
+
+      it('**deletes a day-old unsent file**, object then row, asking as its tenant, and leaves a recent one alone', async () => {
+        const remove = deleteObjects();
+        const old = await confirmedEarly('old.png');
+        const recent = await confirmedEarly('recent.png');
+        await age(old.objectPath);
+
+        await expect(sweep()).resolves.toEqual({ deleted: 1, waiting: 0 });
+
+        expect(remove).toHaveBeenCalledTimes(1);
+        expect(remove).toHaveBeenCalledWith(
+          [old.objectPath],
+          expect.objectContaining({
+            organizationId: tenant.organizationId,
+            isSystem: true,
+          }),
+        );
+        const left = await fx.prisma.confirmedAttachment.findMany();
+        expect(left.map((row) => [row.objectPath, row.sweptAt])).toEqual([
+          [recent.objectPath, null],
+        ]);
+      });
+
+      it('**a failed delete keeps its row**, claimed, and the next run retries it', async () => {
+        const old = await confirmedEarly('old.png');
+        await age(old.objectPath);
+        deleteObjects([old.objectPath]);
+
+        await expect(sweep()).resolves.toEqual({ deleted: 0, waiting: 1 });
+        const kept = await fx.prisma.confirmedAttachment.findUniqueOrThrow({
+          where: { objectPath: old.objectPath },
+        });
+        expect(kept.sweptAt).not.toBeNull();
+
+        const retry = deleteObjects();
+        await expect(sweep()).resolves.toEqual({ deleted: 1, waiting: 0 });
+        expect(retry).toHaveBeenCalledWith([old.objectPath], expect.anything());
+        expect(await held()).toBe(0);
+      });
+
+      it('**storage unreachable keeps every row** for the next run', async () => {
+        const old = await confirmedEarly('old.png');
+        await age(old.objectPath);
+        jest
+          .spyOn(storage, 'deleteObjects')
+          .mockRejectedValue(new Error('UNAVAILABLE'));
+
+        await expect(sweep()).resolves.toEqual({ deleted: 0, waiting: 1 });
+        expect(await held()).toBe(1);
+      });
+
+      it('**a claimed file is not bound**: the write skips it', async () => {
+        const old = await confirmedEarly('old.png');
+        await age(old.objectPath);
+        deleteObjects([old.objectPath]);
+        await sweep();
+
+        const { ticket, skippedAttachments } = await open([old]);
+
+        expect(skippedAttachments).toEqual(['old.png']);
+        expect(ticket?.attachments).toEqual([]);
+      });
+
+      it('**claimed after the write read it**, the write rolls back rather than bind a file being deleted', async () => {
+        const sent = await confirmedEarly('one.png');
+        const original = binder.confirmNewAttachments.bind(binder);
+        jest
+          .spyOn(binder, 'confirmNewAttachments')
+          .mockImplementation(async (...args) => {
+            const bound = await original(...args);
+            await fx.prisma.confirmedAttachment.update({
+              where: { objectPath: sent.objectPath },
+              data: { sweptAt: new Date() },
+            });
+            return bound;
+          });
+
+        await expectRpc(open([sent]), status.FAILED_PRECONDITION);
+        expect(await fx.prisma.ticket.count()).toBe(0);
+        expect(await held()).toBe(1);
+      });
     });
   });
 });

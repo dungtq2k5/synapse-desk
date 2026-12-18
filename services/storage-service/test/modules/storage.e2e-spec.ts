@@ -7,6 +7,7 @@ import { Metadata, status } from '@grpc/grpc-js';
 import { faker } from '@faker-js/faker';
 import {
   fromProtoTimestamp,
+  DeleteObjectOutcome,
   StoragePurpose as ProtoStoragePurpose,
   packRequestContext,
   unpackCallerContext,
@@ -1793,5 +1794,116 @@ describe('Ingesting an object from a URL (e2e)', () => {
         storage.sweepPendingUploads({ olderThanSeconds: ttl }),
       ).resolves.toEqual({ deleted: 0 });
     });
+  });
+
+  describe('deleteObjects (files confirmed and never sent)', () => {
+    const exists = async (objectPath: string) =>
+      (await fx.firebase.bucket.file(objectPath).exists())[0];
+    const put = (objectPath: string) =>
+      fx.firebase.bucket
+        .file(objectPath)
+        .save(Buffer.from('x'), { contentType: 'image/png', resumable: false });
+    const tenant = faker.string.uuid();
+    const own = `organizations/${tenant}`;
+    const system = () => systemContext(tenant);
+
+    it('**deletes committed ticket attachments and says so per path, in order**', async () => {
+      const message = `${own}/tickets/u1/attachments/m1/a.png`;
+      const opening = `${own}/ticket-openings/u1/b.png`;
+      await put(message);
+      await put(opening);
+
+      await expect(
+        storage.deleteObjects({ objectPaths: [message, opening] }, system()),
+      ).resolves.toEqual({
+        results: [
+          {
+            objectPath: message,
+            outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_DELETED,
+          },
+          {
+            objectPath: opening,
+            outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_DELETED,
+          },
+        ],
+      });
+      expect(await exists(message)).toBe(false);
+      expect(await exists(opening)).toBe(false);
+    });
+
+    it('**an object already gone is gone all the same**', async () => {
+      const missing = `${own}/tickets/u1/attachments/never.png`;
+
+      await expect(
+        storage.deleteObjects({ objectPaths: [missing] }, system()),
+      ).resolves.toEqual({
+        results: [
+          {
+            objectPath: missing,
+            outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_ALREADY_GONE,
+          },
+        ],
+      });
+    });
+
+    it('**a delete the bucket fails is FAILED**, and the object stays', async () => {
+      const kept = `${own}/tickets/u1/attachments/kept.png`;
+      await put(kept);
+      const real = fx.firebase.bucket.file.bind(fx.firebase.bucket);
+      const file = jest
+        .spyOn(fx.firebase.bucket, 'file')
+        .mockImplementation((name: string) => {
+          const handle = real(name);
+          if (name === kept) {
+            (handle as unknown as { delete: () => Promise<unknown> }).delete =
+              () =>
+                Promise.reject(Object.assign(new Error('boom'), { code: 503 }));
+          }
+          return handle;
+        });
+
+      try {
+        await expect(
+          storage.deleteObjects({ objectPaths: [kept] }, system()),
+        ).resolves.toEqual({
+          results: [
+            {
+              objectPath: kept,
+              outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_FAILED,
+            },
+          ],
+        });
+      } finally {
+        file.mockRestore();
+      }
+      expect(await exists(kept)).toBe(true);
+    });
+
+    it.each([
+      [
+        'another tenant’s attachment',
+        `organizations/${faker.string.uuid()}/tickets/u1/attachments/x.png`,
+      ],
+      [
+        'a pending upload',
+        `organizations/{tenant}/tickets/u1/attachments/pending/x.png`,
+      ],
+      ['an avatar', `organizations/{tenant}/avatars/u1/x.png`],
+    ])(
+      '**refuses %s, and deletes nothing in the request**',
+      async (_, path) => {
+        const refused = path.replace('{tenant}', tenant);
+        const ownFile = `${own}/tickets/u1/attachments/mine.png`;
+        await put(ownFile);
+        await put(refused);
+
+        await expectRpc(
+          storage.deleteObjects({ objectPaths: [ownFile, refused] }, system()),
+          status.PERMISSION_DENIED,
+        );
+        expect(await exists(ownFile)).toBe(true);
+        expect(await exists(refused)).toBe(true);
+      },
+    );
   });
 });

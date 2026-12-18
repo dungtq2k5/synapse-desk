@@ -291,6 +291,58 @@ describe('Tickets at the HTTP boundary (e2e)', () => {
     });
   });
 
+  describe('POST /tickets/attachments/confirm', () => {
+    const pending = 'organizations/o/ticket-openings/u/pending/abc.png';
+
+    it('**confirms a finished upload before any write**, and answers 200 with the path to send', async () => {
+      fx.stubs.message.confirmAttachmentUpload.mockReturnValue(
+        of({
+          objectPath: 'organizations/o/ticket-openings/u/abc.png',
+          sizeBytes: 2048,
+          contentType: 'image/png',
+        }),
+      );
+
+      // No permission: Ask's question box confirms here too.
+      const res = await authenticatedAgent(fx.app, { permissionCodes: [] })
+        .post(`${API}/tickets/attachments/confirm`)
+        .send({ objectPath: pending });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({
+        objectPath: 'organizations/o/ticket-openings/u/abc.png',
+        sizeBytes: 2048,
+        contentType: 'image/png',
+      });
+      const [request] = fx.stubs.message.confirmAttachmentUpload.mock.calls[0];
+      expect(request).toEqual({ objectPath: pending });
+    });
+
+    it('refuses an empty path before asking anyone', async () => {
+      const res = await authenticatedAgent(fx.app)
+        .post(`${API}/tickets/attachments/confirm`)
+        .send({ objectPath: '  ' });
+
+      expect(res.status).toBe(400);
+      expect(fx.stubs.message.confirmAttachmentUpload).not.toHaveBeenCalled();
+    });
+
+    it('an upload that isn’t the caller’s, or is gone, is a 404', async () => {
+      fx.stubs.message.confirmAttachmentUpload.mockReturnValue(
+        throwError(() => ({
+          code: GrpcStatus.NOT_FOUND,
+          details: 'No pending upload for that object path',
+        })),
+      );
+
+      const res = await authenticatedAgent(fx.app)
+        .post(`${API}/tickets/attachments/confirm`)
+        .send({ objectPath: pending });
+
+      expect(res.status).toBe(404);
+    });
+  });
+
   describe('POST /tickets', () => {
     it('requires ticket.create', async () => {
       const res = await authenticatedAgent(fx.app, { permissionCodes: [] })

@@ -19,6 +19,7 @@ export const TENANT_RULES = {
   Ticket: { kind: 'tenant' },
   InboundEmail: { kind: 'tenant' },
   TicketCreateClaim: { kind: 'tenant' },
+  ConfirmedAttachment: { kind: 'tenant' },
   TicketStatusChange: { kind: 'tenant' },
   TicketReadState: { kind: 'tenant' },
   AiResponseFeedback: { kind: 'tenant' },

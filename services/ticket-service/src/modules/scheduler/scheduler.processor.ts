@@ -14,6 +14,7 @@ import { OutageRetries } from './outage-retries';
 import { StorageReferenceService } from '../storage-client/storage-reference.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { sweepClaims } from '../tickets/create-claims';
+import { sweepConfirmed } from '../attachment-binder/attachment-binder';
 
 /**
  * The caller `TicketRollupJob` never had
@@ -99,6 +100,16 @@ export class SchedulerProcessor extends WorkerHost {
         this.prisma.unscoped('cross-tenant job'),
       );
       return `${deleted} question claim(s) deleted`;
+    });
+    // Files confirmed at upload and never sent within a day: each object
+    // deleted, then its row; a failed delete waits for the next run.
+    await this.step('confirmed-attachments-sweep', async () => {
+      const { deleted, waiting } = await sweepConfirmed(
+        this.prisma.unscoped('cross-tenant job'),
+        this.storage,
+        this.logger,
+      );
+      return `${deleted} unsent file(s) deleted, ${waiting} awaiting a retry`;
     });
   }
 

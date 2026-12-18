@@ -14,6 +14,8 @@ import {
   PresignUploadResponse,
   SweepPendingUploadsRequest,
   SweepPendingUploadsResponse,
+  DeleteObjectsRequest,
+  DeleteObjectsResponse,
   StorageServiceController,
   StorageServiceControllerMethods,
   unpackCallerContext,
@@ -21,10 +23,11 @@ import {
 import { StorageService } from './storage.service';
 
 /**
- * No delete by path — that is NATS-only, and the absence is expressed in the
- * proto so a contributor cannot add one here without first noticing the
- * contract has none to extend. The one deleting method, `sweepPendingUploads`,
- * takes an age and removes only abandoned `pending/` uploads.
+ * Two deleting methods, both narrow: `sweepPendingUploads` takes an age and
+ * removes only abandoned `pending/` uploads, and `deleteObjects` removes only
+ * committed ticket attachments, in the caller's tenant, saying per path
+ * whether each is gone. Every other delete is the NATS `objectSuperseded`
+ * event.
  */
 @Controller()
 @StorageServiceControllerMethods()
@@ -67,6 +70,13 @@ export class StorageGrpcController implements StorageServiceController {
     request: SweepPendingUploadsRequest,
   ): Promise<SweepPendingUploadsResponse> {
     return this.storage.sweepPendingUploads(request);
+  }
+
+  deleteObjects(
+    request: DeleteObjectsRequest,
+    metadata?: Metadata,
+  ): Promise<DeleteObjectsResponse> {
+    return this.storage.deleteObjects(request, unpackCallerContext(metadata));
   }
 
   /**

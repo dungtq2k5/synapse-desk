@@ -646,3 +646,9 @@ export const CREATE_CLAIM_STALE_MS = 120_000;
 
 /** How long a claim is kept, so a late retry still finds its ticket. */
 export const CREATE_CLAIM_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long a file confirmed at upload waits to be sent before the hourly sweep
+ * deletes it: someone composing slowly, or a draft left overnight.
+ */
+export const CONFIRMED_ATTACHMENT_GRACE_MS = 24 * 60 * 60 * 1000;

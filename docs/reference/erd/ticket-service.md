@@ -228,6 +228,20 @@ erDiagram
     DateTime claimed_at
     }
 
+
+  "confirmed_attachments" {
+    String id "🗝️"
+    String organization_id
+    String actor_id
+    String upload_path
+    String object_path
+    BigInt file_size_bytes
+    String mime_type
+    String extracted_text "❓"
+    DateTime confirmed_at
+    DateTime swept_at "❓"
+    }
+
     "inbound_emails" }o--|o tickets : "ticket"
     "ticket_status_changes" }o--|| tickets : "ticket"
     "ticket_read_states" }o--|| tickets : "ticket"

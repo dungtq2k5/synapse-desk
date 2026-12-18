@@ -122,6 +122,9 @@ const RAW_SQL: Record<Service, readonly string[]> = {
     // A stale question claim taken over on the database's clock (`now()`),
     // the one `claimed_at` was written with, which Prisma has no call for.
     'tickets/create-claims.ts',
+    // The unsent-files sweep: one DELETE … RETURNING, so an object is deleted
+    // only with its own row, on the database's clock.
+    'attachment-binder/attachment-binder.ts',
     'analytics/analytics.service.ts',
     'analytics/ticket-rollup.job.ts',
   ],
