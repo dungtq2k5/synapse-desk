@@ -32,6 +32,9 @@ export enum AuditAction {
   USER_LOGOUT_ALL = 'USER_LOGOUT_ALL',
   PASSWORD_CHANGED = 'PASSWORD_CHANGED',
   USER_SESSIONS_REVOKED = 'USER_SESSIONS_REVOKED',
+  // A rotated refresh token presented again past its re-answer window, or
+  // after its successor was used: the family revoked.
+  REFRESH_TOKEN_REPLAYED = 'REFRESH_TOKEN_REPLAYED',
 
   // Departments
   DEPARTMENT_CREATED = 'DEPARTMENT_CREATED',

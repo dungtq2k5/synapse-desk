@@ -1,5 +1,10 @@
+import { refuseRealProviders } from '@synapsedesk/testing/real-providers';
 import { Test, TestingModule } from '@nestjs/testing';
 import { obliterateQueues } from '@synapsedesk/testing/queues';
+import {
+  startFakeResend,
+  type FakeResend,
+} from '@synapsedesk/testing/fake-resend';
 import { ClientProxy } from '@nestjs/microservices';
 import { of } from 'rxjs';
 import { SCHEDULER_QUEUE } from '@synapsedesk/contracts';
@@ -13,6 +18,8 @@ export type E2eFixture = {
   prisma: PrismaService;
   /** Every subject this service published during the test. */
   emitted: Array<{ pattern: string; payload: unknown }>;
+  /** Where the Resend SDK sends: a send no suite stubbed lands here, never at Resend. */
+  resend: FakeResend;
   /** Empty the feed. Call in `beforeEach`. */
   reset: () => Promise<void>;
   close: () => Promise<void>;
@@ -22,7 +29,9 @@ export type E2eFixture = {
  * Boots the real notification-service wiring against the TEST database.
  *
  * The collaborators that reach outside the process — auth-service over gRPC and
- * the email provider — are spied on by the suites rather than stubbed here, because what each
+ * the email provider — are spied on by the suites rather than stubbed here, and
+ * the email provider's SDK points at a fake Resend, so a send no suite stubbed
+ * never leaves the machine. Spied on rather than stubbed here because what each
  * test wants to control differs: one varies the audience, another asserts on
  * the captured mail.
  *
@@ -47,6 +56,19 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
       return of(undefined);
     },
   } as unknown as ClientProxy;
+
+  // Before the module compiles: the Resend SDK reads `RESEND_BASE_URL` in its
+  // constructor, and `EmailService` builds its client with the container.
+  const resend = await startFakeResend();
+  process.env.RESEND_BASE_URL = resend.url;
+  // After the fake: a developer's .env.test.local or shell can carry a real
+  // credential, and the run refuses to start, naming it.
+  try {
+    refuseRealProviders();
+  } catch (error) {
+    await resend.close();
+    throw error;
+  }
 
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
@@ -108,11 +130,13 @@ export async function bootstrapE2eTest(): Promise<E2eFixture> {
     const close = async (): Promise<void> => {
       await reset();
       await moduleRef.close();
+      await resend.close();
     };
 
-    return { moduleRef, prisma, emitted, reset, close };
+    return { moduleRef, prisma, emitted, resend, reset, close };
   } catch (error) {
     await moduleRef.close();
+    await resend.close();
     throw error;
   }
 }

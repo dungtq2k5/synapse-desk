@@ -120,3 +120,23 @@ export const MAX_PASSWORD_ACCOUNTS_PER_ADDRESS = 5;
  * shouldn't remember anyone.
  */
 export const MAX_REMEMBERED_ACCOUNTS_PER_BROWSER = 5;
+
+/**
+ * How long after a refresh token is rotated a second presentation of it is
+ * answered with the same successor, while that successor is unused: the
+ * retry of a refresh whose answer was lost, or a second tab racing the
+ * first. Past it, or once the successor is used, the token is a replay.
+ */
+export const REFRESH_REANSWER_WINDOW_MS = 10_000;
+
+/** The gateway's deadline for a refresh call to auth-service. */
+export const REFRESH_DEADLINE_MS = 5_000;
+
+/** How long a client waits before retrying a refresh that got no answer. */
+export const REFRESH_RETRY_DELAY_MS = 1_000;
+
+/**
+ * What auth-service says when a refresh token is a replay; the gateway counts
+ * a refusal with this message apart from any other, so it is written once.
+ */
+export const REFRESH_REPLAYED_MESSAGE = 'Refresh token has already been used';

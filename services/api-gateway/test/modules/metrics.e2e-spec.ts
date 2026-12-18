@@ -1,14 +1,18 @@
 import request from 'supertest';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { faker } from '@faker-js/faker';
 import { SCHEDULED_JOBS } from '@synapsedesk/contracts';
+import { status } from '@grpc/grpc-js';
+import { REFRESH_REPLAYED_MESSAGE } from '@synapsedesk/contracts';
 import {
   API,
   E2eFixture,
+  REFRESH_COOKIE,
+  anonymousAgent,
   authenticatedAgent,
   bootstrapE2eTest,
 } from '../utils';
-import { timestamp } from '../fixtures/wire';
+import { grpcError, timestamp, wireUser } from '../fixtures/wire';
 import {
   assertLabelsAreBounded,
   FORBIDDEN_LABELS,
@@ -187,6 +191,73 @@ describe('Metrics', () => {
 
     expect((await count()) - before).toBe(1);
   });
+
+  it.each([
+    [
+      'rotated',
+      () =>
+        of({
+          accessToken: 'a',
+          refreshToken: 'r',
+          user: wireUser(),
+          reanswered: false,
+        }),
+      200,
+    ],
+    [
+      'reanswered',
+      () =>
+        of({
+          accessToken: 'a',
+          refreshToken: 'r',
+          user: wireUser(),
+          reanswered: true,
+        }),
+      200,
+    ],
+    [
+      'replayed',
+      () =>
+        throwError(() =>
+          grpcError(status.UNAUTHENTICATED, REFRESH_REPLAYED_MESSAGE),
+        ),
+      401,
+    ],
+    [
+      'refused',
+      () =>
+        throwError(() =>
+          grpcError(status.UNAUTHENTICATED, 'Session has expired'),
+        ),
+      401,
+    ],
+    [
+      'failed',
+      () => throwError(() => grpcError(status.UNAVAILABLE, 'auth is down')),
+      503,
+    ],
+  ])(
+    '3d. **a refresh is counted by outcome: %s**',
+    async (outcome, answer, code) => {
+      const series = `auth_refresh_total{outcome="${outcome}"}`;
+      const count = async () =>
+        Number(
+          (await scrape()).body
+            .split('\n')
+            .find((line) => line.startsWith(`${series} `))
+            ?.split(' ')[1] ?? 0,
+        );
+      const before = await count();
+      fx.stubs.auth.refreshToken.mockReturnValueOnce(answer());
+
+      await anonymousAgent(fx.app)
+        .post(`${API}/auth/refresh`)
+        .set('Cookie', `${REFRESH_COOKIE}=some-refresh-token`)
+        .expect(code);
+
+      expect((await count()) - before).toBe(1);
+    },
+  );
 
   it('3c. **the generated documentation is not counted**', async () => {
     const series = async () =>

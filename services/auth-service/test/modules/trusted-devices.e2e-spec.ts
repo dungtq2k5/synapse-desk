@@ -129,7 +129,15 @@ describe('Trusted devices (e2e)', () => {
     const secret = await enroll(user.id);
     const signedIn = await rememberedSignIn(user.email, secret);
     const spent = signedIn.refreshToken;
-    await auth.refreshToken({ refreshToken: spent }, requestOrigin());
+    const next = await auth.refreshToken(
+      { refreshToken: spent },
+      requestOrigin(),
+    );
+    // The successor used: the spent token's re-answer is over, so it replays.
+    await auth.refreshToken(
+      { refreshToken: next.refreshToken },
+      requestOrigin(),
+    );
 
     await expectRpc(
       auth.refreshToken({ refreshToken: spent }, requestOrigin()),

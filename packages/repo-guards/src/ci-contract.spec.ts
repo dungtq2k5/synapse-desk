@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
 import ts from 'typescript';
+import { load } from 'js-yaml';
 import { envDocumentedKeys, parseEnvFile } from '@synapsedesk/testing/env-file';
 import {
   readListed,
@@ -28,7 +29,17 @@ describe('the CI contract', () => {
   const read = (repoRelative: string): string =>
     readFileSync(join(REPO_ROOT, repoRelative), 'utf8');
 
-  const workflows = (): RepoFile[] => readRepoFiles('.github/workflows/*.yml');
+  /**
+   * The workflows, and the local composite actions they call
+   * (`.github/actions/<name>/action.yml`): a step moved into an action is
+   * still a step every scan here must read.
+   */
+  const workflows = (): RepoFile[] =>
+    readRepoFiles('.github/workflows/*.yml', '.github/actions/').filter(
+      ({ path }) =>
+        path.startsWith('.github/workflows/') ||
+        /^\.github\/actions\/[^/]+\/action\.yml$/.test(path),
+    );
 
   // --------------------------------------------------- scripts the jobs name
 
@@ -633,6 +644,99 @@ describe('the CI contract', () => {
       expect(workflows().map(({ path }) => path)).toContain(
         '.github/workflows/ci.yml',
       );
+    });
+  });
+
+  // ------------------------------------------- the python job's live run
+
+  describe('the skip check sees the run the tests saw', () => {
+    type Step = { name?: string; run?: string; env?: Record<string, string> };
+    type Job = { env?: Record<string, string>; steps: Step[] };
+
+    const pythonJob = (): Job =>
+      (load(read('.github/workflows/ci.yml')) as { jobs: Record<string, Job> })
+        .jobs.python;
+
+    it('the live flag is the job’s, and the tests and the check hold the same key', () => {
+      const job = pythonJob();
+      const stepOf = (script: string) =>
+        job.steps.find((step) => step.run?.includes(script));
+      const tests = stepOf('npm run test:py');
+      const check = stepOf('check-pytest-skips.mjs');
+
+      // A step-level flag on the tests alone made the check judge an offline
+      // run, and wave the live test's skip through.
+      expect(job.env?.RAG_LIVE_TESTS).toBe('1');
+      expect(
+        job.steps.filter((step) => step.env && 'RAG_LIVE_TESTS' in step.env),
+      ).toEqual([]);
+      expect(tests?.env?.GEMINI_API_KEY).toBeDefined();
+      expect(check?.env?.GEMINI_API_KEY).toBe(tests?.env?.GEMINI_API_KEY);
+    });
+  });
+
+  // --------------------------------------------- the reranker's model cache
+
+  describe('every job that runs setup:py restores the reranker model first', () => {
+    type Step = {
+      uses?: string;
+      run?: string;
+      with?: { path?: string; key?: string };
+    };
+
+    /**
+     * A job's steps with each local composite action (`uses: ./…`) replaced by
+     * the action's own steps; a path with no `action.yml` is reported.
+     */
+    const expanded = (steps: Step[], missing: string[]): Step[] =>
+      steps.flatMap((step) => {
+        if (!step.uses?.startsWith('./')) return [step];
+        const file = `${step.uses.slice(2).replace(/\/$/, '')}/action.yml`;
+        if (!existsSync(join(REPO_ROOT, file))) {
+          missing.push(step.uses);
+          return [];
+        }
+        const action = load(read(file)) as { runs?: { steps?: Step[] } };
+        return action.runs?.steps ?? [];
+      });
+
+    it('a cache of services/rag-service/.models, keyed by the pin, comes before setup:py, inline or in a local action', () => {
+      const found: string[] = [];
+      const missing: string[] = [];
+      let jobs = 0;
+
+      for (const file of readRepoFiles('.github/workflows/*.yml').map(
+        ({ path }) => path,
+      )) {
+        const workflow = load(read(file)) as {
+          jobs: Record<string, { steps?: Step[] }>;
+        };
+        for (const [name, job] of Object.entries(workflow.jobs)) {
+          const steps = expanded(job.steps ?? [], missing);
+          const setup = steps.findIndex((step) =>
+            step.run?.includes('npm run setup:py'),
+          );
+          if (setup < 0) continue;
+          jobs++;
+          const cached = steps
+            .slice(0, setup)
+            .some(
+              (step) =>
+                step.uses?.startsWith('actions/cache@') &&
+                step.with?.path === 'services/rag-service/.models' &&
+                step.with.key?.includes(
+                  'services/rag-service/rag_service/retrieval/rerank_model.py',
+                ),
+            );
+          if (!cached) found.push(`${file}: ${name}`);
+        }
+      }
+
+      expect(missing).toEqual([]);
+      expect(found).toEqual([]);
+      // python, e2e-web and web-vitals (ci.yml), mutation-rag-service and
+      // proto's regeneration check.
+      expect(jobs).toBeGreaterThanOrEqual(5);
     });
   });
 });

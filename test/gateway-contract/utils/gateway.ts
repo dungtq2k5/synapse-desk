@@ -184,7 +184,10 @@ export const GATEWAY_ENV = parseEnv(
   readFileSync(join(REPO_ROOT, 'test/gateway-contract/gateway.env'), 'utf8'),
 ) as Record<string, string>;
 
-function environmentFor(overrides: Record<string, string>): NodeJS.ProcessEnv {
+/** The environment a launched gateway gets: the run's, `gateway.env`, then `overrides`. */
+export function environmentFor(
+  overrides: Record<string, string>,
+): NodeJS.ProcessEnv {
   return { ...process.env, ...GATEWAY_ENV, ...overrides };
 }
 

@@ -83,7 +83,9 @@ def _borrow_api_key_from_dev_env() -> None:
 
 
 if offline_guard.live_tests_enabled():
+    # A live run reaches the live model's host and nothing else past loopback.
     _borrow_api_key_from_dev_env()
+    offline_guard.install(offline_guard.LIVE_HOSTS)
 else:
     # No live model unless asked for: the live tests skip, and the guard fails
     # any test that reaches past loopback. The key is emptied rather than unset

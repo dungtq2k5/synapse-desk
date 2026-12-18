@@ -8,6 +8,7 @@ import { startStack } from '../../system/utils/stack';
 import { startBrowserServer, stopBrowserServer } from './browser-server';
 import { writeWebCoverage } from './coverage-report';
 import { useAuthEmulator } from './firebase';
+import { livePlansCreatedSince } from './plans';
 import { startIngress, WEB_PORT } from './ingress';
 
 /** Where `next build` puts the server the image runs (`output: 'standalone'`). */
@@ -109,12 +110,24 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   }
   const ingress = await startIngress();
   await startBrowserServer();
+  // After setup, whose seeders may write the catalog itself on a fresh
+  // database: only what the rows create counts against them.
+  const startedAt = new Date();
 
   return async () => {
     stopBrowserServer();
     ingress.closeAllConnections();
     await new Promise((resolve) => ingress.close(resolve));
     await systemTeardown();
+    // A plan a row made and left live joins the catalog every later run, and
+    // `seed:demo`, reads; each row retires its own (platform.e2e-spec.ts).
+    const leftover = await livePlansCreatedSince(startedAt);
+    if (leftover.length > 0) {
+      throw new Error(
+        `This run left ${leftover.length} plan(s) live: ${leftover.join(', ')}. ` +
+          'The row that made each must retire it after itself.',
+      );
+    }
     if (COVERAGE_DIR) {
       // After the renderer has exited: its coverage is written on exit.
       const files = await writeWebCoverage(COVERAGE_DIR);

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { REFRESH_REANSWER_WINDOW_MS } from '@synapsedesk/contracts';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -48,7 +49,7 @@ export class ExpiredRecordsPruner {
   async prune(): Promise<number> {
     const now = new Date();
 
-    const [sessions, devices, otps, resetTokens] = await Promise.all([
+    const [sessions, devices, otps, resetTokens, seals] = await Promise.all([
       this.prisma.unscoped('cross-tenant job').deviceSession.deleteMany({
         where: { expiresAt: { lt: now } },
       }),
@@ -61,15 +62,25 @@ export class ExpiredRecordsPruner {
       this.prisma.unscoped('cross-tenant job').passwordResetToken.deleteMany({
         where: { expiresAt: { lt: now } },
       }),
+      // A sealed successor past its re-answer window can never be used again;
+      // a rotated row otherwise keeps it until the row itself expires. On the
+      // database's clock, the one `rotated_at` was written with.
+      this.prisma.unscoped('cross-tenant job').$executeRaw`
+        UPDATE device_sessions
+           SET successor_sealed = NULL
+         WHERE successor_sealed IS NOT NULL
+           AND rotated_at <
+               now() - ${REFRESH_REANSWER_WINDOW_MS} * interval '1 millisecond'`,
     ]);
 
     const total =
-      sessions.count + devices.count + otps.count + resetTokens.count;
+      sessions.count + devices.count + otps.count + resetTokens.count + seals;
 
     if (total > 0) {
       this.logger.log(
         `Pruned ${sessions.count} session(s), ${devices.count} trusted device(s), ` +
-          `${otps.count} OTP(s), ${resetTokens.count} reset token(s)`,
+          `${otps.count} OTP(s), ${resetTokens.count} reset token(s), ` +
+          `${seals} sealed successor(s)`,
       );
     }
 

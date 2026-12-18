@@ -59,6 +59,19 @@ const EXPECTED = [
       "the Gemini key's daily quota is used up — the acceptance test did not run (retry after the quota resets)",
   },
   {
+    // The one row a live run skips: it asserts the offline run's empty key, and
+    // a live run carries a real one. Tied to its row, so the same reason on any
+    // other test is still unaccounted for.
+    name: 'test_the_live_model_key_is_empty',
+    match: /a live run carries the key/i,
+    legitimateWhen: () => process.env.RAG_LIVE_TESTS === '1',
+    absent: 'an offline run',
+    // What the allowed line says, where "<absent> absent" wouldn't read.
+    allowed: 'a live run carries the key',
+    problem:
+      'the empty-key row skipped on an offline run (RAG_LIVE_TESTS is not 1), where it must run',
+  },
+  {
     // A 503 or a per-minute limit that outlasted three tries: an outage at
     // Google, not a broken feature.
     match: /provider stayed busy/i,
@@ -134,7 +147,10 @@ console.log(`${cases} test cases, ${skipped.length} skipped`);
 const problems = [];
 
 for (const { name, message } of skipped) {
-  const expected = EXPECTED.find((entry) => entry.match.test(message));
+  const expected = EXPECTED.find(
+    (entry) =>
+      entry.match.test(message) && (!entry.name || entry.name === name),
+  );
 
   if (!expected) {
     problems.push(`${name}: unrecognized skip — "${message}"`);
@@ -150,7 +166,9 @@ for (const { name, message } of skipped) {
 
   // Visible, deliberately: the skip is acceptable and must still be READ, or
   // "we did not run the acceptance test" quietly becomes "green".
-  console.log(`  allowed skip (${expected.absent} absent): ${name}`);
+  console.log(
+    `  allowed skip (${expected.allowed ?? `${expected.absent} absent`}): ${name}`,
+  );
 }
 
 if (problems.length) {

@@ -94,6 +94,7 @@ Append-only. A decision is never edited; superseding one means writing a new one
 | [0051](./decisions/0051-a-documents-new-version-is-staged-then-swapped.md) | A document's new version is built staged and swapped in; until then the live one answers |
 | [0052](./decisions/0052-a-conflict-flag-never-names-a-document-its-readers-cannot-open.md) | A conflict flag never names a document its readers can't open |
 | [0053](./decisions/0053-every-query-on-tenant-data-goes-through-a-tenant-scoped-client.md) | Every query on tenant data goes through a tenant-scoped client |
+| [0054](./decisions/0054-a-rotated-refresh-token-presented-again-within-ten-seconds-gets-the-same-successor.md) | A rotated refresh token presented again within ten seconds gets the same successor |
 
 ## `reference/` — what is true today
 

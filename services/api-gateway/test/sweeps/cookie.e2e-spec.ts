@@ -144,6 +144,7 @@ describe('cookie sweep (e2e)', () => {
             accessToken: 'access-token-fixture',
             refreshToken: 'refresh-token-fixture',
             user: wireUser(),
+            reanswered: false,
           }),
         );
         return anonymousAgent(f.app)

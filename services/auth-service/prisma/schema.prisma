@@ -533,6 +533,14 @@ model DeviceSession {
   // theft would go unnoticed. Pruned by a scheduled job once expiresAt passes.
   rotatedAt DateTime? @map("rotated_at") @db.Timestamptz
 
+  /// The successor this row was rotated into, and its refresh token sealed
+  /// under a key derived from THIS row's token (AES-256-GCM: nonce, tag,
+  /// ciphertext), so a second presentation within the re-answer window gets
+  /// the same successor. Cleared once that successor is used, or the window
+  /// has passed (the expired-records sweep).
+  successorId     String? @map("successor_id") @db.Uuid
+  successorSealed Bytes?  @map("successor_sealed")
+
   // The remembered device this session was signed in from (or remembered on),
   // carried across rotations: removing the session from the sessions list, or
   // forgetting its device, ends that device's trust. Never the trust itself.

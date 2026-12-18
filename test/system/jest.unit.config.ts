@@ -32,6 +32,7 @@ const config: Config = {
       '<rootDir>/../../packages/contracts/src/index.ts',
     '^@synapsedesk/grpc-proto$':
       '<rootDir>/../../packages/grpc-proto/src/index.ts',
+    '^@synapsedesk/testing/(.*)$': '<rootDir>/../../packages/testing/src/$1',
   },
   testTimeout: 30_000,
 };

@@ -5,15 +5,18 @@ import { RpcException } from '@nestjs/microservices';
 import { expectRpc, rpcCode } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import {
+  AuditAction,
   MAX_PASSWORD_ACCOUNTS_PER_ADDRESS,
   EmailTemplateName,
   OrgStatus,
+  REFRESH_REANSWER_WINDOW_MS,
   SystemRoleName,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically, readErrorDetails } from '@synapsedesk/core';
 import {
   E2eFixture,
   bootstrapE2eTest,
+  holdStorage,
   memberContext,
   requestOrigin,
 } from '../utils';
@@ -31,6 +34,7 @@ import {
 import { AuthService } from '../../src/modules/auth/auth.service';
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service';
 import { SessionsService } from '../../src/modules/sessions/sessions.service';
+import { ExpiredRecordsPruner } from '../../src/modules/sessions/expired-records.job';
 import { UsersService } from '../../src/modules/users/users.service';
 import { ACCOUNT_CAP_MESSAGE, hashToken } from '../../src/common/utils';
 import { fromProtoOrgStatus, GRPC_DEADLINE_MS } from '@synapsedesk/grpc-proto';
@@ -630,6 +634,36 @@ describe('Auth core (e2e)', () => {
       );
     });
 
+    it('**a sign-in creates its session only after storage answered**', async () => {
+      // Every way a session is issued (sign-in, two-step, invitations) asks
+      // storage for the avatar's URL first, so no session row exists while an
+      // answer could still outlive the gateway's deadline.
+      const { user } = await seedTenantWithUser(fx.prisma);
+      await fx.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          avatarUrl: `organizations/${user.organizationId}/avatars/a.png`,
+        },
+      });
+      const held = holdStorage(fx);
+
+      const pending = auth.login(
+        { email: user.email, password: TEST_PASSWORD },
+        requestOrigin(),
+      );
+      await held.reached();
+
+      expect(
+        await fx.prisma.deviceSession.count({ where: { userId: user.id } }),
+      ).toBe(0);
+
+      held.release();
+      expect((await pending).refreshToken).toBeTruthy();
+      expect(
+        await fx.prisma.deviceSession.count({ where: { userId: user.id } }),
+      ).toBe(1);
+    });
+
     it('11. tenant selection is resolved BEFORE 2FA is evaluated', async () => {
       // 2FA policy is a per-tenant setting, so it is unanswerable until the
       // tenant is known. If the order flipped, a user would be challenged by
@@ -854,8 +888,9 @@ describe('Auth core (e2e)', () => {
 
     it('15. REPLAY of a spent token revokes the entire family', async () => {
       // The single most important test in this module. Presenting an
-      // already-rotated token means either the attacker or the victim is
-      // replaying — the family is compromised either way, so all of it dies.
+      // already-rotated token, once its successor is in use, means either the
+      // attacker or the victim is replaying — the family is compromised either
+      // way, so all of it dies.
       const { user } = await seedTenantWithUser(fx.prisma);
       const { session, refreshToken } = await createDeviceSession(
         fx.prisma,
@@ -864,6 +899,11 @@ describe('Auth core (e2e)', () => {
 
       const rotated = await auth.refreshToken(
         { refreshToken },
+        requestOrigin(),
+      );
+      // The successor is used: the first token's re-answer is over.
+      const next = await auth.refreshToken(
+        { refreshToken: rotated.refreshToken },
         requestOrigin(),
       );
 
@@ -880,12 +920,235 @@ describe('Auth core (e2e)', () => {
         }),
       ).toBe(0);
       await expectRpc(
-        auth.refreshToken(
-          { refreshToken: rotated.refreshToken },
-          requestOrigin(),
-        ),
+        auth.refreshToken({ refreshToken: next.refreshToken }, requestOrigin()),
         status.UNAUTHENTICATED,
       );
+    });
+
+    it('**the same token presented five times at once rotates once, and all five get the same successor**', async () => {
+      // Two tabs (or a retried refresh) presenting one token together: one
+      // wins the spend, and the others, within the re-answer window, are
+      // answered with that same successor rather than burning the family.
+      const { user } = await seedTenantWithUser(fx.prisma);
+      const { session, refreshToken } = await createDeviceSession(
+        fx.prisma,
+        user.id,
+      );
+
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          auth.refreshToken({ refreshToken }, requestOrigin()),
+        ),
+      );
+
+      expect(new Set(results.map((r) => r.refreshToken)).size).toBe(1);
+      expect(results.filter((r) => !r.reanswered)).toHaveLength(1);
+      const rows = await fx.prisma.deviceSession.findMany({
+        where: { familyId: session.familyId },
+      });
+      expect(rows.filter((row) => row.rotatedAt === null)).toHaveLength(1);
+      expect(rows).toHaveLength(2);
+    });
+
+    describe('the re-answer window', () => {
+      /** A session rotated once: the token presented, and the answer to it. */
+      const rotatedOnce = async () => {
+        const { user } = await seedTenantWithUser(fx.prisma);
+        const { session, refreshToken } = await createDeviceSession(
+          fx.prisma,
+          user.id,
+        );
+        const first = await auth.refreshToken(
+          { refreshToken },
+          requestOrigin(),
+        );
+        fx.audit.record.mockClear();
+        return { user, session, refreshToken, first };
+      };
+
+      it('a token presented again within the window gets the identical successor, a fresh access token, and nothing extended', async () => {
+        const { session, refreshToken, first } = await rotatedOnce();
+        const successor = await fx.prisma.deviceSession.findUniqueOrThrow({
+          where: { refreshTokenHash: hashToken(first.refreshToken) },
+        });
+
+        const logged = jest.spyOn(Logger.prototype, 'log');
+
+        const again = await auth.refreshToken(
+          { refreshToken },
+          requestOrigin(),
+        );
+
+        expect(again.refreshToken).toBe(first.refreshToken);
+        expect(again.reanswered).toBe(true);
+        expect(first.reanswered).toBe(false);
+        expect(again.accessToken).toBeTruthy();
+        const after = await fx.prisma.deviceSession.findUniqueOrThrow({
+          where: { id: successor.id },
+        });
+        expect(after.expiresAt).toEqual(successor.expiresAt);
+        expect(after.rotatedAt).toBeNull();
+        expect(
+          await fx.prisma.deviceSession.count({
+            where: { familyId: session.familyId },
+          }),
+        ).toBe(2);
+        // A log line naming the family, not an audit row: the tenant's audit
+        // log would fill with a second tab's routine re-answers.
+        expect(fx.audit.record).not.toHaveBeenCalled();
+        expect(logged).toHaveBeenCalledWith(
+          expect.stringContaining(
+            `answered with the same successor in family ${session.familyId}`,
+          ),
+        );
+        logged.mockRestore();
+      });
+
+      it('past the window it is a replay: the family is revoked and the replay audited', async () => {
+        const { user, session, refreshToken } = await rotatedOnce();
+        await fx.prisma.deviceSession.update({
+          where: { id: session.id },
+          data: {
+            rotatedAt: new Date(
+              Date.now() - REFRESH_REANSWER_WINDOW_MS - 1_000,
+            ),
+          },
+        });
+
+        await expectRpc(
+          auth.refreshToken({ refreshToken }, requestOrigin()),
+          status.UNAUTHENTICATED,
+        );
+
+        expect(
+          await fx.prisma.deviceSession.count({
+            where: { familyId: session.familyId },
+          }),
+        ).toBe(0);
+        expect(fx.audit.record).toHaveBeenCalledWith(
+          expect.objectContaining({ sub: user.id }),
+          expect.objectContaining({
+            action: AuditAction.REFRESH_TOKEN_REPLAYED,
+            metadata: { familyId: session.familyId },
+          }),
+        );
+      });
+
+      it('once the successor is used, the old token is a replay, and its seal was cleared on that use', async () => {
+        const { session, refreshToken, first } = await rotatedOnce();
+
+        await auth.refreshToken(
+          { refreshToken: first.refreshToken },
+          requestOrigin(),
+        );
+        const rotated = await fx.prisma.deviceSession.findUniqueOrThrow({
+          where: { id: session.id },
+        });
+        expect(rotated.successorSealed).toBeNull();
+
+        await expectRpc(
+          auth.refreshToken({ refreshToken }, requestOrigin()),
+          status.UNAUTHENTICATED,
+        );
+      });
+
+      it('a used successor is never re-answered, even with its predecessor’s seal still there', async () => {
+        // Clear-on-use and this check are two guards on one rule: either alone
+        // keeps a used successor from being handed out again.
+        const { session, refreshToken, first } = await rotatedOnce();
+        await fx.prisma.deviceSession.update({
+          where: { refreshTokenHash: hashToken(first.refreshToken) },
+          data: { rotatedAt: new Date() },
+        });
+
+        await expectRpc(
+          auth.refreshToken({ refreshToken }, requestOrigin()),
+          status.UNAUTHENTICATED,
+        );
+        expect(
+          await fx.prisma.deviceSession.count({
+            where: { familyId: session.familyId },
+          }),
+        ).toBe(0);
+      });
+
+      it('a seal that does not open is a replay, never a crash', async () => {
+        const { session, refreshToken } = await rotatedOnce();
+        await fx.prisma.deviceSession.update({
+          where: { id: session.id },
+          data: { successorSealed: Buffer.alloc(64, 7) },
+        });
+
+        await expectRpc(
+          auth.refreshToken({ refreshToken }, requestOrigin()),
+          status.UNAUTHENTICATED,
+        );
+        expect(
+          await fx.prisma.deviceSession.count({
+            where: { familyId: session.familyId },
+          }),
+        ).toBe(0);
+      });
+
+      it('the sweep clears a seal past the window and leaves one inside it', async () => {
+        const old = await rotatedOnce();
+        const fresh = await rotatedOnce();
+        await fx.prisma.deviceSession.update({
+          where: { id: old.session.id },
+          data: {
+            rotatedAt: new Date(
+              Date.now() - REFRESH_REANSWER_WINDOW_MS - 1_000,
+            ),
+          },
+        });
+
+        await fx.moduleRef.get(ExpiredRecordsPruner).prune();
+
+        const seals = await fx.prisma.deviceSession.findMany({
+          where: { id: { in: [old.session.id, fresh.session.id] } },
+          select: { id: true, successorSealed: true },
+        });
+        expect(
+          Object.fromEntries(
+            seals.map((row) => [row.id, row.successorSealed !== null]),
+          ),
+        ).toEqual({ [old.session.id]: false, [fresh.session.id]: true });
+      });
+    });
+
+    it('**nothing commits before storage answers, so nothing slow follows the commit**', async () => {
+      // The answer needs the avatar's signed URL from storage-service. Asked
+      // after the rotation committed, a slow storage made the gateway's
+      // deadline expire with the token already spent and the client never
+      // told: its next refresh was a replay. Asked first, the rotation waits.
+      const { user } = await seedTenantWithUser(fx.prisma);
+      await fx.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          avatarUrl: `organizations/${user.organizationId}/avatars/a.png`,
+        },
+      });
+      const { session, refreshToken } = await createDeviceSession(
+        fx.prisma,
+        user.id,
+      );
+      const held = holdStorage(fx);
+
+      const pending = auth.refreshToken({ refreshToken }, requestOrigin());
+      await held.reached();
+
+      const meanwhile = await fx.prisma.deviceSession.findMany({
+        where: { familyId: session.familyId },
+      });
+      expect(meanwhile.map((row) => row.rotatedAt)).toEqual([null]);
+
+      held.release();
+      await pending;
+      expect(
+        await fx.prisma.deviceSession.count({
+          where: { familyId: session.familyId },
+        }),
+      ).toBe(2);
     });
 
     it('an expired session is refused and the row removed', async () => {

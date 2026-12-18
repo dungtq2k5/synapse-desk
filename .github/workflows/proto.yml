@@ -28,15 +28,9 @@ jobs:
         with:
           # Full history: `--against` resolves `origin/main` out of the local .git.
           fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - run: npm ci --ignore-scripts
-      - run: npm run setup:py
+      - uses: ./.github/actions/setup-node-deps
+      # Python 3.12, the reranker's cached model, then `npm run setup:py`.
+      - uses: ./.github/actions/setup-rag-python
 
       # Regenerates and diffs — a proto edited without regenerating leaves the
       # TypeScript describing the previous wire shape, which typechecks

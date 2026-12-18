@@ -1,3 +1,4 @@
+import { refuseRealProviders } from '@synapsedesk/testing/real-providers';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getQueueToken } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -36,6 +37,10 @@ export type E2eFixture = {
  * database belongs to a test and emptying all of them is exactly right.
  */
 export async function bootstrapE2eTest(): Promise<E2eFixture> {
+  // A developer's .env.test.local or shell can carry a real credential: refuse
+  // to start, naming it, rather than reach the provider.
+  refuseRealProviders();
+
   // The ONE provider replaced, and it has to be replaced before `compile()`
   // rather than after: the real client reads GEMINI_API_KEY in its
   // CONSTRUCTOR, so a test that overrode it later would already have failed

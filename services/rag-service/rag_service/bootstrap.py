@@ -127,12 +127,17 @@ async def build_dependencies(config: Config) -> Dependencies:  # pragma: no cove
     ledger = LedgerClient(channel, client)
     decision = build_decision_classifier(config, ledger, QuotaCounter(client))
 
+    # At boot, so a missing model stops the service here, naming its path,
+    # rather than leaving every answer unranked.
+    reranker = FlashRankReranker()
+    reranker.load()
+
     return Dependencies(
         qdrant=qdrant,
         pool=pool,
         redis=client,
         embeddings=embeddings,
-        reranker=FlashRankReranker(),
+        reranker=reranker,
         injection=build_injection_guard(
             config, MeteredGenerator(generator, ledger, QuotaCounter(client)), decision
         ),

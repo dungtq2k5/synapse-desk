@@ -9,7 +9,10 @@
 import { stillRunning, stopInfra } from './infra';
 import { readRunState, removeRunState } from './run-state';
 
-export default function globalTeardown(): void {
+export default async function globalTeardown(): Promise<void> {
+  await (
+    globalThis as { fakeResend?: { close: () => Promise<void> } }
+  ).fakeResend?.close();
   const { containers } = readRunState();
 
   stopInfra(containers);

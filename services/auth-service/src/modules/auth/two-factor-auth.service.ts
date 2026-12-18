@@ -311,20 +311,18 @@ export class TwoFactorAuthService {
     const session = await this.authService.issueSession(user, {
       name: request.deviceName,
       ...origin,
+      // With the session, in one transaction: a lost answer can't leave a
+      // session without the trust that was asked for, or the reverse. A Super
+      // Admin's device is never remembered (`completeLogin` asks every time),
+      // so none is marked trusted.
+      trust: request.rememberDevice && !user.isSuperAdmin,
     });
-
-    // A Super Admin's device is never remembered (`completeLogin` asks every
-    // time), so none is marked trusted.
-    const deviceToken =
-      request.rememberDevice && !user.isSuperAdmin
-        ? await this.authService.trustDevice(user.id, session.sessionId)
-        : undefined;
 
     return {
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
       user: session.user,
-      deviceToken,
+      deviceToken: session.deviceToken,
       warning,
     };
   }

@@ -35,6 +35,8 @@ import {
   JwtPayload,
   MAX_REMEMBERED_ACCOUNTS_PER_BROWSER,
   OrgStatus,
+  REFRESH_REANSWER_WINDOW_MS,
+  REFRESH_REPLAYED_MESSAGE,
   RequestOrigin,
   SystemRoleName,
   TenantSelectionJwtPayload,
@@ -67,8 +69,10 @@ import {
   hashToken,
   maskEmail,
   flattenPermissionCodes,
+  openSuccessor,
+  sealSuccessor,
 } from '../../common/utils';
-import { createPublicKey, randomBytes } from 'node:crypto';
+import { createPublicKey, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
@@ -131,14 +135,12 @@ type UserWithAccess = Prisma.UserGetPayload<{
   include: typeof USER_WITH_ACCESS;
 }>;
 
-/**
- * A freshly minted session. `sessionId` is what lets the 2FA flow mark this
- * exact device trusted after the challenge succeeds.
- */
+/** A freshly minted session, as `issueSession` answers it. */
 export type IssuedSession = {
   accessToken: string;
   refreshToken: string;
-  sessionId: string;
+  /** The raw remembered-device token, when the session was issued with `trust`. */
+  deviceToken?: string;
   user: UserResponse;
 };
 
@@ -1192,19 +1194,7 @@ export class AuthService {
     }
 
     if (session.rotatedAt) {
-      // Replay of an already-spent token: burn the whole family, and the
-      // trust of the device it names. Whoever replayed it likely holds that
-      // device's cookie too, so the next sign-in there asks for the code.
-      await this.sessionsService.revokeFamily(session.familyId);
-      this.logger.warn(
-        `Refresh token reuse detected for user ${session.userId}; ` +
-          `revoked session family ${session.familyId}`,
-      );
-
-      throw new RpcException({
-        code: status.UNAUTHENTICATED,
-        message: 'Refresh token has already been used',
-      });
+      return this.rotatedAgain(session, request.refreshToken, device);
     }
 
     if (session.expiresAt <= new Date()) {
@@ -1217,105 +1207,237 @@ export class AuthService {
       });
     }
 
-    const user = await this.prisma.unscoped('before a tenant').user.findUnique({
-      where: { id: session.userId, deletedAt: null },
-      include: USER_WITH_ACCESS,
-    });
-    if (!user || user.isLocked) {
-      // Locked or deleted mid-session: the refresh is where that takes effect,
-      // and its access tokens stop now that their families are marked. Trust
-      // goes with the sessions, as it does wherever every session ends.
-      await this.sessionsService.revokeAllForUser(session.userId);
-      throw new RpcException({
-        code: status.UNAUTHENTICATED,
-        message: 'Account is no longer active',
-      });
-    }
-
+    const user = await this.activeUser(session.userId);
+    // Before the transaction, so nothing slow follows the commit: an answer
+    // that outlives the gateway's deadline after the rotation commits leaves
+    // the client holding a spent token.
+    const answered = await this.answeredUser(user);
     const refreshToken = generateSecureToken();
+    const successorId = randomUUID();
+    // Sealed under a key only the presented token derives, so a second
+    // presentation of it within the window can get this same successor.
+    const sealed = sealSuccessor(
+      refreshToken,
+      request.refreshToken,
+      session.id,
+    );
 
-    await this.prisma.unscoped('before a tenant').$transaction(async (tx) => {
-      // The old row is retained, marked spent, so a later replay is DETECTABLE.
-      // Deleting it would make replay indistinguishable from an unknown token.
-      await tx.deviceSession.update({
-        where: { id: session.id },
-        data: { rotatedAt: new Date() },
-      });
+    const spent = await this.prisma
+      .unscoped('before a tenant')
+      .$transaction(async (tx) => {
+        // The old row is retained, marked spent, so a later replay is
+        // DETECTABLE. Deleting it would make replay indistinguishable from an
+        // unknown token.
+        //
+        // Spent only if still unspent: of two refreshes presenting the same
+        // token at once, exactly one wins here, and the other creates nothing
+        // (the transaction ends before the successor), so a family never forks
+        // into two live successors. `rotated_at` is the database's clock, the
+        // one the re-answer window is read against.
+        const count = await tx.$executeRaw`
+          UPDATE device_sessions
+             SET rotated_at = now(),
+                 updated_at = now(),
+                 successor_id = ${successorId}::uuid,
+                 successor_sealed = ${sealed}
+           WHERE id = ${session.id}::uuid
+             AND rotated_at IS NULL`;
+        if (count === 0) return false;
 
-      await tx.deviceSession.create({
-        data: {
-          userId: session.userId,
-          familyId: session.familyId,
-          refreshTokenHash: hashToken(refreshToken),
-          deviceName: session.deviceName,
-          ipAddress: device.ip,
-          userAgent: device.userAgent,
-          // The link to a remembered device rides along with the family; the
-          // trust itself lives in `trusted_devices`, so nothing unique is
-          // copied and a remembered session refreshes like any other.
-          trustedDeviceId: session.trustedDeviceId,
-          expiresAt: addDays(new Date(), this.REFRESH_TOKEN_TTL_DAYS),
-        },
+        // This row was itself a successor: once it is used, its predecessor's
+        // re-answer is over.
+        await tx.deviceSession.updateMany({
+          where: { successorId: session.id },
+          data: { successorSealed: null },
+        });
+
+        await tx.deviceSession.create({
+          data: {
+            id: successorId,
+            userId: session.userId,
+            familyId: session.familyId,
+            refreshTokenHash: hashToken(refreshToken),
+            deviceName: session.deviceName,
+            ipAddress: device.ip,
+            userAgent: device.userAgent,
+            // The link to a remembered device rides along with the family; the
+            // trust itself lives in `trusted_devices`, so nothing unique is
+            // copied and a remembered session refreshes like any other.
+            trustedDeviceId: session.trustedDeviceId,
+            expiresAt: addDays(new Date(), this.REFRESH_TOKEN_TTL_DAYS),
+          },
+        });
+        return true;
       });
-    });
+    // Lost the race to a refresh presenting the same token: that one rotated
+    // it, so this presentation is a second one.
+    if (!spent) return this.rotatedAgain(session, request.refreshToken, device);
 
     return {
       accessToken: this.generateAccessToken(
         this.buildJwtPayload(user, session.familyId),
       ),
       refreshToken,
-      user: toUserResponse(
-        user,
-        // Pre-auth path: no CallerContext exists yet, so the tenant comes
-        // from the row. See `resolveOwnReadUrls`.
-        await this.storage.resolveOwnReadUrls(
-          user.avatarUrl ? [user.avatarUrl] : [],
-          user.organizationId,
-          user.id,
-        ),
-      ),
+      user: answered,
+      reanswered: false,
     };
   }
 
   /**
-   * Grant "remember this device" to an existing session and return the raw
-   * device token for the gateway to store in its own HttpOnly cookie.
+   * A rotated refresh token presented again. Within
+   * `REFRESH_REANSWER_WINDOW_MS` of its rotation, while its successor is
+   * unused, it is answered with that same successor (the retry of a lost
+   * answer, or a second tab): a fresh access token, the same refresh token,
+   * nothing extended. Otherwise it is a replay.
    *
-   * Two rules from Step 5.2 are enforced here rather than left to the caller:
-   * trust is only ever granted on an existing session (i.e. after a completed
-   * 2FA challenge), and `trustedUntil` is capped at the configured horizon
-   * instead of inheriting the session's own, longer, expiry.
-   *
-   * Called by `TwoFactorAuthService.authenticateTwoFactor` when the user ticks
-   * "remember this device" — the only path that reaches it, and the only place
-   * a device token is ever minted.
+   * @throws RpcException UNAUTHENTICATED when it is a replay.
    */
-  async trustDevice(userId: string, deviceSessionId: string): Promise<string> {
-    const deviceToken = generateSecureToken();
+  private async rotatedAgain(
+    session: { id: string; userId: string; familyId: string },
+    presentedToken: string,
+    device: RequestOrigin,
+  ): Promise<RefreshTokenResponse> {
+    const [found] = await this.prisma.unscoped('before a tenant').$queryRaw<
+      { sealed: Uint8Array; hash: string }[]
+    >`
+      SELECT rotated.successor_sealed AS sealed,
+             successor.refresh_token_hash AS hash
+        FROM device_sessions rotated
+        JOIN device_sessions successor
+          ON successor.id = rotated.successor_id
+       WHERE rotated.id = ${session.id}::uuid
+         AND rotated.successor_sealed IS NOT NULL
+         AND successor.rotated_at IS NULL
+         AND rotated.rotated_at >
+             now() - ${REFRESH_REANSWER_WINDOW_MS} * interval '1 millisecond'`;
+    // A seal the presented token can't open is a replay, never a crash.
+    const successor = found
+      ? openSuccessor(found.sealed, presentedToken, session.id)
+      : null;
+    if (!successor || hashToken(successor) !== found?.hash) {
+      return this.replayed(session, device);
+    }
 
-    // A `trusted_devices` row of its own, which outlives the session: a
-    // sign-out ends the session and keeps the trust. The session names it.
-    await this.prisma.unscoped('before a tenant').$transaction(async (tx) => {
-      const session = await tx.deviceSession.findUniqueOrThrow({
-        where: { id: deviceSessionId, userId },
-        select: { deviceName: true },
-      });
-      const device = await tx.trustedDevice.create({
-        data: {
-          userId,
-          tokenHash: hashToken(deviceToken),
-          deviceName: session.deviceName,
-          trustedUntil: addDays(new Date(), this.TRUSTED_DEVICE_TTL_DAYS),
-        },
-        select: { id: true },
-      });
-      await tx.deviceSession.update({
-        where: { id: deviceSessionId },
-        data: { trustedDeviceId: device.id },
-      });
+    const user = await this.activeUser(session.userId);
+    const answered = await this.answeredUser(user);
+    // A log line, not an audit row: a second tab re-answers routinely, and
+    // the tenant's audit log would fill with entries that mean nothing there.
+    this.logger.log(
+      `Refresh token presented again within the window for user ${user.id}; ` +
+        `answered with the same successor in family ${session.familyId}`,
+    );
+
+    return {
+      accessToken: this.generateAccessToken(
+        this.buildJwtPayload(user, session.familyId),
+      ),
+      refreshToken: successor,
+      user: answered,
+      reanswered: true,
+    };
+  }
+
+  /**
+   * A spent refresh token presented again past its window, or after its
+   * successor was used: burns the whole family, and the trust of the device it
+   * names. Whoever replayed it likely holds that device's cookie too, so the
+   * next sign-in there asks for the code.
+   *
+   * @throws RpcException UNAUTHENTICATED, always.
+   */
+  private async replayed(
+    session: { userId: string; familyId: string },
+    device: RequestOrigin,
+  ): Promise<never> {
+    await this.sessionsService.revokeFamily(session.familyId);
+    this.logger.warn(
+      `Refresh token reuse detected for user ${session.userId}; ` +
+        `revoked session family ${session.familyId}`,
+    );
+    const user = await this.prisma.unscoped('before a tenant').user.findUnique({
+      where: { id: session.userId },
+      select: {
+        id: true,
+        organizationId: true,
+        isSuperAdmin: true,
+        isEmailVerified: true,
+      },
     });
+    if (user) {
+      this.audit.record(this.actorOf(user, device), {
+        action: AuditAction.REFRESH_TOKEN_REPLAYED,
+        resourceType: AuditResourceType.USER,
+        resourceId: user.id,
+        metadata: { familyId: session.familyId },
+      });
+    }
 
-    return deviceToken;
+    throw new RpcException({
+      code: status.UNAUTHENTICATED,
+      message: REFRESH_REPLAYED_MESSAGE,
+    });
+  }
+
+  /**
+   * The session's user, or the end of every session it has: locked or deleted
+   * mid-session, the refresh is where that takes effect, and its access tokens
+   * stop now that their families are marked. Trust goes with the sessions, as
+   * it does wherever every session ends.
+   *
+   * @throws RpcException UNAUTHENTICATED when the account is gone or locked.
+   */
+  private async activeUser(userId: string): Promise<UserWithAccess> {
+    const user = await this.prisma.unscoped('before a tenant').user.findUnique({
+      where: { id: userId, deletedAt: null },
+      include: USER_WITH_ACCESS,
+    });
+    if (!user || user.isLocked) {
+      await this.sessionsService.revokeAllForUser(userId);
+      throw new RpcException({
+        code: status.UNAUTHENTICATED,
+        message: 'Account is no longer active',
+      });
+    }
+    return user;
+  }
+
+  /** The user as a session answer carries it, the avatar's URL resolved. */
+  private async answeredUser(user: UserWithAccess): Promise<UserResponse> {
+    return toUserResponse(
+      user,
+      // Pre-auth path: no CallerContext exists yet, so the tenant comes
+      // from the row. See `resolveOwnReadUrls`.
+      await this.storage.resolveOwnReadUrls(
+        user.avatarUrl ? [user.avatarUrl] : [],
+        user.organizationId,
+        user.id,
+      ),
+    );
+  }
+
+  /**
+   * The audit actor for a refresh, which has no CallerContext of its own: the
+   * session's user, in their organization (null for a Super Admin).
+   */
+  private actorOf(
+    user: {
+      id: string;
+      organizationId: string | null;
+      isSuperAdmin: boolean;
+      isEmailVerified: boolean;
+    },
+    device: RequestOrigin,
+  ): CallerContext {
+    return {
+      ip: device.ip,
+      userAgent: device.userAgent,
+      sub: user.id,
+      organizationId: user.organizationId,
+      isSuperAdmin: user.isSuperAdmin,
+      departmentIds: [],
+      permissionCodes: [],
+      isEmailVerified: user.isEmailVerified,
+    };
   }
 
   /**
@@ -1328,13 +1450,50 @@ export class AuthService {
    */
   async issueSession(
     user: UserWithAccess,
-    device: RequestOrigin & { name?: string; trustedDeviceId?: string },
+    device: RequestOrigin & {
+      name?: string;
+      trustedDeviceId?: string;
+      /**
+       * Remember this device: a `trusted_devices` row created with the session
+       * in one transaction, and its raw token returned. Only
+       * `authenticateTwoFactor` passes it, after a passed challenge and the
+       * person's explicit consent: the only place a device token is minted.
+       */
+      trust?: boolean;
+    },
   ): Promise<IssuedSession> {
+    // Before the transaction, so nothing slow follows the commit: a session
+    // whose answer is lost leaves the client without it.
+    const answered = toUserResponse(
+      user,
+      // Pre-auth path: no CallerContext exists yet, so the tenant comes
+      // from the row. See `resolveOwnReadUrls`.
+      await this.storage.resolveOwnReadUrls(
+        user.avatarUrl ? [user.avatarUrl] : [],
+        user.organizationId,
+        user.id,
+      ),
+    );
     const refreshToken = generateSecureToken();
+    const deviceToken = device.trust ? generateSecureToken() : undefined;
 
     const session = await this.prisma
       .unscoped('before a tenant')
       .$transaction(async (tx) => {
+        // A `trusted_devices` row of its own, which outlives the session: a
+        // sign-out ends the session and keeps the trust. `trustedUntil` is
+        // capped at the trust horizon, not the session's longer expiry.
+        const trusted = deviceToken
+          ? await tx.trustedDevice.create({
+              data: {
+                userId: user.id,
+                tokenHash: hashToken(deviceToken),
+                deviceName: device.name,
+                trustedUntil: addDays(new Date(), this.TRUSTED_DEVICE_TTL_DAYS),
+              },
+              select: { id: true },
+            })
+          : null;
         const created = await tx.deviceSession.create({
           data: {
             userId: user.id,
@@ -1342,10 +1501,10 @@ export class AuthService {
             deviceName: device.name,
             ipAddress: device.ip,
             userAgent: device.userAgent,
-            // Set only when the sign-in skipped the code on a remembered
-            // device. Trust itself is granted only after a passed two-step
-            // challenge with explicit consent (`trustDevice`).
-            trustedDeviceId: device.trustedDeviceId,
+            // The device trusted just now, or the remembered device the
+            // sign-in skipped the code on. Trust itself is granted only after
+            // a passed two-step challenge with explicit consent (`trust`).
+            trustedDeviceId: trusted?.id ?? device.trustedDeviceId,
             expiresAt: addDays(new Date(), this.REFRESH_TOKEN_TTL_DAYS),
           },
           select: { id: true, familyId: true },
@@ -1366,19 +1525,8 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
-      // Returned so the 2FA flow can mark THIS session trusted; there is no
-      // other way to name the row it just created.
-      sessionId: session.id,
-      user: toUserResponse(
-        user,
-        // Pre-auth path: no CallerContext exists yet, so the tenant comes
-        // from the row. See `resolveOwnReadUrls`.
-        await this.storage.resolveOwnReadUrls(
-          user.avatarUrl ? [user.avatarUrl] : [],
-          user.organizationId,
-          user.id,
-        ),
-      ),
+      deviceToken,
+      user: answered,
     };
   }
 

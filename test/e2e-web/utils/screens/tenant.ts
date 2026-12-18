@@ -13,7 +13,9 @@ import { PrismaClient as IngestionPrisma } from '../../../../services/ingestion-
 import { PrismaClient as TicketPrisma } from '../../../../services/ticket-service/src/generated/prisma/client';
 import { REPO_ROOT } from '../../../system/utils/services';
 import { WEB_URL } from '../ingress';
-import { api, clearThrottles, DEMO_PASSWORD } from '../support';
+import { api, clearThrottles, databaseUrl, DEMO_PASSWORD } from '../support';
+
+export { databaseUrl };
 import {
   uploadToPresigned,
   type SignedUpload,
@@ -600,14 +602,6 @@ export async function knowledgeDocument(
   } finally {
     await prisma.$disconnect();
   }
-}
-
-/** A service's database, as its own `.env` names it. */
-export function databaseUrl(service: string): string {
-  const env = readFileSync(join(REPO_ROOT, `services/${service}/.env`), 'utf8');
-  const url = /^DATABASE_URL\s*=\s*(.*)$/m.exec(env)?.[1]?.trim();
-  if (!url) throw new Error(`No DATABASE_URL in ${service}/.env`);
-  return url;
 }
 
 function ticketPrisma(): TicketPrisma {
