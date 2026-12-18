@@ -4,7 +4,6 @@ import Stripe from 'stripe';
 import { STRIPE_API_VERSION } from '@synapsedesk/contracts';
 import {
   FAKE_STRIPE_PORT,
-  FAKE_STRIPE_URL,
   FAKE_STRIPE_WEBHOOK_SECRET,
   parseForm,
   startFakeStripe,
@@ -20,6 +19,10 @@ describe('the fake Stripe (unit)', () => {
   let receiver: Server;
   const events: Stripe.Event[] = [];
   let stripe: Stripe;
+  /** Where this run's fake answers: a free port, never the fixed one. */
+  let url: string;
+  /** The fixed port, held as another checkout's run would hold it. */
+  let held: Server | undefined;
 
   beforeAll(async () => {
     receiver = createServer((request, response) => {
@@ -39,11 +42,17 @@ describe('the fake Stripe (unit)', () => {
     await new Promise<void>((resolve) => receiver.listen(0, resolve));
     const { port } = receiver.address() as AddressInfo;
 
-    await startFakeStripe(`http://127.0.0.1:${port}/webhooks/stripe`);
+    held = await holdPort(FAKE_STRIPE_PORT);
+    const fake = await startFakeStripe(
+      `http://127.0.0.1:${port}/webhooks/stripe`,
+      0,
+    );
+    const fakePort = (fake.address() as AddressInfo).port;
+    url = `http://localhost:${fakePort}`;
     stripe = new Stripe('sk_test_anything', {
       apiVersion: STRIPE_API_VERSION,
       host: 'localhost',
-      port: FAKE_STRIPE_PORT,
+      port: fakePort,
       protocol: 'http',
     });
   });
@@ -51,6 +60,13 @@ describe('the fake Stripe (unit)', () => {
   afterAll(async () => {
     await stopFakeStripe();
     await new Promise((resolve) => receiver.close(resolve));
+    if (held) await new Promise((resolve) => held!.close(resolve));
+  });
+
+  it('starts on a free port while another run holds the fixed one', () => {
+    // `npm test` runs in two checkouts at once; a fixed port in a unit row
+    // fails one of them with EADDRINUSE.
+    expect(new URL(url).port).not.toBe(String(FAKE_STRIPE_PORT));
   });
 
   beforeEach(() => {
@@ -164,7 +180,7 @@ describe('the fake Stripe (unit)', () => {
         expand: ['latest_invoice'],
       });
     const next = (outcome: string) =>
-      fetch(`${FAKE_STRIPE_URL}/__fake/organizations/org-change/next-change`, {
+      fetch(`${url}/__fake/organizations/org-change/next-change`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ outcome }),
@@ -197,14 +213,11 @@ describe('the fake Stripe (unit)', () => {
     const { subscription } = await subscribed('org-declined');
 
     for (const outcome of ['declined', 'authentication']) {
-      await fetch(
-        `${FAKE_STRIPE_URL}/__fake/organizations/org-declined/next-change`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ outcome }),
-        },
-      );
+      await fetch(`${url}/__fake/organizations/org-declined/next-change`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ outcome }),
+      });
       const error = await stripe.subscriptions
         .update(subscription.id, {
           items: [
@@ -253,10 +266,9 @@ describe('the fake Stripe (unit)', () => {
     const { customer } = await subscribed('org-dunning');
     events.length = 0;
 
-    await fetch(
-      `${FAKE_STRIPE_URL}/__fake/organizations/org-dunning/payment-failed`,
-      { method: 'POST' },
-    );
+    await fetch(`${url}/__fake/organizations/org-dunning/payment-failed`, {
+      method: 'POST',
+    });
     expect(events.map((e) => e.type)).toEqual([
       'invoice.payment_failed',
       'customer.subscription.updated',
@@ -267,7 +279,7 @@ describe('the fake Stripe (unit)', () => {
     const open = (await stripe.invoices.list({ customer: customer.id })).data;
     expect(open[0].status).toBe('open');
 
-    await fetch(`${FAKE_STRIPE_URL}/__fake/organizations/org-dunning/ended`, {
+    await fetch(`${url}/__fake/organizations/org-dunning/ended`, {
       method: 'POST',
     });
     expect(events.at(-1)?.type).toBe('customer.subscription.deleted');
@@ -285,3 +297,17 @@ describe('the fake Stripe (unit)', () => {
     });
   });
 });
+
+/**
+ * Listens on `port` as another process would, or leaves it to whoever already
+ * holds it: either way the port is taken for the rows that follow.
+ */
+async function holdPort(port: number): Promise<Server | undefined> {
+  const server = createServer();
+  return new Promise((resolve, reject) => {
+    server.once('error', (error: NodeJS.ErrnoException) =>
+      error.code === 'EADDRINUSE' ? resolve(undefined) : reject(error),
+    );
+    server.listen(port, '0.0.0.0', () => resolve(server));
+  });
+}
