@@ -199,7 +199,10 @@ export function PersonEntry({
         {!removed && attachments && attachments.length > 0 && (
           <ul className="flex flex-wrap gap-2">
             {attachments.map((attachment) => (
-              <li key={attachment.id} className="flex items-center gap-1">
+              <li
+                key={attachment.id}
+                className="flex min-w-0 items-center gap-1"
+              >
                 <AttachmentChip attachment={attachment} />
                 {onDeleteAttachment && (
                   <Button
@@ -246,11 +249,17 @@ function AttachmentChip({ attachment }: { attachment: AttachmentResponseDto }) {
     <button
       type="button"
       onClick={() => void download(attachment)}
-      className="inline-flex items-center gap-2 rounded-md border border-input bg-background px-2 py-1 text-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="inline-flex min-w-0 items-center gap-2 rounded-md border border-input bg-background px-2 py-1 text-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
-      <FileTextIcon aria-hidden className="size-4 text-muted-foreground" />
-      <span className="font-medium">{attachment.fileName}</span>
-      <span className="text-xs text-muted-foreground">
+      <FileTextIcon
+        aria-hidden
+        className="size-4 shrink-0 text-muted-foreground"
+      />
+      {/* A name with no spaces wraps anywhere rather than leave the bubble. */}
+      <span className="min-w-0 text-left font-medium wrap-anywhere">
+        {attachment.fileName}
+      </span>
+      <span className="shrink-0 text-xs text-muted-foreground">
         {fileSize(attachment.fileSizeBytes)}
       </span>
     </button>
