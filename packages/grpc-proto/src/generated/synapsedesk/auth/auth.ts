@@ -162,7 +162,14 @@ export interface RefreshTokenResponse {
   accessToken: string;
   /** Rotated: every refresh mints a new token and burns the old one. */
   refreshToken: string;
-  user: UserResponse | undefined;
+  user:
+    | UserResponse
+    | undefined;
+  /**
+   * True when the presented token had just been rotated and this answer is
+   * the same successor again (the retry of a lost answer, or a second tab).
+   */
+  reanswered: boolean;
 }
 
 export interface ForgotPasswordRequest {

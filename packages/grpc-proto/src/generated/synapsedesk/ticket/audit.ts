@@ -105,6 +105,11 @@ export enum AuditAction {
   /** AUDIT_ACTION_PLATFORM_PLAN_ASSIGNED - An organization put on a negotiated plan, or released to self-service. */
   AUDIT_ACTION_PLATFORM_PLAN_ASSIGNED = 55,
   AUDIT_ACTION_PLATFORM_PLAN_RELEASED = 56,
+  /**
+   * AUDIT_ACTION_REFRESH_TOKEN_REPLAYED - A rotated refresh token presented again past its re-answer window, or
+   * after its successor was used: the family revoked.
+   */
+  AUDIT_ACTION_REFRESH_TOKEN_REPLAYED = 57,
   UNRECOGNIZED = -1,
 }
 

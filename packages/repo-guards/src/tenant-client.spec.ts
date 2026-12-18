@@ -103,6 +103,12 @@ const RAW_SQL: Record<Service, readonly string[]> = {
     'finance/finance.service.ts',
     // A tenant's roles ordered by its own holders, which Prisma can't express.
     'roles/roles.service.ts',
+    // A refresh's rotation and its re-answer window, both on the database's
+    // clock (`now()`), which Prisma has no call for; `device_sessions` is a
+    // user's, not a tenant's.
+    'auth/auth.service.ts',
+    // The sweep that clears sealed successors past that window, on the same clock.
+    'sessions/expired-records.job.ts',
     // The address's advisory lock, which Prisma has no call for. Outside
     // `src/modules/`, so named by its full path.
     'services/auth-service/src/common/utils/account-cap.ts',

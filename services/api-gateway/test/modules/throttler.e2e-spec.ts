@@ -355,7 +355,12 @@ describe('SmartThrottlerGuard (e2e)', () => {
 
     beforeEach(() => {
       fx.stubs.auth.refreshToken.mockReturnValue(
-        of({ accessToken: 'access', refreshToken: 'next', user: wireUser() }),
+        of({
+          accessToken: 'access',
+          refreshToken: 'next',
+          user: wireUser(),
+          reanswered: false,
+        }),
       );
     });
 
