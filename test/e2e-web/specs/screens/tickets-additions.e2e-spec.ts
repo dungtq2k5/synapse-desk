@@ -380,10 +380,24 @@ test.describe('a new ticket', () => {
   }
 
   test('creating failed: the text is kept', async ({ page }) => {
-    await refused(page, 500);
+    // A refusal, not a 5xx: a 5xx is retried, and past the retries it is the
+    // still-being-sent notice below.
+    await refused(page, 400);
     await expect(page.getByText('Couldn’t create your ticket')).toBeVisible();
     await expect(page.getByLabel('Title')).toHaveValue('Laptop won’t charge');
     await look(page, 'new-ticket-failed');
+  });
+
+  test('still being sent', async ({ page }) => {
+    // Every try finds the ticket still being created: past the retries (about
+    // 15 seconds) it says so, and is no error.
+    await refused(page, 409);
+    await expect(
+      // In the page, not the announcer that repeats the words for a screen reader.
+      page.locator('#main').getByText('Your request is still being sent'),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByLabel('Title')).toHaveValue('Laptop won’t charge');
+    await look(page, 'new-ticket-still-sending');
   });
 
   test('429: too many new tickets', async ({ page }) => {
