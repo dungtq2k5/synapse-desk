@@ -1191,21 +1191,7 @@ export class AuthService {
       });
     }
 
-    if (session.rotatedAt) {
-      // Replay of an already-spent token: burn the whole family, and the
-      // trust of the device it names. Whoever replayed it likely holds that
-      // device's cookie too, so the next sign-in there asks for the code.
-      await this.sessionsService.revokeFamily(session.familyId);
-      this.logger.warn(
-        `Refresh token reuse detected for user ${session.userId}; ` +
-          `revoked session family ${session.familyId}`,
-      );
-
-      throw new RpcException({
-        code: status.UNAUTHENTICATED,
-        message: 'Refresh token has already been used',
-      });
-    }
+    if (session.rotatedAt) return this.replayed(session);
 
     if (session.expiresAt <= new Date()) {
       await this.prisma
@@ -1234,30 +1220,43 @@ export class AuthService {
 
     const refreshToken = generateSecureToken();
 
-    await this.prisma.unscoped('before a tenant').$transaction(async (tx) => {
-      // The old row is retained, marked spent, so a later replay is DETECTABLE.
-      // Deleting it would make replay indistinguishable from an unknown token.
-      await tx.deviceSession.update({
-        where: { id: session.id },
-        data: { rotatedAt: new Date() },
-      });
+    const spent = await this.prisma
+      .unscoped('before a tenant')
+      .$transaction(async (tx) => {
+        // The old row is retained, marked spent, so a later replay is
+        // DETECTABLE. Deleting it would make replay indistinguishable from an
+        // unknown token.
+        //
+        // Spent only if still unspent: of two refreshes presenting the same
+        // token at once, exactly one wins here, and the other creates nothing
+        // (the transaction ends before the successor), so a family never forks
+        // into two live successors.
+        const { count } = await tx.deviceSession.updateMany({
+          where: { id: session.id, rotatedAt: null },
+          data: { rotatedAt: new Date() },
+        });
+        if (count === 0) return false;
 
-      await tx.deviceSession.create({
-        data: {
-          userId: session.userId,
-          familyId: session.familyId,
-          refreshTokenHash: hashToken(refreshToken),
-          deviceName: session.deviceName,
-          ipAddress: device.ip,
-          userAgent: device.userAgent,
-          // The link to a remembered device rides along with the family; the
-          // trust itself lives in `trusted_devices`, so nothing unique is
-          // copied and a remembered session refreshes like any other.
-          trustedDeviceId: session.trustedDeviceId,
-          expiresAt: addDays(new Date(), this.REFRESH_TOKEN_TTL_DAYS),
-        },
+        await tx.deviceSession.create({
+          data: {
+            userId: session.userId,
+            familyId: session.familyId,
+            refreshTokenHash: hashToken(refreshToken),
+            deviceName: session.deviceName,
+            ipAddress: device.ip,
+            userAgent: device.userAgent,
+            // The link to a remembered device rides along with the family; the
+            // trust itself lives in `trusted_devices`, so nothing unique is
+            // copied and a remembered session refreshes like any other.
+            trustedDeviceId: session.trustedDeviceId,
+            expiresAt: addDays(new Date(), this.REFRESH_TOKEN_TTL_DAYS),
+          },
+        });
+        return true;
       });
-    });
+    // Lost the race to a refresh presenting the same token: that one rotated
+    // it, so this presentation is a replay.
+    if (!spent) return this.replayed(session);
 
     return {
       accessToken: this.generateAccessToken(
@@ -1275,6 +1274,29 @@ export class AuthService {
         ),
       ),
     };
+  }
+
+  /**
+   * A spent refresh token presented again: burns the whole family, and the
+   * trust of the device it names. Whoever replayed it likely holds that
+   * device's cookie too, so the next sign-in there asks for the code.
+   *
+   * @throws RpcException UNAUTHENTICATED, always.
+   */
+  private async replayed(session: {
+    userId: string;
+    familyId: string;
+  }): Promise<never> {
+    await this.sessionsService.revokeFamily(session.familyId);
+    this.logger.warn(
+      `Refresh token reuse detected for user ${session.userId}; ` +
+        `revoked session family ${session.familyId}`,
+    );
+
+    throw new RpcException({
+      code: status.UNAUTHENTICATED,
+      message: 'Refresh token has already been used',
+    });
   }
 
   /**

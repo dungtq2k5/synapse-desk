@@ -888,6 +888,40 @@ describe('Auth core (e2e)', () => {
       );
     });
 
+    it('**the same token presented five times at once rotates exactly once, and never forks the family**', async () => {
+      // Read, then spend: without the spend being conditional, every racer
+      // reads the row unspent and each creates its own live successor. Here
+      // one wins; the others lose the spend and are replays.
+      const { user } = await seedTenantWithUser(fx.prisma);
+      const { session, refreshToken } = await createDeviceSession(
+        fx.prisma,
+        user.id,
+      );
+
+      const results = await Promise.allSettled(
+        Array.from({ length: 5 }, () =>
+          auth.refreshToken({ refreshToken }, requestOrigin()),
+        ),
+      );
+
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      const refusals = results
+        .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+        .map((r) => (r.reason as RpcException).getError());
+      expect(refusals).toEqual(
+        Array.from({ length: 4 }, () => ({
+          code: status.UNAUTHENTICATED,
+          message: 'Refresh token has already been used',
+        })),
+      );
+      // A replay among them burned the family, the winner's successor with it.
+      expect(
+        await fx.prisma.deviceSession.count({
+          where: { familyId: session.familyId },
+        }),
+      ).toBe(0);
+    });
+
     it('an expired session is refused and the row removed', async () => {
       const { user } = await seedTenantWithUser(fx.prisma);
       const { session, refreshToken } = await createDeviceSession(
