@@ -41,7 +41,8 @@ describe('GeminiEmbeddingClient', () => {
       }),
     );
     expect(result.vectors).toHaveLength(3);
-    expect(result.promptTokens).toBe(42);
+    // Vertex's 42 characters, as the tokens the model is priced in.
+    expect(result.promptTokens).toBe(11);
   });
 
   it('refuses a response with fewer vectors than texts', async () => {
