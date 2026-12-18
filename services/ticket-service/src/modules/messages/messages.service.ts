@@ -165,9 +165,13 @@ export class MessagesService {
    * message, announced like any message, or at the AI budget cap the ticket
    * escalates. A failure is logged, as on every AI reply path.
    *
+   * **Claimed once.** A retry (an answer lost on the create, a second tab)
+   * finds `opening_answer_requested_at` already set and starts nothing, so a
+   * question is never answered twice, even while the first answer generates.
+   *
    * @throws RpcException PERMISSION_DENIED when the caller isn't the author.
-   * @throws RpcException FAILED_PRECONDITION once the thread has a message:
-   *   the opening is answered once, not on demand.
+   * @throws RpcException FAILED_PRECONDITION once the answer was asked for, or
+   *   the thread has a message: the opening is answered once, not on demand.
    */
   async answerOpening(
     request: AnswerOpeningRequest,
@@ -183,7 +187,18 @@ export class MessagesService {
     const messages = await this.prisma.scoped(context).ticketMessage.count({
       where: { ticketId: ticket.id },
     });
-    if (messages > 0) {
+    // The claim, in one conditional update: of two asking at once, exactly
+    // one sets it. A thread with a message predates the claim, or has moved
+    // on, and is never answered from its opening again either way.
+    const claimed =
+      messages === 0 &&
+      (
+        await this.prisma.scoped(context).ticket.updateMany({
+          where: { id: ticket.id, openingAnswerRequestedAt: null },
+          data: { openingAnswerRequestedAt: new Date() },
+        })
+      ).count === 1;
+    if (!claimed) {
       throw new RpcException({
         code: status.FAILED_PRECONDITION,
         message: 'This conversation is already under way',

@@ -17,6 +17,7 @@ erDiagram
     String current_department_id "❓"
     DateTime escalated_at "❓"
     DateTime resolved_at "❓"
+    DateTime opening_answer_requested_at "❓"
     DateTime created_at
     DateTime updated_at
     DateTime deleted_at "❓"

@@ -80,6 +80,12 @@ model Ticket {
   escalatedAt DateTime? @map("escalated_at") @db.Timestamptz
   resolvedAt  DateTime? @map("resolved_at") @db.Timestamptz
 
+  /// When the opening question's first answer was asked for: claimed once, by
+  /// a conditional update, so a retried `AnswerOpening` (a lost answer on the
+  /// create, a second tab) never starts a second generation. NULL until then,
+  /// and on tickets that were never a conversation.
+  openingAnswerRequestedAt DateTime? @map("opening_answer_requested_at") @db.Timestamptz
+
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
