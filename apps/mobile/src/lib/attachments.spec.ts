@@ -4,7 +4,11 @@ import {
   launchImageLibraryAsync,
   requestCameraPermissionsAsync,
 } from 'expo-image-picker';
-import { ticketsControllerPresignOpeningAttachmentV1 } from '@synapsedesk/api-client';
+import {
+  ApiError,
+  ticketsControllerConfirmAttachmentUploadV1,
+  ticketsControllerPresignOpeningAttachmentV1,
+} from '@synapsedesk/api-client';
 import { act, renderHook } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 import {
@@ -43,6 +47,7 @@ jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
   ticketsControllerPresignOpeningAttachmentV1: jest.fn(),
+  ticketsControllerConfirmAttachmentUploadV1: jest.fn(),
 }));
 jest.mock('expo-image-picker', () => ({
   launchCameraAsync: jest.fn(),
@@ -60,6 +65,10 @@ const SIGNED = {
   objectPath: 'tickets/o/receipt.pdf',
   expiresAt: '2026-12-08T10:00:00Z',
 };
+
+/** Where the confirm moved a file: out of `pending/`, the path a send binds. */
+const CONFIRMED = 'tickets/o/confirmed/receipt.pdf';
+const confirm = jest.mocked(ticketsControllerConfirmAttachmentUploadV1);
 
 const pdf = (over: Partial<Picked> = {}): Picked => ({
   uri: 'file:///cache/receipt.pdf',
@@ -269,12 +278,18 @@ describe('useAttachments', () => {
 
   beforeEach(() => {
     presign.mockResolvedValue(SIGNED);
+    // A failed row can leave queued answers behind; they'd reach the next row.
+    confirm.mockReset();
+    confirm.mockResolvedValue({
+      success: true,
+      data: { objectPath: CONFIRMED },
+    } as never);
     jest
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation(() => undefined);
   });
 
-  it('presigns, uploads and holds a file ready to bind, under its stored name', async () => {
+  it('presigns, uploads, confirms and holds the confirmed path ready to bind, under its stored name', async () => {
     const long = `${'a'.repeat(300)}.pdf`;
     const { result } = await renderHook(() => useAttachments(presign));
 
@@ -287,9 +302,10 @@ describe('useAttachments', () => {
       mimeType: 'application/pdf',
       fileSizeBytes: 2048,
     });
+    expect(confirm).toHaveBeenCalledWith({ objectPath: SIGNED.objectPath });
     expect(result.current.items[0]).toMatchObject({ state: 'done' });
     expect(result.current.ready).toEqual([
-      { objectPath: SIGNED.objectPath, fileName: stored },
+      { objectPath: CONFIRMED, fileName: stored },
     ]);
   });
 
@@ -378,7 +394,7 @@ describe('useAttachments', () => {
     ]);
     expect(announced()).toContain('a.pdf failed');
     expect(result.current.ready).toEqual([
-      { objectPath: SIGNED.objectPath, fileName: 'b.pdf' },
+      { objectPath: CONFIRMED, fileName: 'b.pdf' },
     ]);
   });
 
@@ -397,14 +413,43 @@ describe('useAttachments', () => {
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
-  it('binds no file whose presign named no object', async () => {
-    presign.mockResolvedValue({ ...SIGNED, objectPath: undefined } as never);
+  it('fails a file the confirm refuses, at once, and confirms it again on Retry', async () => {
+    confirm.mockRejectedValueOnce(new ApiError(400, null));
+    const warn = jest.spyOn(console, 'warn').mockImplementation();
     const { result } = await renderHook(() => useAttachments(presign));
 
     await act(() => result.current.add([pdf()]));
     await flush();
-    expect(result.current.items[0].state).toBe('done');
+    expect(result.current.items[0].state).toBe('failed');
     expect(result.current.ready).toEqual([]);
+    expect(announced()).toEqual(['receipt.pdf failed']);
+    expect(warn).toHaveBeenCalledWith(
+      'Uploading receipt.pdf failed',
+      expect.objectContaining({ status: 400 }),
+    );
+
+    await act(() => result.current.retry(result.current.items[0].key));
+    await flush();
+    expect(mockUpload).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(result.current.ready).toEqual([
+      { objectPath: CONFIRMED, fileName: 'receipt.pdf' },
+    ]);
+  });
+
+  it('binds no file the confirm answered nothing for', async () => {
+    confirm.mockResolvedValueOnce({ success: true } as never);
+    const warn = jest.spyOn(console, 'warn').mockImplementation();
+    const { result } = await renderHook(() => useAttachments(presign));
+
+    await act(() => result.current.add([pdf()]));
+    await flush();
+    expect(result.current.items[0].state).toBe('failed');
+    expect(result.current.ready).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(
+      'Uploading receipt.pdf failed',
+      new Error('Not confirmed'),
+    );
   });
 
   it('is uploading while any file is, with its progress, and starts a retry from nothing', async () => {

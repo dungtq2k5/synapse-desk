@@ -14,6 +14,14 @@ jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
   ticketsControllerCreateV1: jest.fn(),
   ticketsControllerPresignOpeningAttachmentV1: jest.fn(),
+  // Confirmed at upload: the path it answers is what the send carries.
+  ticketsControllerConfirmAttachmentUploadV1: jest.fn(
+    ({ objectPath }: { objectPath: string }) =>
+      Promise.resolve({
+        success: true,
+        data: { objectPath: objectPath.replace('/', '/confirmed/') },
+      }),
+  ),
 }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-router', () => ({
@@ -179,7 +187,10 @@ describe('NewTicketForm', () => {
       title: 'Laptop charger',
       description: 'It stopped charging.',
       attachments: [
-        { objectPath: 'openings/receipt.pdf', fileName: 'receipt.pdf' },
+        {
+          objectPath: 'openings/confirmed/receipt.pdf',
+          fileName: 'receipt.pdf',
+        },
       ],
     });
   });

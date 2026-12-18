@@ -28,6 +28,14 @@ jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
   chatControllerStartV1: jest.fn(),
   ticketsControllerPresignOpeningAttachmentV1: jest.fn(),
+  // Confirmed at upload: the path it answers is what the send carries.
+  ticketsControllerConfirmAttachmentUploadV1: jest.fn(
+    ({ objectPath }: { objectPath: string }) =>
+      Promise.resolve({
+        success: true,
+        data: { objectPath: objectPath.replace('/', '/confirmed/') },
+      }),
+  ),
   useKnowledgeControllerListArticlesV1: jest.fn(),
   useTicketsControllerListV1: jest.fn(),
 }));
@@ -218,7 +226,10 @@ describe('AskView', () => {
       title: 'Can I claim this monitor?',
       message: 'Can I claim this monitor?',
       attachments: [
-        { objectPath: 'openings/receipt.pdf', fileName: 'receipt.pdf' },
+        {
+          objectPath: 'openings/confirmed/receipt.pdf',
+          fileName: 'receipt.pdf',
+        },
       ],
     });
     // The box is empty for the next question.
