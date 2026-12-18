@@ -21,6 +21,7 @@
     "typescript": "^6.0.3"
   },
   "dependencies": {
+    "@synapsedesk/contracts": "*",
     "@tanstack/react-query": "5.105.0"
   },
   "peerDependencies": {

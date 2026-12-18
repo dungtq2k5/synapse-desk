@@ -142,6 +142,14 @@ export class MetricsRegistry {
    * retained on `/metrics` for whatever collector reads it.
    */
   readonly inboundEmailWebhook: Counter<'outcome'>;
+  /**
+   * Refreshes by outcome: `rotated`, `reanswered` (a rotated token presented
+   * again within its window), `replayed` (presented again outside it, the
+   * family revoked), `refused` (any other 401) and `failed` (no answer from
+   * auth). A burst of `reanswered` or `replayed` is the signal; which account,
+   * the log line and the audit row say, never a label.
+   */
+  readonly authRefresh: Counter<'outcome'>;
 
   /** Browser errors reported to `POST /client-errors`, by kind. */
   readonly clientErrors: Counter<'kind'>;
@@ -230,6 +238,13 @@ export class MetricsRegistry {
       // Bounded: the five `ResendWebhookOutcome` values plus the seven
       // `InboundOutcome` values, both enums, and every increment site is in
       // `ResendInboundService`.
+      labelNames: ['outcome'],
+    });
+
+    this.authRefresh = this.counter({
+      name: 'auth_refresh_total',
+      help: 'Token refreshes, by outcome.',
+      // Bounded: the five `RefreshOutcome` values, set in one place.
       labelNames: ['outcome'],
     });
 

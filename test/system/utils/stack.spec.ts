@@ -19,6 +19,7 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { existsSync, rmSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
 
 // **Set before the import**, because `stack.ts` reads it at module load. The
 // default PID file is deliberately at a fixed path so a killed run is findable
@@ -89,4 +90,42 @@ describe('startStack on the readiness-timeout path', () => {
       }),
     ).rejects.toThrow(/unspawnable-service did not spawn at all/);
   }, 30_000);
+
+  it('**starts while another run holds the port its fake Resend once took**', async () => {
+    // Two checkouts' `npm test` at once: the fake Resend took a fixed 12112,
+    // and the second run failed with EADDRINUSE before any service spawned.
+    const held = await holdPort(12_112);
+    const said = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      await expect(
+        startStack({
+          services: [
+            {
+              pkg: 'fake-service',
+              dir: '.',
+              port: 59_873,
+              probe: { kind: 'http', path: '/never' },
+              command: ['sleep', ['30']],
+            },
+          ],
+          readyTimeoutMs: 2_000,
+        }),
+      ).rejects.toThrow(/fake-service never answered on 59873/);
+      expect(new URL(process.env.RESEND_BASE_URL!).port).not.toBe('12112');
+    } finally {
+      said.mockRestore();
+      if (held) await new Promise((resolve) => held.close(resolve));
+    }
+  }, 30_000);
 });
+
+/** Listens on `port` as another run would, unless something already does. */
+async function holdPort(port: number): Promise<Server | undefined> {
+  const server = createServer();
+  return new Promise((resolve, reject) => {
+    server.once('error', (error: NodeJS.ErrnoException) =>
+      error.code === 'EADDRINUSE' ? resolve(undefined) : reject(error),
+    );
+    server.listen(port, '0.0.0.0', () => resolve(server));
+  });
+}

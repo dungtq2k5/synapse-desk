@@ -137,6 +137,9 @@ message RefreshTokenResponse {
   // Rotated: every refresh mints a new token and burns the old one.
   string refresh_token = 2;
   UserResponse user = 3;
+  // True when the presented token had just been rotated and this answer is
+  // the same successor again (the retry of a lost answer, or a second tab).
+  bool reanswered = 4;
 }
 
 message ForgotPasswordRequest {

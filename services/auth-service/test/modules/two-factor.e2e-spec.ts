@@ -4,7 +4,12 @@ import { expectRpc } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import { generateSync } from 'otplib';
 import { compareAlphabetically } from '@synapsedesk/core';
-import { E2eFixture, bootstrapE2eTest, requestOrigin } from '../utils';
+import {
+  E2eFixture,
+  bootstrapE2eTest,
+  holdStorage,
+  requestOrigin,
+} from '../utils';
 import {
   createBackupCode,
   createLegacyBackupCode,
@@ -295,6 +300,52 @@ describe('Two-factor auth (e2e)', () => {
         (device.trustedUntil.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
       expect(days).toBeGreaterThan(29);
       expect(days).toBeLessThan(31);
+    });
+
+    it('**the session and the remembered device commit together, after storage answered**', async () => {
+      // Trust was a second transaction after the session's answer was built:
+      // a lost answer could leave a session without the trust asked for.
+      const { user } = await seedTenantWithUser(fx.prisma);
+      await fx.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          avatarUrl: `organizations/${user.organizationId}/avatars/a.png`,
+        },
+      });
+      const { secret } = await enroll(user.id);
+      const login = await auth.login(
+        { email: user.email, password: TEST_PASSWORD },
+        requestOrigin(),
+      );
+      const held = holdStorage(fx);
+
+      const pending = twoFactor.authenticateTwoFactor(
+        {
+          twoFactorToken: login.twoFactorToken!,
+          code: generateSync({ secret }),
+          rememberDevice: true,
+        },
+        requestOrigin(),
+      );
+      await held.reached();
+
+      expect(
+        await fx.prisma.deviceSession.count({ where: { userId: user.id } }),
+      ).toBe(0);
+      expect(
+        await fx.prisma.trustedDevice.count({ where: { userId: user.id } }),
+      ).toBe(0);
+
+      held.release();
+      expect((await pending).deviceToken).toBeTruthy();
+      const device = await fx.prisma.trustedDevice.findFirstOrThrow({
+        where: { userId: user.id },
+      });
+      expect(
+        await fx.prisma.deviceSession.count({
+          where: { userId: user.id, trustedDeviceId: device.id },
+        }),
+      ).toBe(1);
     });
 
     it('8. the next login from that device skips the challenge', async () => {

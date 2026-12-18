@@ -116,6 +116,8 @@ erDiagram
     String refresh_token_hash
     String family_id
     DateTime rotated_at "❓"
+    String successor_id "❓"
+    Bytes successor_sealed "❓"
     String trusted_device_id "❓"
     String device_name "❓"
     String ip_address

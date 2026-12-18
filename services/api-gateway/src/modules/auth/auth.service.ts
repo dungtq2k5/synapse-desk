@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { RequestContext, RequestOrigin } from '@synapsedesk/contracts';
+import {
+  REFRESH_REPLAYED_MESSAGE,
+  RequestContext,
+  RequestOrigin,
+} from '@synapsedesk/contracts';
+import { grpcCodeOf } from '../../common/grpc/base-grpc.client';
+import { MetricsRegistry } from '../metrics/metrics.registry';
 import { AuthServiceGrpcClient } from './auth-service-grpc.client';
 import {
   type LoginResult,
@@ -26,10 +32,30 @@ import {
 
 export type { LoginResult, RefreshResult } from './auth.mapper';
 
+/** What a refresh came to, as `auth_refresh_total` counts it. */
+export type RefreshOutcome =
+  'rotated' | 'reanswered' | 'replayed' | 'refused' | 'failed';
+
+/**
+ * A failed refresh's outcome: a 401 carrying auth's replay message is a
+ * replay, any other 401 a refusal, and anything else (a deadline, an outage)
+ * an answer that never came.
+ *
+ * @example refreshFailureOutcome({ code: 16, details: 'Session has expired' }) // 'refused'
+ */
+export function refreshFailureOutcome(error: unknown): RefreshOutcome {
+  if (grpcCodeOf(error) !== 'UNAUTHENTICATED') return 'failed';
+  const details = (error as { details?: unknown }).details;
+  return details === REFRESH_REPLAYED_MESSAGE ? 'replayed' : 'refused';
+}
+
 /** The gateway's auth surface. Returns REST DTOs; the wire stays in the client. */
 @Injectable()
 export class AuthService {
-  constructor(private readonly authGrpcClient: AuthServiceGrpcClient) {}
+  constructor(
+    private readonly authGrpcClient: AuthServiceGrpcClient,
+    private readonly metrics: MetricsRegistry,
+  ) {}
 
   async register(
     dto: RegisterDto,
@@ -122,13 +148,23 @@ export class AuthService {
     );
   }
 
+  /** Refreshes the session, counting the outcome in `auth_refresh_total`. */
   async refreshToken(
     refreshToken: string,
     origin: RequestOrigin,
   ): Promise<RefreshResult> {
-    return toRefreshResult(
-      await this.authGrpcClient.refreshToken(refreshToken, origin),
-    );
+    let response: Awaited<ReturnType<AuthServiceGrpcClient['refreshToken']>>;
+    try {
+      response = await this.authGrpcClient.refreshToken(refreshToken, origin);
+    } catch (error) {
+      this.metrics.authRefresh.inc({ outcome: refreshFailureOutcome(error) });
+      throw error;
+    }
+    const outcome: RefreshOutcome = response.reanswered
+      ? 'reanswered'
+      : 'rotated';
+    this.metrics.authRefresh.inc({ outcome });
+    return toRefreshResult(response);
   }
 
   forgotPassword(email: string, origin: RequestOrigin): Promise<void> {

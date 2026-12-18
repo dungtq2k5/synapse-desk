@@ -71,7 +71,7 @@ describe('realProviders', () => {
         FIREBASE_MESSAGING_SERVICE_ACCOUNT_PATH: './real.json',
       });
 
-      useTestProviders();
+      useTestProviders('http://localhost:40000');
 
       expect(names.map((name) => process.env[name])).toEqual(['', '', '', '']);
       expect(realProviders()).toEqual([]);

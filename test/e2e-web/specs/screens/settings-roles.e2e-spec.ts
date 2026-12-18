@@ -1,3 +1,4 @@
+import { PERMISSION_CODES } from '@synapsedesk/contracts';
 import { expect, test, type Page } from '../../utils/coverage';
 import { look } from '../../utils/screens/look';
 import {
@@ -194,7 +195,9 @@ test('Delete: a role nobody holds', async ({ page }) => {
 test('the catalog has every permission, in words', async ({ page }) => {
   await open(page, '/settings/roles/r-admin');
   await expect(
-    page.getByText(`${ROLES[0].permissionCodes.length} of 44 permissions.`),
+    page.getByText(
+      `${ROLES[0].permissionCodes.length} of ${PERMISSION_CODES.length} permissions.`,
+    ),
   ).toBeVisible();
-  await expect(page.getByRole('checkbox')).toHaveCount(44);
+  await expect(page.getByRole('checkbox')).toHaveCount(PERMISSION_CODES.length);
 });

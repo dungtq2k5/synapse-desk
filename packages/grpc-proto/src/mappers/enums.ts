@@ -646,6 +646,8 @@ const auditAction = enumBridge<AuditAction, ProtoAuditAction>(
       ProtoAuditAction.AUDIT_ACTION_PASSWORD_CHANGED,
     [AuditAction.USER_SESSIONS_REVOKED]:
       ProtoAuditAction.AUDIT_ACTION_USER_SESSIONS_REVOKED,
+    [AuditAction.REFRESH_TOKEN_REPLAYED]:
+      ProtoAuditAction.AUDIT_ACTION_REFRESH_TOKEN_REPLAYED,
     [AuditAction.DEPARTMENT_CREATED]:
       ProtoAuditAction.AUDIT_ACTION_DEPARTMENT_CREATED,
     [AuditAction.DEPARTMENT_UPDATED]:

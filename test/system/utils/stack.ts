@@ -380,7 +380,7 @@ export async function stopService(pkg: string): Promise<void> {
 export async function startService(pkg: string): Promise<void> {
   const spec = SERVICES.find((candidate) => candidate.pkg === pkg);
   if (!spec) throw new Error(`${pkg} is not a service the stack runs`);
-  useTestProviders();
+  useTestProviders(await startFakeResend());
   writePids(readPids().filter((entry) => entry.pkg !== pkg));
   const entry = start(spec);
   await waitFor(
@@ -430,14 +430,14 @@ export async function startStack(
 
   // No service may reach a real provider, whatever a developer's `.env` holds:
   // the test values first, then a check of what the services will inherit.
-  useTestProviders();
+  useTestProviders(await startFakeResend());
   const real = realProviders();
   if (real.length > 0) {
+    await stopFakeResend();
     throw new Error(
       `The test stack would reach a real provider, so nothing was started:\n${real.map((line) => `  - ${line}`).join('\n')}`,
     );
   }
-  await startFakeResend();
 
   for (const spec of services) start(spec);
 

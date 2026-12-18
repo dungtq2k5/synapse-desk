@@ -5,3 +5,4 @@ export * from './permissions';
 export * from './secrets';
 export * from './text';
 export * from './account-cap';
+export * from './refresh-successor';

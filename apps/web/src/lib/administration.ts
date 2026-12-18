@@ -155,6 +155,8 @@ export const AUDIT_ACTION_WORDS: Record<AuditAction, string> = {
   [AuditAction.USER_LOGOUT_ALL]: 'Signed out everywhere',
   [AuditAction.PASSWORD_CHANGED]: 'Changed their password',
   [AuditAction.USER_SESSIONS_REVOKED]: 'Signed a person out everywhere',
+  [AuditAction.REFRESH_TOKEN_REPLAYED]:
+    'Signed out: a used refresh token was presented again',
   [AuditAction.DEPARTMENT_CREATED]: 'Created a department',
   [AuditAction.DEPARTMENT_UPDATED]: 'Edited a department',
   [AuditAction.DEPARTMENT_DELETED]: 'Deleted a department',

@@ -17,7 +17,11 @@ import {
   ResetPasswordResponse,
   ValidatePasswordResetTokenResponse,
 } from '@synapsedesk/grpc-proto';
-import { RequestContext, RequestOrigin } from '@synapsedesk/contracts';
+import {
+  REFRESH_DEADLINE_MS,
+  RequestContext,
+  RequestOrigin,
+} from '@synapsedesk/contracts';
 import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
 
 /**
@@ -127,6 +131,10 @@ export class AuthServiceGrpcClient
       (metadata) =>
         this.authGrpcService.refreshToken({ refreshToken }, metadata),
       origin,
+      // Named with the re-answer window it has to fit inside, beside the
+      // client's retry delay: a deadline longer than the window minus the
+      // retry turns a retried lost answer into a replay.
+      REFRESH_DEADLINE_MS,
     );
   }
 

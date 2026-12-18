@@ -87,7 +87,9 @@ const LOST_TOAST = 'realtime-lost';
  *   before the server has checked the cookie and joined the identity rooms.
  * - **A refusal says why** (`connection:refused`, then the disconnect).
  *   `UNAUTHENTICATED`: a call through the browser fetcher refreshes the
- *   cookies (or goes to sign-in), then the socket reconnects once.
+ *   cookies (or goes to sign-in when the refresh is refused), then the socket
+ *   reconnects once. A refresh that got no answer waits instead, and the next
+ *   `UNAUTHENTICATED` after it refreshes again.
  *   `ORGANIZATION_UNAVAILABLE` (a frozen or closed workspace): no reconnect;
  *   `/users/me` is read again, as for an HTTP refusal naming the status, and
  *   the shell shows what HTTP shows. Anything else (`RATE_LIMITED`,
@@ -135,11 +137,14 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     const reauthenticate = async () => {
       refreshed = true;
       try {
-        // Refreshes on a 401; a refresh that fails navigates to sign-in.
+        // Refreshes on a 401; a refresh refused with a 401 navigates to
+        // sign-in, and one that got no answer fails this call.
         await browserFetch('/api/v1/users/me', { method: 'GET' });
         if (!paused.current) socket.connect();
       } catch {
-        // Signed out, or offline.
+        // Still signed in, as far as anyone knows (offline, or no answer):
+        // the next refusal after the wait asks for the session again.
+        refreshed = false;
         reconnectLater();
       }
     };
