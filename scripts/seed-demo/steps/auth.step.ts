@@ -8,6 +8,7 @@
 import { faker } from '@faker-js/faker';
 import {
   BillingEventStatus,
+  FREE_PLAN_SEED,
   OrgStatus,
   PASSWORD_POLICY,
   SUPER_ADMIN_PASSWORD_MIN_LENGTH,
@@ -96,6 +97,27 @@ type PlanRow = {
   maxStorageBytes: bigint;
   maxDocumentUploads: number;
 };
+
+/**
+ * The plans a demo tenant may be on: the catalog, not every live row.
+ *
+ * The catalog is the Free tier (`FREE_PLAN_SEED`, no Stripe product) and the
+ * plans sold through Stripe (`plans:seed`, keyed there by the product's
+ * `synapsedesk_plan` marker, which the table doesn't keep, so a Stripe product
+ * is the mark). A plan with no product that isn't Free was assigned or
+ * negotiated by a Super Admin, or left by a test, and a demo built on a stray
+ * one-seat plan has tenants too small for anything that reads them.
+ *
+ * @example catalogPlans(rows).map((plan) => plan.name) // ['Starter', 'Free', 'Pro', 'Enterprise']
+ */
+export function catalogPlans<
+  T extends { name: string; stripeProductId: string | null },
+>(rows: readonly T[]): T[] {
+  return rows.filter(
+    (plan) =>
+      plan.stripeProductId !== null || plan.name === FREE_PLAN_SEED.name,
+  );
+}
 
 /** What one tenant will hold, decided before anything is written. */
 export type TenantPlan = {
@@ -217,17 +239,20 @@ export async function seedAuth(
   profile: Profile,
   apply: boolean,
 ): Promise<{ tenants: ManifestTenant[]; lines: string[] }> {
-  const plans = (await prisma.subscriptionPlan.findMany({
-    where: { deletedAt: null, isActive: true },
-    orderBy: { maxAgentSeats: 'asc' },
-    select: {
-      id: true,
-      name: true,
-      maxAgentSeats: true,
-      maxStorageBytes: true,
-      maxDocumentUploads: true,
-    },
-  })) as PlanRow[];
+  const plans = catalogPlans(
+    (await prisma.subscriptionPlan.findMany({
+      where: { deletedAt: null, isActive: true },
+      orderBy: { maxAgentSeats: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        stripeProductId: true,
+        maxAgentSeats: true,
+        maxStorageBytes: true,
+        maxDocumentUploads: true,
+      },
+    })) as (PlanRow & { stripeProductId: string | null })[],
+  );
 
   if (plans.length === 0) {
     throw new Error(

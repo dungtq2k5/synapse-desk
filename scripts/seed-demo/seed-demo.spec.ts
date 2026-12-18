@@ -5,7 +5,12 @@ import { OrgStatus } from '@synapsedesk/contracts';
 import { DEFAULT_SEED, applyRefusal, parseArgs, rerunRefusal } from './args';
 import { SEED_EDGES, STEPS } from './registry';
 import { PROFILES, bytesFor, countFor, type Profile } from './profiles';
-import { DEMO_PASSWORD, planTenant, seedPassword } from './steps/auth.step';
+import {
+  DEMO_PASSWORD,
+  catalogPlans,
+  planTenant,
+  seedPassword,
+} from './steps/auth.step';
 import { historyFor, ticketCountFor } from './steps/ticket.step';
 import {
   DOCUMENT_FIXTURES,
@@ -505,5 +510,23 @@ describe('the --apply guards', () => {
     expect(rerunRefusal('ticket', 152)).toBe(
       "The ticket step already wrote 152 row(s) for the manifest's tenants; running it again would double them. Reset with 'npm run db:reset' and seed again.",
     );
+  });
+});
+
+describe('the plans a demo tenant may be on', () => {
+  it('are the catalog: Free and the plans sold through Stripe, never an assigned or stray one', () => {
+    const rows = [
+      { name: 'Starter', stripeProductId: 'prod_starter' },
+      { name: 'Free', stripeProductId: null },
+      { name: 'Team 1797000000000', stripeProductId: null },
+      { name: 'Load test', stripeProductId: null },
+      { name: 'Pro', stripeProductId: 'prod_pro' },
+    ];
+
+    expect(catalogPlans(rows).map((plan) => plan.name)).toEqual([
+      'Starter',
+      'Free',
+      'Pro',
+    ]);
   });
 });
