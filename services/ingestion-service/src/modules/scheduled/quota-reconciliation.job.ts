@@ -150,7 +150,7 @@ export class QuotaReconciliationJob {
       });
     if (tenants.length === 0) return 0;
 
-    const cycles = await this.authReference.listOrganizationCycles(
+    const { cycles, deleted } = await this.authReference.listOrganizationCycles(
       tenants.map((tenant) => tenant.organizationId),
     );
 
@@ -159,13 +159,17 @@ export class QuotaReconciliationJob {
     for (const tenant of tenants) {
       const cycleStart = cycles.get(tenant.organizationId);
 
+      // Deleted, its spend still inside the window: nothing to reconcile and
+      // nothing wrong, so no warning.
+      if (deleted.has(tenant.organizationId)) continue;
+
       if (!cycleStart) {
         // Skipped, not defaulted. Reconciling against a guessed cycle is the
         // bug this method was rewritten to remove, and the existing drift
         // simply waits for the next hourly run.
         this.logger.warn(
-          `No billing cycle for ${tenant.organizationId}; skipping its ` +
-            `reconciliation rather than using a guess`,
+          `No billing cycle for ${tenant.organizationId} (not an organization ` +
+            `auth knows); skipping its reconciliation rather than using a guess`,
         );
         continue;
       }

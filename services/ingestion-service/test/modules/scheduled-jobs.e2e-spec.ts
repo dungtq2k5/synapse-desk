@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { faker } from '@faker-js/faker';
 import { RpcException } from '@nestjs/microservices';
 import {
@@ -1519,12 +1520,13 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
             fx.moduleRef.get(AuthReferenceService),
             'listOrganizationCycles',
           )
-          .mockResolvedValue(
-            new Map([
+          .mockResolvedValue({
+            cycles: new Map([
               [tenant.organizationId, FIRST_CYCLE],
               [other.organizationId, OTHER_CYCLE],
             ]),
-          );
+            deleted: new Set(),
+          });
 
         await reconciliation.reconcileAll();
 
@@ -1560,7 +1562,10 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
             fx.moduleRef.get(AuthReferenceService),
             'listOrganizationCycles',
           )
-          .mockResolvedValue(new Map([[other.organizationId, OTHER_CYCLE]]));
+          .mockResolvedValue({
+            cycles: new Map([[other.organizationId, OTHER_CYCLE]]),
+            deleted: new Set(),
+          });
 
         await reconciliation.reconcileAll();
 
@@ -1632,6 +1637,13 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
         ).resolves.toBe(999n);
       });
 
+      let warn: jest.SpyInstance;
+      beforeEach(() => {
+        warn = jest
+          .spyOn(Reflect.get(reconciliation, 'logger') as Logger, 'warn')
+          .mockImplementation(() => undefined);
+      });
+
       it('22. **SKIPS a tenant whose cycle cannot be resolved**, rather than guessing', async () => {
         // Reconciling against a guessed cycle is worse than not reconciling:
         // the drift stays AND a wrong number is written somewhere nothing
@@ -1648,7 +1660,7 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
             fx.moduleRef.get(AuthReferenceService),
             'listOrganizationCycles',
           )
-          .mockResolvedValue(new Map());
+          .mockResolvedValue({ cycles: new Map(), deleted: new Set() });
 
         await expect(reconciliation.reconcileAll()).resolves.toBe(0);
 
@@ -1660,6 +1672,40 @@ describe('The fan-out and the scheduled jobs (e2e)', () => {
         );
 
         // Untouched — still drifted, and still correctable next hour.
+        await expect(
+          counter.spentMicros(tenant.organizationId, FIRST_CYCLE),
+        ).resolves.toBe(999n);
+        // An id auth doesn't know is worth a warning.
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            `No billing cycle for ${tenant.organizationId}`,
+          ),
+        );
+      });
+
+      it('**22b. a deleted tenant is skipped quietly**: no warning, its counter untouched', async () => {
+        await spend(
+          tenant.organizationId,
+          25n,
+          new Date(FIRST_CYCLE.getTime() + HOUR),
+        );
+        await counter.charge(tenant.organizationId, FIRST_CYCLE, 999n);
+        jest
+          .spyOn(
+            fx.moduleRef.get(AuthReferenceService),
+            'listOrganizationCycles',
+          )
+          .mockResolvedValue({
+            cycles: new Map(),
+            deleted: new Set([tenant.organizationId]),
+          });
+
+        await expect(reconciliation.reconcileAll()).resolves.toBe(0);
+
+        // Other rows' tenants share the window; this one is never warned of.
+        expect(warn).not.toHaveBeenCalledWith(
+          expect.stringContaining(tenant.organizationId),
+        );
         await expect(
           counter.spentMicros(tenant.organizationId, FIRST_CYCLE),
         ).resolves.toBe(999n);

@@ -751,19 +751,23 @@ export class OrganizationsService {
     const organizations = await this.prisma
       .unscoped('cross-tenant job')
       .organization.findMany({
-        where: { id: { in: ids }, deletedAt: null },
-        select: { id: true, billingCycleStart: true },
+        where: { id: { in: ids } },
+        select: { id: true, billingCycleStart: true, deletedAt: true },
       });
 
     return {
       items: organizations.map((organization) => ({
         organizationId: organization.id,
+        // Deleted: said so, with no cycle, so the caller skips it quietly
+        // rather than warning about a tenant it can't place.
+        deleted: organization.deletedAt !== null,
         // Absent rather than defaulted, deliberately — see the proto note. A
         // caller that silently substituted the epoch would reconcile against
         // "spend since 1970", which sums every cycle the tenant has ever had.
-        billingCycleStart: organization.billingCycleStart
-          ? toProtoTimestamp(organization.billingCycleStart)
-          : undefined,
+        billingCycleStart:
+          organization.billingCycleStart && organization.deletedAt === null
+            ? toProtoTimestamp(organization.billingCycleStart)
+            : undefined,
       })),
     };
   }

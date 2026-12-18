@@ -800,6 +800,51 @@ describe('Organizations (e2e)', () => {
     });
   });
 
+  describe('listOrganizationCycles', () => {
+    it('**answers a deleted organization as deleted, with no cycle**, and leaves an unknown id out', async () => {
+      const live = await seedTenantWithUser(fx.prisma);
+      const gone = await seedTenantWithUser(fx.prisma);
+      const start = new Date('2026-12-01T00:00:00.000Z');
+      await fx.prisma.organization.update({
+        where: { id: live.org.id },
+        data: { billingCycleStart: start },
+      });
+      await fx.prisma.organization.update({
+        where: { id: gone.org.id },
+        data: { billingCycleStart: start, deletedAt: new Date() },
+      });
+
+      const { items } = await organizations.listOrganizationCycles({
+        organizationIds: [
+          live.org.id,
+          gone.org.id,
+          '00000000-0000-4000-8000-000000000000',
+        ],
+      });
+
+      expect(new Map(items.map((item) => [item.organizationId, item]))).toEqual(
+        new Map([
+          [
+            live.org.id,
+            {
+              organizationId: live.org.id,
+              deleted: false,
+              billingCycleStart: { seconds: start.getTime() / 1000, nanos: 0 },
+            },
+          ],
+          [
+            gone.org.id,
+            {
+              organizationId: gone.org.id,
+              deleted: true,
+              billingCycleStart: undefined,
+            },
+          ],
+        ]),
+      );
+    });
+  });
+
   describe('updateOrganization — validation', () => {
     it('an invalid slug is rejected before it reaches the database', async () => {
       const t = await seedTenantWithUser(fx.prisma);
