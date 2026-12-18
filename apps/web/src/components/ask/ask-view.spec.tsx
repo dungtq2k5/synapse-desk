@@ -54,7 +54,13 @@ function show({
   requests = [REQUEST],
   articles = [ARTICLE],
   start = ok({ id: 't-9', ticketNumber: 1090, skippedAttachments: [] }, 201),
+  confirm = ok({
+    objectPath: 'organizations/o1/ticket-openings/priya/a.png',
+    sizeBytes: 3,
+    contentType: 'image/png',
+  }),
 }: {
+  confirm?: Reply;
   codes?: string[];
   requests?: unknown[];
   articles?: unknown[];
@@ -77,6 +83,7 @@ function show({
       objectPath: 'organizations/o1/ticket-openings/priya/pending/a.png',
       expiresAt: '2026-10-28T10:00:00Z',
     }),
+    'POST /api/v1/tickets/attachments/confirm': confirm,
   });
   render(
     <QueryClientProvider
@@ -171,7 +178,7 @@ describe('Ask', () => {
     expect(started(calls).at(-1)?.body).toMatchObject({
       attachments: [
         {
-          objectPath: 'organizations/o1/ticket-openings/priya/pending/a.png',
+          objectPath: 'organizations/o1/ticket-openings/priya/a.png',
           fileName: 'screen.png',
         },
       ],
@@ -180,6 +187,29 @@ describe('Ask', () => {
     expect(
       JSON.parse(sessionStorage.getItem('synapsedesk.opening-skipped')!),
     ).toEqual({ ticketId: 't-9', names: ['old.png'] });
+  });
+
+  it('**confirms the file as its upload ends**, and a refused confirm marks it failed with Ask held', async () => {
+    upload.mockResolvedValue(undefined);
+    const { calls, user } = show({
+      confirm: fail(404, 'No pending upload for that object path!'),
+    });
+    await user.type(
+      screen.getByRole('textbox', { name: 'Your question' }),
+      'Why does this screen crash?',
+    );
+    await user.upload(
+      document.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(['png'], 'screen.png', { type: 'image/png' }),
+    );
+
+    expect(await screen.findByText('Upload failed.')).toBeInTheDocument();
+    expect(
+      calls.find(({ url }) => url === '/api/v1/tickets/attachments/confirm')
+        ?.body,
+    ).toEqual({
+      objectPath: 'organizations/o1/ticket-openings/priya/pending/a.png',
+    });
   });
 
   it('refuses a file of a type it can’t take, without uploading it', async () => {
