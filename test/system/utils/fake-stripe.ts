@@ -31,6 +31,7 @@
  */
 
 import { createHmac } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
 import {
   createServer,
   type IncomingMessage,
@@ -132,14 +133,19 @@ const now = () => Math.floor(Date.now() / 1000);
 const DAY = 86_400;
 
 /**
- * Starts the fake on {@link FAKE_STRIPE_PORT}.
+ * Starts the fake on {@link FAKE_STRIPE_PORT}, or on `port` (0 for a free
+ * one: a unit row, which must never take a port another checkout's run holds).
  *
  * @param webhookUrl the gateway's `POST /webhooks/stripe`, where events go.
+ * @param port where it listens; its own URLs (Checkout, the portal) follow it.
  */
 export async function startFakeStripe(
   webhookUrl = 'http://127.0.0.1:3000/api/v1/webhooks/stripe',
+  port = FAKE_STRIPE_PORT,
 ): Promise<Server> {
   await stopFakeStripe();
+  /** Where it answers, for the URLs it hands out: set once it listens. */
+  let base = FAKE_STRIPE_URL;
   const customers = new Map<string, { organizationId?: string }>();
   const subscriptions = new Map<string, Subscription>();
   const invoices: Invoice[] = [];
@@ -195,7 +201,7 @@ export async function startFakeStripe(
     currency: 'usd',
     status: invoice.status,
     created: invoice.created,
-    hosted_invoice_url: `${FAKE_STRIPE_URL}/invoices/${invoice.id}`,
+    hosted_invoice_url: `${base}/invoices/${invoice.id}`,
   });
 
   /** Signs and sends one event, as Stripe does: `t=…,v1=HMAC(t.payload)`. */
@@ -269,7 +275,7 @@ export async function startFakeStripe(
           {
             id: session.id,
             object: 'checkout.session',
-            url: `${FAKE_STRIPE_URL}/checkout/${session.id}`,
+            url: `${base}/checkout/${session.id}`,
           },
         ];
       }
@@ -301,7 +307,7 @@ export async function startFakeStripe(
           {
             id: session.id,
             object: 'billing_portal.session',
-            url: `${FAKE_STRIPE_URL}/portal/${session.id}`,
+            url: `${base}/portal/${session.id}`,
           },
         ];
       }
@@ -579,7 +585,7 @@ export async function startFakeStripe(
 
   const server = createServer((request, response) => {
     void (async () => {
-      const url = new URL(request.url ?? '/', FAKE_STRIPE_URL);
+      const url = new URL(request.url ?? '/', base);
       const body = await readBody(request);
       const params = {
         ...parseForm(url.searchParams.toString()),
@@ -606,8 +612,9 @@ export async function startFakeStripe(
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
-    server.listen(FAKE_STRIPE_PORT, '0.0.0.0', resolve);
+    server.listen(port, '0.0.0.0', resolve);
   });
+  base = `http://localhost:${(server.address() as AddressInfo).port}`;
   running = server;
   return server;
 }

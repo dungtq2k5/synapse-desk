@@ -128,6 +128,18 @@ export class NewAttachmentDto {
   readonly fileName!: string;
 }
 
+/**
+ * An upload just finished, by the path its presign gave: confirmed now, while
+ * the person is still writing, so the write that sends it only binds it.
+ */
+export class ConfirmAttachmentUploadDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_OBJECT_PATH_LENGTH)
+  @Transform(trimIfString)
+  readonly objectPath!: string;
+}
+
 export class UpdateMessageDto {
   @IsString()
   @MinLength(1)

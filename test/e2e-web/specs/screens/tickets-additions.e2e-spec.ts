@@ -269,6 +269,23 @@ test.describe('a new ticket', () => {
       if (which === '2') return route.fulfill({ status: 500 });
       return route.fulfill({ status: 200 });
     });
+    // The confirm at upload's end answers the file as storage would.
+    await page.route('**/api/v1/tickets/attachments/confirm', (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          statusCode: 200,
+          message: 'OK',
+          data: {
+            objectPath: (
+              route.request().postDataJSON() as { objectPath: string }
+            ).objectPath,
+            sizeBytes: 2048,
+            contentType: 'image/png',
+          },
+        },
+      }),
+    );
     await form(page, priya);
     await page.getByLabel('Title').fill('Monitor flickers on the dock');
     await page

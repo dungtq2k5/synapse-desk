@@ -176,9 +176,10 @@ describe('AuthReferenceService (ingestion): the lookups', () => {
     const listOrganizationCycles = jest.fn(down);
     const service = build({ listOrganizationCycles });
 
-    await expect(service.listOrganizationCycles([])).resolves.toEqual(
-      new Map(),
-    );
+    await expect(service.listOrganizationCycles([])).resolves.toEqual({
+      cycles: new Map(),
+      deleted: new Set(),
+    });
     expect(listOrganizationCycles).not.toHaveBeenCalled();
 
     await expect(

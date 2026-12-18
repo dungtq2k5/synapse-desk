@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { QUESTION_RETRY_DELAYS_MS } from '@synapsedesk/client-logic';
 import userEvent from '@testing-library/user-event';
 import { sendFile } from '@/lib/upload';
 import { fail, ok, stubApi, type Reply } from '@/test/api';
@@ -47,7 +54,13 @@ function show({
   requests = [REQUEST],
   articles = [ARTICLE],
   start = ok({ id: 't-9', ticketNumber: 1090, skippedAttachments: [] }, 201),
+  confirm = ok({
+    objectPath: 'organizations/o1/ticket-openings/priya/a.png',
+    sizeBytes: 3,
+    contentType: 'image/png',
+  }),
 }: {
+  confirm?: Reply;
   codes?: string[];
   requests?: unknown[];
   articles?: unknown[];
@@ -70,6 +83,7 @@ function show({
       objectPath: 'organizations/o1/ticket-openings/priya/pending/a.png',
       expiresAt: '2026-10-28T10:00:00Z',
     }),
+    'POST /api/v1/tickets/attachments/confirm': confirm,
   });
   render(
     <QueryClientProvider
@@ -82,6 +96,15 @@ function show({
   );
   return { calls, user: userEvent.setup() };
 }
+
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** Answers each POST in turn, the last one again after that. */
+const inTurn = (...replies: Reply[]) => {
+  let next = 0;
+  return () => replies[Math.min(next++, replies.length - 1)];
+};
 
 const started = (calls: ReturnType<typeof stubApi>) =>
   calls.filter(({ method }) => method === 'POST');
@@ -113,6 +136,7 @@ describe('Ask', () => {
         title: 'When does the allowance reset?',
         message: 'When does the allowance reset? I started in March.',
         attachments: [],
+        clientRequestId: expect.stringMatching(UUID),
       },
     ]);
   });
@@ -154,7 +178,7 @@ describe('Ask', () => {
     expect(started(calls).at(-1)?.body).toMatchObject({
       attachments: [
         {
-          objectPath: 'organizations/o1/ticket-openings/priya/pending/a.png',
+          objectPath: 'organizations/o1/ticket-openings/priya/a.png',
           fileName: 'screen.png',
         },
       ],
@@ -163,6 +187,29 @@ describe('Ask', () => {
     expect(
       JSON.parse(sessionStorage.getItem('synapsedesk.opening-skipped')!),
     ).toEqual({ ticketId: 't-9', names: ['old.png'] });
+  });
+
+  it('**confirms the file as its upload ends**, and a refused confirm marks it failed with Ask held', async () => {
+    upload.mockResolvedValue(undefined);
+    const { calls, user } = show({
+      confirm: fail(404, 'No pending upload for that object path!'),
+    });
+    await user.type(
+      screen.getByRole('textbox', { name: 'Your question' }),
+      'Why does this screen crash?',
+    );
+    await user.upload(
+      document.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(['png'], 'screen.png', { type: 'image/png' }),
+    );
+
+    expect(await screen.findByText('Upload failed.')).toBeInTheDocument();
+    expect(
+      calls.find(({ url }) => url === '/api/v1/tickets/attachments/confirm')
+        ?.body,
+    ).toEqual({
+      objectPath: 'organizations/o1/ticket-openings/priya/pending/a.png',
+    });
   });
 
   it('refuses a file of a type it can’t take, without uploading it', async () => {
@@ -214,17 +261,98 @@ describe('Ask', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it('says a failure is ours', async () => {
-    const { user } = show({ start: fail(500, 'Internal server error!') });
-    await user.type(
-      screen.getByRole('textbox', { name: 'Your question' }),
-      'Where is the expenses form?',
-    );
+  it('says a refusal it can’t retry is ours, and keeps the question', async () => {
+    const { calls, user } = show({ start: fail(400, 'Bad request!') });
+    const box = screen.getByRole('textbox', { name: 'Your question' });
+    await user.type(box, 'Where is the expenses form?');
     await user.click(screen.getByRole('button', { name: 'Ask' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Couldn’t send your question',
     );
+    expect(started(calls)).toHaveLength(1);
+    expect(box).toHaveValue('Where is the expenses form?');
+  });
+
+  describe('a question that gets no answer', () => {
+    afterEach(() => jest.useRealTimers());
+
+    /** Types a question, then asks it with the clock under the row's hand. */
+    const ask = async (
+      start: Reply | (() => Reply),
+      question = 'Where is the expenses form?',
+    ) => {
+      const shown = show({ start: start as Reply });
+      await shown.user.type(
+        screen.getByRole('textbox', { name: 'Your question' }),
+        question,
+      );
+      jest.useFakeTimers();
+      fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+      return shown;
+    };
+    const ids = (calls: ReturnType<typeof stubApi>) =>
+      started(calls).map(
+        ({ body }) => (body as { clientRequestId: string }).clientRequestId,
+      );
+
+    it('is retried after a wait, with the same id, and opens the conversation', async () => {
+      const { calls } = await ask(
+        inTurn(
+          fail(504, 'Gateway timeout!'),
+          ok({ id: 't-9', ticketNumber: 1090, skippedAttachments: [] }, 201),
+        ),
+      );
+      await act(() =>
+        jest.advanceTimersByTimeAsync(QUESTION_RETRY_DELAYS_MS[0]),
+      );
+
+      await waitFor(() => expect(push).toHaveBeenCalledWith('/tickets/t-9'));
+      expect(ids(calls)).toHaveLength(2);
+      expect(new Set(ids(calls)).size).toBe(1);
+      expect(ids(calls)[0]).toMatch(UUID);
+    });
+
+    it('still being sent past every retry: says so, points to My requests, and is no error', async () => {
+      const { calls } = await ask(
+        fail(409, 'This question is still being sent!'),
+      );
+      await act(() =>
+        jest.advanceTimersByTimeAsync(
+          QUESTION_RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0),
+        ),
+      );
+
+      expect(
+        await screen.findByText('Your question is still being sent'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'My requests' })).toHaveAttribute(
+        'href',
+        '/requests',
+      );
+      expect(screen.queryByText('Couldn’t send your question')).toBeNull();
+      expect(ids(calls)).toHaveLength(QUESTION_RETRY_DELAYS_MS.length + 1);
+      expect(new Set(ids(calls)).size).toBe(1);
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it('asked again unchanged it keeps its id; edited, it is a new question with a new one', async () => {
+      const { calls } = await ask(fail(400, 'Bad request!'));
+      await act(() => jest.advanceTimersByTimeAsync(0));
+      jest.useRealTimers();
+      const user = userEvent.setup();
+      const box = screen.getByRole('textbox', { name: 'Your question' });
+
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+      await waitFor(() => expect(started(calls)).toHaveLength(2));
+      await user.type(box, ' Thanks.');
+      await user.click(screen.getByRole('button', { name: 'Ask' }));
+      await waitFor(() => expect(started(calls)).toHaveLength(3));
+
+      const [first, again, edited] = ids(calls);
+      expect(again).toBe(first);
+      expect(edited).not.toBe(first);
+    });
   });
 
   it('lists the latest requests and the newest articles', async () => {

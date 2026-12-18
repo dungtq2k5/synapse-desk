@@ -25,6 +25,12 @@ export function retryDelayMs(message: string): number {
 }
 
 /**
+ * Characters per token, for turning a character count into the tokens the
+ * model is priced in. The same ratio as rag-service's query side.
+ */
+const CHARS_PER_TOKEN = 4;
+
+/**
  * The real embedding provider.
  *
  * **It names no model.** The model arrives as an argument, resolved by the
@@ -35,6 +41,8 @@ export function retryDelayMs(message: string): number {
 @Injectable()
 export class GeminiEmbeddingClient implements EmbeddingClient {
   private readonly logger = new Logger(GeminiEmbeddingClient.name);
+  /** Whether the once-per-process estimate warning has been logged. */
+  private estimateNoted = false;
 
   private readonly client: GoogleGenAI;
 
@@ -106,25 +114,47 @@ export class GeminiEmbeddingClient implements EmbeddingClient {
 
     return {
       vectors,
-      // From the provider, never estimated — this number is money.
-      promptTokens:
-        response.metadata?.billableCharacterCount ?? this.fallbackTokens(texts),
+      promptTokens: this.billableTokens(
+        response.metadata?.billableCharacterCount,
+        texts,
+      ),
     };
   }
 
   /**
-   * Used only when the provider reports no usage at all.
+   * The tokens to charge for a batch. Never zero for a non-empty batch.
    *
-   * An estimate is wrong in a way that a ZERO is not merely wrong but
-   * dangerous: zero-cost calls meter as free, which is precisely the hole the
-   * pricing table exists to close. An approximate charge that
-   * errs high is the safe direction.
+   * The model is priced per TOKEN, and no response carries tokens:
+   * `billableCharacterCount` is characters, and only Vertex sends it. So
+   * Vertex's count is converted, and the Gemini API (which this client uses
+   * with an API key, and which reports nothing) is charged an estimate from
+   * the texts, rounded up per text. Zero would meter as free, the hole the
+   * pricing table exists to close.
+   *
+   * The estimate is the usual case, not a fault, so it is said once per
+   * process rather than on every batch.
+   *
+   * @example billableTokens(undefined, ['abcde', 'abcd']) // 3
    */
-  private fallbackTokens(texts: string[]): number {
-    this.logger.warn(
-      'Embedding response carried no usage metadata; charging an estimate',
-    );
+  private billableTokens(
+    characters: number | undefined,
+    texts: string[],
+  ): number {
+    if (characters !== undefined && characters > 0) {
+      return Math.ceil(characters / CHARS_PER_TOKEN);
+    }
 
-    return texts.reduce((total, text) => total + Math.ceil(text.length / 4), 0);
+    if (!this.estimateNoted) {
+      this.estimateNoted = true;
+      this.logger.warn(
+        `Embedding responses carry no usage count (the Gemini API reports none); charging an estimate of one token per ${CHARS_PER_TOKEN} characters`,
+      );
+    }
+
+    return texts.reduce(
+      (total, text) =>
+        total + Math.max(1, Math.ceil(text.length / CHARS_PER_TOKEN)),
+      0,
+    );
   }
 }

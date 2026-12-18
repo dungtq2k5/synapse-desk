@@ -141,3 +141,13 @@ export class PresignAttachmentResponseDto {
   objectPath!: string;
   expiresAt!: Date;
 }
+
+/**
+ * A file confirmed at upload: the path to send as `attachments[].objectPath`
+ * (it has left `pending/`), and what storage read back from the object.
+ */
+export class ConfirmedUploadResponseDto {
+  objectPath!: string;
+  sizeBytes!: number;
+  contentType!: string;
+}

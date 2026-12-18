@@ -1,3 +1,4 @@
+import { NOTIFICATION_TYPE_VALUES } from '@synapsedesk/contracts';
 import { expect, test, type Page } from '../../utils/coverage';
 import { look } from '../../utils/screens/look';
 import {
@@ -36,7 +37,9 @@ test('the list: active, turned off by SynapseDesk, turned off', async ({
   await expect(
     page.getByText('Deliveries failed 50 times in a row.').first(),
   ).toBeVisible();
-  await expect(page.getByText('All 10 events').first()).toBeVisible();
+  await expect(
+    page.getByText(`All ${NOTIFICATION_TYPE_VALUES.length} events`).first(),
+  ).toBeVisible();
   await look(page, 'webhooks');
 });
 

@@ -248,6 +248,10 @@ message OrganizationCycle {
   // or to the epoch silently -- a wrong cycle start reconciles against a key
   // nothing reads, which is the bug this message was added to fix.
   optional google.protobuf.Timestamp billing_cycle_start = 2;
+  // A deleted organization (within its restore window): answered so the
+  // caller can tell it from one auth doesn't know, and skip it quietly. It
+  // carries no cycle.
+  bool deleted = 3;
 }
 
 message ListOrganizationCyclesResponse {

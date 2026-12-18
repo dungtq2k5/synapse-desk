@@ -1,3 +1,4 @@
+import { PERMISSION_CODES } from '@synapsedesk/contracts';
 import {
   expect,
   request as newRequest,
@@ -292,7 +293,9 @@ test('a custom role: made from the catalog, given, effective, refused deletion w
   await page.getByRole('checkbox', { name: 'View the audit log' }).click();
   await page.getByRole('checkbox', { name: 'View analytics' }).click();
   await page.getByRole('button', { name: 'Save permissions' }).click();
-  await expect(page.getByText('2 of 44 permissions.')).toBeVisible();
+  await expect(
+    page.getByText(`2 of ${PERMISSION_CODES.length} permissions.`),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: 'Add people' }).click();
   const picker = page.getByRole('combobox', { name: 'People' });

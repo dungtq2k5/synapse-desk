@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 // Relative, as in `fake-resend.ts`: the global setup loads this file.
 import { realProviders as sharedRealProviders } from '../../../packages/testing/src/real-providers';
-import { FAKE_RESEND_API_KEY, FAKE_RESEND_URL } from './fake-resend';
+import { FAKE_RESEND_API_KEY } from './fake-resend';
 import { useFakeStripe } from './fake-stripe';
 import { REPO_ROOT } from './services';
 
@@ -35,9 +35,11 @@ const EMULATOR_KEY = join(REPO_ROOT, 'test/system/.firebase/emulator-key.json');
 
 /**
  * Writes every provider's test values into this process's environment, which
- * the stack's services inherit.
+ * the stack's services inherit; Resend's is the running fake at `resendUrl`.
+ *
+ * @example useTestProviders(await startFakeResend());
  */
-export function useTestProviders(): void {
+export function useTestProviders(resendUrl: string): void {
   useFakeStripe();
   execFileSync(
     'node',
@@ -45,7 +47,7 @@ export function useTestProviders(): void {
     { cwd: REPO_ROOT, stdio: 'ignore' },
   );
   Object.assign(process.env, {
-    RESEND_BASE_URL: FAKE_RESEND_URL,
+    RESEND_BASE_URL: resendUrl,
     RESEND_API_KEY: FAKE_RESEND_API_KEY,
     RESEND_GATEWAY_API_KEY: FAKE_RESEND_API_KEY,
     FIREBASE_AUTH_EMULATOR_HOST: new URL(AUTH_EMULATOR).host,

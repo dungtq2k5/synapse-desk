@@ -1,3 +1,4 @@
+import { AUDIT_ACTIONS } from '@synapsedesk/contracts';
 import { expect, test, type Page } from '../../utils/coverage';
 import { look } from '../../utils/screens/look';
 import {
@@ -85,7 +86,8 @@ test('the action filter: every action in words', async ({ page }) => {
   await expect(
     page.getByRole('option', { name: 'Rotated a webhook’s signing secret' }),
   ).toBeAttached();
-  await expect(page.getByRole('option')).toHaveCount(57);
+  // Every action the stub answers (the whole vocabulary), plus the menu's All.
+  await expect(page.getByRole('option')).toHaveCount(AUDIT_ACTIONS.length + 1);
   await look(page, 'audit-action-filter', { viewportOnly: true, ...MENU });
 });
 

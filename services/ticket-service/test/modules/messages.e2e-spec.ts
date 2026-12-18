@@ -1748,6 +1748,49 @@ describe('Ticket messages & attachments (e2e)', () => {
       });
     });
 
+    it('**a retry while the first answer still generates starts nothing: one generation, one answer**', async () => {
+      isAvailable.mockReturnValue(true);
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      generateReplyDraft.mockImplementation(async () => {
+        await held;
+        return DRAFT;
+      });
+      const ticket = await createTicket(fx.prisma, tenant);
+
+      await messages.answerOpening({ ticketId: ticket.id }, author());
+      // No message yet: only the claim can tell this call the answer is coming.
+      await expectRpc(
+        messages.answerOpening({ ticketId: ticket.id }, author()),
+        status.FAILED_PRECONDITION,
+      );
+      release();
+
+      expect((await answerOf(ticket.id))?.content).toBe(DRAFT.content);
+      expect(generateReplyDraft).toHaveBeenCalledTimes(1);
+      expect(
+        await fx.prisma.ticketMessage.count({ where: { ticketId: ticket.id } }),
+      ).toBe(1);
+    });
+
+    it('**two asking at once: exactly one is accepted, and the AI is asked once**', async () => {
+      isAvailable.mockReturnValue(true);
+      generateReplyDraft.mockResolvedValue(DRAFT);
+      const ticket = await createTicket(fx.prisma, tenant);
+
+      const results = await Promise.allSettled([
+        messages.answerOpening({ ticketId: ticket.id }, author()),
+        messages.answerOpening({ ticketId: ticket.id }, author()),
+      ]);
+
+      expect(results.map((result) => result.status).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ]);
+      await answerOf(ticket.id);
+      expect(generateReplyDraft).toHaveBeenCalledTimes(1);
+    });
+
     it('**at the AI budget cap, the ticket escalates instead**', async () => {
       isAvailable.mockReturnValue(true);
       generateReplyDraft.mockRejectedValue({

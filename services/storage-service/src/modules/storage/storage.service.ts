@@ -20,6 +20,9 @@ import {
   PresignUploadResponse,
   SweepPendingUploadsRequest,
   SweepPendingUploadsResponse,
+  DeleteObjectOutcome,
+  DeleteObjectsRequest,
+  DeleteObjectsResponse,
   StoragePurpose as ProtoStoragePurpose,
   toProtoTimestamp,
   fromProtoStoragePurpose,
@@ -37,7 +40,11 @@ import {
   requireTenant,
 } from '@synapsedesk/nest-common';
 import { FirebaseStorageService } from '../firebase/firebase-storage.service';
-import { isAbandoned, PENDING_SHAPES } from './pending-sweep';
+import {
+  isAbandoned,
+  isCommittedAttachment,
+  PENDING_SHAPES,
+} from './pending-sweep';
 import { extensionFor, PURPOSE_POLICY } from '../../common/purpose-registry';
 import { READ_URL_EXPIRY_MARGIN_SECONDS } from '../../common/configs/env.validation';
 import {
@@ -92,6 +99,61 @@ export class StorageService {
     this.readTtlSeconds = configService.getOrThrow<number>(
       'READ_URL_TTL_SECONDS',
     );
+  }
+
+  /**
+   * Deletes committed ticket attachments for the caller's tenant, and says per
+   * path whether each is gone (deleted, or not there to delete) or failed.
+   *
+   * **Every path is checked before any is deleted:** another tenant's, a
+   * `pending/` upload, or anything that isn't a ticket attachment refuses the
+   * whole request (`PERMISSION_DENIED`), so a caller's bug deletes nothing.
+   *
+   * @example await storage.deleteObjects({ objectPaths: [path] }, systemContext(organizationId))
+   */
+  async deleteObjects(
+    request: DeleteObjectsRequest,
+    context: CallerContext,
+  ): Promise<DeleteObjectsResponse> {
+    const organizationId = requireTenant(context);
+    const refused = request.objectPaths.filter(
+      (path) =>
+        organizationIdFromObjectPath(path) !== organizationId ||
+        !isCommittedAttachment(path),
+    );
+    if (refused.length > 0) {
+      throw new RpcException({
+        code: status.PERMISSION_DENIED,
+        message: `Not a ticket attachment of this organization: ${refused.join(', ')}`,
+      });
+    }
+
+    const results = await Promise.all(
+      request.objectPaths.map(async (objectPath) => {
+        try {
+          await this.firebase.bucket.file(objectPath).delete();
+          return {
+            objectPath,
+            outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_DELETED,
+          };
+        } catch (error) {
+          if ((error as { code?: unknown }).code === 404) {
+            return {
+              objectPath,
+              outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_ALREADY_GONE,
+            };
+          }
+          this.logger.error(
+            `Could not delete '${objectPath}': ${formatErrorMsg(error)}`,
+          );
+          return {
+            objectPath,
+            outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_FAILED,
+          };
+        }
+      }),
+    );
+    return { results };
   }
 
   /**
@@ -412,8 +474,12 @@ export class StorageService {
 
     let file = this.firebase.bucket.file(request.objectPath);
     let alreadyMoved = false;
+    // The metadata answers "is it there" too (404), so no separate `exists()`:
+    // every confirm is a round trip to the bucket, and on a real one a confirm
+    // took seconds.
+    let metadata = await metadataOf(file);
 
-    if (!(await file.exists())[0]) {
+    if (!metadata) {
       // **The crash window between `move()` and `consume()`** — and the reason
       // this is a resumption rather than a refusal.
       //
@@ -426,11 +492,13 @@ export class StorageService {
       //
       // Nothing can close the window: there is no transaction spanning a bucket
       // and Redis. Making the retry idempotent is strictly better than
-      // narrowing it, and costs one `exists()` on a path already in hand.
+      // narrowing it, and costs one metadata read on a path already in hand.
       const committed = this.firebase.bucket.file(pending.committedPath);
-      if (segregated && (await committed.exists())[0]) {
+      const committedMetadata = segregated ? await metadataOf(committed) : null;
+      if (committedMetadata) {
         file = committed;
         alreadyMoved = true;
+        metadata = committedMetadata;
       } else {
         // The client skipped step 4 of the flow. FAILED_PRECONDITION rather
         // than NOT_FOUND: the authorization passed, and telling them their
@@ -442,7 +510,6 @@ export class StorageService {
       }
     }
 
-    const [metadata] = await file.getMetadata();
     const contentType = metadata.contentType ?? pending.contentType;
     // `metadata.size` is typed `string | number | undefined` by the SDK (GCS
     // returns it as a string over JSON), so it is normalized rather than
@@ -933,5 +1000,23 @@ export class StorageService {
     }
 
     return domain;
+  }
+}
+
+/** A bucket's object, typed from `firebase-admin` like the bucket itself. */
+type File = ReturnType<FirebaseStorageService['bucket']['file']>;
+type FileMetadata = File['metadata'];
+
+/**
+ * An object's metadata, or `null` when there is no such object (a 404): the
+ * one call that both checks for it and reads it. Any other failure throws.
+ */
+async function metadataOf(file: File): Promise<FileMetadata | null> {
+  try {
+    const [metadata] = await file.getMetadata();
+    return metadata;
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 404) return null;
+    throw error;
   }
 }

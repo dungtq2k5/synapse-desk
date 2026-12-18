@@ -49,6 +49,24 @@ describe('Every tenant rule of the scoped client (e2e)', () => {
     await db.inboundEmail.create({
       data: { organizationId, messageId: `<${randomUUID()}@x>` },
     });
+    await db.confirmedAttachment.create({
+      data: {
+        organizationId,
+        actorId: user,
+        uploadPath: `organizations/${organizationId}/pending/${randomUUID()}.png`,
+        objectPath: `organizations/${organizationId}/${randomUUID()}.png`,
+        fileSizeBytes: BigInt(1),
+        mimeType: 'image/png',
+      },
+    });
+    await db.ticketCreateClaim.create({
+      data: {
+        organizationId,
+        authorId: user,
+        clientRequestId: randomUUID(),
+        ticketId: ticket.id,
+      },
+    });
     await db.ticketStatusChange.create({
       data: {
         ticketId: ticket.id,
@@ -112,6 +130,8 @@ describe('Every tenant rule of the scoped client (e2e)', () => {
   const MODELS = {
     Ticket: 'ticket',
     InboundEmail: 'inboundEmail',
+    TicketCreateClaim: 'ticketCreateClaim',
+    ConfirmedAttachment: 'confirmedAttachment',
     TicketStatusChange: 'ticketStatusChange',
     TicketReadState: 'ticketReadState',
     AiResponseFeedback: 'aiResponseFeedback',

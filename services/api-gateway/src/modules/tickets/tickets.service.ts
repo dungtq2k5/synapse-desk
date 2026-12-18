@@ -82,6 +82,7 @@ export class TicketsService {
           source: toProtoTicketSource(dto.source),
           authorId: dto.authorId,
           attachments: dto.attachments ?? [],
+          clientRequestId: dto.clientRequestId,
         },
         context,
       ),

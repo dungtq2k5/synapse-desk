@@ -293,7 +293,15 @@ export interface OrganizationCycle {
    * or to the epoch silently -- a wrong cycle start reconciles against a key
    * nothing reads, which is the bug this message was added to fix.
    */
-  billingCycleStart?: Timestamp | undefined;
+  billingCycleStart?:
+    | Timestamp
+    | undefined;
+  /**
+   * A deleted organization (within its restore window): answered so the
+   * caller can tell it from one auth doesn't know, and skip it quietly. It
+   * carries no cycle.
+   */
+  deleted: boolean;
 }
 
 export interface ListOrganizationCyclesResponse {

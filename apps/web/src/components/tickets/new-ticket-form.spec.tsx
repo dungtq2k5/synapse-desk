@@ -17,6 +17,11 @@ const PRIYA = { id: 'priya', fullName: 'Priya Shah', email: 'priya@acme.test' };
 function show(
   codes: string[],
   create = ok({ id: 't-9', ticketNumber: 1090, skippedAttachments: [] }, 201),
+  confirm = ok({
+    objectPath: 'organizations/o1/ticket-openings/maya/a.png',
+    sizeBytes: 3,
+    contentType: 'image/png',
+  }),
 ) {
   const calls = stubApi({
     'GET /api/v1/users/me': ok({
@@ -36,6 +41,7 @@ function show(
       objectPath: 'organizations/o1/ticket-openings/maya/pending/a.png',
       expiresAt: '2026-10-28T10:00:00Z',
     }),
+    'POST /api/v1/tickets/attachments/confirm': confirm,
   });
   render(
     <QueryClientProvider
@@ -154,7 +160,7 @@ describe('a new ticket', () => {
     expect(created(calls)).toMatchObject({
       attachments: [
         {
-          objectPath: 'organizations/o1/ticket-openings/maya/pending/a.png',
+          objectPath: 'organizations/o1/ticket-openings/maya/a.png',
           fileName: 'dock.png',
         },
       ],

@@ -271,14 +271,14 @@ function Loaded({
             answering === 'waiting' ? (
               <AnsweringEntry at={ticket.createdAt} />
             ) : answering === 'timed-out' ? (
-              // No answer and no word of one: design 02's failed answer, with
-              // the person on offer.
+              // No answer and no word of one: none was ever started, so it says
+              // the assistant couldn't be reached, with the person on offer.
               <LiveAnswerEntry
                 answer={{
                   streamId: 'opening',
                   text: '',
                   startedAt: ticket.createdAt,
-                  state: 'failed',
+                  state: 'unreached',
                 }}
                 perspective={perspective}
                 onStop={() => undefined}

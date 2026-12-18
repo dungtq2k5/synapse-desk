@@ -22,6 +22,7 @@ import {
   CreateMessageResponseDto,
   MessageResponseDto,
   PresignAttachmentResponseDto,
+  ConfirmedUploadResponseDto,
 } from './dto/rest/message-response.dto';
 import {
   ConfirmAttachmentDto,
@@ -29,6 +30,7 @@ import {
   ListMessagesQueryDto,
   UpdateMessageDto,
   UploadAttachmentDto,
+  ConfirmAttachmentUploadDto,
 } from './dto/rest/message.dto';
 import { DownloadDocumentResponseDto } from '../documents/dto/rest/document-response.dto';
 
@@ -188,6 +190,22 @@ export class MessagesService {
         context,
       ),
     );
+  }
+
+  /** Confirms an upload as soon as it finishes; the write then binds it. */
+  async confirmAttachmentUpload(
+    dto: ConfirmAttachmentUploadDto,
+    context: RequestContext,
+  ): Promise<ConfirmedUploadResponseDto> {
+    const confirmed = await this.messagesGrpcClient.confirmAttachmentUpload(
+      dto.objectPath,
+      context,
+    );
+    return {
+      objectPath: confirmed.objectPath,
+      sizeBytes: confirmed.sizeBytes,
+      contentType: confirmed.contentType,
+    };
   }
 
   async confirmAttachment(

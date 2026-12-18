@@ -16,6 +16,7 @@ import {
   uploadMethodOf,
   resolveReadUrls,
   downloadStorageObject,
+  DeleteObjectOutcome,
 } from '@synapsedesk/grpc-proto';
 import {
   INGEST_DEADLINE_MS,
@@ -270,6 +271,36 @@ export class StorageReferenceService implements OnModuleInit {
     );
 
     return response.deleted;
+  }
+
+  /**
+   * Deletes committed ticket attachments of one tenant, and says which are
+   * gone (deleted, or not there to delete). Synchronous, unlike
+   * {@link emitSuperseded}: for a caller that forgets a file only once it is
+   * known gone.
+   *
+   * @returns the paths now gone; any path not in it failed and is still there
+   */
+  async deleteObjects(
+    objectPaths: string[],
+    context: CallerContext,
+  ): Promise<Set<string>> {
+    const { results } = await firstValueFrom(
+      this.storageService
+        .deleteObjects({ objectPaths }, packRequestContext(context))
+        .pipe(timeout(GRPC_DEADLINE_MS)),
+    );
+    return new Set(
+      results
+        .filter(
+          (result) =>
+            result.outcome ===
+              DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_DELETED ||
+            result.outcome ===
+              DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_ALREADY_GONE,
+        )
+        .map((result) => result.objectPath),
+    );
   }
 
   async confirmUpload(

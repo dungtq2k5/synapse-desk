@@ -1,18 +1,19 @@
 # Scheduled jobs
 
-The nine jobs, what each runs, where it runs, and how you know it stopped. An **axis**, not a flow — several flows depend on these and none of them owns the schedule.
+The ten jobs, what each runs, where it runs, and how you know it stopped. An **axis**, not a flow — several flows depend on these and none of them owns the schedule.
 
 The decision behind the mechanism is [ADR 0003](../decisions/0003-bullmq-over-nest-cron.md): repeats on BullMQ, never `@Cron`.
 
 ---
 
-## The nine
+## The ten
 
 | Job | Cron | Service | Steps, in order |
 | :--- | :--- | :--- | :--- |
 | `LEDGER_HOURLY` | `0 * * * *` | ingestion | `discarded-draft-sweep`, `quota-reconcile` |
 | `LEDGER_DAILY` | `0 2 * * *` | ingestion | `chunk-usage-projection`, `ai-generation-rollup`, `document-flags`, `conflict-sweep` |
 | `ANALYTICS_DAILY` | `0 2 * * *` | ticket | `ticket-rollup` |
+| `TICKET_HOURLY` | `0 * * * *` | ticket | `attachment-extraction`, `draft-outcomes`, `pending-sweep`, `create-claims-sweep`, `confirmed-attachments-sweep` |
 | `AUTH_HOURLY` | `0 * * * *` | auth | `invitations-expiry` |
 | `AUTH_DAILY` | `0 3 * * *` | auth | `expired-records` |
 | `BILLING_SNAPSHOT` | `0 * * * *` | auth | `billing-snapshot` |
@@ -23,6 +24,8 @@ The decision behind the mechanism is [ADR 0003](../decisions/0003-bullmq-over-ne
 `SCHEDULE_CRON`, `JOB_SEQUENCES` and `JOB_SERVICE` are three records over one key set, each `satisfies Record<ScheduledJobName, …>` — so adding a job without a cron, a sequence or an owner is a compile error rather than a job that never runs.
 
 **`LEDGER_HOURLY` writes no rollup.** It sweeps discarded drafts and reconciles the quota counter. The `ai-generation-rollup` is a `LEDGER_DAILY` step — reading "hourly ledger" as "spend figures refresh hourly" is the mistake this table exists to prevent.
+
+**`TICKET_HOURLY`'s two sweeps clean up what a write never took.** `create-claims-sweep` deletes question claims (`ticket_create_claims`) older than a day. `confirmed-attachments-sweep` handles files confirmed at upload and never sent: it claims rows older than 24 hours (`swept_at`, after which no write can bind them), deletes their objects through storage-service's `DeleteObjects`, one call per organization, and deletes only the rows whose objects are gone. A failed delete keeps its row for the next run, and the step's summary reads "N unsent file(s) deleted, M awaiting a retry".
 
 **`LEDGER_DAILY` and `ANALYTICS_DAILY` run at the same minute**, in different services. A divergence between the two legs of an analytics figure is therefore one of them *failing*, not one of them lagging.
 
@@ -36,7 +39,7 @@ Inside `LEDGER_DAILY` the order is not a preference:
 
 Which is why the sequence carries an instruction for a job that does not exist yet — *"Retention belongs here, LAST, when it is built. Anywhere else in this list destroys the inputs of whatever follows it."*
 
-**Retention is not built.** No retention job appears among the nine. Anything that describes raw rows as being retention-rolled is describing the plan, not today.
+**Retention is not built.** No retention job appears among the ten. Anything that describes raw rows as being retention-rolled is describing the plan, not today.
 
 ---
 

@@ -51,23 +51,50 @@ describe('GeminiEmbeddingClient: requests and failures', () => {
     expect(embedContent).not.toHaveBeenCalled();
   });
 
-  it('**no usage metadata charges a quarter per character, warned**', async () => {
+  it('**no usage count charges a token per four characters, rounded up per text, warned once per process**', async () => {
     const warn = jest
       .spyOn(Logger.prototype, 'warn')
       .mockImplementation(() => {});
     const embedContent = jest.fn().mockResolvedValue({
       embeddings: [{ values: vector() }, { values: vector() }],
     });
+    const client = clientWith(embedContent);
 
     await expect(
-      clientWith(embedContent).embedBatch(['abcde', 'abcd'], EMBEDDING_MODEL),
-    ).resolves.toMatchObject({
-      promptTokens: 3,
-    });
+      client.embedBatch(['abcde', 'abcd'], EMBEDDING_MODEL),
+    ).resolves.toMatchObject({ promptTokens: 3 });
+    await expect(
+      client.embedBatch(['abcde', 'abcd'], EMBEDDING_MODEL),
+    ).resolves.toMatchObject({ promptTokens: 3 });
+
+    expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      'Embedding response carried no usage metadata; charging an estimate',
+      'Embedding responses carry no usage count (the Gemini API reports none); charging an estimate of one token per 4 characters',
     );
   });
+
+  it.each([
+    [1, 1],
+    [4, 1],
+    [5, 2],
+    [42, 11],
+  ])(
+    '**Vertex’s %i billable characters are charged as %i token(s)**, unwarned',
+    async (characters, tokens) => {
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => {});
+      const embedContent = jest.fn().mockResolvedValue({
+        embeddings: [{ values: vector() }],
+        metadata: { billableCharacterCount: characters },
+      });
+
+      await expect(
+        clientWith(embedContent).embedBatch(['a'], EMBEDDING_MODEL),
+      ).resolves.toMatchObject({ promptTokens: tokens });
+      expect(warn).not.toHaveBeenCalled();
+    },
+  );
 
   it('**a vector of the wrong length, or none, is refused naming both lengths**', async () => {
     await expect(

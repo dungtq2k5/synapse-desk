@@ -12,6 +12,9 @@ import { formatErrorMsg, JobRunRecorder } from '@synapsedesk/nest-common';
 import { TicketRollupJob } from '../analytics/ticket-rollup.job';
 import { OutageRetries } from './outage-retries';
 import { StorageReferenceService } from '../storage-client/storage-reference.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { sweepClaims } from '../tickets/create-claims';
+import { sweepConfirmed } from '../attachment-binder/attachment-binder';
 
 /**
  * The caller `TicketRollupJob` never had
@@ -35,6 +38,7 @@ export class SchedulerProcessor extends WorkerHost {
     private readonly runs: JobRunRecorder,
     private readonly retries: OutageRetries,
     private readonly storage: StorageReferenceService,
+    private readonly prisma: PrismaService,
     private readonly config: ConfigService,
   ) {
     super();
@@ -89,6 +93,23 @@ export class SchedulerProcessor extends WorkerHost {
         this.config.getOrThrow<number>('PENDING_UPLOAD_GRACE_SECONDS'),
       );
       return `${deleted} abandoned upload(s) deleted`;
+    });
+    // Claims on questions a day old: a retry that late is a new question.
+    await this.step('create-claims-sweep', async () => {
+      const deleted = await sweepClaims(
+        this.prisma.unscoped('cross-tenant job'),
+      );
+      return `${deleted} question claim(s) deleted`;
+    });
+    // Files confirmed at upload and never sent within a day: each object
+    // deleted, then its row; a failed delete waits for the next run.
+    await this.step('confirmed-attachments-sweep', async () => {
+      const { deleted, waiting } = await sweepConfirmed(
+        this.prisma.unscoped('cross-tenant job'),
+        this.storage,
+        this.logger,
+      );
+      return `${deleted} unsent file(s) deleted, ${waiting} awaiting a retry`;
     });
   }
 
