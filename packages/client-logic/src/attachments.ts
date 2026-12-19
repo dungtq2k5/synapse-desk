@@ -86,18 +86,25 @@ export function attachmentRoom(taken: number): number {
  * `null` when nothing was said about the file itself (no answer, a 5xx, 408,
  * 429, or the storage upload failing), where retrying may well work.
  *
- * Read by shape, as `sendQuestion` reads errors, so it needs no client class:
- * the gateway's reason is the error's message, already written for people.
+ * Read by shape, as `sendQuestion` reads errors, so it needs no client class.
+ * The reason is the response body's own words (the gateway's `error`, or a
+ * `message`), already written for people. Never `ApiError.message` itself,
+ * which falls back to "HTTP 400" when the body said nothing.
  *
  * @example uploadRefusalReason(new ApiError(400, { error: 'File content does not match its declared type!' })) // 'File content does not match its declared type!'
  * @example uploadRefusalReason(new TypeError('Failed to fetch')) // null
  */
 export function uploadRefusalReason(error: unknown): string | null {
-  const { status, message } = (error ?? {}) as {
+  const { status, body } = (error ?? {}) as {
     status?: unknown;
-    message?: unknown;
+    body?: unknown;
   };
   if (typeof status !== 'number' || status < 400 || status >= 500) return null;
   if (status === 408 || status === 429) return null;
-  return typeof message === 'string' && message.trim() ? message : null;
+  const { error: words, message } = (body ?? {}) as {
+    error?: unknown;
+    message?: unknown;
+  };
+  const reason = typeof words === 'string' ? words : message;
+  return typeof reason === 'string' && reason.trim() ? reason : null;
 }
