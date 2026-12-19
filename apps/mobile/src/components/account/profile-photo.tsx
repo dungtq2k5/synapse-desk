@@ -5,7 +5,6 @@ import {
   type PresignAvatarDtoContentType,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
-import { initials } from '@synapsedesk/client-logic';
 import { AVATAR_MIME_TYPES, MAX_AVATAR_BYTES } from '@synapsedesk/contracts';
 import {
   CameraIcon,
@@ -15,13 +14,9 @@ import {
   UploadIcon,
 } from 'lucide-react-native';
 import { useState } from 'react';
-import {
-  AccessibilityInfo,
-  ActivityIndicator,
-  Image,
-  View,
-} from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, View } from 'react-native';
 import { CameraOff } from '@/components/attachments';
+import { Avatar } from '@/components/avatar';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -120,24 +115,19 @@ export function ProfilePhoto({
 
   return (
     <View className="gap-4">
-      <View
+      <Avatar
         testID="avatar"
         accessibilityLabel={`${user.fullName}’s photo`}
         accessibilityState={{ busy: removing || uploading }}
-        className="size-[72px] items-center justify-center overflow-hidden rounded-full bg-secondary"
+        uri={source}
+        name={user.fullName}
+        imageTestID="avatar-photo"
+        className="size-[72px]"
+        textClassName="text-xl"
+        imageClassName={cn(removing && 'opacity-40')}
       >
-        {source ? (
-          <Image
-            source={{ uri: source }}
-            className={cn('size-full', removing && 'opacity-40')}
-          />
-        ) : (
-          <Text className="text-xl font-medium text-secondary-foreground">
-            {initials(user.fullName)}
-          </Text>
-        )}
         {removing && <ActivityIndicator className="absolute" />}
-      </View>
+      </Avatar>
       <View className="gap-2">
         <View className="flex-row flex-wrap items-center gap-2">
           <Button

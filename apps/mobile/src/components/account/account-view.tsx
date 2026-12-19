@@ -12,12 +12,12 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Avatar } from '@/components/avatar';
 import { PageTitle } from '@/components/shell/page-title';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/lib/auth';
-import { initials } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { useTheme, type Theme } from '@/lib/theme';
 
@@ -51,19 +51,12 @@ export function AccountView() {
       <View className="gap-4">
         <View className="overflow-hidden rounded-xl border border-border bg-card">
           <View className="flex-row items-center gap-3 p-4">
-            <View className="size-10 items-center justify-center overflow-hidden rounded-full bg-secondary">
-              {me.user.avatarUrl ? (
-                <Image
-                  testID="account-photo"
-                  source={{ uri: me.user.avatarUrl }}
-                  className="size-full"
-                />
-              ) : (
-                <Text className="text-sm font-medium text-secondary-foreground">
-                  {initials(me.user.fullName)}
-                </Text>
-              )}
-            </View>
+            <Avatar
+              uri={me.user.avatarUrl}
+              name={me.user.fullName}
+              imageTestID="account-photo"
+              className="size-10"
+            />
             <View className="min-w-0 flex-1 gap-0.5">
               <Text numberOfLines={1} className="font-medium">
                 {me.user.fullName}
