@@ -336,6 +336,31 @@ describe('Ask', () => {
       expect(push).not.toHaveBeenCalled();
     });
 
+    it('for an agent it points to Tickets, at the queue', async () => {
+      // `ask` takes the reply only; an agent's codes come through `show`.
+      show({ codes: ['ticket.read.all'], start: fail(503, 'Unavailable!') });
+      const user = userEvent.setup();
+      await user.type(
+        screen.getByRole('textbox', { name: 'Your question' }),
+        'Where is the expenses form?',
+      );
+      jest.useFakeTimers();
+      fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+      await act(() =>
+        jest.advanceTimersByTimeAsync(
+          QUESTION_RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0),
+        ),
+      );
+
+      expect(
+        await screen.findByText('Your question is still being sent'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Tickets' })).toHaveAttribute(
+        'href',
+        '/tickets',
+      );
+    });
+
     it('asked again unchanged it keeps its id; edited, it is a new question with a new one', async () => {
       const { calls } = await ask(fail(400, 'Bad request!'));
       await act(() => jest.advanceTimersByTimeAsync(0));
