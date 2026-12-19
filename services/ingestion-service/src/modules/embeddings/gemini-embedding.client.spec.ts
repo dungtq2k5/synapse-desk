@@ -3,6 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { EMBEDDING_DIMENSION, EMBEDDING_MODEL } from '@synapsedesk/contracts';
 import { DEFAULT_RATE_LIMIT_WAIT_MS, RateLimited } from './embedding.contract';
 import { GeminiEmbeddingClient, retryDelayMs } from './gemini-embedding.client';
+import type { EmbeddingInput } from './embedding.contract';
+/** Texts as a batch, each counted at ⌈length / 4⌉ tokens unless a row says. */
+const inputs = (texts: readonly string[]): EmbeddingInput[] =>
+  texts.map((text) => ({
+    text,
+    tokenCount: Math.max(1, Math.ceil(text.length / 4)),
+  }));
 
 /** The client with the SDK's `embedContent` replaced, answering one vector per content. */
 function clientWith(embedContent: jest.Mock): GeminiEmbeddingClient {
@@ -31,7 +38,7 @@ describe('GeminiEmbeddingClient', () => {
     const texts = ['first passage', 'second passage', 'third passage'];
 
     const result = await clientWith(embedContent).embedBatch(
-      texts,
+      inputs(texts),
       EMBEDDING_MODEL,
     );
 
@@ -41,8 +48,9 @@ describe('GeminiEmbeddingClient', () => {
       }),
     );
     expect(result.vectors).toHaveLength(3);
-    // Vertex's 42 characters, as the tokens the model is priced in.
-    expect(result.promptTokens).toBe(11);
+    // The texts' counted tokens (⌈13/4⌉ + ⌈14/4⌉ + ⌈13/4⌉), never Vertex's
+    // 42 characters.
+    expect(result.promptTokens).toBe(4 + 4 + 4);
   });
 
   it('refuses a response with fewer vectors than texts', async () => {
@@ -51,7 +59,7 @@ describe('GeminiEmbeddingClient', () => {
     );
 
     await expect(
-      clientWith(embedContent).embedBatch(['a', 'b'], EMBEDDING_MODEL),
+      clientWith(embedContent).embedBatch(inputs(['a', 'b']), EMBEDDING_MODEL),
     ).rejects.toThrow('Embedding provider returned 1 vectors for 2 texts');
   });
 
@@ -73,7 +81,10 @@ describe('GeminiEmbeddingClient', () => {
       Promise.reject(new ApiError({ message, status: 429 })),
     );
 
-    const refused = clientWith(embedContent).embedBatch(['a'], EMBEDDING_MODEL);
+    const refused = clientWith(embedContent).embedBatch(
+      inputs(['a']),
+      EMBEDDING_MODEL,
+    );
 
     await expect(refused).rejects.toBeInstanceOf(RateLimited);
     await expect(refused).rejects.toMatchObject({ waitMs: 7000 });
@@ -84,7 +95,7 @@ describe('GeminiEmbeddingClient', () => {
     const embedContent = jest.fn(() => Promise.reject(error));
 
     await expect(
-      clientWith(embedContent).embedBatch(['a'], EMBEDDING_MODEL),
+      clientWith(embedContent).embedBatch(inputs(['a']), EMBEDDING_MODEL),
     ).rejects.toBe(error);
   });
 
@@ -122,7 +133,7 @@ describe('GeminiEmbeddingClient against a provider that never answers', () => {
 
     await expect(
       clientWith(jest.fn().mockRejectedValue(aborted)).embedBatch(
-        ['a'],
+        inputs(['a']),
         EMBEDDING_MODEL,
       ),
     ).rejects.toBeInstanceOf(RateLimited);

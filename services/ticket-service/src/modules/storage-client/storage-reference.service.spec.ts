@@ -25,8 +25,12 @@ describe('StorageReferenceService', () => {
       confirmUpload: jest.fn(() =>
         of({ objectPath: 'p', sizeBytes: 5, contentType: 'image/png' }),
       ),
+      // As storage answers: the map, and when its URLs expire.
       getSignedReadUrls: jest.fn(() =>
-        of({ urlsByPath: { p: 'https://read' } }),
+        of({
+          urlsByPath: { p: 'https://read' },
+          expiresAt: { seconds: 1772323200, nanos: 0 },
+        }),
       ),
       sweepPendingUploads: jest.fn(() => of({ deleted: 3 })),
       ...overrides,
@@ -285,5 +289,24 @@ describe('StorageReferenceService', () => {
       code: status.FAILED_PRECONDITION,
       message: 'The source answered 404!',
     });
+  });
+
+  it('**an export’s link is checked to exist**: a gone file is no link, not a dead one', async () => {
+    const { service, storage } = build({
+      getSignedReadUrls: jest.fn(() =>
+        of({ urlsByPath: {}, expiresAt: { seconds: 1772323200, nanos: 0 } }),
+      ),
+    });
+
+    await expect(
+      service.resolveExportUrl('organizations/org-1/exports/x.csv', 'org-1'),
+    ).resolves.toBeNull();
+    expect(storage.getSignedReadUrls).toHaveBeenCalledWith(
+      {
+        objectPaths: ['organizations/org-1/exports/x.csv'],
+        requireExisting: true,
+      },
+      expect.anything(),
+    );
   });
 });

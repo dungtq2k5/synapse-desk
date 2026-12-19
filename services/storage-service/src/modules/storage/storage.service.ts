@@ -605,9 +605,13 @@ export class StorageService {
    *
    * One round trip for N paths, because the alternative is one signing call per
    * file per response: a list of 50 tickets each showing an avatar would be 50
-   * calls. A missing object is simply ABSENT from the map rather than an error
-   * for the whole batch — the caller decides how to render a missing avatar,
-   * and one deleted file must not blank a whole page.
+   * calls. A path that isn't signed is simply ABSENT from the map rather than
+   * an error for the whole batch — the caller decides how to render a missing
+   * avatar, and one deleted file must not blank a whole page.
+   *
+   * **Existence is checked only with `requireExisting`** (a download), since
+   * it costs a bucket round trip per batch; a list of avatars is signed
+   * unchecked.
    */
   async getSignedReadUrls(
     request: GetSignedReadUrlsRequest,
@@ -630,8 +634,11 @@ export class StorageService {
       paths.map(async (objectPath) => {
         try {
           const file = this.firebase.bucket.file(objectPath);
-          const [exists] = await file.exists();
-          if (!exists) return null;
+          // A bucket round trip, so only when asked: a download that can then
+          // say the file is gone. Signing itself is local.
+          if (request.requireExisting && !(await file.exists())[0]) {
+            return null;
+          }
 
           const [url] = await file.getSignedUrl({
             version: 'v4',

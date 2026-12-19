@@ -6,6 +6,8 @@ import {
   EmbeddingResult,
   isTimeout,
   RateLimited,
+  countedTokens,
+  type EmbeddingInput,
 } from './embedding.contract';
 
 /**
@@ -25,7 +27,7 @@ export const DOCUMENT_PREFIX = 'search_document: ';
  * chunk longer than it is truncated silently before it is embedded.
  *
  * @example
- * const { vectors } = await client.embedBatch(['Refunds take 5 days.'], model);
+ * const { vectors } = await client.embedBatch([{ text: 'Refunds take 5 days.', tokenCount: 6 }], model);
  */
 export class OllamaEmbeddingClient implements EmbeddingClient {
   private readonly logger = new Logger(OllamaEmbeddingClient.name);
@@ -37,8 +39,12 @@ export class OllamaEmbeddingClient implements EmbeddingClient {
     private readonly timeoutMs = 120_000,
   ) {}
 
-  async embedBatch(texts: string[], model: string): Promise<EmbeddingResult> {
-    if (texts.length === 0) return { vectors: [], promptTokens: 0 };
+  async embedBatch(
+    inputs: readonly EmbeddingInput[],
+    model: string,
+  ): Promise<EmbeddingResult> {
+    if (inputs.length === 0) return { vectors: [], promptTokens: 0 };
+    const texts = inputs.map((input) => input.text);
 
     const response = await fetch(new URL('/api/embed', this.baseUrl), {
       method: 'POST',
@@ -94,14 +100,16 @@ export class OllamaEmbeddingClient implements EmbeddingClient {
       promptTokens:
         body.prompt_eval_count && body.prompt_eval_count > 0
           ? body.prompt_eval_count
-          : this.fallbackTokens(texts),
+          : this.fallbackTokens(inputs),
     };
   }
 
-  /** Never zero: a zero-token call meters as free. Errs high. */
-  private fallbackTokens(texts: string[]): number {
-    this.logger.warn('Ollama reported no token count; charging an estimate');
-    return texts.reduce((total, text) => total + Math.ceil(text.length / 4), 0);
+  /** Ollama's own count is missing: the chunker's counts, never zero. */
+  private fallbackTokens(inputs: readonly EmbeddingInput[]): number {
+    this.logger.warn(
+      "Ollama reported no token count; charging the chunks' counted tokens",
+    );
+    return countedTokens(inputs);
   }
 }
 

@@ -13,13 +13,11 @@ from `settings_for(organization_id)`
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from typing import Protocol
 
 from rag_service.qdrant.collection import EMBEDDING_DIMENSION
-
-logger = logging.getLogger(__name__)
+from rag_service.token_encoding import count_tokens
 
 
 @dataclass(frozen=True)
@@ -86,50 +84,7 @@ class GeminiEmbeddingClient:
 
         return EmbeddingResult(
             vector=vector,
-            prompt_tokens=_billable_tokens(response, text),
+            # The Gemini API reports no usage for an embedding: the question is
+            # charged its `cl100k_base` tokens, as a document's chunks are.
+            prompt_tokens=count_tokens(text),
         )
-
-
-#: Characters per token, for turning a character count into the tokens the
-#: model is priced in. The same ratio as ingestion-service's document side.
-CHARS_PER_TOKEN = 4
-
-_estimate_noted = False
-
-
-def _tokens_for(characters: int) -> int:
-    """`characters` as tokens, rounded up: the charge errs high, never low."""
-    return max(1, -(-characters // CHARS_PER_TOKEN))
-
-
-def _billable_tokens(response: object, text: str) -> int:
-    """The tokens to charge for one query embedding. Never zero.
-
-    The model is priced per TOKEN, and no response carries tokens:
-    `billable_character_count` is characters, and only Vertex sends it. So
-    Vertex's count is converted, and the Gemini API (which this client uses
-    with an API key, and which reports nothing) is charged an estimate from
-    the text. Zero would meter as free, the hole the pricing table exists to
-    close.
-
-    The estimate is the usual case, not a fault, so it is said once per
-    process rather than on every question.
-
-    Example: a 42-character question with no count is charged 11 tokens.
-    """
-    global _estimate_noted
-    metadata = getattr(response, "metadata", None)
-    billable = getattr(metadata, "billable_character_count", None)
-
-    if isinstance(billable, int) and billable > 0:
-        return _tokens_for(billable)
-
-    if not _estimate_noted:
-        _estimate_noted = True
-        logger.warning(
-            "Embedding responses carry no usage count (the Gemini API reports "
-            "none); charging an estimate of one token per %d characters",
-            CHARS_PER_TOKEN,
-        )
-
-    return _tokens_for(len(text))

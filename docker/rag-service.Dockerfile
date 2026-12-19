@@ -52,6 +52,12 @@ FROM python:${PYTHON_VERSION} AS rerank-model
 COPY services/rag-service/rag_service/retrieval/rerank_model.py /fetch/rag_service/retrieval/rerank_model.py
 RUN python /fetch/rag_service/retrieval/rerank_model.py /models
 
+# The `cl100k_base` encoding a question's embedding is charged by, pinned by
+# checksum (`token_encoding.py`) on the same terms as the reranker's model.
+FROM python:${PYTHON_VERSION} AS token-encoding
+COPY services/rag-service/rag_service/token_encoding.py /fetch/token_encoding.py
+RUN python /fetch/token_encoding.py /models
+
 FROM python:${PYTHON_VERSION} AS runtime
 WORKDIR /app
 
@@ -83,6 +89,7 @@ COPY --from=deps /install /usr/local
 COPY services/rag-service/rag_service ./rag_service
 # Beside the package, where `rerank_model.MODEL_DIR` reads it: `/app/.models`.
 COPY --from=rerank-model /models ./.models
+COPY --from=token-encoding /models ./.models
 
 # Non-root, created here because the Python base image has no unprivileged user
 # of its own — unlike `node`.

@@ -890,7 +890,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       ];
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: paths },
+        { objectPaths: paths, requireExisting: false },
         caller(),
       );
 
@@ -909,7 +909,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       const image = await seedObject();
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [text, image] },
+        { objectPaths: [text, image], requireExisting: false },
         caller(),
       );
 
@@ -919,18 +919,49 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       ]).toEqual([true, false]);
     });
 
-    it('2. OMITS a missing path rather than failing the batch', async () => {
+    it('2. with requireExisting, OMITS a missing path rather than failing the batch', async () => {
       // Partial success. One deleted file must not blank a whole page, and the
       // caller decides how to render a missing avatar.
       const live = await seedObject();
       const gone = `organizations/${organizationId}/avatars/${userId}/deleted.png`;
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [live, gone] },
+        { objectPaths: [live, gone], requireExisting: true },
         caller(),
       );
 
       expect(Object.keys(urlsByPath)).toEqual([live]);
+    });
+
+    it('**2b. without requireExisting, signs every path unchecked**: no bucket call per path', async () => {
+      const live = await seedObject();
+      const gone = `organizations/${organizationId}/avatars/${userId}/deleted.png`;
+      // Counts every `exists()` a handle makes; signing is local and isn't one.
+      let checks = 0;
+      const real = fx.firebase.bucket.file.bind(fx.firebase.bucket);
+      const file = jest
+        .spyOn(fx.firebase.bucket, 'file')
+        .mockImplementation((name: string) => {
+          const handle = real(name);
+          const exists = handle.exists.bind(handle);
+          handle.exists = (...args: Parameters<typeof exists>) => {
+            checks += 1;
+            return exists(...args);
+          };
+          return handle;
+        });
+
+      try {
+        const { urlsByPath } = await storage.getSignedReadUrls(
+          { objectPaths: [live, gone], requireExisting: false },
+          caller(),
+        );
+
+        expect(Object.keys(urlsByPath).sort()).toEqual([gone, live].sort());
+        expect(checks).toBe(0);
+      } finally {
+        file.mockRestore();
+      }
     });
 
     it('3. REFUSES to sign another tenant’s path', async () => {
@@ -940,7 +971,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       const theirs = await seedObject();
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [theirs] },
+        { objectPaths: [theirs], requireExisting: false },
         caller(faker.string.uuid()),
       );
 
@@ -953,7 +984,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       const path = await seedObject();
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [path, path, path] },
+        { objectPaths: [path, path, path], requireExisting: false },
         caller(),
       );
 
@@ -962,7 +993,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
 
     it('5. returns an EMPTY map for an empty request', async () => {
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [] },
+        { objectPaths: [], requireExisting: false },
         caller(),
       );
 
@@ -977,7 +1008,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       const path = await seedObject();
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [path] },
+        { objectPaths: [path], requireExisting: false },
         caller(),
       );
 
@@ -1001,7 +1032,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
 
       const before = Date.now();
       const { urlsByPath, expiresAt } = await storage.getSignedReadUrls(
-        { objectPaths: [path] },
+        { objectPaths: [path], requireExisting: false },
         caller(),
       );
       const after = Date.now();

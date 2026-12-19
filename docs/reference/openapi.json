@@ -67096,6 +67096,23 @@
       "AttachmentResponseDto": {
         "type": "object",
         "properties": {
+          "mimeType": {
+            "enum": [
+              "application/msword",
+              "application/pdf",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "image/heic",
+              "image/heif",
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "text/csv",
+              "text/markdown",
+              "text/plain"
+            ],
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -67118,22 +67135,19 @@
           "fileSizeBytes": {
             "type": "number"
           },
-          "mimeType": {
-            "type": "string"
-          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
           }
         },
         "required": [
+          "mimeType",
           "id",
           "messageId",
           "ticketId",
           "fileName",
           "fileUrl",
           "fileSizeBytes",
-          "mimeType",
           "createdAt"
         ]
       },
@@ -67577,17 +67591,31 @@
       "ConfirmedUploadResponseDto": {
         "type": "object",
         "properties": {
+          "contentType": {
+            "enum": [
+              "application/msword",
+              "application/pdf",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "image/heic",
+              "image/heif",
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "text/csv",
+              "text/markdown",
+              "text/plain"
+            ],
+            "type": "string"
+          },
           "objectPath": {
             "type": "string"
           },
           "sizeBytes": {
             "type": "number"
-          },
-          "contentType": {
-            "type": "string"
           }
         },
-        "required": ["objectPath", "sizeBytes", "contentType"]
+        "required": ["contentType", "objectPath", "sizeBytes"]
       },
       "ConfirmAttachmentUploadDto": {
         "type": "object",

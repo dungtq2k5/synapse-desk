@@ -9,6 +9,7 @@ import {
 import { PaginationResponseDto } from '../../common/dto/rest/pagination-response.dto';
 import { MessagesGrpcClient } from './messages-grpc.client';
 import {
+  attachmentMimeType,
   toAttachmentResponseDto,
   toAttachmentResponseDtos,
   toCreateMessageResponseDto,
@@ -204,7 +205,7 @@ export class MessagesService {
     return {
       objectPath: confirmed.objectPath,
       sizeBytes: confirmed.sizeBytes,
-      contentType: confirmed.contentType,
+      contentType: attachmentMimeType('contentType', confirmed.contentType),
     };
   }
 

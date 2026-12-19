@@ -31,7 +31,7 @@
     "test:web": "node --experimental-vm-modules node_modules/jest/bin/jest.js --projects apps/web/jest.config.ts --passWithNoTests --runInBand",
     "test:mobile": "node --experimental-vm-modules node_modules/jest/bin/jest.js --projects apps/mobile/jest.config.ts --passWithNoTests --runInBand",
     "test:rest": "node --experimental-vm-modules node_modules/jest/bin/jest.js --projects services/*/jest.config.ts packages/*/jest.config.ts scripts/jest.config.ts test/system/jest.unit.config.ts test/e2e-web/jest.unit.config.ts deploy/demo/offline-worker/jest.config.ts --passWithNoTests --runInBand",
-    "setup:py": "cd services/rag-service && python3 -m venv .venv && .venv/bin/pip install -q --require-hashes -r requirements.lock && .venv/bin/pip install -q -r requirements-dev.txt && .venv/bin/python rag_service/retrieval/rerank_model.py",
+    "setup:py": "cd services/rag-service && python3 -m venv .venv && .venv/bin/pip install -q --require-hashes -r requirements.lock && .venv/bin/pip install -q -r requirements-dev.txt && .venv/bin/python rag_service/retrieval/rerank_model.py && .venv/bin/python rag_service/token_encoding.py",
     "lock:py": "cd services/rag-service && uv pip compile requirements.txt --generate-hashes --universal --python-version 3.12 -o requirements.lock",
     "test:py": "cd services/rag-service && .venv/bin/pytest -q",
     "test:py:watch": "cd services/rag-service && .venv/bin/pytest -q -x --ff",

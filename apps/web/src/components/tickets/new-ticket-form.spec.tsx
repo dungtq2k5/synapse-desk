@@ -7,6 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { QUESTION_RETRY_DELAYS_MS } from '@synapsedesk/client-logic';
+import { UUID_V4_PATTERN } from '@synapsedesk/contracts';
 import userEvent from '@testing-library/user-event';
 import { sendFile } from '@/lib/upload';
 import { fail, ok, stubApi, type Reply } from '@/test/api';
@@ -20,8 +21,6 @@ const upload = jest.mocked(sendFile);
 
 const MAYA = { id: 'maya', fullName: 'Maya Chen', email: 'maya@acme.test' };
 const PRIYA = { id: 'priya', fullName: 'Priya Shah', email: 'priya@acme.test' };
-const UUID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** Answers each create in turn, the last one again after that. */
 const inTurn = (...replies: Reply[]) => {
@@ -99,7 +98,7 @@ describe('a new ticket', () => {
       title: 'Laptop won’t charge',
       description: 'Stuck at 3%.',
       attachments: [],
-      clientRequestId: expect.stringMatching(UUID),
+      clientRequestId: expect.stringMatching(UUID_V4_PATTERN),
     });
   });
 
@@ -248,7 +247,7 @@ describe('a new ticket', () => {
       await waitFor(() => expect(push).toHaveBeenCalledWith('/tickets/t-9'));
       expect(ids(calls)).toHaveLength(2);
       expect(new Set(ids(calls)).size).toBe(1);
-      expect(ids(calls)[0]).toMatch(UUID);
+      expect(ids(calls)[0]).toMatch(UUID_V4_PATTERN);
     });
 
     it('still being sent past every retry: says so, points to My requests, and is no error', async () => {

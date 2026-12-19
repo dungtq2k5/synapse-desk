@@ -3,6 +3,13 @@ import {
   OfflineEmbeddingClient,
   offlineVector,
 } from './offline-embedding.client';
+import type { EmbeddingInput } from './embedding.contract';
+/** Texts as a batch, each counted at ⌈length / 4⌉ tokens unless a row says. */
+const inputs = (texts: readonly string[]): EmbeddingInput[] =>
+  texts.map((text) => ({
+    text,
+    tokenCount: Math.max(1, Math.ceil(text.length / 4)),
+  }));
 
 describe('the offline embedding client (unit)', () => {
   it('is rag-service’s offline vector, to Python’s own numbers', () => {
@@ -29,11 +36,9 @@ describe('the offline embedding client (unit)', () => {
   });
 
   it('answers one vector per text, in order', async () => {
-    const result = await new OfflineEmbeddingClient().embedBatch([
-      'annual leave',
-      'printer jam',
-      'annual leave',
-    ]);
+    const result = await new OfflineEmbeddingClient().embedBatch(
+      inputs(['annual leave', 'printer jam', 'annual leave']),
+    );
 
     expect(result.vectors).toHaveLength(3);
     expect(result.vectors[0]).toEqual(result.vectors[2]);

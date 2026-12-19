@@ -348,13 +348,14 @@ class TestEmbeddingEdges:
     @pytest.mark.parametrize(
         ("text", "count", "billed"),
         [
-            ("x" * 42, None, 10),  # no count: len // 4, not / 4 or // 5
-            ("x" * 42, 0, 10),
-            ("x", None, 1),  # never below one
+            # No count: the question's `cl100k_base` tokens.
+            ("How do I reset my password?", None, 7),
+            ("How do I reset my password?", 0, 7),
+            ("", None, 1),  # never below one
             ("x" * 42, 1, 1),  # a reported single token is billed as reported
         ],
     )
-    async def test_bills_the_reported_count_or_an_estimate(
+    async def test_bills_the_reported_count_or_the_counted_tokens(
         self, ollama, text, count, billed
     ):
         fake, url = ollama

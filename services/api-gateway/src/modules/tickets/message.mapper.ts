@@ -12,6 +12,11 @@ import {
   requireProtoTimestamp,
   uploadMethodOf,
 } from '@synapsedesk/grpc-proto';
+import {
+  ALLOWED_ATTACHMENT_MIME_TYPES,
+  type AllowedAttachmentMimeType,
+} from '@synapsedesk/contracts';
+import { requiredEnum } from '../../common/grpc/required-enum';
 import { PaginationResponseDto } from '../../common/dto/rest/pagination-response.dto';
 import { toPaginationMetaDataResponseDto } from '../../common/mappers/pagination.mapper';
 import {
@@ -23,6 +28,24 @@ import {
 import { toCitationResponseDto } from './citation.mapper';
 import { DownloadDocumentResponseDto } from '../documents/dto/rest/document-response.dto';
 
+/**
+ * A stored attachment's MIME type, which every write already held to
+ * `ALLOWED_ATTACHMENT_MIME_TYPES`; anything else is answered 502, naming it.
+ *
+ * @example attachmentMimeType('mimeType', 'application/pdf') // 'application/pdf'
+ */
+export function attachmentMimeType(
+  field: string,
+  value: string,
+): AllowedAttachmentMimeType {
+  return requiredEnum(
+    field,
+    value,
+    (type) =>
+      ALLOWED_ATTACHMENT_MIME_TYPES.find((allowed) => allowed === type) ?? null,
+  );
+}
+
 export function toAttachmentResponseDto(
   attachment: AttachmentResponse,
 ): AttachmentResponseDto {
@@ -33,7 +56,7 @@ export function toAttachmentResponseDto(
     fileName: attachment.fileName,
     fileUrl: attachment.fileUrl,
     fileSizeBytes: attachment.fileSizeBytes,
-    mimeType: attachment.mimeType,
+    mimeType: attachmentMimeType('mimeType', attachment.mimeType),
     createdAt: requireProtoTimestamp(attachment.createdAt, 'createdAt'),
   };
 }

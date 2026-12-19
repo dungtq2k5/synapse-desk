@@ -54,13 +54,17 @@ describe('the offline embedding client', () => {
     );
   });
 
-  it('**counts a quarter-token per character, at least one per text**', async () => {
+  it('**charges the chunks’ counted tokens**, one vector per text', async () => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
     const client = new OfflineEmbeddingClient();
 
-    const result = await client.embedBatch(['abcdefgh', 'a', 'abcdefghij']);
+    const result = await client.embedBatch([
+      { text: 'abcdefgh', tokenCount: 30 },
+      { text: 'a', tokenCount: 16 },
+      { text: 'abcdefghij', tokenCount: 20 },
+    ]);
 
-    expect(result.promptTokens).toBe(2 + 1 + 2);
+    expect(result.promptTokens).toBe(66);
     expect(result.vectors).toEqual(
       ['abcdefgh', 'a', 'abcdefghij'].map(offlineVector),
     );

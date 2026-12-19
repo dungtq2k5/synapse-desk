@@ -5,14 +5,13 @@ import {
   CREATE_CLAIM_RETENTION_MS,
   CREATE_CLAIM_STALE_MS,
   CREATE_CLAIM_WAIT_MS,
+  UUID_PATTERN,
 } from '@synapsedesk/contracts';
 import type {
   PrismaService,
   ScopedClient,
   ScopedTransaction,
 } from '../prisma/prisma.service';
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** One question: whose, in which organization, and the client's id for it. */
 export type ClaimKey = {
@@ -40,7 +39,7 @@ export async function takeClaim(
   db: ScopedClient,
   key: ClaimKey,
 ): Promise<Claim> {
-  if (!UUID.test(key.clientRequestId)) {
+  if (!UUID_PATTERN.test(key.clientRequestId)) {
     throw new RpcException({
       code: status.INVALID_ARGUMENT,
       message: 'A client request id must be a UUID',

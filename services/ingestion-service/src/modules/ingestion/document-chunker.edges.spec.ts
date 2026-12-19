@@ -168,3 +168,13 @@ describe('moving a sentence’s terminator back', () => {
     expect(rebalanceSentenceEnds(['a', '   ', '\n'])).toEqual(['a']);
   });
 });
+
+describe('a document that quotes a special token', () => {
+  it('**is chunked, counting `<|endoftext|>` as the characters it is**', async () => {
+    const markdown = `${body('word')} <|endoftext|> <|fim_prefix|>`;
+    const [chunk] = await chunker.chunk(page(markdown));
+
+    expect(chunk.contentText).toContain('<|endoftext|>');
+    expect(chunk.tokenCount).toBe(encoder.encode(markdown, [], []).length);
+  });
+});
