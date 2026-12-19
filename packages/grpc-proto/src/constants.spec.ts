@@ -5,6 +5,7 @@ import {
   CREATE_CLAIM_POLL_MS,
   CREATE_CLAIM_STALE_MS,
   CREATE_CLAIM_WAIT_MS,
+  QUESTION_RETRY_DELAYS_MS,
 } from '@synapsedesk/contracts';
 import {
   AUTH_PROTO_PATHS,
@@ -99,5 +100,17 @@ describe('a create that waits on its own question', () => {
       GRPC_DEADLINE_MS,
     );
     expect(CREATE_CLAIM_STALE_MS).toBeGreaterThan(10 * GRPC_DEADLINE_MS);
+  });
+
+  it('is never taken over by the client retrying its own question', () => {
+    // Every try may wait out the whole deadline before the next delay starts.
+    // A retry past CREATE_CLAIM_STALE_MS would find the first try's claim
+    // stale while that try is still creating, and make a second ticket.
+    const tries = QUESTION_RETRY_DELAYS_MS.length + 1;
+    const window =
+      QUESTION_RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0) +
+      tries * GRPC_DEADLINE_MS;
+
+    expect(window).toBeLessThan(CREATE_CLAIM_STALE_MS / 2);
   });
 });

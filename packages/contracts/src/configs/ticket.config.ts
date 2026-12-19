@@ -648,6 +648,18 @@ export const CREATE_CLAIM_STALE_MS = 120_000;
 export const CREATE_CLAIM_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * The client's waits before each retry of a question that got no answer, or
+ * that the server is still sending (409): three retries over about 15
+ * seconds. The question keeps its `clientRequestId` across them, so the
+ * server returns the conversation the first try made rather than a second one.
+ *
+ * Here beside the claim constants because the whole window (these waits plus
+ * each try's gRPC deadline) must stay well under `CREATE_CLAIM_STALE_MS`: a
+ * retry later than that takes over a live claim and makes a second ticket.
+ */
+export const QUESTION_RETRY_DELAYS_MS = [1_000, 4_000, 10_000] as const;
+
+/**
  * How long a file confirmed at upload waits to be sent before the hourly sweep
  * deletes it: someone composing slowly, or a draft left overnight.
  */

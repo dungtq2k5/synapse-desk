@@ -1,10 +1,6 @@
-/**
- * The waits before each retry of a question that got no answer, or that the
- * server is still sending (409): three retries over about 15 seconds. The
- * question keeps its `clientRequestId` across them, so the server returns
- * the conversation the first try made rather than a second one.
- */
-export const QUESTION_RETRY_DELAYS_MS = [1_000, 4_000, 10_000] as const;
+import { QUESTION_RETRY_DELAYS_MS } from '@synapsedesk/contracts';
+
+export { QUESTION_RETRY_DELAYS_MS };
 
 /** What sending a question came to. */
 export type QuestionOutcome<T> =
