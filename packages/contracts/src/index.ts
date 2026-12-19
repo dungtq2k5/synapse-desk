@@ -3,6 +3,7 @@ export * from './configs/build-info.config';
 export * from './configs/batch-rpc.config';
 export * from './configs/pagination.config';
 export * from './configs/organization.config';
+export * from './configs/uuid.config';
 export * from './configs/rbac.config';
 export * from './configs/email.config';
 export * from './vocabulary';

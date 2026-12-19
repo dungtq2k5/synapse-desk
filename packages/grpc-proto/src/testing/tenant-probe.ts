@@ -24,6 +24,7 @@ import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
 import { isObservable, lastValueFrom, toArray } from 'rxjs';
 import * as protobuf from 'protobufjs';
+import { UUID_IN_TEXT } from '@synapsedesk/contracts';
 import { PROTO_ROOT } from '../constants';
 import { packRequestContext } from '../metadata';
 import { NOT_IN_WORKSPACE } from '../auth-reference';
@@ -145,7 +146,6 @@ export type Outcome =
   | { kind: 'rejected'; code: number | undefined; details: string }
   | { kind: 'error'; details: string };
 
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu;
 const ISO = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/gu;
 
 /**
@@ -155,7 +155,7 @@ const ISO = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/gu;
 export function normalized(outcome: Outcome): string {
   return JSON.stringify(outcome, (_key, value: unknown) => {
     if (typeof value === 'string') {
-      return value.replace(UUID, '<uuid>').replace(ISO, '<time>');
+      return value.replace(UUID_IN_TEXT, '<uuid>').replace(ISO, '<time>');
     }
     if (value instanceof Date) return '<time>';
     if (
