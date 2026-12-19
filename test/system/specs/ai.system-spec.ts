@@ -132,7 +132,12 @@ describeAi('The AI journey (needs GEMINI_API_KEY and network)', () => {
       'The API rate limit is 600 requests per minute.',
     ];
 
-    const { vectors } = await client.embedBatch(texts, EMBEDDING_MODEL);
+    // The count is the chunker's on a real chunk; any value serves the
+    // vectors this row is about.
+    const { vectors } = await client.embedBatch(
+      texts.map((text) => ({ text, tokenCount: 12 })),
+      EMBEDDING_MODEL,
+    );
 
     expect(vectors).toHaveLength(texts.length);
     for (const vector of vectors) {

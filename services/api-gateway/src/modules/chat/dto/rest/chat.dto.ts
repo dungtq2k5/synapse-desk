@@ -5,6 +5,7 @@ import {
   IsArray,
   IsIn,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
   ValidateNested,
@@ -66,4 +67,14 @@ export class StartConversationDto {
   @Type(() => NewAttachmentDto)
   @ApiPropertyOptional()
   readonly attachments: NewAttachmentDto[] = [];
+
+  /**
+   * The client's own id for this question, made once and kept across its
+   * retries. A retry with the same id returns the ticket the first made, with
+   * its files, rather than a second one; while the first is still being
+   * created it answers 409 "still being sent", and a later retry finds it.
+   */
+  @OptionalNonNull()
+  @IsUUID('4')
+  readonly clientRequestId?: string;
 }

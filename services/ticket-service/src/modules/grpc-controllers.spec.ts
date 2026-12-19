@@ -63,12 +63,21 @@ const DIFFERENT: Record<
   string,
   {
     method: string;
-    args: (request: { id?: string; messageId?: string }) => unknown[];
+    args: (request: {
+      id?: string;
+      messageId?: string;
+      objectPath?: string;
+    }) => unknown[];
   }
 > = {
   createExport: { method: 'create', args: (r) => [r, unpacked] },
   getExport: { method: 'get', args: (r) => [r.id, unpacked] },
   reassignTicket: { method: 'assignTicket', args: (r) => [r, unpacked] },
+  // The binder confirms by path; there is no message or ticket yet.
+  confirmAttachmentUpload: {
+    method: 'confirmUpload',
+    args: (r) => [r.objectPath, unpacked],
+  },
   // A platform read with no tenant: the request alone.
   listCitedDocumentFeedback: {
     method: 'listCitedDocumentFeedback',
@@ -102,7 +111,12 @@ describe('the gRPC controllers', () => {
       const { controller, calls } = build(
         CONTROLLERS[name as keyof typeof CONTROLLERS] as never,
       );
-      const request = { id: 'r-1', messageId: 'm-1', marker: method };
+      const request = {
+        id: 'r-1',
+        messageId: 'm-1',
+        objectPath: 'p-1',
+        marker: method,
+      };
       const expected = DIFFERENT[method] ?? {
         method,
         args: (r: unknown) => [r, unpacked],

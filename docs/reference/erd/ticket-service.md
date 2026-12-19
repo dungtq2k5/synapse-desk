@@ -17,6 +17,7 @@ erDiagram
     String current_department_id "❓"
     DateTime escalated_at "❓"
     DateTime resolved_at "❓"
+    DateTime opening_answer_requested_at "❓"
     DateTime created_at
     DateTime updated_at
     DateTime deleted_at "❓"
@@ -216,6 +217,29 @@ erDiagram
     String message_id
     String sent_text
     DateTime created_at
+    }
+
+
+  "ticket_create_claims" {
+    String organization_id
+    String author_id
+    String client_request_id
+    String ticket_id "❓"
+    DateTime claimed_at
+    }
+
+
+  "confirmed_attachments" {
+    String id "🗝️"
+    String organization_id
+    String actor_id
+    String upload_path
+    String object_path
+    BigInt file_size_bytes
+    String mime_type
+    String extracted_text "❓"
+    DateTime confirmed_at
+    DateTime swept_at "❓"
     }
 
     "inbound_emails" }o--|o tickets : "ticket"

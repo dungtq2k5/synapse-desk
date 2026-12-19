@@ -1,5 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { AnswerStatus } from '@synapsedesk/contracts';
+import {
+  ALLOWED_ATTACHMENT_MIME_TYPES,
+  AnswerStatus,
+  type AllowedAttachmentMimeType,
+} from '@synapsedesk/contracts';
 import { UserReferenceResponseDto } from '../../../../common/dto/rest/reference-response.dto';
 import type { UploadMethod } from '@synapsedesk/grpc-proto';
 
@@ -33,7 +37,8 @@ export class AttachmentResponseDto {
   /** An internal object path today; a signed URL once storage-service lands. */
   fileUrl!: string;
   fileSizeBytes!: number;
-  mimeType!: string;
+  @ApiProperty({ enum: ALLOWED_ATTACHMENT_MIME_TYPES })
+  mimeType!: AllowedAttachmentMimeType;
   createdAt!: Date;
 }
 
@@ -140,4 +145,15 @@ export class PresignAttachmentResponseDto {
   uploadHeaders!: Record<string, string>;
   objectPath!: string;
   expiresAt!: Date;
+}
+
+/**
+ * A file confirmed at upload: the path to send as `attachments[].objectPath`
+ * (it has left `pending/`), and what storage read back from the object.
+ */
+export class ConfirmedUploadResponseDto {
+  objectPath!: string;
+  sizeBytes!: number;
+  @ApiProperty({ enum: ALLOWED_ATTACHMENT_MIME_TYPES })
+  contentType!: AllowedAttachmentMimeType;
 }

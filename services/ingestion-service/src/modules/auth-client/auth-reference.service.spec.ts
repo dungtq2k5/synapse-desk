@@ -62,7 +62,31 @@ describe('AuthReferenceService.listOrganizationCycles', () => {
           ],
         }),
       ).listOrganizationCycles(['org-a']),
-    ).resolves.toEqual(new Map([['org-a', start]]));
+    ).resolves.toEqual({
+      cycles: new Map([['org-a', start]]),
+      deleted: new Set(),
+    });
+  });
+
+  it('**a deleted tenant is in `deleted`, not `cycles`**, and needs no cycle', async () => {
+    const start = new Date('2026-03-01T00:00:00.000Z');
+    await expect(
+      serviceAnswering(
+        of({
+          items: [
+            {
+              organizationId: 'org-a',
+              deleted: false,
+              billingCycleStart: { seconds: start.getTime() / 1000, nanos: 0 },
+            },
+            { organizationId: 'org-gone', deleted: true },
+          ],
+        }),
+      ).listOrganizationCycles(['org-a', 'org-gone']),
+    ).resolves.toEqual({
+      cycles: new Map([['org-a', start]]),
+      deleted: new Set(['org-gone']),
+    });
   });
 
   it('**a failed call is UNAVAILABLE**, never an empty map that reconciles nobody as a success', async () => {

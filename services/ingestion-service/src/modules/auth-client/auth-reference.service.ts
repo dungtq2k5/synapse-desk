@@ -384,11 +384,17 @@ export class AuthReferenceService implements OnModuleInit {
    * guessed at, and a failed call throws UNAVAILABLE rather than answering an
    * empty map: the run is recorded as failed instead of as a success that
    * reconciled nobody, and the next hourly run corrects the drift.
+   *
+   * A deleted tenant is in `deleted`, not `cycles`: it has nothing to
+   * reconcile, and the caller skips it without the warning an unknown one
+   * gets.
    */
   async listOrganizationCycles(
     organizationIds: string[],
-  ): Promise<Map<string, Date>> {
-    if (organizationIds.length === 0) return new Map();
+  ): Promise<{ cycles: Map<string, Date>; deleted: Set<string> }> {
+    if (organizationIds.length === 0) {
+      return { cycles: new Map(), deleted: new Set() };
+    }
 
     try {
       const response = await firstValueFrom(
@@ -400,12 +406,24 @@ export class AuthReferenceService implements OnModuleInit {
           .pipe(timeout(GRPC_DEADLINE_MS)),
       );
 
-      return new Map(
-        response.items.map((item) => [
-          item.organizationId,
-          requireProtoTimestamp(item.billingCycleStart, 'billingCycleStart'),
-        ]),
-      );
+      return {
+        cycles: new Map(
+          response.items
+            .filter((item) => !item.deleted)
+            .map((item) => [
+              item.organizationId,
+              requireProtoTimestamp(
+                item.billingCycleStart,
+                'billingCycleStart',
+              ),
+            ]),
+        ),
+        deleted: new Set(
+          response.items
+            .filter((item) => item.deleted)
+            .map((item) => item.organizationId),
+        ),
+      };
     } catch (error) {
       this.logger.error(
         `Could not resolve billing cycles for ${organizationIds.length} ` +

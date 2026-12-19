@@ -1,4 +1,8 @@
-import { CHUNK_TARGET_TOKENS, MIN_CHUNK_TOKENS } from '@synapsedesk/contracts';
+import {
+  CHUNK_TARGET_TOKENS,
+  CHUNK_TOKENIZER,
+  MIN_CHUNK_TOKENS,
+} from '@synapsedesk/contracts';
 import { getEncoding } from 'js-tiktoken';
 import {
   DocumentChunkerService,
@@ -187,7 +191,7 @@ describe('DocumentChunkerService (unit)', () => {
       );
 
       expect(chunks[0].tokenCount).toBe(
-        getEncoding('cl100k_base').encode(chunks[0].contentText).length,
+        getEncoding(CHUNK_TOKENIZER).encode(chunks[0].contentText).length,
       );
     });
   });

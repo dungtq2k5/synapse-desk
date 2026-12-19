@@ -73,6 +73,7 @@ from rag_service.settings import (
     AiSettingsResolver,
     resolve_ai_settings,
 )
+from rag_service.token_encoding import count_tokens
 
 
 # Real clients only; the tests build their own collaborators.
@@ -131,6 +132,8 @@ async def build_dependencies(config: Config) -> Dependencies:  # pragma: no cove
     # rather than leaving every answer unranked.
     reranker = FlashRankReranker()
     reranker.load()
+    # Likewise the token encoding a question's embedding is charged by.
+    count_tokens("")
 
     return Dependencies(
         qdrant=qdrant,

@@ -28,6 +28,7 @@ import {
 } from '@synapsedesk/grpc-proto';
 import {
   SCHEDULED_JOBS,
+  UUID_PATTERN,
   isAiGenerationPurpose,
   isAiGenerationStatus,
 } from '@synapsedesk/contracts';
@@ -44,9 +45,6 @@ import { LedgerDailySequence } from '../scheduler/ledger-daily.sequence';
 
 /** How far ahead of the ledger's clock a caller's `occurred_at` may be. */
 const OCCURRED_AT_MAX_AHEAD_MS = 5 * 60 * 1000;
-
-/** A UUID of any version, as the `ai_generations.id` column stores it. */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The ledger's remote write path — `ai_generations` keeps ONE writer.
@@ -103,7 +101,7 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
     }
     // The caller's id is what makes a retried write the same row; without it
     // a retry would bill twice, so a request without one is refused.
-    if (!UUID.test(request.generationId)) {
+    if (!UUID_PATTERN.test(request.generationId)) {
       throw new RpcException({
         code: status.INVALID_ARGUMENT,
         message: `Generation id '${request.generationId}' in field 'generation_id' is not a UUID`,

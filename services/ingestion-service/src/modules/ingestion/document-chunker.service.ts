@@ -122,9 +122,13 @@ export class DocumentChunkerService {
     return chunks;
   }
 
-  /** Exact for `cl100k_base`; an estimate for Gemini — see `CHUNK_TOKENIZER`. */
+  /**
+   * Exact for `cl100k_base`; an estimate for Gemini — see `CHUNK_TOKENIZER`.
+   * Ordinary text only: `<|endoftext|>` in a document is counted as the
+   * characters it is, where js-tiktoken's default would throw.
+   */
   private countTokens(text: string): number {
-    return this.encoder.encode(text).length;
+    return this.encoder.encode(text, [], []).length;
   }
 
   /**

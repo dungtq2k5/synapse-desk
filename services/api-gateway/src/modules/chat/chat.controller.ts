@@ -109,6 +109,7 @@ export class ChatController {
         source: TicketSource.CHAT,
         authorId: undefined,
         attachments: dto.attachments,
+        clientRequestId: dto.clientRequestId,
       },
       context,
     );

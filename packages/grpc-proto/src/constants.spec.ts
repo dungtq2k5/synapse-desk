@@ -2,8 +2,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { Transport } from '@nestjs/microservices';
 import {
+  CREATE_CLAIM_POLL_MS,
+  CREATE_CLAIM_STALE_MS,
+  CREATE_CLAIM_WAIT_MS,
+  QUESTION_RETRY_DELAYS_MS,
+} from '@synapsedesk/contracts';
+import {
   AUTH_PROTO_PATHS,
   GRPC_CHANNEL_OPTIONS,
+  GRPC_DEADLINE_MS,
   GRPC_LOADER_OPTIONS,
   HEALTH_PACKAGE_NAME,
   INGESTION_PROTO_PATHS,
@@ -82,5 +89,28 @@ describe('the ops package names', () => {
 
     expect([...OPS_PACKAGE_NAMES]).toEqual(declared);
     expect(HEALTH_PACKAGE_NAME).toBe(declared[0]);
+  });
+});
+
+describe('a create that waits on its own question', () => {
+  it('ends its wait inside the gateway deadline, and calls a claim stale only long after', () => {
+    // A wait as long as the deadline would turn "still being sent" into a 504
+    // the client can't tell from a lost answer.
+    expect(CREATE_CLAIM_WAIT_MS + CREATE_CLAIM_POLL_MS).toBeLessThan(
+      GRPC_DEADLINE_MS,
+    );
+    expect(CREATE_CLAIM_STALE_MS).toBeGreaterThan(10 * GRPC_DEADLINE_MS);
+  });
+
+  it('is never taken over by the client retrying its own question', () => {
+    // Every try may wait out the whole deadline before the next delay starts.
+    // A retry past CREATE_CLAIM_STALE_MS would find the first try's claim
+    // stale while that try is still creating, and make a second ticket.
+    const tries = QUESTION_RETRY_DELAYS_MS.length + 1;
+    const window =
+      QUESTION_RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0) +
+      tries * GRPC_DEADLINE_MS;
+
+    expect(window).toBeLessThan(CREATE_CLAIM_STALE_MS / 2);
   });
 });

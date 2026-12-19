@@ -149,6 +149,46 @@ describe('Self-service chat at the HTTP boundary (e2e)', () => {
       );
     });
 
+    it('**1e. passes the client’s own id for the question to ticket-service**', async () => {
+      fx.stubs.ticket.createTicket.mockReturnValue(
+        of({ ticket: wireTicket(), skippedAttachments: [] }),
+      );
+      const clientRequestId = faker.string.uuid();
+
+      await authenticatedAgent(fx.app, { permissionCodes: [] })
+        .post(`${API}/chat/conversations`)
+        .send({ ...start, clientRequestId })
+        .expect(201);
+
+      const [request] = fx.stubs.ticket.createTicket.mock.calls[0];
+      expect(request.clientRequestId).toBe(clientRequestId);
+    });
+
+    it('**1f. a question still being sent answers 409 in its words, and asks for no answer**', async () => {
+      fx.stubs.ticket.createTicket.mockReturnValue(
+        throwError(() => ({
+          code: status.ABORTED,
+          details: 'This question is still being sent',
+        })),
+      );
+
+      const res = await authenticatedAgent(fx.app, { permissionCodes: [] })
+        .post(`${API}/chat/conversations`)
+        .send({ ...start, clientRequestId: faker.string.uuid() });
+
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('This question is still being sent!');
+      expect(fx.stubs.message.answerOpening).not.toHaveBeenCalled();
+    });
+
+    it('1g. REJECTS a client request id that isn’t a UUID', async () => {
+      await authenticatedAgent(fx.app, { permissionCodes: [] })
+        .post(`${API}/chat/conversations`)
+        .send({ ...start, clientRequestId: 'retry-1' })
+        .expect(400);
+      expect(fx.stubs.ticket.createTicket).not.toHaveBeenCalled();
+    });
+
     it('2. needs NO ticket.create permission', async () => {
       // Starting a conversation IS the product's entry point. Requiring a grant
       // would mean a customer needed an administrator before asking a question.

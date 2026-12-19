@@ -29,14 +29,34 @@ export type EmbeddingResult = {
    */
   vectors: number[][];
   /**
-   * Prompt tokens as reported BY THE API, never estimated.
-   *
-   * The chunker's token counts are a deliberate approximation used for
-   * splitting; this number is money (RDM §1.14), so it comes from the provider
-   * or it is not used.
+   * The tokens charged for the batch: the provider's own count when it gives
+   * one (Ollama's `prompt_eval_count`), otherwise the chunks' `cl100k_base`
+   * counts summed ({@link countedTokens}). The Gemini API reports none for an
+   * embedding. This number is money (RDM §1.14); never zero for a batch.
    */
   promptTokens: number;
 };
+
+/**
+ * One text to embed, with its tokens as the chunker counted them
+ * (`cl100k_base`, stored as `document_chunks.token_count`): the count a
+ * provider that reports none is charged by.
+ */
+export type EmbeddingInput = { text: string; tokenCount: number };
+
+/**
+ * A batch's tokens as the chunker counted them, never zero for a non-empty
+ * batch: a zero-token call would meter as free.
+ *
+ * @example countedTokens([{ text: 'a', tokenCount: 120 }, { text: 'b', tokenCount: 80 }]) // 200
+ */
+export function countedTokens(inputs: readonly EmbeddingInput[]): number {
+  if (inputs.length === 0) return 0;
+  return Math.max(
+    1,
+    inputs.reduce((total, input) => total + input.tokenCount, 0),
+  );
+}
 
 /** The wait when a rate-limit answer doesn't say how long. */
 export const DEFAULT_RATE_LIMIT_WAIT_MS = 10_000;
@@ -58,14 +78,17 @@ export class RateLimited extends Error {
 
 export interface EmbeddingClient {
   /**
-   * Embeds a batch, returning one vector per text in input order.
+   * Embeds a batch, returning one vector per input in input order.
    *
    * @throws RateLimited when the provider refuses the call for its rate limit.
    * @throws when the provider fails otherwise. The caller marks the job FAILED and
    *   leaves the chunk rows without a `vector_point_id` — recoverable by
    *   re-running, which is why it must throw rather than return empties.
    */
-  embedBatch(texts: string[], model: AiModel): Promise<EmbeddingResult>;
+  embedBatch(
+    inputs: readonly EmbeddingInput[],
+    model: AiModel,
+  ): Promise<EmbeddingResult>;
 }
 
 /**

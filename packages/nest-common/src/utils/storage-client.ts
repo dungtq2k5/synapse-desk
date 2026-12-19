@@ -51,17 +51,27 @@ export function emitObjectSuperseded(
 }
 
 /**
- * A storage failure as the caller can act on it: INVALID_ARGUMENT and
- * NOT_FOUND are the caller's and pass through; anything else is
- * storage-service being unwell, a 503.
+ * A storage failure as the caller can act on it: INVALID_ARGUMENT, NOT_FOUND
+ * and FAILED_PRECONDITION (an upload presigned and never sent) are the
+ * caller's and pass through; anything else is storage-service being unwell, a
+ * 503.
  *
  * @example throw storageClientError(error);
  */
 export function storageClientError(error: unknown): RpcException {
   const code = grpcStatusCodeOf(error);
 
-  if (code === status.INVALID_ARGUMENT || code === status.NOT_FOUND) {
-    return new RpcException({ code, message: formatErrorMsg(error) });
+  if (
+    code === status.INVALID_ARGUMENT ||
+    code === status.NOT_FOUND ||
+    code === status.FAILED_PRECONDITION
+  ) {
+    // `details`, storage's own words: a gRPC error's `message` prefixes them
+    // with "<code> <NAME>: ", which a person would then read.
+    return new RpcException({
+      code,
+      message: formatErrorMsg((error as { details?: string }).details ?? error),
+    });
   }
 
   return new RpcException({

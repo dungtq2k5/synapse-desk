@@ -281,6 +281,18 @@ message ConfirmAttachmentRequest {
   string file_name = 4;
 }
 
+// A file uploaded through a presign (a ticket's opening or a message's), by
+// the path the presign gave.
+message ConfirmAttachmentUploadRequest { string object_path = 1; }
+
+// The confirmed file: the path to send with the write (it has left
+// `pending/`), and what storage read back from the object itself.
+message ConfirmAttachmentUploadResponse {
+  string object_path = 1;
+  int64 size_bytes = 2;
+  string content_type = 3;
+}
+
 message DeleteAttachmentRequest { string attachment_id = 1; }
 message DeleteAttachmentResponse {}
 
@@ -356,6 +368,12 @@ service MessageService {
   rpc UploadAttachment(UploadAttachmentRequest) returns (PresignAttachmentResponse);
   rpc IngestAttachment(IngestAttachmentRequest) returns (IngestAttachmentResponse);
   rpc ConfirmAttachment(ConfirmAttachmentRequest) returns (AttachmentResponse);
+  // Confirms an uploaded file as soon as its upload finishes, before any
+  // message or ticket exists to hold it: every storage check and the move out
+  // of `pending/` happen here, while the person is still writing, and the
+  // write that sends it only binds it. Asked again for the same upload (an
+  // answer lost), it answers the same file.
+  rpc ConfirmAttachmentUpload(ConfirmAttachmentUploadRequest) returns (ConfirmAttachmentUploadResponse);
   rpc DownloadAttachment(DownloadAttachmentRequest) returns (DownloadAttachmentResponse);
   // The AI-eligible attachments of one message, as bytes.
   //

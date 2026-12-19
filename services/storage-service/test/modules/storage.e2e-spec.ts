@@ -7,6 +7,7 @@ import { Metadata, status } from '@grpc/grpc-js';
 import { faker } from '@faker-js/faker';
 import {
   fromProtoTimestamp,
+  DeleteObjectOutcome,
   StoragePurpose as ProtoStoragePurpose,
   packRequestContext,
   unpackCallerContext,
@@ -889,7 +890,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       ];
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: paths },
+        { objectPaths: paths, requireExisting: false },
         caller(),
       );
 
@@ -908,7 +909,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       const image = await seedObject();
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [text, image] },
+        { objectPaths: [text, image], requireExisting: false },
         caller(),
       );
 
@@ -918,18 +919,49 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       ]).toEqual([true, false]);
     });
 
-    it('2. OMITS a missing path rather than failing the batch', async () => {
+    it('2. with requireExisting, OMITS a missing path rather than failing the batch', async () => {
       // Partial success. One deleted file must not blank a whole page, and the
       // caller decides how to render a missing avatar.
       const live = await seedObject();
       const gone = `organizations/${organizationId}/avatars/${userId}/deleted.png`;
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [live, gone] },
+        { objectPaths: [live, gone], requireExisting: true },
         caller(),
       );
 
       expect(Object.keys(urlsByPath)).toEqual([live]);
+    });
+
+    it('**2b. without requireExisting, signs every path unchecked**: no bucket call per path', async () => {
+      const live = await seedObject();
+      const gone = `organizations/${organizationId}/avatars/${userId}/deleted.png`;
+      // Counts every `exists()` a handle makes; signing is local and isn't one.
+      let checks = 0;
+      const real = fx.firebase.bucket.file.bind(fx.firebase.bucket);
+      const file = jest
+        .spyOn(fx.firebase.bucket, 'file')
+        .mockImplementation((name: string) => {
+          const handle = real(name);
+          const exists = handle.exists.bind(handle);
+          handle.exists = (...args: Parameters<typeof exists>) => {
+            checks += 1;
+            return exists(...args);
+          };
+          return handle;
+        });
+
+      try {
+        const { urlsByPath } = await storage.getSignedReadUrls(
+          { objectPaths: [live, gone], requireExisting: false },
+          caller(),
+        );
+
+        expect(Object.keys(urlsByPath).sort()).toEqual([gone, live].sort());
+        expect(checks).toBe(0);
+      } finally {
+        file.mockRestore();
+      }
     });
 
     it('3. REFUSES to sign another tenant’s path', async () => {
@@ -939,7 +971,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       const theirs = await seedObject();
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [theirs] },
+        { objectPaths: [theirs], requireExisting: false },
         caller(faker.string.uuid()),
       );
 
@@ -952,7 +984,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       const path = await seedObject();
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [path, path, path] },
+        { objectPaths: [path, path, path], requireExisting: false },
         caller(),
       );
 
@@ -961,7 +993,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
 
     it('5. returns an EMPTY map for an empty request', async () => {
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [] },
+        { objectPaths: [], requireExisting: false },
         caller(),
       );
 
@@ -976,7 +1008,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
       const path = await seedObject();
 
       const { urlsByPath } = await storage.getSignedReadUrls(
-        { objectPaths: [path] },
+        { objectPaths: [path], requireExisting: false },
         caller(),
       );
 
@@ -1000,7 +1032,7 @@ describe('Storage presign, confirm and read URLs (e2e)', () => {
 
       const before = Date.now();
       const { urlsByPath, expiresAt } = await storage.getSignedReadUrls(
-        { objectPaths: [path] },
+        { objectPaths: [path], requireExisting: false },
         caller(),
       );
       const after = Date.now();
@@ -1793,5 +1825,116 @@ describe('Ingesting an object from a URL (e2e)', () => {
         storage.sweepPendingUploads({ olderThanSeconds: ttl }),
       ).resolves.toEqual({ deleted: 0 });
     });
+  });
+
+  describe('deleteObjects (files confirmed and never sent)', () => {
+    const exists = async (objectPath: string) =>
+      (await fx.firebase.bucket.file(objectPath).exists())[0];
+    const put = (objectPath: string) =>
+      fx.firebase.bucket
+        .file(objectPath)
+        .save(Buffer.from('x'), { contentType: 'image/png', resumable: false });
+    const tenant = faker.string.uuid();
+    const own = `organizations/${tenant}`;
+    const system = () => systemContext(tenant);
+
+    it('**deletes committed ticket attachments and says so per path, in order**', async () => {
+      const message = `${own}/tickets/u1/attachments/m1/a.png`;
+      const opening = `${own}/ticket-openings/u1/b.png`;
+      await put(message);
+      await put(opening);
+
+      await expect(
+        storage.deleteObjects({ objectPaths: [message, opening] }, system()),
+      ).resolves.toEqual({
+        results: [
+          {
+            objectPath: message,
+            outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_DELETED,
+          },
+          {
+            objectPath: opening,
+            outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_DELETED,
+          },
+        ],
+      });
+      expect(await exists(message)).toBe(false);
+      expect(await exists(opening)).toBe(false);
+    });
+
+    it('**an object already gone is gone all the same**', async () => {
+      const missing = `${own}/tickets/u1/attachments/never.png`;
+
+      await expect(
+        storage.deleteObjects({ objectPaths: [missing] }, system()),
+      ).resolves.toEqual({
+        results: [
+          {
+            objectPath: missing,
+            outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_ALREADY_GONE,
+          },
+        ],
+      });
+    });
+
+    it('**a delete the bucket fails is FAILED**, and the object stays', async () => {
+      const kept = `${own}/tickets/u1/attachments/kept.png`;
+      await put(kept);
+      const real = fx.firebase.bucket.file.bind(fx.firebase.bucket);
+      const file = jest
+        .spyOn(fx.firebase.bucket, 'file')
+        .mockImplementation((name: string) => {
+          const handle = real(name);
+          if (name === kept) {
+            (handle as unknown as { delete: () => Promise<unknown> }).delete =
+              () =>
+                Promise.reject(Object.assign(new Error('boom'), { code: 503 }));
+          }
+          return handle;
+        });
+
+      try {
+        await expect(
+          storage.deleteObjects({ objectPaths: [kept] }, system()),
+        ).resolves.toEqual({
+          results: [
+            {
+              objectPath: kept,
+              outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_FAILED,
+            },
+          ],
+        });
+      } finally {
+        file.mockRestore();
+      }
+      expect(await exists(kept)).toBe(true);
+    });
+
+    it.each([
+      [
+        'another tenant’s attachment',
+        `organizations/${faker.string.uuid()}/tickets/u1/attachments/x.png`,
+      ],
+      [
+        'a pending upload',
+        `organizations/{tenant}/tickets/u1/attachments/pending/x.png`,
+      ],
+      ['an avatar', `organizations/{tenant}/avatars/u1/x.png`],
+    ])(
+      '**refuses %s, and deletes nothing in the request**',
+      async (_, path) => {
+        const refused = path.replace('{tenant}', tenant);
+        const ownFile = `${own}/tickets/u1/attachments/mine.png`;
+        await put(ownFile);
+        await put(refused);
+
+        await expectRpc(
+          storage.deleteObjects({ objectPaths: [ownFile, refused] }, system()),
+          status.PERMISSION_DENIED,
+        );
+        expect(await exists(ownFile)).toBe(true);
+        expect(await exists(refused)).toBe(true);
+      },
+    );
   });
 });

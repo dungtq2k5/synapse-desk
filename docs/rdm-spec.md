@@ -272,7 +272,7 @@ customer.subscription.created | updated | deleted
                                   subscription_plan_prices
 [ Domain B: Support Engine ] ---> tickets, ticket_messages, message_attachments, ai_summaries,
                                   ticket_assignments, ticket_status_changes, ticket_read_states,
-                                  inbound_emails
+                                  inbound_emails, ticket_create_claims, confirmed_attachments
 [ Domain C: Knowledge & RAG] ---> documents, department_documents, document_chunks, ingestion_jobs,
                                   document_flags, conflict_verdicts
 [ Domain D: Analytics,      ---> ai_response_feedbacks, audit_logs, ai_generations, billing_events,
@@ -284,7 +284,7 @@ customer.subscription.created | updated | deleted
                                   device_tokens
 ```
 
-**48 tables**, across four Postgres databases — one per owning service, with no cross-database foreign keys (§1.13). Two are replicated per-service rather than shared, so a service can record its own state without a cross-service write: `job_runs` (Table 38) exists **four times**, once in every service database; `limit_alert_generations` (Table 42) exists **twice**, in `postgres_auth` and `postgres_ingestion`.
+**50 tables**, across four Postgres databases — one per owning service, with no cross-database foreign keys (§1.13). Two are replicated per-service rather than shared, so a service can record its own state without a cross-service write: `job_runs` (Table 38) exists **four times**, once in every service database; `limit_alert_generations` (Table 42) exists **twice**, in `postgres_auth` and `postgres_ingestion`.
 
 Table numbers are **stable identifiers, not reading order** — they are cited from other documents (`api-endpoints-plan` §0.5, §1.1, §1.6, §9, §11) and from code docblocks, so a table keeps its number for life. Tables added after the original 1–25 were assigned are placed in their *domain's* section rather than at the end, which is why the sequence reads **1–9, 47, 10–12, 28, 40–41, 13–16, 26, 31–33, 17–20, 27, 48, 21–22, 29–30, 34–38, 42, 46, 23–25, 39, 44–45, 43**:
 
@@ -313,6 +313,8 @@ Table numbers are **stable identifiers, not reading order** — they are cited f
 | **Table 46** `projection_cursors` | Domain D | A counter updated with `+=` is only correct if no interval is projected twice; an overlapping window had inflated chunk usage roughly fourfold |
 | **Table 47** `trusted_devices` | Domain A | "Remember this device" lasts 30 days across sign-outs and refreshes; on a session row it died with the session, and its unique hash broke rotation |
 | **Table 48** `conflict_verdicts` | Domain C | A conflict check stopped partway keeps what it judged, so a pair of passages is judged, and paid for, once |
+| **Table 49** `ticket_create_claims` | Domain B | A create whose answer was lost was retried while the first was still confirming its files, and the retry made a second ticket without them |
+| **Table 50** `confirmed_attachments` | Domain B | Confirming files at send held the write for seconds per file; a file confirmed at upload needs a record until a write takes it |
 
 Domain membership, not the number, is what tells you where a table belongs.
 
@@ -732,6 +734,7 @@ Conceptually a sibling of Tables 11–12 (§1.9) — a hashed, expiring, single-
 | **source** | ENUM | NOT NULL, Default: 'WEB' | Ticket origin channel: `WEB` (form submission), `CHAT` (escalated from chat), `EMAIL` (inbound email), `API` (third-party integration). Enables deflection analytics by channel. |
 | **title** | VARCHAR(255) | NOT NULL | Brief subject line summarizing the issue. |
 | **description** | TEXT | NOT NULL | Detailed problem statement supplied by the user. Its files are `message_attachments` rows with this ticket's `ticket_id` ([ADR 0050](./decisions/0050-a-tickets-opening-carries-its-own-files.md)). |
+| **opening_answer_requested_at** | TIMESTAMPTZ | Nullable | Set by a conditional update when the opening question's answer is first asked for (`AnswerOpening`), so a retried ask never starts a second generation. |
 | **opening_excluded_from_ai_context** | BOOLEAN | NOT NULL, Default: false | Set when an AI answer is refused with no user message to mark; the opening's files then reach no prompt ([ADR 0030](./decisions/0030-refused-turns-exclude-their-attachments.md)). |
 | **status** | ENUM | NOT NULL, Default: 'NEW' | Options: NEW, OPEN, PENDING_AGENT, ESCALATED, RESOLVED, CLOSED. |
 | **priority** | ENUM | NOT NULL, Default: 'MEDIUM' | Urgency rating: LOW, MEDIUM, HIGH, URGENT. |
@@ -875,6 +878,43 @@ Written in the **same transaction** as the ticket or message it produced. Provid
 * **Unique:** `(organization_id, message_id)` — **tenant-scoped, not global**. Two tenants can legitimately receive the same `Message-ID` (a customer CCs both, a mailing list fans out) and a global constraint would drop the second silently.
 * **Indexes:** `(ticket_id)`.
 * See [ADR 0018](./decisions/0018-inbound-email-routing-and-threading.md) for routing and threading.
+
+#### **Table 49: ticket_create_claims**
+
+*A question's create, claimed before any of its files is confirmed.*
+
+A client sends one `clientRequestId` per question and keeps it across retries. The claim is taken before any file is confirmed, so a retry that arrives while the first create is still confirming its files waits for that ticket instead of making a second one without them. The ticket's insert records its id here in the same transaction.
+
+| Field Name | Data Type | Constraints / Default | Description & Business Logic |
+| :--- | :--- | :--- | :--- |
+| **organization_id** | UUID | NOT NULL, Primary Key (part) | The tenant. |
+| **author_id** | UUID | NOT NULL, Primary Key (part) | The person the ticket is for. |
+| **client_request_id** | UUID | NOT NULL, Primary Key (part) | The client's id for the question. |
+| **ticket_id** | UUID | Nullable | The ticket the claim produced; NULL while the first create is still running. |
+| **claimed_at** | TIMESTAMPTZ | NOT NULL, NOW() | When the claim was taken. An unfinished claim older than 2 minutes is taken over; claims older than a day are deleted hourly. |
+
+* **Indexes:** `(claimed_at)`.
+
+#### **Table 50: confirmed_attachments**
+
+*A ticket file confirmed when its upload ended, not yet sent with a write.*
+
+`POST /tickets/attachments/confirm` writes the row; the ticket or message that sends the file deletes it in that write's own transaction, so a file joins exactly one write. Rows unsent after 24 hours are claimed by `swept_at`, their objects deleted through storage-service, and then the rows deleted.
+
+| Field Name | Data Type | Constraints / Default | Description & Business Logic |
+| :--- | :--- | :--- | :--- |
+| **id** | UUID | Primary Key | Unique record ID. |
+| **organization_id** | UUID | NOT NULL | The tenant. |
+| **actor_id** | UUID | NOT NULL | Who uploaded it; only they can send it. |
+| **upload_path** | TEXT | NOT NULL, UNIQUE | The presign's `pending/` path, so a confirm asked again finds this row. |
+| **object_path** | TEXT | NOT NULL, UNIQUE | The committed path, which the write sends. |
+| **file_size_bytes** | BIGINT | NOT NULL | The object's size. |
+| **mime_type** | TEXT | NOT NULL | The object's content type. |
+| **extracted_text** | TEXT | Nullable | A `.docx` or `.xlsx` file's text, read at confirm. |
+| **confirmed_at** | TIMESTAMPTZ | NOT NULL, NOW() | When it was confirmed. |
+| **swept_at** | TIMESTAMPTZ | Nullable | Set when the sweep claims the row; no write can take it after that. |
+
+* **Indexes:** `(confirmed_at)`.
 
 ### **Domain C: Knowledge Base, Ingestion & RAG Metadata**
 
@@ -1064,7 +1104,7 @@ Written in the **same transaction** as the ticket or message it produced. Provid
 | **ticket_id** | UUID | Nullable, Indexed | The ticket this call served, when there is one. NULL for ingestion and knowledge search. |
 | **purpose** | VARCHAR(30) | NOT NULL, Indexed | **Ten values**: `CHAT_ANSWER \| DRAFT \| SUMMARY \| CLASSIFY \| SUGGESTIONS \| GREETING_CLASSIFY \| REFORMULATION \| EMBEDDING \| REVIEW \| INJECTION_CLASSIFY`. The last four are booked by *stages* rather than by surfaces — `REVIEW` inside `Draft`'s critique pass, `INJECTION_CLASSIFY` inside guard Layer B, `GREETING_CLASSIFY` and `REFORMULATION` inside `Chat`'s preprocessing. String, not a Prisma enum (§7.3 of development-conventions.md); the values live in `@synapsedesk/contracts`. |
 | **model_name** | VARCHAR(100) | NOT NULL | Exact model string invoked. Required for cost attribution — the same token count costs different money per model. |
-| **prompt_tokens** | INT | NOT NULL, Default 0 | Input tokens reported by the provider. |
+| **prompt_tokens** | INT | NOT NULL, Default 0 | Input tokens reported by the provider. An `EMBEDDING` through the Gemini API, which reports no count, is counted in `cl100k_base` tokens: a document's chunks by their stored `token_count`, a question by rag-service's copy of the same pinned encoding. Never zero. |
 | **completion_tokens** | INT | NOT NULL, Default 0 | Output tokens. Zero for `EMBEDDING`, which has no completion. |
 | **estimated_cost_micros** | BIGINT | NOT NULL, Default 0 | Cost in millionths of a currency unit, computed at write time from `model_name` × tokens. **Money, not tokens, is what a budget is actually protecting** — see §1.14. |
 | **latency_ms** | INT | Nullable | Wall-clock duration. Feeds the p95 that tells you whether Tier 1 chat is still fast enough to deflect. |

@@ -11,7 +11,9 @@ import {
   MAX_EXTENSION_LENGTH,
   refusal,
   storedName,
+  uploadRefusalReason,
 } from './attachments';
+import { ApiError } from '@synapsedesk/api-client';
 
 describe('attachments', () => {
   const file = (type: string, size: number) => ({ type, size, name: 'a' });
@@ -86,5 +88,36 @@ describe('attachments', () => {
     expect(fileExtension('README')).toBe('');
     expect(fileExtension('.env')).toBe('');
     expect(fileExtension('notes.')).toBe('');
+  });
+});
+
+describe('uploadRefusalReason', () => {
+  const refused = (status: number, error: string) =>
+    new ApiError(status, { success: false, statusCode: status, error });
+
+  it.each([400, 404, 413, 422])(
+    '**a %i is the server’s reason**, shown in place of “Upload failed.”',
+    (status) => {
+      expect(
+        uploadRefusalReason(
+          refused(status, 'File content does not match its declared type!'),
+        ),
+      ).toBe('File content does not match its declared type!');
+    },
+  );
+
+  it.each([
+    ['a 408 (no answer in time)', refused(408, 'Request timeout!')],
+    ['a 429 (wait, then retry)', refused(429, 'Too many requests!')],
+    ['a 500', refused(500, 'Internal server error!')],
+    ['a 503', refused(503, 'File storage is currently unavailable!')],
+    ['no answer at all', new TypeError('Failed to fetch')],
+    ['the storage upload failing', new Error('Storage answered 403')],
+    ['nothing', undefined],
+    // ApiError's own message is "HTTP 400" here, which is no reason.
+    ['a 400 with no body', new ApiError(400, null)],
+    ['a 400 whose body says nothing', new ApiError(400, { success: false })],
+  ])('**%s says nothing about the file**: null', (_, error) => {
+    expect(uploadRefusalReason(error)).toBeNull();
   });
 });

@@ -44,7 +44,8 @@ export async function resolveReadUrl(
     response = await firstValueFrom(
       storage
         .getSignedReadUrls(
-          { objectPaths: [objectPath] },
+          // A download: checked, so a gone file is `null`, not a dead link.
+          { objectPaths: [objectPath], requireExisting: true },
           packRequestContext(context),
         )
         .pipe(timeout(GRPC_DEADLINE_MS)),
@@ -80,7 +81,11 @@ export async function resolveReadUrls(
   try {
     const response = await firstValueFrom(
       storage
-        .getSignedReadUrls({ objectPaths: paths }, packRequestContext(context))
+        // Unchecked: a page of avatars shouldn't wait on the bucket.
+        .getSignedReadUrls(
+          { objectPaths: paths, requireExisting: false },
+          packRequestContext(context),
+        )
         .pipe(timeout(GRPC_DEADLINE_MS)),
     );
     return response.urlsByPath ?? {};

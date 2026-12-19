@@ -8,6 +8,8 @@ import {
   EmbeddingResult,
   isTimeout,
   RateLimited,
+  countedTokens,
+  type EmbeddingInput,
 } from './embedding.contract';
 
 /**
@@ -51,8 +53,12 @@ export class GeminiEmbeddingClient implements EmbeddingClient {
     });
   }
 
-  async embedBatch(texts: string[], model: string): Promise<EmbeddingResult> {
-    if (texts.length === 0) return { vectors: [], promptTokens: 0 };
+  async embedBatch(
+    inputs: readonly EmbeddingInput[],
+    model: string,
+  ): Promise<EmbeddingResult> {
+    if (inputs.length === 0) return { vectors: [], promptTokens: 0 };
+    const texts = inputs.map((input) => input.text);
 
     const response = await this.client.models
       .embedContent({
@@ -106,25 +112,10 @@ export class GeminiEmbeddingClient implements EmbeddingClient {
 
     return {
       vectors,
-      // From the provider, never estimated — this number is money.
-      promptTokens:
-        response.metadata?.billableCharacterCount ?? this.fallbackTokens(texts),
+      // The Gemini API reports no usage for an embedding, so the batch is
+      // charged the chunker's `cl100k_base` counts: an estimate of Gemini's own
+      // tokenizer, and the one we can compute (see `CHUNK_TOKENIZER`).
+      promptTokens: countedTokens(inputs),
     };
-  }
-
-  /**
-   * Used only when the provider reports no usage at all.
-   *
-   * An estimate is wrong in a way that a ZERO is not merely wrong but
-   * dangerous: zero-cost calls meter as free, which is precisely the hole the
-   * pricing table exists to close. An approximate charge that
-   * errs high is the safe direction.
-   */
-  private fallbackTokens(texts: string[]): number {
-    this.logger.warn(
-      'Embedding response carried no usage metadata; charging an estimate',
-    );
-
-    return texts.reduce((total, text) => total + Math.ceil(text.length / 4), 0);
   }
 }

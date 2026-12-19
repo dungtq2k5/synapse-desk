@@ -31,8 +31,14 @@ import { TicketsService } from './tickets.service';
 import { AssignmentsService } from './assignments.service';
 import { AiService } from './ai.service';
 import { MessagesService } from './messages.service';
-import { UploadAttachmentDto } from './dto/rest/message.dto';
-import { PresignAttachmentResponseDto } from './dto/rest/message-response.dto';
+import {
+  ConfirmAttachmentUploadDto,
+  UploadAttachmentDto,
+} from './dto/rest/message.dto';
+import {
+  ConfirmedUploadResponseDto,
+  PresignAttachmentResponseDto,
+} from './dto/rest/message-response.dto';
 import {
   BulkTicketPriorityDto,
   BulkTicketStatusDto,
@@ -190,6 +196,31 @@ export class TicketsController {
     @Body() dto: UploadAttachmentDto,
   ): Promise<PresignAttachmentResponseDto> {
     return this.messages.presignAttachment(undefined, undefined, dto, context);
+  }
+
+  /**
+   * Confirms an upload the moment it finishes, before the write that sends it:
+   * every storage check and the move out of `pending/` happen now, while the
+   * person is still writing, and the returned `objectPath` is what the write
+   * sends. For a ticket's opening and a message's file alike; storage checks
+   * the upload is the caller's and of an attachment purpose.
+   *
+   * Asked again for the same upload, it answers the same file. 200: the
+   * upload is confirmed, nothing new is created.
+   */
+  @ApiOperation({
+    summary:
+      'Confirm a finished upload before sending it: { objectPath } → { objectPath, sizeBytes, contentType }',
+  })
+  @ApiWrappedResponse(ConfirmedUploadResponseDto)
+  @ApiFilterErrors(['400', '401', '404'])
+  @Post('attachments/confirm')
+  @HttpCode(HttpStatus.OK)
+  confirmAttachmentUpload(
+    @CurrentUser() context: RequestContext,
+    @Body() dto: ConfirmAttachmentUploadDto,
+  ): Promise<ConfirmedUploadResponseDto> {
+    return this.messages.confirmAttachmentUpload(dto, context);
   }
 
   @ApiOperation({ summary: 'Update' })

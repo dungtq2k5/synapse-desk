@@ -89,6 +89,7 @@ import {
   toMessageResponse,
   toStoredCitations,
 } from './message.mapper';
+import { consumeConfirmed } from '../attachment-binder/attachment-binder';
 
 /** What the thread says when the opening question couldn't be answered. */
 export const OPENING_HAND_OVER =
@@ -165,9 +166,13 @@ export class MessagesService {
    * message, announced like any message, or at the AI budget cap the ticket
    * escalates. A failure is logged, as on every AI reply path.
    *
+   * **Claimed once.** A retry (an answer lost on the create, a second tab)
+   * finds `opening_answer_requested_at` already set and starts nothing, so a
+   * question is never answered twice, even while the first answer generates.
+   *
    * @throws RpcException PERMISSION_DENIED when the caller isn't the author.
-   * @throws RpcException FAILED_PRECONDITION once the thread has a message:
-   *   the opening is answered once, not on demand.
+   * @throws RpcException FAILED_PRECONDITION once the answer was asked for, or
+   *   the thread has a message: the opening is answered once, not on demand.
    */
   async answerOpening(
     request: AnswerOpeningRequest,
@@ -183,7 +188,18 @@ export class MessagesService {
     const messages = await this.prisma.scoped(context).ticketMessage.count({
       where: { ticketId: ticket.id },
     });
-    if (messages > 0) {
+    // The claim, in one conditional update: of two asking at once, exactly
+    // one sets it. A thread with a message predates the claim, or has moved
+    // on, and is never answered from its opening again either way.
+    const claimed =
+      messages === 0 &&
+      (
+        await this.prisma.scoped(context).ticket.updateMany({
+          where: { id: ticket.id, openingAnswerRequestedAt: null },
+          data: { openingAnswerRequestedAt: new Date() },
+        })
+      ).count === 1;
+    if (!claimed) {
       throw new RpcException({
         code: status.FAILED_PRECONDITION,
         message: 'This conversation is already under way',
@@ -344,7 +360,7 @@ export class MessagesService {
     // network call to storage-service; holding a Prisma transaction open across
     // N of them is the shape that looks fine in a test and exhausts the
     // connection pool under load.
-    const { confirmed, skippedAttachments } =
+    const { confirmed, skippedAttachments, confirmedIds } =
       await this.binder.confirmNewAttachments(request.attachments, context);
 
     // Outside the `try` because the `catch` below is narrow on purpose: it
@@ -374,28 +390,34 @@ export class MessagesService {
       // The two idempotency keys coexist rather than compete — a WebSocket
       // re-emit and a provider redelivery are different events, and a message
       // that is both is deduped by whichever arrives second.
-      message = request.inboundMessageId
-        ? await withInboundDedup(() =>
-            this.prisma.scoped(context).$transaction(async (tx) => {
-              const created = await tx.ticketMessage.create({
-                data,
-                include: { attachments: true },
-              });
-
-              await recordInboundEmail(
-                tx,
-                ticket.organizationId,
-                request.inboundMessageId!,
-                ticket.id,
-              );
-
-              return created;
-            }),
-          )
-        : await this.prisma.scoped(context).ticketMessage.create({
+      //
+      // **So do the files confirmed at upload**: their rows are consumed with
+      // the insert, so a file joins exactly one message.
+      const write = () =>
+        this.prisma.scoped(context).$transaction(async (tx) => {
+          const created = await tx.ticketMessage.create({
             data,
             include: { attachments: true },
           });
+          if (request.inboundMessageId) {
+            await recordInboundEmail(
+              tx,
+              ticket.organizationId,
+              request.inboundMessageId,
+              ticket.id,
+            );
+          }
+          await consumeConfirmed(tx, confirmedIds);
+          return created;
+        });
+      message = request.inboundMessageId
+        ? await withInboundDedup(write)
+        : confirmedIds.length > 0
+          ? await write()
+          : await this.prisma.scoped(context).ticketMessage.create({
+              data,
+              include: { attachments: true },
+            });
     } catch (error) {
       // The race the index exists for. The winner's row is the answer.
       if (isUniqueConstraintViolation(error) && request.clientMessageId) {

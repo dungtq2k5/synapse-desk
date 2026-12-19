@@ -120,7 +120,7 @@ describe('Storage boundary sweeps (e2e)', () => {
           });
 
         const { urlsByPath } = await storage.getSignedReadUrls(
-          { objectPaths: [theirs.objectPath] },
+          { objectPaths: [theirs.objectPath], requireExisting: false },
           caller(faker.string.uuid()),
         );
 

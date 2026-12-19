@@ -6,6 +6,8 @@ import {
   AppendAiMessageRequest,
   AttachmentResponse,
   ConfirmAttachmentRequest,
+  ConfirmAttachmentUploadRequest,
+  ConfirmAttachmentUploadResponse,
   CreateMessageRequest,
   CreateMessageResponse,
   ExcludeFromAiContextRequest,
@@ -33,6 +35,7 @@ import {
 } from '@synapsedesk/grpc-proto';
 import { MessagesService } from './messages.service';
 import { AiAttachmentService } from '../ai-attachments/ai-attachment.service';
+import { AttachmentBinder } from '../attachment-binder/attachment-binder';
 
 @Controller()
 @MessageServiceControllerMethods()
@@ -40,6 +43,7 @@ export class MessagesGrpcController implements MessageServiceController {
   constructor(
     private readonly messages: MessagesService,
     private readonly aiAttachments: AiAttachmentService,
+    private readonly binder: AttachmentBinder,
   ) {}
 
   createMessage(
@@ -121,6 +125,16 @@ export class MessagesGrpcController implements MessageServiceController {
   ): Promise<IngestAttachmentResponse> {
     return this.messages.ingestAttachment(
       request,
+      unpackCallerContext(metadata),
+    );
+  }
+
+  confirmAttachmentUpload(
+    request: ConfirmAttachmentUploadRequest,
+    metadata?: Metadata,
+  ): Promise<ConfirmAttachmentUploadResponse> {
+    return this.binder.confirmUpload(
+      request.objectPath,
       unpackCallerContext(metadata),
     );
   }

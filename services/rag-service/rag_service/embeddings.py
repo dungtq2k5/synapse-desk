@@ -13,19 +13,18 @@ from `settings_for(organization_id)`
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from typing import Protocol
 
 from rag_service.qdrant.collection import EMBEDDING_DIMENSION
-
-logger = logging.getLogger(__name__)
+from rag_service.token_encoding import count_tokens
 
 
 @dataclass(frozen=True)
 class EmbeddingResult:
     vector: list[float]
-    #: From the provider, never estimated. This number is money (RDM §1.14).
+    #: Tokens, as the model is priced: from Vertex's character count, or an
+    #: estimate when there is none. This number is money (RDM §1.14).
     prompt_tokens: int
 
 
@@ -85,23 +84,7 @@ class GeminiEmbeddingClient:
 
         return EmbeddingResult(
             vector=vector,
-            prompt_tokens=_billable_tokens(response, text),
+            # The Gemini API reports no usage for an embedding: the question is
+            # charged its `cl100k_base` tokens, as a document's chunks are.
+            prompt_tokens=count_tokens(text),
         )
-
-
-def _billable_tokens(response: object, text: str) -> int:
-    """The provider's own count, or an estimate that errs HIGH.
-
-    Never zero. A zero-token call meters as free, which is exactly the hole the
-    pricing table exists to close — and it would close it invisibly, reporting
-    a tenant well under budget while they spent freely.
-    """
-    metadata = getattr(response, "metadata", None)
-    billable = getattr(metadata, "billable_character_count", None)
-
-    if isinstance(billable, int) and billable > 0:
-        return billable
-
-    logger.warning("Embedding response carried no usage metadata; charging an estimate")
-
-    return max(1, len(text) // 4)

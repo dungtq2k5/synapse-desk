@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ticketsControllerConfirmAttachmentUploadV1,
   ticketsControllerPresignOpeningAttachmentV1,
   type PresignAttachmentResponseDto,
 } from '@synapsedesk/api-client';
@@ -10,6 +11,7 @@ import {
   storedName,
   type AttachmentRefusal,
   isAttachmentMimeType,
+  uploadRefusalReason,
 } from '@synapsedesk/client-logic';
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { announce } from '@/lib/toast';
@@ -24,6 +26,8 @@ export type Attachment = {
   state: 'uploading' | 'done' | 'failed' | AttachmentRefusal;
   percent: number;
   objectPath?: string;
+  /** Why the server refused it, for a failed one; absent when retrying may help. */
+  reason?: string;
 };
 
 /** What the server asks for a file, and how a presign is had for it. */
@@ -77,8 +81,9 @@ function takeOpeningSkipped(ticketId: string): string[] {
 
 /**
  * Files on their way to a message: each checked, then presigned, sent with
- * the method the presign names, and kept as an object path to bind when the
- * message is created. Up to five; a failed one can be retried or removed.
+ * the method the presign names, and confirmed the moment its upload ends, so
+ * the message (or the ticket) only binds it when sent. Up to five; a failed
+ * one can be retried or removed.
  */
 export function useAttachments(presign: Presign) {
   const [items, setItems] = useState<Attachment[]>([]);
@@ -96,7 +101,7 @@ export function useAttachments(presign: Presign) {
 
   const upload = useCallback(
     async (item: Attachment) => {
-      patch(item.key, { state: 'uploading', percent: 0 });
+      patch(item.key, { state: 'uploading', percent: 0, reason: undefined });
       try {
         // `refusal` kept every other type from reaching an upload.
         const mimeType = item.file.type;
@@ -112,11 +117,22 @@ export function useAttachments(presign: Presign) {
         await sendFile(signed, item.file, (percent) =>
           patch(item.key, { percent }),
         );
-        patch(item.key, { state: 'done', objectPath: signed.objectPath });
+        // Confirmed now, while the person is still writing: the path it
+        // answers (out of `pending/`) is what the send carries.
+        const confirmed = (
+          await ticketsControllerConfirmAttachmentUploadV1({
+            objectPath: signed.objectPath,
+          })
+        ).data;
+        if (!confirmed) throw new Error('Not confirmed');
+        patch(item.key, { state: 'done', objectPath: confirmed.objectPath });
         announce(`${item.name} attached`);
-      } catch {
-        patch(item.key, { state: 'failed' });
-        announce(`${item.name} failed`);
+      } catch (error) {
+        // A refusal says why (a file that isn't what it claims); anything else
+        // is plain "failed". Retry stays either way.
+        const reason = uploadRefusalReason(error) ?? undefined;
+        patch(item.key, { state: 'failed', reason });
+        announce(reason ? `${item.name}: ${reason}` : `${item.name} failed`);
       }
     },
     [presign, patch],

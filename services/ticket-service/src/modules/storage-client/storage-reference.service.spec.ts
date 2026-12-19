@@ -25,8 +25,12 @@ describe('StorageReferenceService', () => {
       confirmUpload: jest.fn(() =>
         of({ objectPath: 'p', sizeBytes: 5, contentType: 'image/png' }),
       ),
+      // As storage answers: the map, and when its URLs expire.
       getSignedReadUrls: jest.fn(() =>
-        of({ urlsByPath: { p: 'https://read' } }),
+        of({
+          urlsByPath: { p: 'https://read' },
+          expiresAt: { seconds: 1772323200, nanos: 0 },
+        }),
       ),
       sweepPendingUploads: jest.fn(() => of({ deleted: 3 })),
       ...overrides,
@@ -272,6 +276,37 @@ describe('StorageReferenceService', () => {
     expect(nats.emit).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ objectPath: 'organizations/org-1/a.png' }),
+    );
+  });
+
+  it('**an ingest refusal says storage’s own words**, without the gRPC prefix', () => {
+    const refused = Object.assign(
+      new Error('9 FAILED_PRECONDITION: The source answered 404'),
+      { code: status.FAILED_PRECONDITION, details: 'The source answered 404' },
+    );
+
+    expect(StorageReferenceService.asIngestError(refused).getError()).toEqual({
+      code: status.FAILED_PRECONDITION,
+      message: 'The source answered 404!',
+    });
+  });
+
+  it('**an export’s link is checked to exist**: a gone file is no link, not a dead one', async () => {
+    const { service, storage } = build({
+      getSignedReadUrls: jest.fn(() =>
+        of({ urlsByPath: {}, expiresAt: { seconds: 1772323200, nanos: 0 } }),
+      ),
+    });
+
+    await expect(
+      service.resolveExportUrl('organizations/org-1/exports/x.csv', 'org-1'),
+    ).resolves.toBeNull();
+    expect(storage.getSignedReadUrls).toHaveBeenCalledWith(
+      {
+        objectPaths: ['organizations/org-1/exports/x.csv'],
+        requireExisting: true,
+      },
+      expect.anything(),
     );
   });
 });

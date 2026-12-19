@@ -19,6 +19,7 @@ import {
   TICKET_GRPC_CLIENT,
   UpdateMessageRequest,
   UploadAttachmentRequest,
+  ConfirmAttachmentUploadResponse,
 } from '@synapsedesk/grpc-proto';
 import { RequestContext } from '@synapsedesk/contracts';
 import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
@@ -135,6 +136,20 @@ export class MessagesGrpcClient extends BaseGrpcClient implements OnModuleInit {
   ): Promise<PresignAttachmentResponse> {
     return this.call(
       (metadata) => this.messageGrpcService.uploadAttachment(request, metadata),
+      context,
+    );
+  }
+
+  confirmAttachmentUpload(
+    objectPath: string,
+    context: RequestContext,
+  ): Promise<ConfirmAttachmentUploadResponse> {
+    return this.call(
+      (metadata) =>
+        this.messageGrpcService.confirmAttachmentUpload(
+          { objectPath },
+          metadata,
+        ),
       context,
     );
   }

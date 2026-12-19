@@ -96,40 +96,7 @@ test.describe('the thread', () => {
     page,
   }) => {
     const { priya } = await tenant('thread-opening');
-    const session = await sessionAs(priya);
-    let ticketId: string;
-    try {
-      const bytes = readFileSync(
-        join(REPO_ROOT, 'test/fixtures/images/avatar.png'),
-      );
-      const signed = await api<SignedUpload & { objectPath: string }>(
-        session,
-        'POST',
-        '/tickets/attachments/upload-url',
-        {
-          fileName: 'error-screen.png',
-          fileSizeBytes: bytes.length,
-          mimeType: 'image/png',
-        },
-      );
-      const sent = await uploadToPresigned(signed, new Uint8Array(bytes));
-      expect(sent.ok).toBe(true);
-      ({ id: ticketId } = await api<{ id: string }>(
-        session,
-        'POST',
-        '/chat/conversations',
-        {
-          title: 'Does the allowance reset in January?',
-          message:
-            'Does the allowance reset in January or on my start date? The portal shows this.',
-          attachments: [
-            { objectPath: signed.objectPath, fileName: 'error-screen.png' },
-          ],
-        },
-      ));
-    } finally {
-      await session.dispose();
-    }
+    const ticketId = await askWithFile(priya, 'error-screen.png');
     // What Ask leaves when a file didn't attach, for the page it opens.
     await page.addInitScript(
       (left) => sessionStorage.setItem('synapsedesk.opening-skipped', left),
@@ -150,6 +117,36 @@ test.describe('the thread', () => {
       ),
     ).toBeVisible({ timeout: 30_000 });
     await look(page, 'ticket-opening-files');
+  });
+
+  test('a file name with no spaces wraps inside its bubble', async ({
+    page,
+  }) => {
+    const { priya } = await tenant('thread-long-name');
+    const fileName =
+      'Screenshot_20261218_214523_portal_allowance_balance_showing_the_wrong_reset_date_after_the_update.png';
+    const ticketId = await askWithFile(priya, fileName);
+    await open(page, priya, ticketId);
+    const chip = page.getByRole('button', { name: new RegExp(`^${fileName}`) });
+    await expect(chip).toBeVisible();
+    await expect(
+      page.getByText(
+        'Not what you needed? A person from the support team can take over.',
+      ),
+    ).toBeVisible({ timeout: 30_000 });
+    // At a phone's width the chip stays inside its bubble, wrapping the name.
+    const initial = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: initial.height });
+    const bubble = chip.locator('xpath=ancestor::article[1]');
+    const [inner, outer] = await Promise.all([
+      chip.boundingBox(),
+      bubble.boundingBox(),
+    ]);
+    expect(inner!.x + inner!.width).toBeLessThanOrEqual(
+      outer!.x + outer!.width,
+    );
+    await page.setViewportSize(initial);
+    await look(page, 'ticket-long-file-name');
   });
 
   test('as another agent: only the assignee can reply', async ({ page }) => {
@@ -426,3 +423,39 @@ test.describe('ask a person', () => {
     await look(page, 'ticket-asked');
   });
 });
+
+/**
+ * Asks a question as `person` with one small PNG attached under `fileName`
+ * (storage checks the bytes against the type, so it stays a PNG), and returns
+ * the conversation's ticket id.
+ */
+async function askWithFile(person: Person, fileName: string): Promise<string> {
+  const session = await sessionAs(person);
+  try {
+    const bytes = readFileSync(
+      join(REPO_ROOT, 'test/fixtures/images/avatar.png'),
+    );
+    const signed = await api<SignedUpload & { objectPath: string }>(
+      session,
+      'POST',
+      '/tickets/attachments/upload-url',
+      { fileName, fileSizeBytes: bytes.length, mimeType: 'image/png' },
+    );
+    const sent = await uploadToPresigned(signed, new Uint8Array(bytes));
+    expect(sent.ok).toBe(true);
+    const { id } = await api<{ id: string }>(
+      session,
+      'POST',
+      '/chat/conversations',
+      {
+        title: 'Does the allowance reset in January?',
+        message:
+          'Does the allowance reset in January or on my start date? The portal shows this.',
+        attachments: [{ objectPath: signed.objectPath, fileName }],
+      },
+    );
+    return id;
+  } finally {
+    await session.dispose();
+  }
+}

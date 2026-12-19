@@ -42,6 +42,8 @@ export const RELATIONS = {
   Export: {},
   JobRun: {},
   PendingDraftOutcome: {},
+  TicketCreateClaim: {},
+  ConfirmedAttachment: {},
 } as const;
 
 /**

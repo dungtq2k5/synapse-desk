@@ -140,7 +140,7 @@ describe('what the storage reads ask for', () => {
   );
   afterEach(() => jest.restoreAllMocks());
 
-  it('**resolveReadUrl asks for exactly its path**, and reads a response with no map as no URL', async () => {
+  it('**resolveReadUrl asks for exactly its path, checked to exist**, and reads a response with no map as no URL', async () => {
     const getSignedReadUrls = jest.fn(() =>
       of({} as GetSignedReadUrlsResponse),
     );
@@ -150,12 +150,12 @@ describe('what the storage reads ask for', () => {
       resolveReadUrl(storage, 'a/b.pdf', context),
     ).resolves.toBeNull();
     expect(getSignedReadUrls).toHaveBeenCalledWith(
-      { objectPaths: ['a/b.pdf'] },
+      { objectPaths: ['a/b.pdf'], requireExisting: true },
       expect.anything(),
     );
   });
 
-  it('**resolveReadUrls asks for the non-empty paths only**, and reads no map as none', async () => {
+  it('**resolveReadUrls asks for the non-empty paths only, unchecked**, and reads no map as none', async () => {
     const getSignedReadUrls = jest.fn(() =>
       of({} as GetSignedReadUrlsResponse),
     );
@@ -165,7 +165,7 @@ describe('what the storage reads ask for', () => {
       resolveReadUrls(storage, ['a', '', 'b'], context),
     ).resolves.toEqual({});
     expect(getSignedReadUrls).toHaveBeenCalledWith(
-      { objectPaths: ['a', 'b'] },
+      { objectPaths: ['a', 'b'], requireExisting: false },
       expect.anything(),
     );
   });

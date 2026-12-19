@@ -56,8 +56,11 @@ export const MIN_CHUNK_TOKENS = 16;
  *     model's input limit rather than being treated as exact. Treating 512 as
  *     a guarantee is how a document ingests fine for a year and then fails on
  *     one page of dense CJK.
- *   - Billing is unaffected. The exact count for spend comes from the
- *     embedding API's own response and is never estimated here (RDM §1.14).
+ *   - Billing uses this count too. The Gemini API reports no usage for an
+ *     embedding, so an embedding is charged in `cl100k_base` tokens: a
+ *     document's chunks by their stored `token_count`, a question by
+ *     rag-service's copy of the same encoding. It remains an estimate of
+ *     Gemini's own tokenizer, and the one we can compute (RDM §1.14).
  */
 export const CHUNK_TOKENIZER = 'cl100k_base';
 

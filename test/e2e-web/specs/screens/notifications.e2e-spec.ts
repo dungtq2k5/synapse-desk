@@ -500,6 +500,13 @@ test.describe('live', () => {
   });
 
   test('read on another device', async ({ page }) => {
+    // Maya has read the desk ticket's thread, as she would have by now: the
+    // list draws no unread badge on it. Set here, not left to a row before
+    // this one, which a worker restart or `-g` would skip.
+    const { maya, tickets } = await tenant('bell');
+    const mayas = await sessionAs(maya);
+    await api(mayas, 'POST', `/tickets/${tickets.desk}/read`, {});
+    await mayas.dispose();
     const state = { count: 4, items: AGENT.slice(0, 6) };
     await notifications(page, state);
     const play = await tap(page);

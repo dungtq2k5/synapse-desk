@@ -194,6 +194,8 @@ export const JOB_SEQUENCES = {
     'attachment-extraction',
     'draft-outcomes',
     'pending-sweep',
+    'create-claims-sweep',
+    'confirmed-attachments-sweep',
   ],
   [SCHEDULED_JOBS.AUTH_HOURLY]: ['invitations-expiry'],
   [SCHEDULED_JOBS.AUTH_DAILY]: ['expired-records'],

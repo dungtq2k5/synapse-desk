@@ -51,6 +51,7 @@ import {
   EmbeddingClient,
   EmbeddingResult,
   RateLimited,
+  type EmbeddingInput,
 } from '../embeddings/embedding.contract';
 import {
   DocumentParserService,
@@ -896,7 +897,12 @@ export class IngestionProcessor {
         vectorPointId: null,
       },
       orderBy: { chunkIndex: 'asc' },
-      select: { id: true, chunkIndex: true, contentText: true },
+      select: {
+        id: true,
+        chunkIndex: true,
+        contentText: true,
+        tokenCount: true,
+      },
     });
 
     for (let start = 0; start < pending.length; start += EMBEDDING_BATCH_SIZE) {
@@ -912,7 +918,10 @@ export class IngestionProcessor {
 
       const startedAt = Date.now();
       const result = await this.embedWaitingOutRateLimits(
-        batch.map((chunk) => chunk.contentText),
+        batch.map((chunk) => ({
+          text: chunk.contentText,
+          tokenCount: chunk.tokenCount,
+        })),
         settings.embeddingModel,
         closing,
       );
@@ -1111,13 +1120,13 @@ export class IngestionProcessor {
    * so stopping there loses nothing.
    */
   private async embedWaitingOutRateLimits(
-    texts: string[],
+    inputs: readonly EmbeddingInput[],
     model: AiModel,
     closing?: AbortSignal,
   ): Promise<EmbeddingResult> {
     for (let waits = 0; ; waits += 1) {
       try {
-        return await this.embeddings.embedBatch(texts, model);
+        return await this.embeddings.embedBatch(inputs, model);
       } catch (cause) {
         if (
           !(cause instanceof RateLimited) ||

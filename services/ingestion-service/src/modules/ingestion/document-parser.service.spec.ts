@@ -6,7 +6,7 @@ import { OcrService } from './ocr.service';
 import { DocumentChunkerService } from './document-chunker.service';
 import { buildPdf } from '../../../test/utils/pdf-fixture';
 import { buildDocx } from '../../../test/utils/docx-fixture';
-import { type FileExtension } from '@synapsedesk/contracts';
+import { CHUNK_TOKENIZER, type FileExtension } from '@synapsedesk/contracts';
 
 /**
  * The parser, on libraries rather than hand-written parsing.
@@ -237,7 +237,7 @@ describe('DocumentParserService (unit)', () => {
       // dependency. The direction matters: `chars / 4` UNDER-counts CJK, so a
       // chunk sized by characters silently overflowed the embedding model's
       // input on exactly the documents least likely to be spot-checked.
-      const encoder = getEncoding('cl100k_base');
+      const encoder = getEncoding(CHUNK_TOKENIZER);
 
       const cjk = '这是一个中文句子，用于测试分词器的准确性。';
       const code =

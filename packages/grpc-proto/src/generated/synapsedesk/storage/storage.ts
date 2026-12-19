@@ -30,6 +30,16 @@ export enum StoragePurpose {
   UNRECOGNIZED = -1,
 }
 
+export enum DeleteObjectOutcome {
+  DELETE_OBJECT_OUTCOME_UNSPECIFIED = 0,
+  DELETE_OBJECT_OUTCOME_DELETED = 1,
+  /** DELETE_OBJECT_OUTCOME_ALREADY_GONE - Not there to delete: gone all the same. */
+  DELETE_OBJECT_OUTCOME_ALREADY_GONE = 2,
+  /** DELETE_OBJECT_OUTCOME_FAILED - The bucket refused or failed: still there, try again later. */
+  DELETE_OBJECT_OUTCOME_FAILED = 3,
+  UNRECOGNIZED = -1,
+}
+
 export interface PresignUploadRequest {
   purpose: StoragePurpose;
   /** userId for AVATAR; ticketId for TICKET_ATTACHMENT. */
@@ -86,6 +96,20 @@ export interface SweepPendingUploadsRequest {
 
 export interface SweepPendingUploadsResponse {
   deleted: number;
+}
+
+export interface DeleteObjectsRequest {
+  objectPaths: string[];
+}
+
+export interface DeletedObject {
+  objectPath: string;
+  outcome: DeleteObjectOutcome;
+}
+
+/** One per path asked, in the order asked. */
+export interface DeleteObjectsResponse {
+  results: DeletedObject[];
 }
 
 export interface ConfirmUploadRequest {
@@ -171,11 +195,20 @@ export interface IngestFromUrlResponse {
 
 export interface GetSignedReadUrlsRequest {
   objectPaths: string[];
+  /**
+   * Check each object exists before signing, and leave a missing one out:
+   * one bucket round trip per batch. For a download a person opens, which can
+   * then say the file is gone. Off (the default), every path is signed
+   * unchecked: a row never points at a deleted object in normal operation, and
+   * a client renders a failed image as it renders none.
+   */
+  requireExisting: boolean;
 }
 
 /**
- * Absent key = the object no longer exists. A missing avatar is the caller's
- * rendering decision, not an error for the whole batch.
+ * Absent key = the path wasn't signed: another tenant's, a signing failure,
+ * or (with `require_existing`) an object that no longer exists. A missing
+ * avatar is the caller's rendering decision, not an error for the whole batch.
  */
 export interface GetSignedReadUrlsResponse {
   urlsByPath: { [key: string]: string };
@@ -212,6 +245,22 @@ export interface StorageServiceClient {
     request: SweepPendingUploadsRequest,
     metadata?: Metadata,
   ): Observable<SweepPendingUploadsResponse>;
+
+  /**
+   * Deletes committed ticket attachments (a message's, or an opening's) by
+   * path, for the caller's tenant, and says per path whether each is gone.
+   * The one delete by path, and narrow on purpose: only the two attachment
+   * shapes, never `pending/`, an avatar, a document or an export.
+   *
+   * **Synchronous because its caller deletes the only record.** Every other
+   * delete is the `objectSuperseded` event, core NATS and at most once
+   * (ADR 0041): a lost one orphans an object, which costs storage, not
+   * correctness. ticket-service's sweep of files confirmed and never sent is
+   * different: its row is the only record the object exists, so it forgets
+   * the row only once this call says the object is gone.
+   */
+
+  deleteObjects(request: DeleteObjectsRequest, metadata?: Metadata): Observable<DeleteObjectsResponse>;
 }
 
 export interface StorageServiceController {
@@ -247,6 +296,25 @@ export interface StorageServiceController {
     request: SweepPendingUploadsRequest,
     metadata?: Metadata,
   ): Promise<SweepPendingUploadsResponse> | Observable<SweepPendingUploadsResponse> | SweepPendingUploadsResponse;
+
+  /**
+   * Deletes committed ticket attachments (a message's, or an opening's) by
+   * path, for the caller's tenant, and says per path whether each is gone.
+   * The one delete by path, and narrow on purpose: only the two attachment
+   * shapes, never `pending/`, an avatar, a document or an export.
+   *
+   * **Synchronous because its caller deletes the only record.** Every other
+   * delete is the `objectSuperseded` event, core NATS and at most once
+   * (ADR 0041): a lost one orphans an object, which costs storage, not
+   * correctness. ticket-service's sweep of files confirmed and never sent is
+   * different: its row is the only record the object exists, so it forgets
+   * the row only once this call says the object is gone.
+   */
+
+  deleteObjects(
+    request: DeleteObjectsRequest,
+    metadata?: Metadata,
+  ): Promise<DeleteObjectsResponse> | Observable<DeleteObjectsResponse> | DeleteObjectsResponse;
 }
 
 export function StorageServiceControllerMethods() {
@@ -258,6 +326,7 @@ export function StorageServiceControllerMethods() {
       "getSignedReadUrls",
       "downloadObject",
       "sweepPendingUploads",
+      "deleteObjects",
     ];
     for (const method of grpcMethods) {
       const descriptor: any = Reflect.getOwnPropertyDescriptor(constructor.prototype, method);

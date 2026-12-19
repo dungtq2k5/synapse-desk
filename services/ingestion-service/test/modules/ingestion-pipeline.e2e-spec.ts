@@ -68,6 +68,7 @@ import { ScopeWriterService } from '../../src/modules/ingestion/scope-writer.ser
 import { IngestionJobsService } from '../../src/modules/ingestion-jobs/ingestion-jobs.service';
 import { PlatformUsageService } from '../../src/modules/platform/platform.service';
 import { IngestionQueueService } from '../../src/modules/ingestion/ingestion-queue.service';
+import type { EmbeddingInput } from '../../src/modules/embeddings/embedding.contract';
 
 describe('The ingestion pipeline (e2e)', () => {
   // Every injected fault in this file is registered here and restored in an
@@ -1228,7 +1229,7 @@ describe('The ingestion pipeline (e2e)', () => {
       const embedBatch = faults.replace(
         fx.embeddings,
         'embedBatch',
-        async (texts: string[], model: string) => {
+        async (texts: readonly EmbeddingInput[], model: string) => {
           await gate;
           embedBatch.mockRestore();
           return fx.embeddings.embedBatch(texts, model);
@@ -1277,6 +1278,26 @@ describe('The ingestion pipeline (e2e)', () => {
         // whoever uploaded the file hours ago would be a guess.
         expect(row.userId).toBeNull();
       }
+    });
+
+    it('**7b. charges what the chunker counted**: the ledger’s tokens are the chunks’ stored token_count', async () => {
+      const data = await queueDocument();
+
+      await processor.process(data);
+      await waitFor(
+        async () =>
+          (await fx.prisma.aiGeneration.count()) === fx.embeddings.calls.length,
+      );
+
+      const charged = await fx.prisma.aiGeneration.aggregate({
+        _sum: { promptTokens: true },
+      });
+      const counted = await fx.prisma.documentChunk.aggregate({
+        where: { documentId: data.documentId },
+        _sum: { tokenCount: true },
+      });
+      expect(counted._sum.tokenCount).toBeGreaterThan(0);
+      expect(charged._sum.promptTokens).toBe(counted._sum.tokenCount);
     });
 
     it('8. CHARGES the counter before recording, and the counter is non-zero', async () => {
@@ -1674,7 +1695,7 @@ describe('The ingestion pipeline (e2e)', () => {
       faults.replace(
         fx.embeddings,
         'embedBatch',
-        async (texts: string[], model: string) => {
+        async (texts: readonly EmbeddingInput[], model: string) => {
           call += 1;
           if (call === 2) throw new Error('embedding provider is down');
           return real(texts, model);
@@ -1714,7 +1735,7 @@ describe('The ingestion pipeline (e2e)', () => {
       faults.replace(
         fx.embeddings,
         'embedBatch',
-        async (texts: string[], model: string) => {
+        async (texts: readonly EmbeddingInput[], model: string) => {
           call += 1;
           if (call === 2) throw new Error('embedding provider is down');
           return real(texts, model);
@@ -1917,7 +1938,7 @@ describe('The ingestion pipeline (e2e)', () => {
       faults.replace(
         fx.embeddings,
         'embedBatch',
-        async (texts: string[], model: string) => {
+        async (texts: readonly EmbeddingInput[], model: string) => {
           call += 1;
           // Batch 1 goes through; batch 2 is refused past the bound; the
           // retry's calls go through.
@@ -1953,7 +1974,7 @@ describe('The ingestion pipeline (e2e)', () => {
       faults.replace(
         fx.embeddings,
         'embedBatch',
-        async (texts: string[], model: string) => {
+        async (texts: readonly EmbeddingInput[], model: string) => {
           closing.abort();
           return real(texts, model);
         },
@@ -2091,7 +2112,7 @@ describe('The ingestion pipeline (e2e)', () => {
       faults.replace(
         fx.embeddings,
         'embedBatch',
-        async (texts: string[], model: string) => {
+        async (texts: readonly EmbeddingInput[], model: string) => {
           reached();
           await gate;
           return real(texts, model);
@@ -2183,7 +2204,7 @@ describe('The ingestion pipeline (e2e)', () => {
       faults.replace(
         fx.embeddings,
         'embedBatch',
-        async (texts: string[], model: string) => {
+        async (texts: readonly EmbeddingInput[], model: string) => {
           call += 1;
           if (call === 2) throw new Error('embedding provider is down');
           return real(texts, model);

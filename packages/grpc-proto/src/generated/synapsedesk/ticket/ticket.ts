@@ -39,6 +39,12 @@ export interface CreateTicketRequest {
    * skipped and named; the ticket is created regardless.
    */
   attachments: NewAttachment[];
+  /**
+   * The client's own id for this question, kept across its retries. A create
+   * that finds it already claimed returns that ticket (waiting briefly while
+   * it is still being created) instead of making a second one.
+   */
+  clientRequestId?: string | undefined;
 }
 
 /**

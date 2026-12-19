@@ -247,6 +247,7 @@
     true,
     false
   ],
+  ["POST", "/api/v1/tickets/attachments/confirm", "WRITE", true, false],
   ["POST", "/api/v1/tickets/attachments/upload-url", "WRITE", true, false],
   ["POST", "/api/v1/tickets/bulk/priority", "WRITE", true, false],
   ["POST", "/api/v1/tickets/bulk/status", "WRITE", true, false],

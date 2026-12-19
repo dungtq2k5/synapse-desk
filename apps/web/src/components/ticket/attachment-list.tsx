@@ -145,7 +145,11 @@ function Meta({ item }: { item: Attachment }) {
         </span>
       );
     case 'failed':
-      return <span className="text-xs text-destructive">Upload failed.</span>;
+      return (
+        <span className="text-xs text-destructive">
+          {item.reason ?? 'Upload failed.'}
+        </span>
+      );
     case 'too-large':
       return (
         <span className="text-xs text-destructive">

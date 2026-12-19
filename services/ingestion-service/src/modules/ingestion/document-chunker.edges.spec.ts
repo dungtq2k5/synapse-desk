@@ -1,4 +1,4 @@
-import { MIN_CHUNK_TOKENS } from '@synapsedesk/contracts';
+import { CHUNK_TOKENIZER, MIN_CHUNK_TOKENS } from '@synapsedesk/contracts';
 import { getEncoding } from 'js-tiktoken';
 import {
   DocumentChunkerService,
@@ -6,7 +6,7 @@ import {
 } from './document-chunker.service';
 
 const chunker = new DocumentChunkerService();
-const encoder = getEncoding('cl100k_base');
+const encoder = getEncoding(CHUNK_TOKENIZER);
 const page = (markdown: string) => [{ pageNumber: 1, markdown }];
 const texts = async (markdown: string) =>
   (await chunker.chunk(page(markdown))).map((chunk) => chunk.contentText);
@@ -166,5 +166,15 @@ describe('moving a sentence’s terminator back', () => {
 
   it('drops pieces that are only spaces', () => {
     expect(rebalanceSentenceEnds(['a', '   ', '\n'])).toEqual(['a']);
+  });
+});
+
+describe('a document that quotes a special token', () => {
+  it('**is chunked, counting `<|endoftext|>` as the characters it is**', async () => {
+    const markdown = `${body('word')} <|endoftext|> <|fim_prefix|>`;
+    const [chunk] = await chunker.chunk(page(markdown));
+
+    expect(chunk.contentText).toContain('<|endoftext|>');
+    expect(chunk.tokenCount).toBe(encoder.encode(markdown, [], []).length);
   });
 });

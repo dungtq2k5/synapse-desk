@@ -41,3 +41,21 @@ export function isAbandoned(
 
   return Date.parse(timeCreated) < cutoff;
 }
+
+/**
+ * The committed (no longer `pending/`) shapes of a ticket attachment: a
+ * message's file, and an opening's. The only paths `deleteObjects` deletes.
+ */
+export const COMMITTED_ATTACHMENT_SHAPES = [
+  new RegExp(
+    `^organizations/[^/]+/${PURPOSE_POLICY[StoragePurpose.TICKET_ATTACHMENT].prefix}/[^/]+/attachments/(?!pending/)(?:[^/]+/)?[^/]+$`,
+  ),
+  new RegExp(
+    `^organizations/[^/]+/${PURPOSE_POLICY[StoragePurpose.TICKET_OPENING].prefix}/[^/]+/[^/]+$`,
+  ),
+] as const;
+
+/** Whether `path` is a committed ticket attachment. */
+export function isCommittedAttachment(path: string): boolean {
+  return COMMITTED_ATTACHMENT_SHAPES.some((shape) => shape.test(path));
+}

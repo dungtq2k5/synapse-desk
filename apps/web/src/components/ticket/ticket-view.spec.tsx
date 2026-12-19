@@ -325,16 +325,20 @@ describe('the ticket page', () => {
       expect(within(log).queryByText('Writing an answer…')).toBeNull();
     });
 
-    it('once the wait is over with no answer, it says the answer stopped and offers a person', async () => {
-      // Created long ago: the 90-second wait is already over.
+    it('once the wait is over with no answer, it says the assistant couldn’t be reached and offers a person', async () => {
+      // Created long ago: the 90-second wait is already over, and no answer
+      // ever started, so nothing "stopped".
       setup({ ticket: ticketOf({ source: 'CHAT' }) });
       await loaded();
       const log = await screen.findByRole('log');
       expect(
         await within(log).findByText(
-          'The answer stopped before it finished. Ask again, or ask a person to take over.',
+          'The assistant couldn’t be reached for this question. Ask a person to take over.',
         ),
       ).toBeInTheDocument();
+      expect(
+        within(log).queryByText(/The answer stopped before it finished/),
+      ).toBeNull();
       expect(within(log).queryByText('Writing an answer…')).toBeNull();
       expect(
         within(log).getByRole('button', { name: 'Ask a person' }),
@@ -481,7 +485,7 @@ describe('the ticket page', () => {
         fileName: 'receipt.pdf',
         fileUrl: 'organizations/o/tickets/t1/attachments/a.pdf',
         fileSizeBytes: 2048,
-        mimeType: 'application/pdf',
+        mimeType: 'application/pdf' as const,
         createdAt: AT,
       };
       const opening = {

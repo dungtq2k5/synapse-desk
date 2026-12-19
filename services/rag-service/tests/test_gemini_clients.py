@@ -61,7 +61,8 @@ async def test_an_embedding_asks_for_a_query_vector_of_the_collection_size():
     assert call["config"].task_type == "RETRIEVAL_QUERY"
     assert call["config"].output_dimensionality == EMBEDDING_DIMENSION
     assert result.vector == [0.5] * EMBEDDING_DIMENSION
-    assert result.prompt_tokens == 42
+    # "annual leave" in `cl100k_base`, not Vertex's 42 characters.
+    assert result.prompt_tokens == 2
 
 
 def test_each_embedding_request_carries_the_deadline_in_milliseconds(monkeypatch):
@@ -106,19 +107,18 @@ async def test_a_vector_of_another_size_is_refused_naming_both_sizes():
     )
 
 
-@pytest.mark.parametrize("billable", [None, 0, -5, "12"])
-async def test_without_a_usable_count_the_charge_is_an_estimate_never_zero(
+@pytest.mark.parametrize("billable", [None, 0, 4000])
+async def test_a_question_is_charged_its_counted_tokens_whatever_vertex_reports(
     billable, caplog
 ):
     client, _ = _embedding_client(_embedded([0.5] * EMBEDDING_DIMENSION, billable))
 
     with caplog.at_level(logging.WARNING):
-        long = await client.embed_query("x" * 40, "m")
-        short = await client.embed_query("ab", "m")
+        result = await client.embed_query("How do I reset my password?", "m")
 
-    assert long.prompt_tokens == 10
-    assert short.prompt_tokens == 1
-    assert "carried no usage metadata; charging an estimate" in caplog.text
+    # `cl100k_base`'s count (test/fixtures/tokens/cl100k.json), unwarned.
+    assert result.prompt_tokens == 7
+    assert caplog.text == ""
 
 
 # ----------------------------------------------------------------- generation

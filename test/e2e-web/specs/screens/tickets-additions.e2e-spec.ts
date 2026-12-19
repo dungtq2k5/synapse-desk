@@ -240,11 +240,16 @@ test.describe('a new ticket', () => {
     await expectClosingRows(page);
   });
 
-  test('uploading, one failed', async ({ page }) => {
+  test('uploading, one failed, one refused', async ({ page }) => {
     const { priya } = await tenant('new');
     let count = 0;
-    await page.route('**/api/v1/tickets/attachments/upload-url', (route) =>
-      route.fulfill({
+    await page.route('**/api/v1/tickets/attachments/upload-url', (route) => {
+      // The refused one by its name: the presigns race, so not by order.
+      const refused =
+        (route.request().postDataJSON() as { fileName: string }).fileName ===
+        'quote.png';
+      const slot = refused ? 'quote' : String(++count);
+      return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
@@ -253,22 +258,51 @@ test.describe('a new ticket', () => {
           message: 'OK',
           warning: null,
           data: {
-            uploadUrl: `/screens-storage/upload/${++count}`,
+            uploadUrl: `/screens-storage/upload/${slot}`,
             uploadMethod: 'PUT',
             // As a real bucket answers: the screens' uploads go to a mock.
             uploadHeaders: signedUploadHeaders('image/png', 2048),
-            objectPath: `ticket-openings/screens/${count}`,
+            objectPath: `ticket-openings/screens/${slot}`,
             expiresAt: '2099-01-01T00:00:00.000Z',
           },
         }),
-      }),
-    );
+      });
+    });
     await page.route('**/screens-storage/upload/*', (route) => {
       const which = route.request().url().split('/').pop();
       if (which === '1') return new Promise<void>(() => {});
       if (which === '2') return route.fulfill({ status: 500 });
       return route.fulfill({ status: 200 });
     });
+    // The confirm at upload's end answers the file as storage would, and
+    // refuses the one whose bytes aren't what its name says.
+    await page.route('**/api/v1/tickets/attachments/confirm', (route) =>
+      (
+        route.request().postDataJSON() as { objectPath: string }
+      ).objectPath.endsWith('/quote')
+        ? route.fulfill({
+            status: 400,
+            json: {
+              success: false,
+              statusCode: 400,
+              error: 'File content does not match its declared type!',
+            },
+          })
+        : route.fulfill({
+            json: {
+              success: true,
+              statusCode: 200,
+              message: 'OK',
+              data: {
+                objectPath: (
+                  route.request().postDataJSON() as { objectPath: string }
+                ).objectPath,
+                sizeBytes: 2048,
+                contentType: 'image/png',
+              },
+            },
+          }),
+    );
     await form(page, priya);
     await page.getByLabel('Title').fill('Monitor flickers on the dock');
     await page
@@ -288,6 +322,11 @@ test.describe('a new ticket', () => {
         buffer: Buffer.alloc(1024, 1),
       },
       {
+        name: 'quote.png',
+        mimeType: 'image/png',
+        buffer: Buffer.alloc(1024, 1),
+      },
+      {
         name: 'order.pdf',
         mimeType: 'application/pdf',
         buffer: Buffer.alloc(151_552, 1),
@@ -296,6 +335,9 @@ test.describe('a new ticket', () => {
     const files = page.getByRole('list', { name: 'Attachments' });
     await expect(files.getByText('148 KB')).toBeVisible();
     await expect(files.getByText('Upload failed.')).toBeVisible();
+    await expect(
+      files.getByText('File content does not match its declared type!'),
+    ).toBeVisible();
     await expect(files.getByText('Uploading… 0%')).toBeVisible();
     await expect(
       page.getByText('Wait for your files to finish uploading.'),
@@ -363,10 +405,24 @@ test.describe('a new ticket', () => {
   }
 
   test('creating failed: the text is kept', async ({ page }) => {
-    await refused(page, 500);
+    // A refusal, not a 5xx: a 5xx is retried, and past the retries it is the
+    // still-being-sent notice below.
+    await refused(page, 400);
     await expect(page.getByText('Couldn’t create your ticket')).toBeVisible();
     await expect(page.getByLabel('Title')).toHaveValue('Laptop won’t charge');
     await look(page, 'new-ticket-failed');
+  });
+
+  test('still being sent', async ({ page }) => {
+    // Every try finds the ticket still being created: past the retries (about
+    // 15 seconds) it says so, and is no error.
+    await refused(page, 409);
+    await expect(
+      // In the page, not the announcer that repeats the words for a screen reader.
+      page.locator('#main').getByText('Your request is still being sent'),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByLabel('Title')).toHaveValue('Laptop won’t charge');
+    await look(page, 'new-ticket-still-sending');
   });
 
   test('429: too many new tickets', async ({ page }) => {
