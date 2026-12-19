@@ -19,6 +19,13 @@ export type PendingSend = {
   generatedFromId?: string | null;
 };
 
+/**
+ * Where an AI answer this tab asked for stands. Client-only: the server stores
+ * an answer's conclusion as an `AnswerStatus`, never these.
+ */
+export type LiveAnswerState =
+  'streaming' | 'failed' | 'stopped' | 'done' | 'unreached';
+
 /** An AI answer this tab asked for, as it streams in. Never stored as such. */
 export type LiveAnswer = {
   streamId: string;
@@ -28,7 +35,7 @@ export type LiveAnswer = {
    * `unreached`: never streamed at all, which the thread infers when the
    * opening's answer hasn't come in its wait (never a server state).
    */
-  state: 'streaming' | 'failed' | 'stopped' | 'done' | 'unreached';
+  state: LiveAnswerState;
   /** Set when done: the stored message that replaces this entry. */
   messageId?: string;
 };

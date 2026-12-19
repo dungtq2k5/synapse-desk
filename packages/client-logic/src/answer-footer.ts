@@ -1,19 +1,31 @@
+import { AnswerStatus } from '@synapsedesk/contracts';
+import type { LiveAnswerState } from './thread';
+
 /** Who is reading a thread: the footers under an AI answer differ for each. */
 export type Perspective = 'agent' | 'requester' | 'requester-escalated';
 
-/** The footer copy under an AI answer, per outcome and perspective. */
+/**
+ * The footer copy under an AI answer, per outcome and perspective.
+ *
+ * Keyed from two sources on purpose: `DOC_MISSING` and `REFUSED` are
+ * `AnswerStatus` values the server stored on the message; `failed`, `stopped`
+ * and `unreached` are `LiveAnswerState`s this tab saw while it streamed. A
+ * rename on either side fails the typecheck here.
+ */
 export const ANSWER_FOOTER: Record<
-  'DOC_MISSING' | 'REFUSED' | 'failed' | 'stopped' | 'unreached',
+  | AnswerStatus.DOC_MISSING
+  | AnswerStatus.REFUSED
+  | Extract<LiveAnswerState, 'failed' | 'stopped' | 'unreached'>,
   Record<Perspective, string>
 > = {
-  DOC_MISSING: {
+  [AnswerStatus.DOC_MISSING]: {
     requester:
       'Not what you needed? A person from the support team can take over.',
     'requester-escalated':
       'The support team has your question and will reply here.',
     agent: 'No answer in the documents.',
   },
-  REFUSED: {
+  [AnswerStatus.REFUSED]: {
     requester: 'You can rephrase your message, or ask a person to take over.',
     'requester-escalated':
       'You can rephrase your message. The support team will reply here too.',
