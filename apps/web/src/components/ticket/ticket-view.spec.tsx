@@ -485,7 +485,7 @@ describe('the ticket page', () => {
         fileName: 'receipt.pdf',
         fileUrl: 'organizations/o/tickets/t1/attachments/a.pdf',
         fileSizeBytes: 2048,
-        mimeType: 'application/pdf',
+        mimeType: 'application/pdf' as const,
         createdAt: AT,
       };
       const opening = {
