@@ -142,10 +142,19 @@ message IngestFromUrlResponse {
   int64 size_bytes = 3;
 }
 
-message GetSignedReadUrlsRequest { repeated string object_paths = 1; }
+message GetSignedReadUrlsRequest {
+  repeated string object_paths = 1;
+  // Check each object exists before signing, and leave a missing one out:
+  // one bucket round trip per batch. For a download a person opens, which can
+  // then say the file is gone. Off (the default), every path is signed
+  // unchecked: a row never points at a deleted object in normal operation, and
+  // a client renders a failed image as it renders none.
+  bool require_existing = 2;
+}
 
-// Absent key = the object no longer exists. A missing avatar is the caller's
-// rendering decision, not an error for the whole batch.
+// Absent key = the path wasn't signed: another tenant's, a signing failure,
+// or (with `require_existing`) an object that no longer exists. A missing
+// avatar is the caller's rendering decision, not an error for the whole batch.
 message GetSignedReadUrlsResponse {
   map<string, string> urls_by_path = 1;
   // When a client should treat these URLs as expired: a little before they

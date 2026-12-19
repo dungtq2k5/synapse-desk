@@ -195,11 +195,20 @@ export interface IngestFromUrlResponse {
 
 export interface GetSignedReadUrlsRequest {
   objectPaths: string[];
+  /**
+   * Check each object exists before signing, and leave a missing one out:
+   * one bucket round trip per batch. For a download a person opens, which can
+   * then say the file is gone. Off (the default), every path is signed
+   * unchecked: a row never points at a deleted object in normal operation, and
+   * a client renders a failed image as it renders none.
+   */
+  requireExisting: boolean;
 }
 
 /**
- * Absent key = the object no longer exists. A missing avatar is the caller's
- * rendering decision, not an error for the whole batch.
+ * Absent key = the path wasn't signed: another tenant's, a signing failure,
+ * or (with `require_existing`) an object that no longer exists. A missing
+ * avatar is the caller's rendering decision, not an error for the whole batch.
  */
 export interface GetSignedReadUrlsResponse {
   urlsByPath: { [key: string]: string };

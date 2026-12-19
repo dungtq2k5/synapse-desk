@@ -247,12 +247,13 @@ export class StorageReferenceService implements OnModuleInit {
     objectPath: string,
     organizationId: string,
   ): Promise<string | null> {
-    const resolved = await this.resolveReadUrls(
-      [objectPath],
+    // The single-path read: checked, so a gone file is no link at all.
+    const resolved = await this.resolveReadUrl(
+      objectPath,
       systemContext(organizationId),
     );
 
-    return resolved[objectPath] ?? null;
+    return resolved?.url ?? null;
   }
 
   /**
