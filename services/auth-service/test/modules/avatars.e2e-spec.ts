@@ -270,7 +270,7 @@ describe('Avatar_url end to end (e2e)', () => {
           superuser(t),
         ),
       ).rejects.toMatchObject({
-        error: { code: 9 },
+        error: { code: 9, message: 'No object was uploaded to that path!' },
       });
       const row = await fx.prisma.user.findUniqueOrThrow({
         where: { id: t.user.id },

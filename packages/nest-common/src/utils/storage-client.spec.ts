@@ -62,4 +62,21 @@ describe('storageClientError', () => {
       code: 14,
     });
   });
+
+  it('**says storage’s own words**, never the "<code> <NAME>: " a gRPC error’s message adds', () => {
+    const refused = Object.assign(
+      new Error(
+        '3 INVALID_ARGUMENT: File content does not match its declared type',
+      ),
+      {
+        code: 3,
+        details: 'File content does not match its declared type',
+      },
+    );
+
+    expect(storageClientError(refused).getError()).toEqual({
+      code: 3,
+      message: 'File content does not match its declared type!',
+    });
+  });
 });
