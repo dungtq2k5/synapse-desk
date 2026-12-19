@@ -1,8 +1,9 @@
 name: setup rag-service's Python
 description: >-
-  Python 3.12 with the pip cache, the reranker's pinned model restored from its
-  cache, then `npm run setup:py` (the venv, the locked dependencies, and the
-  model fetched only when the cache missed). Every job that runs rag-service
+  Python 3.12 with the pip cache, the reranker's pinned model and the pinned
+  `cl100k_base` encoding restored from their cache, then `npm run setup:py`
+  (the venv, the locked dependencies, and both fetched only when the cache
+  missed). Every job that runs rag-service
   from source calls this, after `setup-node-deps`: `setup:py` is an npm script,
   so it relies on that action's Node.
 runs:
@@ -16,12 +17,13 @@ runs:
         cache-dependency-path: |
           services/rag-service/requirements.lock
           services/rag-service/requirements-dev.txt
-    # The reranker's pinned model (`rerank_model.py`), so `setup:py` finds it
-    # instead of fetching it. Keyed by that file, which holds the pin: a new
+    # The reranker's pinned model (`rerank_model.py`) and the pinned token
+    # encoding (`token_encoding.py`), so `setup:py` finds them instead of
+    # fetching them. Keyed by the two files, which hold the pins: a new
     # revision or checksum is a new key.
     - uses: actions/cache@v6
       with:
         path: services/rag-service/.models
-        key: rerank-model-${{ hashFiles('services/rag-service/rag_service/retrieval/rerank_model.py') }}
+        key: rag-models-${{ hashFiles('services/rag-service/rag_service/retrieval/rerank_model.py', 'services/rag-service/rag_service/token_encoding.py') }}
     - run: npm run setup:py
       shell: bash

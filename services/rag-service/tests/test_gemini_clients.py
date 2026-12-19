@@ -11,7 +11,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from rag_service import embeddings
 from rag_service.embeddings import GeminiEmbeddingClient
 from rag_service.generation.gemini import (
     THINKING_ALLOWANCE,
@@ -62,8 +61,8 @@ async def test_an_embedding_asks_for_a_query_vector_of_the_collection_size():
     assert call["config"].task_type == "RETRIEVAL_QUERY"
     assert call["config"].output_dimensionality == EMBEDDING_DIMENSION
     assert result.vector == [0.5] * EMBEDDING_DIMENSION
-    # Vertex's 42 characters, as the tokens the model is priced in.
-    assert result.prompt_tokens == 11
+    # "annual leave" in `cl100k_base`, not Vertex's 42 characters.
+    assert result.prompt_tokens == 2
 
 
 def test_each_embedding_request_carries_the_deadline_in_milliseconds(monkeypatch):
@@ -108,39 +107,18 @@ async def test_a_vector_of_another_size_is_refused_naming_both_sizes():
     )
 
 
-@pytest.mark.parametrize("billable", [None, 0, -5, "12"])
-async def test_without_a_usable_count_the_charge_is_an_estimate_never_zero_said_once(
-    billable, caplog, monkeypatch
+@pytest.mark.parametrize("billable", [None, 0, 4000])
+async def test_a_question_is_charged_its_counted_tokens_whatever_vertex_reports(
+    billable, caplog
 ):
-    monkeypatch.setattr(embeddings, "_estimate_noted", False)
     client, _ = _embedding_client(_embedded([0.5] * EMBEDDING_DIMENSION, billable))
 
     with caplog.at_level(logging.WARNING):
-        long = await client.embed_query("x" * 41, "m")
-        short = await client.embed_query("ab", "m")
+        result = await client.embed_query("How do I reset my password?", "m")
 
-    assert long.prompt_tokens == 11
-    assert short.prompt_tokens == 1
-    warnings = [r for r in caplog.records if "carry no usage count" in r.getMessage()]
-    assert len(warnings) == 1
-    assert warnings[0].getMessage() == (
-        "Embedding responses carry no usage count (the Gemini API reports none); "
-        "charging an estimate of one token per 4 characters"
-    )
-
-
-@pytest.mark.parametrize(("characters", "tokens"), [(1, 1), (4, 1), (5, 2), (42, 11)])
-async def test_vertex_billable_characters_are_charged_as_tokens_unwarned(
-    characters, tokens, caplog, monkeypatch
-):
-    monkeypatch.setattr(embeddings, "_estimate_noted", False)
-    client, _ = _embedding_client(_embedded([0.5] * EMBEDDING_DIMENSION, characters))
-
-    with caplog.at_level(logging.WARNING):
-        result = await client.embed_query("a", "m")
-
-    assert result.prompt_tokens == tokens
-    assert "carry no usage count" not in caplog.text
+    # `cl100k_base`'s count (test/fixtures/tokens/cl100k.json), unwarned.
+    assert result.prompt_tokens == 7
+    assert caplog.text == ""
 
 
 # ----------------------------------------------------------------- generation

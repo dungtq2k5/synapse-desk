@@ -33,6 +33,7 @@ from rag_service.embeddings import EmbeddingResult
 from rag_service.generation.corag import GenerationDelta
 from rag_service.generation.parts import Attachment, Prompt
 from rag_service.qdrant.collection import EMBEDDING_DIMENSION
+from rag_service.token_encoding import count_tokens
 
 logger = logging.getLogger(__name__)
 
@@ -214,8 +215,10 @@ class OllamaEmbeddingClient:
 
         tokens = int(body.get("prompt_eval_count") or 0)
         if tokens <= 0:
-            logger.warning("Ollama reported no token count; charging an estimate")
-            tokens = max(1, len(text) // 4)
+            logger.warning(
+                "Ollama reported no token count; charging the question's counted tokens"
+            )
+            tokens = count_tokens(text)
 
         return EmbeddingResult(vector=vector, prompt_tokens=tokens)
 

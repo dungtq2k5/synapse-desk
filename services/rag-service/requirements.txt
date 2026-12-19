@@ -40,6 +40,12 @@ httpx==0.28.1
 # at startup naming what's missing. There is no fallback to the fused order.
 flashrank==0.2.10
 
+# Counts a question's tokens in `cl100k_base`, the encoding ingestion-service's
+# chunker stores, so an embedding is charged the same way on both sides.
+# `rag_service/token_encoding.py` loads it from the pinned file at boot; it
+# never downloads.
+tiktoken==0.12.0
+
 # The STANDARD gRPC health service. The Python equivalent of the
 # `grpc.health.v1` implementation the Node services share, and the reason the
 # probe is a gRPC service rather than an HTTP route: Kubernetes speaks it

@@ -1,0 +1,38 @@
+[
+  {
+    "text": "How do I reset my password?",
+    "tokens": 7
+  },
+  {
+    "text": "Refunds are issued within five business days.",
+    "tokens": 9
+  },
+  {
+    "text": "",
+    "tokens": 0
+  },
+  {
+    "text": "   ",
+    "tokens": 1
+  },
+  {
+    "text": "Ünïcødé — naïve café, 東京都の天気 😀👍🏽",
+    "tokens": 25
+  },
+  {
+    "text": "Line one\nLine two\r\n\ttabbed  double  spaces",
+    "tokens": 12
+  },
+  {
+    "text": "1234567890 3.14159 1e10 0xFF",
+    "tokens": 16
+  },
+  {
+    "text": "def f(x):\n    return x ** 2  # square",
+    "tokens": 13
+  },
+  {
+    "text": "https://example.com/a?b=c&d=e#frag",
+    "tokens": 13
+  }
+]
