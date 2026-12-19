@@ -19,6 +19,80 @@ const PNG = readFileSync(join(__dirname, '../../fixtures/images/avatar.png'));
 
 afterAll(() => tickets.$disconnect());
 
+/** The requester, signed in. */
+async function requesterSession(): Promise<Session> {
+  const { requester } = await seededActors();
+  const session = new Session();
+  expectOk(
+    await session.post('/auth/login', {
+      email: requester.email,
+      password: DEMO_PASSWORD,
+    }),
+    'the requester signs in',
+  );
+  return session;
+}
+
+it('**a file that isn’t what it claims is refused with storage’s reason**, a 400, and nothing is kept', async () => {
+  const session = await requesterSession();
+  // A PDF's bytes, presigned and uploaded as a PNG.
+  const pdf = Buffer.from(
+    '%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n',
+  );
+  const signed = expectOk(
+    await session.post<SignedUpload & { objectPath: string }>(
+      '/tickets/attachments/upload-url',
+      {
+        fileName: 'quote.png',
+        fileSizeBytes: pdf.length,
+        mimeType: 'image/png',
+      },
+    ),
+    'the presign',
+  );
+  expect((await uploadToPresigned(signed, new Uint8Array(pdf))).ok).toBe(true);
+
+  const refused = await session.post('/tickets/attachments/confirm', {
+    objectPath: signed.objectPath,
+  });
+
+  expect(refused.status).toBe(400);
+  expect(JSON.stringify(refused.body)).toContain(
+    'File content does not match its declared type',
+  );
+  expect(
+    await tickets.confirmedAttachment.count({
+      where: { uploadPath: signed.objectPath },
+    }),
+  ).toBe(0);
+});
+
+it('**an upload that was never presigned is a 404**, not a 500', async () => {
+  const session = await requesterSession();
+  const signed = expectOk(
+    await session.post<{ objectPath: string }>(
+      '/tickets/attachments/upload-url',
+      {
+        fileName: 'real.png',
+        fileSizeBytes: PNG.length,
+        mimeType: 'image/png',
+      },
+    ),
+    'the presign',
+  );
+  // The caller's own prefix, a file name no presign gave: no pending record.
+  const unknown = signed.objectPath.replace(
+    /[^/]+\.png$/,
+    '00000000-0000-4000-8000-000000000000.png',
+  );
+
+  const refused = await session.post('/tickets/attachments/confirm', {
+    objectPath: unknown,
+  });
+
+  expect(refused.status).toBe(404);
+});
+
 it('**a file confirmed at upload is bound by the question that sends it**, under the path the confirm gave', async () => {
   const { requester } = await seededActors();
   const session = new Session();

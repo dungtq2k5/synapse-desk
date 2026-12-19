@@ -395,7 +395,7 @@ export class StorageReferenceService implements OnModuleInit {
   /**
    * An ingest failure, with the source's verdict kept.
    *
-   * Wider than {@link StorageReferenceService.asClientError} on purpose: for an
+   * Wider than `storageClientError` (nest-common) on purpose: for an
    * ingest, `FAILED_PRECONDITION` (the source answered 404, redirected too often,
    * or was larger than the tenant allows) and `DEADLINE_EXCEEDED` (the source
    * stalled, or this call's own deadline passed) describe the SOURCE, not
