@@ -114,6 +114,9 @@ describe('uploadRefusalReason', () => {
     ['no answer at all', new TypeError('Failed to fetch')],
     ['the storage upload failing', new Error('Storage answered 403')],
     ['nothing', undefined],
+    // ApiError's own message is "HTTP 400" here, which is no reason.
+    ['a 400 with no body', new ApiError(400, null)],
+    ['a 400 whose body says nothing', new ApiError(400, { success: false })],
   ])('**%s says nothing about the file**: null', (_, error) => {
     expect(uploadRefusalReason(error)).toBeNull();
   });

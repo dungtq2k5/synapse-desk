@@ -834,10 +834,14 @@ describe('Files on the opening (e2e)', () => {
         ),
       );
 
-      await expectRpc(
+      await expect(
         binder.confirmUpload(file.objectPath, requester()),
-        status.INVALID_ARGUMENT,
-      );
+      ).rejects.toMatchObject({
+        error: {
+          code: status.INVALID_ARGUMENT,
+          message: 'File content does not match its declared type!',
+        },
+      });
       expect(await held()).toBe(0);
     });
 

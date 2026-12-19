@@ -57,8 +57,9 @@ it('**a file that isn’t what it claims is refused with storage’s reason**, a
   });
 
   expect(refused.status).toBe(400);
-  expect(JSON.stringify(refused.body)).toContain(
-    'File content does not match its declared type',
+  // Storage's words exactly: no "3 INVALID_ARGUMENT: " in front of them.
+  expect((refused.body as { error?: string }).error).toBe(
+    'File content does not match its declared type!',
   );
   expect(
     await tickets.confirmedAttachment.count({
@@ -112,8 +113,8 @@ it('**presigned, never uploaded is a 400**, the caller’s to fix, not storage b
   });
 
   expect(refused.status).toBe(400);
-  expect(JSON.stringify(refused.body)).toContain(
-    'No object was uploaded to that path',
+  expect((refused.body as { error?: string }).error).toBe(
+    'No object was uploaded to that path!',
   );
 });
 

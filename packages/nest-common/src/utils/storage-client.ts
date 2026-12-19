@@ -66,7 +66,12 @@ export function storageClientError(error: unknown): RpcException {
     code === status.NOT_FOUND ||
     code === status.FAILED_PRECONDITION
   ) {
-    return new RpcException({ code, message: formatErrorMsg(error) });
+    // `details`, storage's own words: a gRPC error's `message` prefixes them
+    // with "<code> <NAME>: ", which a person would then read.
+    return new RpcException({
+      code,
+      message: formatErrorMsg((error as { details?: string }).details ?? error),
+    });
   }
 
   return new RpcException({

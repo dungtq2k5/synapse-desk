@@ -415,7 +415,13 @@ export class StorageReferenceService implements OnModuleInit {
       code === status.FAILED_PRECONDITION ||
       code === status.DEADLINE_EXCEEDED
     ) {
-      return new RpcException({ code, message: formatErrorMsg(error) });
+      // `details`, not the message, which prefixes them with "<code> <NAME>: ".
+      return new RpcException({
+        code,
+        message: formatErrorMsg(
+          (error as { details?: string }).details ?? error,
+        ),
+      });
     }
 
     return storageClientError(error);

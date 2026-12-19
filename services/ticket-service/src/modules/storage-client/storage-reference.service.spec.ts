@@ -274,4 +274,16 @@ describe('StorageReferenceService', () => {
       expect.objectContaining({ objectPath: 'organizations/org-1/a.png' }),
     );
   });
+
+  it('**an ingest refusal says storage’s own words**, without the gRPC prefix', () => {
+    const refused = Object.assign(
+      new Error('9 FAILED_PRECONDITION: The source answered 404'),
+      { code: status.FAILED_PRECONDITION, details: 'The source answered 404' },
+    );
+
+    expect(StorageReferenceService.asIngestError(refused).getError()).toEqual({
+      code: status.FAILED_PRECONDITION,
+      message: 'The source answered 404!',
+    });
+  });
 });
