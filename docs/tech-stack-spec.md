@@ -71,7 +71,7 @@ Parsing is **not** in the Python service, and the split is deliberate: extractio
 | `.docx` | **`mammoth`** | To HTML, then to markdown via `turndown` + `turndown-plugin-gfm` |
 | `.xlsx` | **`read-excel-file`** | One `## Sheet: …` section per sheet, as a GFM table capped at `MAX_SHEET_ROWS`. Text is read untrimmed; an error cell (`#DIV/0!`) reads as empty, and a merged range's text appears once. Fixtures are committed files; a new one is written as a `.fods` source and converted with `soffice --headless --convert-to xlsx` |
 | Chunking | **`@langchain/textsplitters`** | The one piece of that ecosystem in the repo |
-| Token counting | **`js-tiktoken`** | Metering, so `estimated_cost_micros` is booked from a count rather than a guess |
+| Token counting | **`js-tiktoken`**, and **`tiktoken`** in rag-service | Chunk sizing and metering, so `estimated_cost_micros` is booked from a count rather than a guess. Both use `cl100k_base`; rag-service's encoding file is pinned by SHA-256 and shipped in its image, never fetched at run time |
 
 `.doc` is **not** parseable here — a real Word 97-2003 file is an OLE compound file rather than a zip — so it was removed from the document pipeline and stays storable only as a ticket attachment.
 
