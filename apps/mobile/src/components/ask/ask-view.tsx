@@ -166,7 +166,7 @@ export function AskView() {
         </Text>
         <Text className="text-sm text-muted-foreground">
           {agent
-            ? `Answers come from ${organization}’s documents. Your question becomes a ticket in Tickets, with you as the requester.`
+            ? `Answers come from ${organization}’s documents. Your question becomes a ticket in My requests, with you as the requester.`
             : `Answers come from ${organization}’s documents, with the sources they used. If the documents don’t cover it, a person from the support team takes over.`}
         </Text>
       </View>
@@ -275,7 +275,7 @@ export function AskView() {
         )}
         {title && !tooShort && (
           <Text className="text-sm text-muted-foreground">
-            {`It’ll be saved as “${title}” in ${agent ? 'Tickets' : 'My requests'}.`}
+            {`It’ll be saved as “${title}” in My requests.`}
           </Text>
         )}
       </View>

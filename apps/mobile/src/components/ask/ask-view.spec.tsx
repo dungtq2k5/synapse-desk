@@ -133,6 +133,27 @@ describe('AskView', () => {
     ).toBeOnTheScreen();
   });
 
+  it('names My requests to an agent too, the list the app has for every role', async () => {
+    mockPermissions = ['ticket.read.all'];
+    await renderAsk();
+    expect(
+      screen.getByText(
+        'Answers come from Northwind Health’s documents. Your question becomes a ticket in My requests, with you as the requester.',
+      ),
+    ).toBeOnTheScreen();
+
+    await fireEvent.changeText(
+      screen.getByTestId('question'),
+      'When does the allowance reset? I started in March.',
+    );
+    expect(
+      screen.getByText(
+        'It’ll be saved as “When does the allowance reset?” in My requests.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Tickets/)).toBeNull();
+  });
+
   it('asks for a little more when the question is too short to title', async () => {
     await renderAsk();
     await fireEvent.changeText(screen.getByTestId('question'), 'Hi');
