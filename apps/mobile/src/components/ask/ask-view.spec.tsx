@@ -16,10 +16,13 @@ import {
 } from '@testing-library/react-native';
 import { getDocumentAsync } from 'expo-document-picker';
 import { router } from 'expo-router';
+import { AccessibilityInfo } from 'react-native';
 import { useOpeningSkipped } from '@/lib/attachments';
 import { offerAfterQuestion } from '@/lib/push-offer';
 import { AskView } from './ask-view';
 
+let mockId = 0;
+jest.mock('expo-crypto', () => ({ randomUUID: () => `uuid-${++mockId}` }));
 jest.mock('@/lib/push-offer', () => ({
   offerAfterQuestion: jest.fn(),
 }));
@@ -44,6 +47,7 @@ jest.mock('expo-router', () => ({
   router: { push: jest.fn(), navigate: jest.fn(), setParams: jest.fn() },
   useLocalSearchParams: () => mockParams,
 }));
+let mockPermissions: string[] = [];
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({
     state: {
@@ -52,7 +56,7 @@ jest.mock('@/lib/auth', () => ({
       me: {
         user: { id: 'priya', fullName: 'Priya Shah', email: 'p@n.health' },
         organizationName: 'Northwind Health',
-        permissionCodes: [],
+        permissionCodes: mockPermissions,
       },
     },
   }),
@@ -95,6 +99,8 @@ async function renderAsk() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockId = 0;
+  mockPermissions = [];
   mockParams = {};
   jest.mocked(useKnowledgeControllerListArticlesV1).mockReturnValue({
     data: { data: { meta: { totalItems: 4 }, items: [] } },
@@ -156,13 +162,14 @@ describe('AskView', () => {
       title: 'When does it reset?',
       message: 'When does it reset? I started in March.',
       attachments: [],
+      clientRequestId: 'uuid-1',
     });
     // A reply is what they wait for now: the thread offers notifications.
     expect(offerAfterQuestion).toHaveBeenCalled();
   });
 
-  it('offers notifications only once a question is sent', async () => {
-    start.mockRejectedValue(new Error('down'));
+  it('offers notifications only once a question is sent; a refused one is said at once, not retried', async () => {
+    start.mockRejectedValue(new ApiError(400, null));
     await renderAsk();
     await fireEvent.changeText(screen.getByTestId('question'), 'Where is it?');
     await fireEvent.press(screen.getByTestId('ask'));
@@ -170,7 +177,120 @@ describe('AskView', () => {
     expect(
       await screen.findByText('Couldn’t send your question'),
     ).toBeOnTheScreen();
+    expect(start).toHaveBeenCalledTimes(1);
     expect(offerAfterQuestion).not.toHaveBeenCalled();
+  });
+
+  describe('when a send gets no answer', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+    /** Lets `sendQuestion`'s waits pass. */
+    const waitOut = (ms: number) =>
+      act(() => jest.advanceTimersByTimeAsync(ms));
+
+    it('sends it again with the same id, and opens what the retry made', async () => {
+      start
+        .mockRejectedValueOnce(new TypeError('Network request failed'))
+        .mockRejectedValueOnce(new ApiError(503, null))
+        .mockResolvedValueOnce({
+          data: { id: 't2', skippedAttachments: [] },
+        } as never);
+      await renderAsk();
+      await fireEvent.changeText(
+        screen.getByTestId('question'),
+        'Where is the expenses policy?',
+      );
+      await fireEvent.press(screen.getByTestId('ask'));
+      await waitOut(1_000);
+      await waitOut(4_000);
+
+      expect(router.push).toHaveBeenCalledWith('/tickets/t2');
+      expect(start).toHaveBeenCalledTimes(3);
+      expect(
+        new Set(start.mock.calls.map(([body]) => body.clientRequestId)),
+      ).toEqual(new Set(['uuid-1']));
+      expect(screen.queryByText('Couldn’t send your question')).toBeNull();
+    });
+
+    it('says the question is still being sent past the last retry, linking My requests, and keeps its id for the next try', async () => {
+      start.mockRejectedValue(new ApiError(504, null));
+      await renderAsk();
+      await fireEvent.changeText(
+        screen.getByTestId('question'),
+        'Where is the expenses policy?',
+      );
+      await fireEvent.press(screen.getByTestId('ask'));
+      await waitOut(1_000);
+      await waitOut(4_000);
+      await waitOut(10_000);
+
+      expect(start).toHaveBeenCalledTimes(4);
+      expect(
+        screen.getByText('Your question is still being sent'),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText('Couldn’t send your question')).toBeNull();
+      expect(
+        jest.mocked(AccessibilityInfo.announceForAccessibility),
+      ).toHaveBeenCalledWith('Your question is still being sent');
+      // Not cleared: the person may send it again, under the same id.
+      expect(screen.getByTestId('question')).toHaveDisplayValue(
+        'Where is the expenses policy?',
+      );
+      await fireEvent.press(screen.getByRole('link', { name: 'My requests' }));
+      expect(router.navigate).toHaveBeenCalledWith('/requests');
+
+      start.mockReset();
+      start.mockResolvedValue({
+        data: { id: 't3', skippedAttachments: [] },
+      } as never);
+      await fireEvent.press(screen.getByTestId('ask'));
+      await waitOut(0);
+      expect(start.mock.calls[0][0].clientRequestId).toBe('uuid-1');
+    });
+
+    it('links an agent to the same list, which the app calls My requests for every role', async () => {
+      mockPermissions = ['ticket.read.all'];
+      start.mockRejectedValue(new ApiError(504, null));
+      await renderAsk();
+      // An agent's Ask: their question becomes a ticket.
+      expect(
+        screen.getByText(/Your question becomes a ticket/),
+      ).toBeOnTheScreen();
+      await fireEvent.changeText(
+        screen.getByTestId('question'),
+        'Where is the expenses policy?',
+      );
+      await fireEvent.press(screen.getByTestId('ask'));
+      await waitOut(15_000);
+
+      expect(
+        screen.getByText('Your question is still being sent'),
+      ).toBeOnTheScreen();
+      await fireEvent.press(screen.getByRole('link', { name: 'My requests' }));
+      expect(router.navigate).toHaveBeenCalledWith('/requests');
+    });
+
+    it('gives a changed question a new id', async () => {
+      start.mockRejectedValue(new ApiError(400, null));
+      await renderAsk();
+      await fireEvent.changeText(
+        screen.getByTestId('question'),
+        'Where is the expenses policy?',
+      );
+      await fireEvent.press(screen.getByTestId('ask'));
+      await waitOut(0);
+      await fireEvent.changeText(
+        screen.getByTestId('question'),
+        'Where is the travel policy?',
+      );
+      await fireEvent.press(screen.getByTestId('ask'));
+      await waitOut(0);
+
+      expect(start.mock.calls.map(([body]) => body.clientRequestId)).toEqual([
+        'uuid-1',
+        'uuid-2',
+      ]);
+    });
   });
 
   it('says when to try again after too many questions, keeping the question', async () => {
@@ -225,6 +345,7 @@ describe('AskView', () => {
     expect(start).toHaveBeenCalledWith({
       title: 'Can I claim this monitor?',
       message: 'Can I claim this monitor?',
+      clientRequestId: 'uuid-1',
       attachments: [
         {
           objectPath: 'openings/confirmed/receipt.pdf',

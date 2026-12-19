@@ -1,11 +1,11 @@
 import {
-  ApiError,
   chatControllerStartV1,
   useKnowledgeControllerListArticlesV1,
   useTicketsControllerListV1,
   type TicketResponseDto,
 } from '@synapsedesk/api-client';
 import { useQueryClient } from '@tanstack/react-query';
+import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   ArrowRightIcon,
@@ -22,7 +22,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Pressable, TextInput, View } from 'react-native';
 import {
   AttachButton,
   AttachmentList,
@@ -44,14 +44,20 @@ import { useAuth } from '@/lib/auth';
 import {
   isAgent,
   minutesFrom,
+  questionIds,
   relativeTime,
+  sendQuestion,
   titleFrom,
 } from '@synapsedesk/client-logic';
 import { offerAfterQuestion } from '@/lib/push-offer';
 import { MAX_MESSAGE_CONTENT_LENGTH } from '@synapsedesk/contracts';
 import { cn } from '@/lib/utils';
 
-type Failure = { kind: 'failed' } | { kind: 'busy'; minutes: number };
+type Failure =
+  | { kind: 'failed' }
+  | { kind: 'busy'; minutes: number }
+  /** No answer through every retry: it may arrive in My requests. */
+  | { kind: 'pending' };
 
 /**
  * Ask: one question, sent as a new conversation (`POST /chat/conversations`)
@@ -72,6 +78,10 @@ export function AskView() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const box = useRef<ComponentRef<typeof TextInput>>(null);
+  // One id per question, kept while its text and files stay the same, so a
+  // retry (the person's, or `sendQuestion`'s own) never makes a second one.
+  // expo-crypto's: Hermes has no global `crypto`.
+  const ids = useRef(questionIds(() => randomUUID()));
   const files = useAttachments(presignOpening);
   const attach = useAttachPicker(files);
   const title = titleFrom(question);
@@ -106,34 +116,46 @@ export function AskView() {
     }
     setBusy(true);
     setFailure(null);
-    try {
-      const answer = await chatControllerStartV1({
-        title,
-        message: question.trim(),
-        attachments: files.ready,
-      });
-      if (!answer.data) throw new Error('No conversation');
-      leaveOpeningSkipped(answer.data.id, answer.data.skippedAttachments);
+    const body = {
+      title,
+      message: question.trim(),
+      attachments: files.ready,
+      clientRequestId: ids.current.for(
+        question,
+        files.ready.map((file) => file.objectPath),
+      ),
+    };
+    const outcome = await sendQuestion(() => chatControllerStartV1(body));
+    const started = outcome.kind === 'sent' ? outcome.value.data : undefined;
+    if (started) {
+      leaveOpeningSkipped(started.id, started.skippedAttachments);
       void queryClient.invalidateQueries({ queryKey: ['/api/v1/tickets'] });
       setQuestion('');
       files.clear();
       attach.clearCameraOff();
       setBusy(false);
-      router.push(`/tickets/${answer.data.id}`);
+      router.push(`/tickets/${started.id}`);
       // A reply is what they're waiting for now: the thread offers
       // notifications, before Android's own prompt.
       offerAfterQuestion();
-    } catch (error) {
-      setFailure(
-        error instanceof ApiError && error.status === 429
-          ? {
-              kind: 'busy',
-              minutes: minutesFrom(error.retryAfterSeconds ?? 60),
-            }
-          : { kind: 'failed' },
-      );
-      setBusy(false);
+      return;
     }
+    setFailure(
+      outcome.kind === 'busy'
+        ? {
+            kind: 'busy',
+            minutes: minutesFrom(outcome.retryAfterSeconds ?? 60),
+          }
+        : outcome.kind === 'pending'
+          ? { kind: 'pending' }
+          : { kind: 'failed' },
+    );
+    if (outcome.kind === 'pending') {
+      AccessibilityInfo.announceForAccessibility(
+        'Your question is still being sent',
+      );
+    }
+    setBusy(false);
   };
 
   return (
@@ -156,7 +178,23 @@ export function AskView() {
         </Alert>
       )}
 
-      {failure && (
+      {failure?.kind === 'pending' && (
+        <Alert variant="info" icon={InfoIcon}>
+          <AlertTitle>Your question is still being sent</AlertTitle>
+          <AlertDescription>
+            It will appear in{' '}
+            <Text
+              role="link"
+              className="text-primary underline"
+              onPress={() => router.navigate('/requests')}
+            >
+              My requests
+            </Text>
+            , with its answer. There’s no need to ask it again.
+          </AlertDescription>
+        </Alert>
+      )}
+      {failure && failure.kind !== 'pending' && (
         <Alert variant="destructive" icon={CircleAlertIcon}>
           {failure.kind === 'busy' ? (
             <>
