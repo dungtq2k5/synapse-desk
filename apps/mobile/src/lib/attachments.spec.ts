@@ -413,8 +413,8 @@ describe('useAttachments', () => {
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
-  it('fails a file the confirm refuses, at once, and confirms it again on Retry', async () => {
-    confirm.mockRejectedValueOnce(new ApiError(400, null));
+  it('fails a file whose confirm fails, at once, and confirms it again on Retry', async () => {
+    confirm.mockRejectedValueOnce(new TypeError('Network request failed'));
     const warn = jest.spyOn(console, 'warn').mockImplementation();
     const { result } = await renderHook(() => useAttachments(presign));
 
@@ -425,7 +425,7 @@ describe('useAttachments', () => {
     expect(announced()).toEqual(['receipt.pdf failed']);
     expect(warn).toHaveBeenCalledWith(
       'Uploading receipt.pdf failed',
-      expect.objectContaining({ status: 400 }),
+      new TypeError('Network request failed'),
     );
 
     await act(() => result.current.retry(result.current.items[0].key));
@@ -435,6 +435,57 @@ describe('useAttachments', () => {
     expect(result.current.ready).toEqual([
       { objectPath: CONFIRMED, fileName: 'receipt.pdf' },
     ]);
+  });
+
+  it('keeps the reason storage refused a file for, says it with the name, and clears it on Retry', async () => {
+    confirm.mockRejectedValueOnce(
+      new ApiError(400, {
+        success: false,
+        statusCode: 400,
+        error: 'File content does not match its declared type!',
+      }),
+    );
+    jest.spyOn(console, 'warn').mockImplementation();
+    let finish!: (answer: unknown) => void;
+    const { result } = await renderHook(() => useAttachments(presign));
+
+    await act(() => result.current.add([pdf()]));
+    await flush();
+    expect(result.current.items[0]).toMatchObject({
+      state: 'failed',
+      reason: 'File content does not match its declared type!',
+    });
+    expect(announced()).toEqual([
+      'receipt.pdf: File content does not match its declared type!',
+    ]);
+
+    confirm.mockImplementationOnce(
+      () => new Promise((done) => (finish = done)) as never,
+    );
+    await act(() => result.current.retry(result.current.items[0].key));
+    expect(result.current.items[0].state).toBe('uploading');
+    expect(result.current.items[0].reason).toBeUndefined();
+    finish({ data: { objectPath: CONFIRMED } });
+    await flush();
+    expect(result.current.items[0].state).toBe('done');
+  });
+
+  it('gives no reason for a failure retrying may fix, saying only that it failed', async () => {
+    confirm.mockRejectedValueOnce(
+      new ApiError(503, {
+        success: false,
+        statusCode: 503,
+        error: 'Storage is unavailable!',
+      }),
+    );
+    jest.spyOn(console, 'warn').mockImplementation();
+    const { result } = await renderHook(() => useAttachments(presign));
+
+    await act(() => result.current.add([pdf()]));
+    await flush();
+    expect(result.current.items[0].state).toBe('failed');
+    expect(result.current.items[0].reason).toBeUndefined();
+    expect(announced()).toEqual(['receipt.pdf failed']);
   });
 
   it('binds no file the confirm answered nothing for', async () => {

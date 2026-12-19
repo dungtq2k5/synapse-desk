@@ -181,4 +181,25 @@ describe('AttachmentList', () => {
     await fireEvent.press(screen.getByLabelText('Remove scan.pdf'));
     expect(attachments.remove).toHaveBeenCalledWith('c');
   });
+
+  it('shows the reason a file was refused in place of "Upload failed.", still with Retry', async () => {
+    const attachments = files({
+      items: [
+        item({
+          key: 'b',
+          name: 'photo.png',
+          state: 'failed',
+          reason: 'File content does not match its declared type!',
+        }),
+      ],
+    });
+    await render(<AttachmentList files={attachments} />);
+
+    expect(
+      screen.getByText('File content does not match its declared type!'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Upload failed.')).toBeNull();
+    await fireEvent.press(screen.getByText('Retry'));
+    expect(attachments.retry).toHaveBeenCalledWith('b');
+  });
 });
