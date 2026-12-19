@@ -152,6 +152,20 @@ describe('TicketView', () => {
     expect(mockRefetch).toHaveBeenCalledWith({ ticket: true });
   });
 
+  it('says the assistant couldn’t be reached when no first answer ever started, with a person on offer', async () => {
+    // Long past the wait, and nothing in the thread.
+    given(ticket(), []);
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    expect(
+      await screen.findByText(
+        'The assistant couldn’t be reached for this question. Ask a person to take over.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/stopped before it finished/)).toBeNull();
+    expect(screen.getByText('Ask a person')).toBeOnTheScreen();
+  });
+
   it('offers no person once the support team has it', async () => {
     given(ticket({ status: 'ESCALATED' }));
     await render(<TicketView ticketId="t1" />, { wrapper });

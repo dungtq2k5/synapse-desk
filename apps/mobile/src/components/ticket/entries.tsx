@@ -431,6 +431,11 @@ export function LiveAnswerEntry({
       {answer.state === 'stopped' && (
         <Footer icon={SquareIcon}>{ANSWER_FOOTER.stopped[perspective]}</Footer>
       )}
+      {answer.state === 'unreached' && (
+        <Footer icon={CircleAlertIcon}>
+          {ANSWER_FOOTER.unreached[perspective]}
+        </Footer>
+      )}
       {askAPerson}
     </AiFrame>
   );
