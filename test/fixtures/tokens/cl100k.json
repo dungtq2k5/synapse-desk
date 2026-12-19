@@ -34,5 +34,9 @@
   {
     "text": "https://example.com/a?b=c&d=e#frag",
     "tokens": 13
+  },
+  {
+    "text": "Before <|endoftext|> after <|fim_prefix|>",
+    "tokens": 14
   }
 ]
