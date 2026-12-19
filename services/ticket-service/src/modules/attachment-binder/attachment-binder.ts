@@ -13,6 +13,7 @@ import {
   formatErrorMsg,
   requireActor,
   requireTenant,
+  storageClientError,
 } from '@synapsedesk/nest-common';
 import { AttachmentExtractorClient } from '../ai-client/attachment-extractor.client';
 import { StorageReferenceService } from '../storage-client/storage-reference.service';
@@ -82,7 +83,15 @@ export class AttachmentBinder {
     });
     if (held) return answer(held);
 
-    const object = await this.storage.confirmUpload(objectPath, context);
+    // Storage's refusal keeps its status (a type mismatch is INVALID_ARGUMENT,
+    // an upload not the caller's NOT_FOUND); rethrown raw it would reach the
+    // client as UNKNOWN, a 500.
+    let object: Awaited<ReturnType<StorageReferenceService['confirmUpload']>>;
+    try {
+      object = await this.storage.confirmUpload(objectPath, context);
+    } catch (error) {
+      throw storageClientError(error);
+    }
     const data = {
       organizationId,
       actorId,

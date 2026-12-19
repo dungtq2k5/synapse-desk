@@ -800,15 +800,14 @@ describe('Files on the opening (e2e)', () => {
     let binder: AttachmentBinder;
     beforeEach(() => {
       binder = fx.moduleRef.get(AttachmentBinder);
-      // As storage-service does: only a `pending/` path confirms, once.
+      // As storage-service does: only a `pending/` path confirms, once. Its
+      // refusal arrives as a gRPC client's does, a status `code` on an Error,
+      // never an RpcException.
       const consumed = new Set<string>();
       confirmUpload.mockImplementation((objectPath: string) => {
         if (!objectPath.includes('/pending/') || consumed.has(objectPath)) {
           return Promise.reject(
-            new RpcException({
-              code: status.NOT_FOUND,
-              message: 'No pending upload for that object path',
-            }),
+            refusal(status.NOT_FOUND, 'No pending upload for that object path'),
           );
         }
         consumed.add(objectPath);
@@ -819,6 +818,41 @@ describe('Files on the opening (e2e)', () => {
         });
       });
     });
+    /** A refusal as the gRPC client raises it: `code`, `details`, a message. */
+    const refusal = (code: status, details: string) =>
+      Object.assign(new Error(`${code} ${status[code]}: ${details}`), {
+        code,
+        details,
+      });
+
+    it('**storage’s refusal keeps its status**: a type mismatch is INVALID_ARGUMENT, and no file is kept', async () => {
+      const file = uploaded('quote.png');
+      confirmUpload.mockRejectedValueOnce(
+        refusal(
+          status.INVALID_ARGUMENT,
+          'File content does not match its declared type',
+        ),
+      );
+
+      await expectRpc(
+        binder.confirmUpload(file.objectPath, requester()),
+        status.INVALID_ARGUMENT,
+      );
+      expect(await held()).toBe(0);
+    });
+
+    it('**an upload that isn’t there stays NOT_FOUND**', async () => {
+      const file = uploaded('screen.png');
+      await binder.confirmUpload(file.objectPath, requester());
+      await fx.prisma.confirmedAttachment.deleteMany();
+
+      // Its pending record was consumed by the first confirm.
+      await expectRpc(
+        binder.confirmUpload(file.objectPath, requester()),
+        status.NOT_FOUND,
+      );
+    });
+
     /** Uploads and confirms a file, as the client does when its PUT ends. */
     const confirmedEarly = async (fileName: string) => {
       const file = uploaded(fileName);

@@ -189,27 +189,47 @@ describe('Ask', () => {
     ).toEqual({ ticketId: 't-9', names: ['old.png'] });
   });
 
-  it('**confirms the file as its upload ends**, and a refused confirm marks it failed with Ask held', async () => {
+  /** Types a question and attaches one PNG, whose confirm answers `confirm`. */
+  const attachWith = async (confirm: Reply) => {
     upload.mockResolvedValue(undefined);
-    const { calls, user } = show({
-      confirm: fail(404, 'No pending upload for that object path!'),
-    });
-    await user.type(
+    const shown = show({ confirm });
+    await shown.user.type(
       screen.getByRole('textbox', { name: 'Your question' }),
       'Why does this screen crash?',
     );
-    await user.upload(
+    await shown.user.upload(
       document.querySelector<HTMLInputElement>('input[type="file"]')!,
       new File(['png'], 'screen.png', { type: 'image/png' }),
     );
+    return shown;
+  };
 
-    expect(await screen.findByText('Upload failed.')).toBeInTheDocument();
+  it('**confirms the file as its upload ends**, and a refused confirm shows the server’s reason, with Retry', async () => {
+    const { calls } = await attachWith(
+      fail(400, 'File content does not match its declared type!'),
+    );
+
+    expect(
+      await screen.findByText('File content does not match its declared type!'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Upload failed.')).toBeNull();
+    expect(screen.getByRole('button', { name: /Retry/ })).toBeInTheDocument();
     expect(
       calls.find(({ url }) => url === '/api/v1/tickets/attachments/confirm')
         ?.body,
     ).toEqual({
       objectPath: 'organizations/o1/ticket-openings/priya/pending/a.png',
     });
+  });
+
+  it('**a confirm that got no usable answer says only “Upload failed.”**, with Retry', async () => {
+    await attachWith(fail(503, 'File storage is currently unavailable!'));
+
+    expect(await screen.findByText('Upload failed.')).toBeInTheDocument();
+    expect(
+      screen.queryByText('File storage is currently unavailable!'),
+    ).toBeNull();
+    expect(screen.getByRole('button', { name: /Retry/ })).toBeInTheDocument();
   });
 
   it('refuses a file of a type it can’t take, without uploading it', async () => {
@@ -334,6 +354,31 @@ describe('Ask', () => {
       expect(ids(calls)).toHaveLength(QUESTION_RETRY_DELAYS_MS.length + 1);
       expect(new Set(ids(calls)).size).toBe(1);
       expect(push).not.toHaveBeenCalled();
+    });
+
+    it('for an agent it points to Tickets, at the queue', async () => {
+      // `ask` takes the reply only; an agent's codes come through `show`.
+      show({ codes: ['ticket.read.all'], start: fail(503, 'Unavailable!') });
+      const user = userEvent.setup();
+      await user.type(
+        screen.getByRole('textbox', { name: 'Your question' }),
+        'Where is the expenses form?',
+      );
+      jest.useFakeTimers();
+      fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+      await act(() =>
+        jest.advanceTimersByTimeAsync(
+          QUESTION_RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0),
+        ),
+      );
+
+      expect(
+        await screen.findByText('Your question is still being sent'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Tickets' })).toHaveAttribute(
+        'href',
+        '/tickets',
+      );
     });
 
     it('asked again unchanged it keeps its id; edited, it is a new question with a new one', async () => {

@@ -1,14 +1,15 @@
 'use client';
 
 import {
-  ApiError,
   ticketsControllerCreateV1,
   useUserAdminControllerListV1,
 } from '@synapsedesk/api-client';
+import { questionIds, sendQuestion } from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ChevronsUpDownIcon,
   CircleAlertIcon,
+  InfoIcon,
   SearchIcon,
   UploadIcon,
 } from 'lucide-react';
@@ -46,7 +47,11 @@ import {
 } from '@synapsedesk/contracts';
 
 type Person = { id: string; fullName: string; email: string };
-type Failure = { kind: 'failed' } | { kind: 'busy'; minutes: number };
+type Failure =
+  | { kind: 'failed' }
+  | { kind: 'busy'; minutes: number }
+  /** No answer through every retry: it may arrive in My requests. */
+  | { kind: 'pending' };
 
 /** The bar above the form, hanging from the queue or the person's requests. */
 export function NewTicketHeader() {
@@ -71,6 +76,10 @@ export function NewTicketForm() {
   }>({});
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  // One id per submission, kept while its fields and files stay the same, so a
+  // retry (the person's, or `sendQuestion`'s own) never makes a second ticket.
+  const ids = useRef(questionIds());
+  const list = useTicketsCrumb();
   const chooses = isAgent && can('user.read');
   // An agent raising one for someone else uploads as themselves: the files
   // bind under the agent, the ticket is the requester's.
@@ -89,32 +98,43 @@ export function NewTicketForm() {
     if (next.title || next.description || files.uploading) return;
     setBusy(true);
     setFailure(null);
-    try {
-      const answer = await ticketsControllerCreateV1({
-        title: title.trim(),
-        description: description.trim(),
-        authorId:
-          requester && requester.id !== user?.id ? requester.id : undefined,
-        attachments: files.ready,
-      });
-      if (!answer.data) throw new Error('No ticket');
-      leaveOpeningSkipped(answer.data.id, answer.data.skippedAttachments);
+    const authorId =
+      requester && requester.id !== user?.id ? requester.id : undefined;
+    const body = {
+      title: title.trim(),
+      description: description.trim(),
+      authorId,
+      attachments: files.ready,
+      clientRequestId: ids.current.for(
+        JSON.stringify([title, description, authorId ?? null]),
+        files.ready.map((file) => file.objectPath),
+      ),
+    };
+    const outcome = await sendQuestion(() => ticketsControllerCreateV1(body));
+    const created = outcome.kind === 'sent' ? outcome.value.data : undefined;
+    if (created) {
+      leaveOpeningSkipped(created.id, created.skippedAttachments);
       void queryClient.invalidateQueries({ queryKey: ['/api/v1/tickets'] });
-      announce(`Ticket #${answer.data.ticketNumber} created`);
-      router.push(`/tickets/${answer.data.id}`);
-    } catch (error) {
-      setFailure(
-        error instanceof ApiError && error.status === 429
-          ? {
-              kind: 'busy',
-              minutes: Math.max(
-                1,
-                Math.ceil((error.retryAfterSeconds ?? 60) / 60),
-              ),
-            }
-          : { kind: 'failed' },
-      );
-      setBusy(false);
+      announce(`Ticket #${created.ticketNumber} created`);
+      router.push(`/tickets/${created.id}`);
+      return;
+    }
+    const failed: Failure =
+      outcome.kind === 'busy'
+        ? {
+            kind: 'busy',
+            minutes: Math.max(
+              1,
+              Math.ceil((outcome.retryAfterSeconds ?? 60) / 60),
+            ),
+          }
+        : outcome.kind === 'pending'
+          ? { kind: 'pending' }
+          : { kind: 'failed' };
+    setFailure(failed);
+    setBusy(false);
+    if (failed.kind === 'pending') {
+      announce('Your request is still being sent', 'polite');
     }
   };
 
@@ -134,7 +154,22 @@ export function NewTicketForm() {
         aria-busy={busy || undefined}
         className="flex w-full max-w-160 flex-col gap-4 rounded-lg border bg-card p-4 md:p-6"
       >
-        {failure && (
+        {failure?.kind === 'pending' && (
+          <Alert>
+            <InfoIcon aria-hidden />
+            <AlertTitle>Your request is still being sent</AlertTitle>
+            <AlertDescription>
+              <p>
+                It will appear in{' '}
+                <Link href={list.href} className="underline underline-offset-4">
+                  {list.label}
+                </Link>
+                . There’s no need to send it again.
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
+        {failure && failure.kind !== 'pending' && (
           <Alert variant="destructive">
             <CircleAlertIcon aria-hidden />
             {failure.kind === 'busy' ? (

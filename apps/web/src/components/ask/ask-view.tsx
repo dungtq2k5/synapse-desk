@@ -57,6 +57,7 @@ import {
   MAX_MESSAGE_CONTENT_LENGTH,
 } from '@synapsedesk/contracts';
 import { PageColumn } from '@/components/shell/page-column';
+import { useTicketsCrumb } from '@/components/shell/app-header';
 
 /** Where Knowledge leaves a question for "Ask as a conversation". */
 const HANDOFF = 'synapsedesk.ask';
@@ -107,6 +108,8 @@ export function AskView() {
   // One id per question, kept while its text and files stay the same, so a
   // retry (the person's, or `sendQuestion`'s own) never makes a second one.
   const ids = useRef(questionIds());
+  // Where the question will appear: My requests, or Tickets for an agent.
+  const list = useTicketsCrumb();
   const fileInput = useRef<HTMLInputElement>(null);
   const files = useAttachments(presignOpening);
   const drop = useFileDrop((dropped) => !files.full && files.add(dropped));
@@ -200,8 +203,8 @@ export function AskView() {
           <AlertDescription>
             <p>
               It will appear in{' '}
-              <Link href="/requests" className="underline underline-offset-4">
-                {isAgent ? 'Tickets' : 'My requests'}
+              <Link href={list.href} className="underline underline-offset-4">
+                {list.label}
               </Link>
               , with its answer. There’s no need to ask it again.
             </p>
