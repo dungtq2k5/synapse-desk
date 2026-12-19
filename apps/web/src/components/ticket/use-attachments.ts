@@ -11,6 +11,7 @@ import {
   storedName,
   type AttachmentRefusal,
   isAttachmentMimeType,
+  uploadRefusalReason,
 } from '@synapsedesk/client-logic';
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { announce } from '@/lib/toast';
@@ -25,6 +26,8 @@ export type Attachment = {
   state: 'uploading' | 'done' | 'failed' | AttachmentRefusal;
   percent: number;
   objectPath?: string;
+  /** Why the server refused it, for a failed one; absent when retrying may help. */
+  reason?: string;
 };
 
 /** What the server asks for a file, and how a presign is had for it. */
@@ -98,7 +101,7 @@ export function useAttachments(presign: Presign) {
 
   const upload = useCallback(
     async (item: Attachment) => {
-      patch(item.key, { state: 'uploading', percent: 0 });
+      patch(item.key, { state: 'uploading', percent: 0, reason: undefined });
       try {
         // `refusal` kept every other type from reaching an upload.
         const mimeType = item.file.type;
@@ -124,9 +127,12 @@ export function useAttachments(presign: Presign) {
         if (!confirmed) throw new Error('Not confirmed');
         patch(item.key, { state: 'done', objectPath: confirmed.objectPath });
         announce(`${item.name} attached`);
-      } catch {
-        patch(item.key, { state: 'failed' });
-        announce(`${item.name} failed`);
+      } catch (error) {
+        // A refusal says why (a file that isn't what it claims); anything else
+        // is plain "failed". Retry stays either way.
+        const reason = uploadRefusalReason(error) ?? undefined;
+        patch(item.key, { state: 'failed', reason });
+        announce(reason ? `${item.name}: ${reason}` : `${item.name} failed`);
       }
     },
     [presign, patch],

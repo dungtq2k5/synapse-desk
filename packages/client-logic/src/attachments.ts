@@ -79,3 +79,25 @@ export function isAttachmentMimeType(
 export function attachmentRoom(taken: number): number {
   return Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - taken);
 }
+
+/**
+ * What a failed upload's row says in place of "Upload failed.": the server's
+ * reason when it refused the file (a 4xx from the presign or the confirm), or
+ * `null` when nothing was said about the file itself (no answer, a 5xx, 408,
+ * 429, or the storage upload failing), where retrying may well work.
+ *
+ * Read by shape, as `sendQuestion` reads errors, so it needs no client class:
+ * the gateway's reason is the error's message, already written for people.
+ *
+ * @example uploadRefusalReason(new ApiError(400, { error: 'File content does not match its declared type!' })) // 'File content does not match its declared type!'
+ * @example uploadRefusalReason(new TypeError('Failed to fetch')) // null
+ */
+export function uploadRefusalReason(error: unknown): string | null {
+  const { status, message } = (error ?? {}) as {
+    status?: unknown;
+    message?: unknown;
+  };
+  if (typeof status !== 'number' || status < 400 || status >= 500) return null;
+  if (status === 408 || status === 429) return null;
+  return typeof message === 'string' && message.trim() ? message : null;
+}
