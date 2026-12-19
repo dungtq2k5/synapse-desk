@@ -74,6 +74,7 @@ import { parseArgs, refuseActive } from './ai-reembed.args';
 import {
   EmbeddingClient,
   RateLimited,
+  type EmbeddingInput,
 } from './modules/embeddings/embedding.contract';
 import { GeminiEmbeddingClient } from './modules/embeddings/gemini-embedding.client';
 import {
@@ -109,6 +110,7 @@ type LiveChunk = {
   id: string;
   vectorPointId: string;
   contentText: string;
+  tokenCount: number;
   documentId: string;
   organizationId: string;
   departmentIds: string[];
@@ -186,6 +188,7 @@ class Reembed {
             id: true,
             vectorPointId: true,
             contentText: true,
+            tokenCount: true,
             documentId: true,
             organizationId: true,
             departmentIds: true,
@@ -231,7 +234,10 @@ class Reembed {
         const batch = missing.slice(start, start + EMBEDDING_BATCH_SIZE);
         const result = await this.embedWaiting(
           embedder,
-          batch.map((chunk) => chunk.contentText),
+          batch.map((chunk) => ({
+            text: chunk.contentText,
+            tokenCount: chunk.tokenCount,
+          })),
           model,
         );
         const points = batch.map((chunk, index) => ({
@@ -325,12 +331,12 @@ class Reembed {
    */
   private async embedWaiting(
     embedder: EmbeddingClient,
-    texts: string[],
+    inputs: readonly EmbeddingInput[],
     model: AiModel,
   ) {
     for (let waits = 0; ; waits += 1) {
       try {
-        return await embedder.embedBatch(texts, model);
+        return await embedder.embedBatch(inputs, model);
       } catch (error) {
         if (!(error instanceof RateLimited)) throw error;
         if (error.waitMs > LONGEST_WAIT_MS) {

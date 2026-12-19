@@ -1,7 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EMBEDDING_DIMENSION } from '@synapsedesk/contracts';
 import { createHash } from 'node:crypto';
-import { EmbeddingClient, EmbeddingResult } from './embedding.contract';
+import {
+  EmbeddingClient,
+  EmbeddingResult,
+  countedTokens,
+  type EmbeddingInput,
+} from './embedding.contract';
 
 /** A word, as rag-service's offline mode reads one (`\w+`, Unicode). */
 const WORD = /[\p{L}\p{N}_]+/gu;
@@ -43,13 +48,10 @@ export class OfflineEmbeddingClient implements EmbeddingClient {
     );
   }
 
-  embedBatch(texts: string[]): Promise<EmbeddingResult> {
+  embedBatch(inputs: readonly EmbeddingInput[]): Promise<EmbeddingResult> {
     return Promise.resolve({
-      vectors: texts.map(offlineVector),
-      promptTokens: texts.reduce(
-        (sum, text) => sum + Math.max(1, Math.floor(text.length / 4)),
-        0,
-      ),
+      vectors: inputs.map((input) => offlineVector(input.text)),
+      promptTokens: countedTokens(inputs),
     });
   }
 }

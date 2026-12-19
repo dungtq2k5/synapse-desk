@@ -13,6 +13,13 @@ import {
   DOCUMENT_PREFIX,
   OllamaEmbeddingClient,
 } from './ollama-embedding.client';
+import type { EmbeddingInput } from './embedding.contract';
+/** Texts as a batch, each counted at ⌈length / 4⌉ tokens unless a row says. */
+const inputs = (texts: readonly string[]): EmbeddingInput[] =>
+  texts.map((text) => ({
+    text,
+    tokenCount: Math.max(1, Math.ceil(text.length / 4)),
+  }));
 
 const MODEL = MODELS_BY_PROVIDER.ollama.embeddingModel;
 const GENERATOR = MODELS_BY_PROVIDER.ollama.cheapModel;
@@ -58,7 +65,7 @@ describe('OllamaEmbeddingClient (unit)', () => {
 
   it('embeds the document side with its prefix, and sends num_ctx', async () => {
     const result = await new OllamaEmbeddingClient(url, 8192).embedBatch(
-      ['Refunds take 5 days.', 'Laptops are replaced every 3 years.'],
+      inputs(['Refunds take 5 days.', 'Laptops are replaced every 3 years.']),
       MODEL,
     );
 
@@ -78,13 +85,16 @@ describe('OllamaEmbeddingClient (unit)', () => {
     answer.body = { embeddings: [new Array(1024).fill(0.1)] };
 
     await expect(
-      new OllamaEmbeddingClient(url, 8192).embedBatch(['a'], MODEL),
+      new OllamaEmbeddingClient(url, 8192).embedBatch(inputs(['a']), MODEL),
     ).rejects.toThrow('1024-dim');
   });
 
   it('refuses a short answer rather than shifting vectors onto other chunks', async () => {
     await expect(
-      new OllamaEmbeddingClient(url, 8192).embedBatch(['a', 'b', 'c'], MODEL),
+      new OllamaEmbeddingClient(url, 8192).embedBatch(
+        inputs(['a', 'b', 'c']),
+        MODEL,
+      ),
     ).rejects.toThrow('2 vectors for 3 texts');
   });
 
@@ -92,7 +102,7 @@ describe('OllamaEmbeddingClient (unit)', () => {
     answer = { status: 503, body: { error: 'server busy' } };
 
     await expect(
-      new OllamaEmbeddingClient(url, 8192).embedBatch(['a'], MODEL),
+      new OllamaEmbeddingClient(url, 8192).embedBatch(inputs(['a']), MODEL),
     ).rejects.toBeInstanceOf(RateLimited);
   });
 
@@ -100,7 +110,7 @@ describe('OllamaEmbeddingClient (unit)', () => {
     answer = { status: 404, body: { error: `model "${MODEL}" not found` } };
 
     await expect(
-      new OllamaEmbeddingClient(url, 8192).embedBatch(['a'], MODEL),
+      new OllamaEmbeddingClient(url, 8192).embedBatch(inputs(['a']), MODEL),
     ).rejects.toThrow(`Ollama answered 404 for ${MODEL}`);
   });
 
@@ -140,7 +150,7 @@ describe('OllamaEmbeddingClient (unit)', () => {
       const started = Date.now();
       await expect(
         new OllamaEmbeddingClient(silent.url, 8192, 300).embedBatch(
-          ['a'],
+          inputs(['a']),
           MODEL,
         ),
       ).rejects.toBeInstanceOf(RateLimited);

@@ -8,6 +8,8 @@ import {
   EmbeddingResult,
   isTimeout,
   RateLimited,
+  countedTokens,
+  type EmbeddingInput,
 } from './embedding.contract';
 
 /**
@@ -25,12 +27,6 @@ export function retryDelayMs(message: string): number {
 }
 
 /**
- * Characters per token, for turning a character count into the tokens the
- * model is priced in. The same ratio as rag-service's query side.
- */
-const CHARS_PER_TOKEN = 4;
-
-/**
  * The real embedding provider.
  *
  * **It names no model.** The model arrives as an argument, resolved by the
@@ -41,8 +37,6 @@ const CHARS_PER_TOKEN = 4;
 @Injectable()
 export class GeminiEmbeddingClient implements EmbeddingClient {
   private readonly logger = new Logger(GeminiEmbeddingClient.name);
-  /** Whether the once-per-process estimate warning has been logged. */
-  private estimateNoted = false;
 
   private readonly client: GoogleGenAI;
 
@@ -59,8 +53,12 @@ export class GeminiEmbeddingClient implements EmbeddingClient {
     });
   }
 
-  async embedBatch(texts: string[], model: string): Promise<EmbeddingResult> {
-    if (texts.length === 0) return { vectors: [], promptTokens: 0 };
+  async embedBatch(
+    inputs: readonly EmbeddingInput[],
+    model: string,
+  ): Promise<EmbeddingResult> {
+    if (inputs.length === 0) return { vectors: [], promptTokens: 0 };
+    const texts = inputs.map((input) => input.text);
 
     const response = await this.client.models
       .embedContent({
@@ -114,47 +112,10 @@ export class GeminiEmbeddingClient implements EmbeddingClient {
 
     return {
       vectors,
-      promptTokens: this.billableTokens(
-        response.metadata?.billableCharacterCount,
-        texts,
-      ),
+      // The Gemini API reports no usage for an embedding, so the batch is
+      // charged the chunker's `cl100k_base` counts: an estimate of Gemini's own
+      // tokenizer, and the one we can compute (see `CHUNK_TOKENIZER`).
+      promptTokens: countedTokens(inputs),
     };
-  }
-
-  /**
-   * The tokens to charge for a batch. Never zero for a non-empty batch.
-   *
-   * The model is priced per TOKEN, and no response carries tokens:
-   * `billableCharacterCount` is characters, and only Vertex sends it. So
-   * Vertex's count is converted, and the Gemini API (which this client uses
-   * with an API key, and which reports nothing) is charged an estimate from
-   * the texts, rounded up per text. Zero would meter as free, the hole the
-   * pricing table exists to close.
-   *
-   * The estimate is the usual case, not a fault, so it is said once per
-   * process rather than on every batch.
-   *
-   * @example billableTokens(undefined, ['abcde', 'abcd']) // 3
-   */
-  private billableTokens(
-    characters: number | undefined,
-    texts: string[],
-  ): number {
-    if (characters !== undefined && characters > 0) {
-      return Math.ceil(characters / CHARS_PER_TOKEN);
-    }
-
-    if (!this.estimateNoted) {
-      this.estimateNoted = true;
-      this.logger.warn(
-        `Embedding responses carry no usage count (the Gemini API reports none); charging an estimate of one token per ${CHARS_PER_TOKEN} characters`,
-      );
-    }
-
-    return texts.reduce(
-      (total, text) =>
-        total + Math.max(1, Math.ceil(text.length / CHARS_PER_TOKEN)),
-      0,
-    );
   }
 }

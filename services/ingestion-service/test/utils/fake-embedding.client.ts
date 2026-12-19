@@ -2,6 +2,8 @@ import { EMBEDDING_DIMENSION } from '@synapsedesk/contracts';
 import {
   EmbeddingClient,
   EmbeddingResult,
+  countedTokens,
+  type EmbeddingInput,
 } from '../../src/modules/embeddings/embedding.contract';
 
 /**
@@ -42,7 +44,11 @@ export class FakeEmbeddingClient implements EmbeddingClient {
   // object directly (rather than `Promise.resolve(...)`) is what `async`
   // already does for us.
   // eslint-disable-next-line @typescript-eslint/require-await
-  async embedBatch(texts: string[], model: string): Promise<EmbeddingResult> {
+  async embedBatch(
+    inputs: readonly EmbeddingInput[],
+    model: string,
+  ): Promise<EmbeddingResult> {
+    const texts = inputs.map((input) => input.text);
     this.calls.push({ texts, model });
 
     if (this.failNext) {
@@ -58,10 +64,7 @@ export class FakeEmbeddingClient implements EmbeddingClient {
 
     return {
       vectors: texts.map((text) => vectorFor(text)),
-      promptTokens: texts.reduce(
-        (total, text) => total + Math.ceil(text.length / 4),
-        0,
-      ),
+      promptTokens: countedTokens(inputs),
     };
   }
 

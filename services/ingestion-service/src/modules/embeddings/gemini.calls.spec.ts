@@ -4,6 +4,13 @@ import { ConfigService } from '@nestjs/config';
 import { EMBEDDING_DIMENSION, EMBEDDING_MODEL } from '@synapsedesk/contracts';
 import { DEFAULT_RATE_LIMIT_WAIT_MS, RateLimited } from './embedding.contract';
 import { GeminiEmbeddingClient, retryDelayMs } from './gemini-embedding.client';
+import type { EmbeddingInput } from './embedding.contract';
+/** Texts as a batch, each counted at ⌈length / 4⌉ tokens unless a row says. */
+const inputs = (texts: readonly string[]): EmbeddingInput[] =>
+  texts.map((text) => ({
+    text,
+    tokenCount: Math.max(1, Math.ceil(text.length / 4)),
+  }));
 
 function clientWith(embedContent: jest.Mock): GeminiEmbeddingClient {
   const client = new GeminiEmbeddingClient({
@@ -27,7 +34,7 @@ describe('GeminiEmbeddingClient: requests and failures', () => {
       metadata: { billableCharacterCount: 3 },
     });
 
-    await clientWith(embedContent).embedBatch(['a'], EMBEDDING_MODEL);
+    await clientWith(embedContent).embedBatch(inputs(['a']), EMBEDDING_MODEL);
 
     expect(embedContent).toHaveBeenCalledWith({
       model: EMBEDDING_MODEL,
@@ -43,7 +50,7 @@ describe('GeminiEmbeddingClient: requests and failures', () => {
     const embedContent = jest.fn();
 
     await expect(
-      clientWith(embedContent).embedBatch([], EMBEDDING_MODEL),
+      clientWith(embedContent).embedBatch(inputs([]), EMBEDDING_MODEL),
     ).resolves.toEqual({
       vectors: [],
       promptTokens: 0,
@@ -51,67 +58,59 @@ describe('GeminiEmbeddingClient: requests and failures', () => {
     expect(embedContent).not.toHaveBeenCalled();
   });
 
-  it('**no usage count charges a token per four characters, rounded up per text, warned once per process**', async () => {
+  it('**charges the chunks’ counted tokens**, the Gemini API reporting none, with no warning', async () => {
     const warn = jest
       .spyOn(Logger.prototype, 'warn')
       .mockImplementation(() => {});
     const embedContent = jest.fn().mockResolvedValue({
       embeddings: [{ values: vector() }, { values: vector() }],
     });
-    const client = clientWith(embedContent);
 
     await expect(
-      client.embedBatch(['abcde', 'abcd'], EMBEDDING_MODEL),
-    ).resolves.toMatchObject({ promptTokens: 3 });
-    await expect(
-      client.embedBatch(['abcde', 'abcd'], EMBEDDING_MODEL),
-    ).resolves.toMatchObject({ promptTokens: 3 });
-
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      'Embedding responses carry no usage count (the Gemini API reports none); charging an estimate of one token per 4 characters',
-    );
+      clientWith(embedContent).embedBatch(
+        [
+          { text: 'abcde', tokenCount: 120 },
+          { text: 'abcd', tokenCount: 80 },
+        ],
+        EMBEDDING_MODEL,
+      ),
+    ).resolves.toMatchObject({ promptTokens: 200 });
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [1, 1],
-    [4, 1],
-    [5, 2],
-    [42, 11],
-  ])(
-    '**Vertex’s %i billable characters are charged as %i token(s)**, unwarned',
-    async (characters, tokens) => {
-      const warn = jest
-        .spyOn(Logger.prototype, 'warn')
-        .mockImplementation(() => {});
-      const embedContent = jest.fn().mockResolvedValue({
-        embeddings: [{ values: vector() }],
-        metadata: { billableCharacterCount: characters },
-      });
+  it('**a Vertex character count is not charged**: the counted tokens are', async () => {
+    const embedContent = jest.fn().mockResolvedValue({
+      embeddings: [{ values: vector() }],
+      metadata: { billableCharacterCount: 4000 },
+    });
 
-      await expect(
-        clientWith(embedContent).embedBatch(['a'], EMBEDDING_MODEL),
-      ).resolves.toMatchObject({ promptTokens: tokens });
-      expect(warn).not.toHaveBeenCalled();
-    },
-  );
+    await expect(
+      clientWith(embedContent).embedBatch(
+        [{ text: 'a', tokenCount: 37 }],
+        EMBEDDING_MODEL,
+      ),
+    ).resolves.toMatchObject({ promptTokens: 37 });
+  });
 
   it('**a vector of the wrong length, or none, is refused naming both lengths**', async () => {
     await expect(
       clientWith(
         jest.fn().mockResolvedValue({ embeddings: [{ values: vector(3) }] }),
-      ).embedBatch(['a'], 'm'),
+      ).embedBatch(inputs(['a']), 'm'),
     ).rejects.toThrow(
       `Embedding provider returned a 3-dim vector; the collection is ${EMBEDDING_DIMENSION}-dim`,
     );
     await expect(
       clientWith(jest.fn().mockResolvedValue({ embeddings: [{}] })).embedBatch(
-        ['a'],
+        inputs(['a']),
         'm',
       ),
     ).rejects.toThrow('returned a 0-dim vector');
     await expect(
-      clientWith(jest.fn().mockResolvedValue({})).embedBatch(['a'], 'm'),
+      clientWith(jest.fn().mockResolvedValue({})).embedBatch(
+        inputs(['a']),
+        'm',
+      ),
     ).rejects.toThrow('Embedding provider returned 0 vectors for 1 texts');
   });
 
@@ -121,21 +120,27 @@ describe('GeminiEmbeddingClient: requests and failures', () => {
       status: 429,
     });
     await expect(
-      clientWith(jest.fn().mockRejectedValue(limited)).embedBatch(['a'], 'm'),
+      clientWith(jest.fn().mockRejectedValue(limited)).embedBatch(
+        inputs(['a']),
+        'm',
+      ),
     ).rejects.toMatchObject({
       waitMs: 2000,
     });
 
     const timedOut = Object.assign(new Error('x'), { name: 'AbortError' });
     const waited = await clientWith(jest.fn().mockRejectedValue(timedOut))
-      .embedBatch(['a'], 'm')
+      .embedBatch(inputs(['a']), 'm')
       .catch((error: unknown) => error);
     expect(waited).toBeInstanceOf(RateLimited);
     expect((waited as RateLimited).waitMs).toBe(DEFAULT_RATE_LIMIT_WAIT_MS);
 
     const other = new ApiError({ message: 'bad', status: 400 });
     await expect(
-      clientWith(jest.fn().mockRejectedValue(other)).embedBatch(['a'], 'm'),
+      clientWith(jest.fn().mockRejectedValue(other)).embedBatch(
+        inputs(['a']),
+        'm',
+      ),
     ).rejects.toBe(other);
   });
 
