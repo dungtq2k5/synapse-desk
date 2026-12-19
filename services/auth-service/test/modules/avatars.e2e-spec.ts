@@ -252,6 +252,34 @@ describe('Avatar_url end to end (e2e)', () => {
 
   // ------------------------------------------------- the column's ONE meaning
 
+  describe('a confirm storage refuses', () => {
+    it('**presigned and never uploaded is the caller’s FAILED_PRECONDITION**, not storage being down, and the avatar is unchanged', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+      fx.storage.confirmAvatar.mockRejectedValueOnce(
+        Object.assign(
+          new Error(
+            '9 FAILED_PRECONDITION: No object was uploaded to that path',
+          ),
+          { code: 9, details: 'No object was uploaded to that path' },
+        ),
+      );
+
+      await expect(
+        users.confirmAvatarUpload(
+          { objectPath: storedAvatar(t.org.id, t.user.id) },
+          superuser(t),
+        ),
+      ).rejects.toMatchObject({
+        error: { code: 9 },
+      });
+      const row = await fx.prisma.user.findUniqueOrThrow({
+        where: { id: t.user.id },
+        select: { avatarUrl: true },
+      });
+      expect(row.avatarUrl).toBeNull();
+    });
+  });
+
   describe('avatar_url holds an object path and nothing else', () => {
     it('8. Google sign-in does NOT store the provider’s CDN URL', async () => {
       // Pins the storage-path decision so it cannot silently revert. Storing

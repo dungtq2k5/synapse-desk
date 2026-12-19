@@ -93,6 +93,30 @@ it('**an upload that was never presigned is a 404**, not a 500', async () => {
   expect(refused.status).toBe(404);
 });
 
+it('**presigned, never uploaded is a 400**, the caller’s to fix, not storage being down', async () => {
+  const session = await requesterSession();
+  const signed = expectOk(
+    await session.post<{ objectPath: string }>(
+      '/tickets/attachments/upload-url',
+      {
+        fileName: 'never.png',
+        fileSizeBytes: PNG.length,
+        mimeType: 'image/png',
+      },
+    ),
+    'the presign',
+  );
+
+  const refused = await session.post('/tickets/attachments/confirm', {
+    objectPath: signed.objectPath,
+  });
+
+  expect(refused.status).toBe(400);
+  expect(JSON.stringify(refused.body)).toContain(
+    'No object was uploaded to that path',
+  );
+});
+
 it('**a file confirmed at upload is bound by the question that sends it**, under the path the confirm gave', async () => {
   const { requester } = await seededActors();
   const session = new Session();

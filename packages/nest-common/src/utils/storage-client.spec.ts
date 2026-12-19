@@ -51,6 +51,13 @@ describe('storageClientError', () => {
     expect(
       storageClientError({ code: 3, details: 'bad path' }).getError(),
     ).toMatchObject({ code: 3 });
+    // Presigned, never uploaded: the caller's to fix, not storage being down.
+    expect(
+      storageClientError({
+        code: 9,
+        details: 'No object was uploaded to that path',
+      }).getError(),
+    ).toMatchObject({ code: 9 });
     expect(storageClientError({ code: 13 }).getError()).toMatchObject({
       code: 14,
     });
