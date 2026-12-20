@@ -43,7 +43,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { isoDate, usDate } from '@synapsedesk/client-logic';
+import { isoDate, typedDate, usDate } from '@synapsedesk/client-logic';
 import { PhoneDialog } from './phone-dialog';
 import { ProfilePhoto } from './profile-photo';
 import { useLeaveGuard } from './use-leave-guard';
@@ -177,7 +177,9 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
                     inputMode="numeric"
                     placeholder="MM/DD/YYYY"
                     value={draft.dob}
-                    onChange={(event) => edit({ dob: event.target.value })}
+                    onChange={(event) =>
+                      edit({ dob: typedDate(event.target.value) })
+                    }
                     {...aria}
                   />
                 )}
