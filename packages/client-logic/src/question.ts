@@ -1,4 +1,7 @@
-import { QUESTION_RETRY_DELAYS_MS } from '@synapsedesk/contracts';
+import {
+  compareAlphabetically,
+  QUESTION_RETRY_DELAYS_MS,
+} from '@synapsedesk/contracts';
 
 export { QUESTION_RETRY_DELAYS_MS };
 
@@ -63,7 +66,10 @@ export function questionIds(newId: () => string = () => crypto.randomUUID()) {
   let held: { key: string; id: string } | null = null;
   return {
     for(text: string, filePaths: readonly string[]): string {
-      const key = JSON.stringify([text.trim(), [...filePaths].sort()]);
+      const key = JSON.stringify([
+        text.trim(),
+        [...filePaths].sort(compareAlphabetically),
+      ]);
       if (held?.key !== key) held = { key, id: newId() };
       return held.id;
     },
