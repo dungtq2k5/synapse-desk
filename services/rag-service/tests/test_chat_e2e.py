@@ -8,6 +8,8 @@ at the cap.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from rag_service.generated.synapsedesk.rag import rag_pb2
@@ -271,3 +273,91 @@ class TestDraft:
         # The draft TEXT is stored, or the acceptance comparison has nothing to
         # compare against later.
         assert drafts[0].content
+
+
+def answered_question(generator) -> str:
+    """The `<question>` block of the answering call, the last streamed prompt."""
+    prompt = generator.calls[-1][0]
+    match = re.search(r'<question id="\w+">\n(.*?)\n</question id=', prompt, re.DOTALL)
+    assert match, "the answering prompt has no question block"
+    return match.group(1)
+
+
+class TestTheAnsweredQuestion:
+    """The rewrite searches; the model answers the user's own words.
+
+    With a file, the rewrite is search terms lifted from it. Answered as the
+    question, a "Hello" with a Vietnamese screenshot came back in Vietnamese,
+    saying the sources don't answer "this question".
+    """
+
+    async def test_with_a_file_and_no_history_search_gets_the_REWRITE_and_the_answer_the_USERS_TEXT(
+        self, servicer, seed, tenant_a, generator
+    ):
+        await seed(tenant_a.organization_id, text=SHARED_TEXT)
+        # Layer 2's label, then the rewrite: terms only the file had.
+        generator.answers = ["FACTUAL en", SHARED_TEXT]
+        request = rag_pb2.ChatRequest(
+            message="Hello",
+            attachments=[
+                rag_pb2.AttachmentPart(
+                    mime_type="image/png", data=b"\x89PNG", file_name="screen.png"
+                )
+            ],
+            attachment_count=1,
+        )
+
+        frames = [
+            frame
+            async for frame in servicer.Chat(
+                request, FakeServicerContext(tenant_a.outsider())
+            )
+        ]
+
+        # "Hello" alone retrieves nothing; the rewrite found the passage.
+        assert completion(frames).status == rag_pb2.ANSWER_STATUS_DOC_ANSWER
+        assert completion(frames).citations
+        assert answered_question(generator) == "Hello"
+
+    async def test_with_history_the_answer_is_to_the_RESOLVED_follow_up(
+        self, servicer, seed, tenant_a, generator
+    ):
+        # "tell me more about it" means nothing without the conversation, and
+        # the answering call gets no history.
+        await seed(tenant_a.organization_id, text=SHARED_TEXT)
+        generator.answers = ["FACTUAL en", SHARED_TEXT]
+
+        await chat(
+            servicer,
+            "tell me more about it",
+            tenant_a.outsider(),
+            history=[("user", "how does leave work?"), ("assistant", "It accrues.")],
+        )
+
+        assert answered_question(generator) == SHARED_TEXT
+
+    async def test_a_DOC_MISSING_names_the_terms_the_file_showed_not_the_users_text(
+        self, servicer, tenant_a, generator
+    ):
+        # Nothing seeded: the search finds nothing, and the reply says what the
+        # file appeared to show, which is the rewrite, not "Hello".
+        generator.answers = ["FACTUAL en", "ERR_QUOTA_4021 export quota exceeded"]
+        request = rag_pb2.ChatRequest(
+            message="Hello",
+            attachments=[
+                rag_pb2.AttachmentPart(
+                    mime_type="image/png", data=b"\x89PNG", file_name="screen.png"
+                )
+            ],
+            attachment_count=1,
+        )
+
+        frames = [
+            frame
+            async for frame in servicer.Chat(
+                request, FakeServicerContext(tenant_a.outsider())
+            )
+        ]
+
+        assert completion(frames).status == rag_pb2.ANSWER_STATUS_DOC_MISSING
+        assert "`ERR_QUOTA_4021 export quota exceeded`" in completion(frames).content

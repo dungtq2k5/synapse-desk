@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -183,6 +184,57 @@ def doc_missing_answer(
 
 MAX_ANSWER_TOKENS = 1_024
 
+#: What the grounding prompt asks the model to reply with, and nothing else,
+#: when the sources don't answer the question.
+#:
+#: A fixed word rather than a sentence, so the server can tell a decline from an
+#: answer in any language: a decline written in prose ("the sources don't
+#: cover this [1, 2]") was shipped as an answer, with every source cited.
+NO_ANSWER_MARKER = "NO_ANSWER"
+
+#: The marker at the start of a reply, with whitespace before it. `\b` keeps
+#: `NO_ANSWERS` or `NO_ANSWER_CODE` from counting.
+_DECLINE = re.compile(rf"^\s*{NO_ANSWER_MARKER}\b")
+
+#: The marker ending a reply after some text, with a trailing period. Not a
+#: decline: a full answer the model signed off with the marker is still an
+#: answer, and turning it into a refusal is the worse mistake. It is stripped.
+_TRAILING_MARKER = re.compile(rf"\s*\b{NO_ANSWER_MARKER}\s*\.?\s*$")
+
+
+def without_trailing_marker(text: str) -> str:
+    """The reply with a marker that ends it removed.
+
+    @example without_trailing_marker("Five days [1]. NO_ANSWER") # "Five days [1]."
+    """
+    return _TRAILING_MARKER.sub("", text)
+
+
+def is_decline(text: str) -> bool:
+    """Whether a reply is the model saying the sources don't answer: the
+    marker opens it.
+
+    @example is_decline(" NO_ANSWER.") # True
+    @example is_decline("The limit is 500 [1]. NO_ANSWER") # False
+    """
+    return _DECLINE.search(text) is not None
+
+
+def _opening(text: str) -> str | None:
+    """How a streamed reply opens: `"declined"`, `"answer"`, or None while its
+    first characters could still be the marker.
+
+    Only the opening is held back: a reply is decided as soon as it diverges
+    from the marker, which for a real answer is its first word.
+    """
+    lead = text.lstrip()
+    if len(lead) <= len(NO_ANSWER_MARKER):
+        return None if NO_ANSWER_MARKER.startswith(lead) else "answer"
+    after = lead[len(NO_ANSWER_MARKER)]
+    if lead.startswith(NO_ANSWER_MARKER) and not (after.isalnum() or after == "_"):
+        return "declined"
+    return "answer"
+
 
 def build_prompt(
     query: str,
@@ -241,9 +293,16 @@ def build_prompt(
         "Answer in the same language as the question, even when the sources "
         "are in another language.\n"
         "Cite the sources you use as [1], [2] and so on, inline.\n"
-        "If the sources do not answer the question, say so plainly and do not "
-        "answer from general knowledge — a wrong policy is worse than no "
-        "answer.\n"
+        # A fixed marker, not prose: the server turns it into the surface's
+        # DOC_MISSING reply, with its handoff offer and no citations. Worded
+        # so a source that answers even part of the question is used: a bare
+        # "if the sources do not answer" made the small local model decline
+        # questions it had answered before (measured on the Ollama eval).
+        "Answer only from the sources; do not answer from general knowledge — "
+        "a wrong policy is worse than no answer. Answer whenever any source is "
+        "relevant to the question, even partly. Only when none of the sources "
+        "has anything to do with the question, reply with exactly "
+        f"{NO_ANSWER_MARKER} and nothing else.\n"
         # The output CONTRACT.
         #
         # Markdown already came out of this prompt without being asked for,
@@ -472,6 +531,7 @@ class CoRagGenerator:
         ticket_id: str | None = None,
         can_escalate: bool = True,
         attachments: list[Attachment] | None = None,
+        searched: str | None = None,
     ) -> AsyncIterator[GenerationDelta | GeneratedAnswer]:
         """Yields token deltas, then ONE `GeneratedAnswer` as the last item.
 
@@ -488,7 +548,15 @@ class CoRagGenerator:
         one: with `asyncio.create_task`, canceling the request cancels its
         children, so the ledger write is exactly what dies — the metering hole
         hides inside the metering design.
+
+        `query` is the question the model answers. `searched`, when given, is
+        the text retrieval searched with (the rewrite, with a file's terms),
+        and it is what a DOC_MISSING reply says the file appeared to show.
         """
+        # The terms the file appeared to show: only when a file was sent, and
+        # then the searched text, which is where the rewrite put them.
+        file_terms = (searched or query) if attachments else None
+
         if not chunks:
             answer = GeneratedAnswer(
                 content=doc_missing_answer(
@@ -496,7 +564,7 @@ class CoRagGenerator:
                     # The reformulated query, and ONLY when a file was sent —
                     # Without an attachment the query is the user's
                     # own question, and repeating it back to them says nothing.
-                    search_terms=query if attachments else None,
+                    search_terms=file_terms,
                 ),
                 status="DOC_MISSING",
                 citations=[],
@@ -522,8 +590,17 @@ class CoRagGenerator:
             yield answer
             return
 
+        def doc_missing() -> str:
+            return doc_missing_answer(
+                can_escalate=can_escalate, search_terms=file_terms
+            )
+
         prompt = build_prompt(query, chunks, attachments)
         parts: list[str] = []
+        # The opening deltas, held until the reply has either begun with the
+        # marker (and nothing is sent) or diverged from it (and they are sent).
+        held: list[GenerationDelta] = []
+        opening: str | None = None
         prompt_tokens = 0
         completion_tokens = 0
         started_at = time.monotonic()
@@ -535,7 +612,15 @@ class CoRagGenerator:
             ):
                 if delta.text:
                     parts.append(delta.text)
-                    yield delta
+                    if opening is None:
+                        held.append(delta)
+                        opening = _opening("".join(parts))
+                        if opening == "answer":
+                            for waiting in held:
+                                yield waiting
+                            held = []
+                    elif opening == "answer":
+                        yield delta
                 if delta.done:
                     prompt_tokens = delta.prompt_tokens
                     completion_tokens = delta.completion_tokens
@@ -578,13 +663,30 @@ class CoRagGenerator:
             raise
 
         content = scrub_boundary("".join(parts))
-        answer = GeneratedAnswer(
-            content=content,
-            status=status,
-            citations=extract_citations(content, chunks),
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-        )
+        if is_decline(content):
+            # The sources don't answer: the surface's DOC_MISSING reply, as for
+            # an empty retrieval. Nothing was streamed.
+            answer = GeneratedAnswer(
+                content=doc_missing(),
+                status="DOC_MISSING",
+                citations=[],
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+            )
+        else:
+            # A reply shorter than the marker's opening is still held.
+            for waiting in held:
+                yield waiting
+            # A marker ending an answer is dropped from what is stored; the
+            # stream may have shown it for a moment.
+            content = without_trailing_marker(content)
+            answer = GeneratedAnswer(
+                content=content,
+                status=status,
+                citations=extract_citations(content, chunks),
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+            )
         answer.generation_id = await self._record(
             answer,
             settings,
@@ -697,15 +799,19 @@ class CoRagGenerator:
                 ticket_id,
             )
 
-        return self._finalize(answer, verdict, chunks)
+        return self._finalize(
+            answer, verdict, chunks, can_escalate=purpose in HANDOFF_CAPABLE_PURPOSES
+        )
 
     def _finalize(
         self,
         answer: GeneratedAnswer,
         verdict: ReviewVerdict,
         chunks: list[HydratedChunk],
+        *,
+        can_escalate: bool = True,
     ) -> GeneratedAnswer:
-        return _apply_review_result(answer, verdict, chunks)
+        return _apply_review_result(answer, verdict, chunks, can_escalate=can_escalate)
 
     async def _review(
         self,
@@ -992,6 +1098,8 @@ def _apply_review_result(
     answer: GeneratedAnswer,
     verdict: ReviewVerdict,
     chunks: list[HydratedChunk],
+    *,
+    can_escalate: bool = True,
 ) -> GeneratedAnswer:
     """Re-derives citations and DOWNGRADES a draft that stayed UNGROUNDED.
 
@@ -1004,11 +1112,24 @@ def _apply_review_result(
     `DOC_MISSING` rather than shipped as an answer. The sources did not support
     it, and saying so is what the grounding rule asks for — the alternative is handing an
     agent a confident invention with a green tick on it.
+
+    A refined draft that is the `NO_ANSWER` marker is `DOC_MISSING` too, with
+    the surface's reply in place of the marker.
     """
+    if is_decline(answer.content):
+        return GeneratedAnswer(
+            content=doc_missing_answer(can_escalate=can_escalate),
+            status="DOC_MISSING",
+            citations=[],
+            generation_id=answer.generation_id,
+            prompt_tokens=answer.prompt_tokens,
+            completion_tokens=answer.completion_tokens,
+        )
+    content = without_trailing_marker(answer.content)
     return GeneratedAnswer(
-        content=answer.content,
+        content=content,
         status="DOC_MISSING" if verdict is ReviewVerdict.UNGROUNDED else answer.status,
-        citations=extract_citations(answer.content, chunks),
+        citations=extract_citations(content, chunks),
         generation_id=answer.generation_id,
         prompt_tokens=answer.prompt_tokens,
         completion_tokens=answer.completion_tokens,

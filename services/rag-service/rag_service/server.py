@@ -395,8 +395,15 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
             preprocessed.query, ctx, settings, budget=budget
         )
 
+        # **The rewrite searches; the answer is to the user's own words.** With
+        # a file, the rewrite is search terms lifted from it, and answering
+        # those as the question answered the file's text in the file's
+        # language. With history, the rewrite is what resolves "tell me more
+        # about it", and the answering call gets no history, so it stays.
+        question = preprocessed.query if history else request.message
+
         async for item in self._corag.stream_answer(
-            preprocessed.query,
+            question,
             result.chunks,
             settings,
             budget=budget,
@@ -408,6 +415,7 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
             # turned it into search terms; this is where it becomes something
             # the answer can describe.
             attachments=attachments,
+            searched=preprocessed.query,
         ):
             if isinstance(item, GeneratedAnswer):
                 yield rag_pb2.ChatChunk(completion=_completion(item))
