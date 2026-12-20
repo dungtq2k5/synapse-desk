@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import datetime, timezone
+from typing import cast
 
 import pytest
 
@@ -29,6 +30,7 @@ from rag_service.generation.review import (
     build_refine_prompt,
     parse_review,
 )
+from rag_service.ledger.client import LedgerClient
 from rag_service.retrieval.service import BudgetState, HydratedChunk
 from rag_service.settings import resolve_ai_settings
 
@@ -408,6 +410,11 @@ class _NumberedLedger:
         self.entries.append(entry)
 
 
+def _corag(generator, ledger: _NumberedLedger, quota) -> CoRagGenerator:
+    """A generator over the numbered ledger, which stands in for a `LedgerClient`."""
+    return CoRagGenerator(generator, cast(LedgerClient, ledger), quota)
+
+
 class _AllArgsQuota:
     def __init__(self) -> None:
         self.charges: list[tuple] = []
@@ -573,7 +580,7 @@ class TestPassRecords:
 
         ledger, quota = _NumberedLedger(), _AllArgsQuota()
         generator = _SplitPasses(reviews=[])
-        corag = CoRagGenerator(generator, ledger, quota)  # type: ignore[bad-argument-type]
+        corag = _corag(generator, ledger, quota)
 
         await corag.generate_reviewed(
             "q",
@@ -603,7 +610,7 @@ async def test_a_pass_without_a_usage_frame_is_charged_and_recorded_at_the_estim
     from rag_service.pricing import estimate_cost_micros
 
     ledger, quota = _NumberedLedger(), _AllArgsQuota()
-    corag = CoRagGenerator(_NoUsageFrame(), ledger, quota)  # type: ignore[bad-argument-type]
+    corag = _corag(_NoUsageFrame(), ledger, quota)
 
     with caplog.at_level("ERROR", logger="rag_service.generation.corag"):
         text = await corag._one_pass(
@@ -640,7 +647,7 @@ class TestDeclineAfterRefine:
             reviews=["PARTIAL\nfix it", "COMPLETE\n"], refinements=["NO_ANSWER."]
         )
 
-        answer = await CoRagGenerator(generator, ledger, quota).generate_reviewed(
+        answer = await _corag(generator, ledger, quota).generate_reviewed(
             "what is the limit?",
             [chunk(1)],
             settings,
