@@ -72,6 +72,26 @@ describe('the profile form', () => {
     expect(screen.getByLabelText('Full name')).toHaveValue('Maya Chenx');
   });
 
+  it('puts the slashes into a date typed as digits, and saves it', async () => {
+    const { calls, user } = wrap(
+      <ProfileForm user={{ ...USER, dob: null }} />,
+      {
+        [PATCH]: ok({ ...USER, dob: '1990-03-14' }),
+      },
+    );
+
+    await user.type(screen.getByLabelText('Date of birth'), '03141990');
+    expect(screen.getByLabelText('Date of birth')).toHaveValue('03/14/1990');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(calls[0].body).toEqual({
+      fullName: 'Maya Chen',
+      dob: '1990-03-14',
+      gender: 'FEMALE',
+    });
+  });
+
   it('says how to write a date it can’t read', async () => {
     const { calls, user } = wrap(<ProfileForm user={USER} />);
 

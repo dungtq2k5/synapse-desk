@@ -9,6 +9,7 @@ import {
   isoDate,
   logTime,
   relativeTime,
+  typedDate,
   usDate,
 } from './format';
 
@@ -126,6 +127,36 @@ describe('dates of birth', () => {
     '01/01/0050',
   ])('refuses %j', (typed) => {
     expect(isoDate(typed, today)).toBeNull();
+  });
+});
+
+describe('typedDate', () => {
+  it.each([
+    ['', ''],
+    ['0', '0'],
+    ['03', '03'],
+    ['031', '03/1'],
+    ['0314', '03/14'],
+    ['03141', '03/14/1'],
+    ['03141990', '03/14/1990'],
+    // A pasted date with its slashes comes out unchanged.
+    ['03/14/1990', '03/14/1990'],
+    // Backspace over a slash leaves no trailing slash.
+    ['03/', '03'],
+    ['03/14/', '03/14'],
+    // More than 8 digits: the rest is dropped.
+    ['031419901', '03/14/1990'],
+    // Letters and other characters are dropped.
+    ['0a3-14 x1990', '03/14/1990'],
+    // A month or day ended with a "/" is complete: one digit is padded.
+    ['3/4/1990', '03/04/1990'],
+    ['3/', '03'],
+    ['12/5/', '12/05'],
+    ['03/', '03'],
+    // Only a month and a day are padded, never the year.
+    ['03/14/1/', '03/14/1'],
+  ])('%j is shown as %j', (input, expected) => {
+    expect(typedDate(input)).toBe(expected);
   });
 });
 

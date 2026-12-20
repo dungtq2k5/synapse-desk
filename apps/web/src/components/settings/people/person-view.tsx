@@ -62,6 +62,7 @@ import {
   dayDate,
   absoluteTime,
   isoDate,
+  typedDate,
   relativeTime,
   usDate,
 } from '@synapsedesk/client-logic';
@@ -389,7 +390,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
                 placeholder="MM/DD/YYYY"
                 value={draft.dob}
                 onChange={(event) =>
-                  setDraft({ ...draft, dob: event.target.value })
+                  setDraft({ ...draft, dob: typedDate(event.target.value) })
                 }
                 {...aria}
               />
