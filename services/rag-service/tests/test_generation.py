@@ -15,14 +15,18 @@ from datetime import datetime, timezone
 import pytest
 
 from rag_service.generation.corag import (
+    DOC_MISSING_NO_HANDOFF,
     DOC_MISSING_WITH_HANDOFF,
     MAX_REPORTED_TERMS,
+    NO_ANSWER_MARKER,
     CoRagGenerator,
     GeneratedAnswer,
     GenerationDelta,
     build_prompt,
     extract_citations,
+    is_decline,
     strip_code_spans,
+    without_trailing_marker,
 )
 from rag_service.generation.parts import Attachment, Prompt, prompt_text
 from rag_service.retrieval.service import BudgetState, HydratedChunk
@@ -935,3 +939,173 @@ class TestCanceledEstimate:
             len(prompt_text(sent)) // 4,
             billed,
         )
+
+
+class Pieces:
+    """Streams the given pieces as they are, so where a delta splits is exact."""
+
+    def __init__(self, *pieces: str) -> None:
+        self.pieces = pieces
+
+    async def stream(self, prompt: Prompt, model: str, max_output_tokens: int):
+        for piece in self.pieces:
+            yield GenerationDelta(text=piece)
+        yield GenerationDelta(done=True, prompt_tokens=800, completion_tokens=5)
+
+
+class TestDecline:
+    """The model's "the sources don't answer this" is a DOC_MISSING, not an answer.
+
+    The prompt asks for a fixed marker instead of prose. A decline written as
+    prose, citing every source, used to ship as an answer.
+    """
+
+    def test_the_prompt_asks_for_the_MARKER(self):
+        prompt = build_prompt("q", [chunk(1)])
+
+        assert f"reply with exactly {NO_ANSWER_MARKER} and nothing else" in prompt
+
+    @pytest.mark.parametrize(
+        "pieces",
+        [
+            ("NO_ANSWER",),
+            ("NO_", "ANSWER"),
+            (" NO_ANSWER.",),
+            ("\n", "NO_ANS", "WER", "\n"),
+            ("NO_ANSWER\nThe sources do not cover this [1].",),
+        ],
+    )
+    async def test_a_marker_reply_streams_NOTHING_and_is_DOC_MISSING(
+        self, ledger, quota, settings, budget, pieces
+    ):
+        generator = CoRagGenerator(Pieces(*pieces), ledger, quota)
+
+        deltas, answer = await run(generator, [chunk(1), chunk(2)], settings, budget)
+
+        assert deltas == []
+        assert answer.status == "DOC_MISSING"
+        assert answer.content == DOC_MISSING_WITH_HANDOFF
+        assert answer.citations == []
+
+    async def test_a_surface_that_cannot_escalate_gets_its_own_reply(
+        self, ledger, quota, settings, budget
+    ):
+        generator = CoRagGenerator(Pieces("NO_ANSWER"), ledger, quota)
+
+        _, answer = await run(
+            generator, [chunk(1)], settings, budget, can_escalate=False
+        )
+
+        assert answer.content == DOC_MISSING_NO_HANDOFF
+
+    async def test_a_marker_ENDING_a_full_answer_is_stripped_and_the_answer_stands(
+        self, ledger, quota, settings, budget
+    ):
+        # Turning a correct full answer into a refusal is the worse mistake.
+        # The stream may have shown the marker for a moment; the stored
+        # content, which replaces the streamed text, doesn't carry it.
+        generator = CoRagGenerator(
+            Pieces("Five days ", "carry over [1].", " NO_ANSWER."), ledger, quota
+        )
+
+        deltas, answer = await run(generator, [chunk(1)], settings, budget)
+
+        assert "".join(delta.text for delta in deltas).endswith("NO_ANSWER.")
+        assert answer.status == "DOC_ANSWER"
+        assert answer.content == "Five days carry over [1]."
+        assert [citation.chunk_id for citation in answer.citations] == ["chunk-1"]
+
+    @pytest.mark.parametrize(
+        "pieces",
+        [
+            # Starts like the marker, then diverges: everything held is sent.
+            ("NO", "te: the limit is 500 [1]."),
+            ("NO_ANSWERS", " are logged in the audit trail [1]."),
+            # Shorter than the marker's opening, then the stream ends.
+            ("NO",),
+            ("The limit is 500 [1].",),
+        ],
+    )
+    async def test_a_real_answer_is_streamed_WHOLE_and_unchanged(
+        self, ledger, quota, settings, budget, pieces
+    ):
+        generator = CoRagGenerator(Pieces(*pieces), ledger, quota)
+
+        deltas, answer = await run(generator, [chunk(1)], settings, budget)
+
+        assert "".join(delta.text for delta in deltas) == "".join(pieces)
+        assert answer.content == "".join(pieces)
+        assert answer.status == "DOC_ANSWER"
+        assert answer.citations == extract_citations(answer.content, [chunk(1)])
+
+    async def test_only_the_OPENING_is_held_back(self, ledger, quota, settings, budget):
+        generator = CoRagGenerator(
+            Pieces("The ", "limit ", "is 500 [1]."), ledger, quota
+        )
+
+        deltas, _ = await run(generator, [chunk(1)], settings, budget)
+
+        assert [delta.text for delta in deltas] == ["The ", "limit ", "is 500 [1]."]
+
+    async def test_a_decline_is_still_CHARGED_and_RECORDED(
+        self, ledger, quota, settings, budget
+    ):
+        # The model was called and its tokens were spent.
+        generator = CoRagGenerator(Pieces("NO_ANSWER"), ledger, quota)
+
+        await run(generator, [chunk(1), chunk(2)], settings, budget)
+
+        assert quota.charges
+        assert quota.charges[0] > 0
+        entry = ledger.entries[0]
+        assert set(entry.retrieved_chunk_ids) == {"chunk-1", "chunk-2"}
+        assert entry.cited_chunk_ids == []
+
+    async def test_the_UNARY_form_is_DOC_MISSING_too(
+        self, ledger, quota, settings, budget
+    ):
+        # `/knowledge/ask` and `Draft` consume the stream whole.
+        generator = CoRagGenerator(Pieces("NO_ANSWER."), ledger, quota)
+
+        answer = await generator.generate(
+            "q",
+            [chunk(1)],
+            settings,
+            budget=budget,
+            purpose="CHAT_ANSWER",
+            retrieved_chunk_ids=["chunk-1"],
+            can_escalate=False,
+        )
+
+        assert answer.status == "DOC_MISSING"
+        assert answer.content == DOC_MISSING_NO_HANDOFF
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("NO_ANSWER", True),
+            ("  NO_ANSWER.  ", True),
+            ("Not covered [1].\n\nNO_ANSWER", False),
+            ("NO_ANSWERS", False),
+            ("Set NO_ANSWER_CODE to 3 [1].", False),
+            ("The code NO_ANSWER means a timeout [1].", False),
+            ("", False),
+        ],
+    )
+    def test_is_decline(self, text, expected):
+        assert is_decline(text) is expected
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("Five days [1]. NO_ANSWER", "Five days [1]."),
+            ("Five days [1].\n\nNO_ANSWER.\n", "Five days [1]."),
+            (
+                "The code NO_ANSWER means a timeout [1].",
+                "The code NO_ANSWER means a timeout [1].",
+            ),
+            ("Five days [1].", "Five days [1]."),
+        ],
+    )
+    def test_without_trailing_marker(self, text, expected):
+        assert without_trailing_marker(text) == expected
