@@ -6,6 +6,7 @@ export * from './configs/organization.config';
 export * from './configs/uuid.config';
 export * from './configs/rbac.config';
 export * from './configs/email.config';
+export * from './configs/sorting.config';
 export * from './vocabulary';
 export * from './configs/identity.config';
 export * from './configs/auth.config';
