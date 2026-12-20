@@ -18,6 +18,7 @@ import {
 } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { Dimensions } from 'react-native';
 import { leaveOpeningSkipped } from '@/lib/attachments';
 import { router } from 'expo-router';
 import { TicketView } from './ticket-view';
@@ -392,6 +393,12 @@ describe('TicketView', () => {
     expect(name).toHaveProp('numberOfLines', 1);
     expect(name).toHaveProp('ellipsizeMode', 'middle');
     expect(name.props.className).toContain('shrink');
+    // Room for Android's ellipsis, which draws past its box, growing with the
+    // font (Jest's window has fontScale 2).
+    const { fontScale } = Dimensions.get('window');
+    expect(fontScale).not.toBe(1);
+    expect(name).toHaveStyle({ marginRight: 6 * fontScale });
+    expect(name.props.className).toContain('overflow-visible');
     // The chip and the row holding it and Delete give way to the bubble.
     const classes: string[] = [];
     for (let at = name.parent; at; at = at.parent) {

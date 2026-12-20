@@ -6,7 +6,7 @@ import {
   within,
 } from '@testing-library/react-native';
 import { getCameraPermissionsAsync } from 'expo-image-picker';
-import { AppState, Linking, View } from 'react-native';
+import { AppState, Dimensions, Linking, View } from 'react-native';
 import {
   pickFiles,
   pickPhotos,
@@ -167,6 +167,16 @@ describe('AttachmentList', () => {
     // A name too long for the row: one line, shortened in the middle.
     expect(screen.getByText('b.pdf')).toHaveProp('numberOfLines', 1);
     expect(screen.getByText('b.pdf')).toHaveProp('ellipsizeMode', 'middle');
+    // Room for Android's ellipsis, which draws past its box, growing with the
+    // font (Jest's window has fontScale 2).
+    const { fontScale } = Dimensions.get('window');
+    expect(fontScale).not.toBe(1);
+    expect(screen.getByText('b.pdf')).toHaveStyle({
+      marginRight: 6 * fontScale,
+    });
+    expect(screen.getByText('b.pdf').props.className).toContain(
+      'overflow-visible',
+    );
     expect(screen.getByText('Upload failed.')).toBeOnTheScreen();
     expect(
       screen.getByText('11.0 MB is over the 10 MB limit.'),

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
+import { useFileNameRoom } from '@/components/attachments';
 import { Citations } from '@/components/knowledge/citations';
 import { Markdown } from '@/components/markdown';
 import { Badge } from '@/components/ui/badge';
@@ -246,6 +247,7 @@ function Avatar({ name }: { name: string | null }) {
 /** A file on an entry: opens through a short-lived download link. */
 function AttachmentChip({ attachment }: { attachment: AttachmentResponseDto }) {
   const [failed, setFailed] = useState(false);
+  const room = useFileNameRoom();
   const open = async () => {
     setFailed(false);
     try {
@@ -268,7 +270,8 @@ function AttachmentChip({ attachment }: { attachment: AttachmentResponseDto }) {
         <Text
           numberOfLines={1}
           ellipsizeMode="middle"
-          className="shrink font-medium text-foreground"
+          style={room}
+          className="shrink overflow-visible font-medium text-foreground"
         >
           {attachment.fileName}
         </Text>
