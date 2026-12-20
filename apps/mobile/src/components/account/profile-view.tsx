@@ -3,7 +3,7 @@ import {
   usersControllerUpdateOwnProfileV1,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
-import { isoDate, usDate } from '@synapsedesk/client-logic';
+import { isoDate, typedDate, usDate } from '@synapsedesk/client-logic';
 import { usePreventRemove } from 'expo-router';
 import {
   CheckIcon,
@@ -166,7 +166,7 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
               placeholder="MM/DD/YYYY"
               invalid={Boolean(errors.dob)}
               value={draft.dob}
-              onChangeText={(dob) => edit({ dob })}
+              onChangeText={(dob) => edit({ dob: typedDate(dob) })}
               className="w-60"
             />
           </Field>

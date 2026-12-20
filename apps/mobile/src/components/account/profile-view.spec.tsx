@@ -49,6 +49,14 @@ const user = (over: Partial<UserResponseDto> = {}) =>
     ...over,
   }) as UserResponseDto;
 
+/** Types `keys` one at a time, as a keypad does, each onto what the field shows. */
+async function typeKeys(testID: string, keys: string) {
+  for (const key of keys) {
+    const field = screen.getByTestId(testID);
+    await fireEvent.changeText(field, `${String(field.props.value)}${key}`);
+  }
+}
+
 async function renderForm(over: Partial<UserResponseDto> = {}) {
   await render(<ProfileForm user={user(over)} />);
 }
@@ -91,6 +99,30 @@ describe('ProfileForm', () => {
     expect(screen.getByText('Saved')).toBeOnTheScreen();
     expect(mockSetUser).toHaveBeenCalledWith(saved);
     expect(mockGuard.on).toBe(false);
+  });
+
+  it('puts the slashes in a date typed as digits on the number pad, and saves it as ISO', async () => {
+    update.mockResolvedValue({ data: user({ dob: '1990-03-14' }) } as never);
+    await renderForm({ dob: null });
+
+    await typeKeys('dob', '03141990');
+    expect(screen.getByTestId('dob')).toHaveProp('value', '03/14/1990');
+    await act(() => fireEvent.press(screen.getByTestId('save-profile')));
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ dob: '1990-03-14' }),
+    );
+  });
+
+  it('takes a month and day typed as one digit before a slash', async () => {
+    update.mockResolvedValue({ data: user({ dob: '1990-03-04' }) } as never);
+    await renderForm({ dob: null });
+
+    await typeKeys('dob', '3/4/1990');
+    expect(screen.getByTestId('dob')).toHaveProp('value', '03/04/1990');
+    await act(() => fireEvent.press(screen.getByTestId('save-profile')));
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ dob: '1990-03-04' }),
+    );
   });
 
   it('counts a new gender alone as a change to save', async () => {
