@@ -1,4 +1,4 @@
-import { MIN_CHUNK_TOKENS } from '@synapsedesk/contracts';
+import { CHUNK_TOKENIZER, MIN_CHUNK_TOKENS } from '@synapsedesk/contracts';
 import { getEncoding } from 'js-tiktoken';
 import {
   DocumentChunkerService,
@@ -6,7 +6,7 @@ import {
 } from './document-chunker.service';
 
 const chunker = new DocumentChunkerService();
-const encoder = getEncoding('cl100k_base');
+const encoder = getEncoding(CHUNK_TOKENIZER);
 const page = (markdown: string) => [{ pageNumber: 1, markdown }];
 const texts = async (markdown: string) =>
   (await chunker.chunk(page(markdown))).map((chunk) => chunk.contentText);
