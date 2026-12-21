@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { getDocumentAsync } from 'expo-document-picker';
 import { router } from 'expo-router';
+import { AccessibilityInfo } from 'react-native';
 import { FILE_HINT } from '@/components/attachments';
 import { NewTicketForm } from './new-ticket-form';
 
@@ -14,10 +15,20 @@ jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
   ticketsControllerCreateV1: jest.fn(),
   ticketsControllerPresignOpeningAttachmentV1: jest.fn(),
+  // Confirmed at upload: the path it answers is what the send carries.
+  ticketsControllerConfirmAttachmentUploadV1: jest.fn(
+    ({ objectPath }: { objectPath: string }) =>
+      Promise.resolve({
+        success: true,
+        data: { objectPath: objectPath.replace('/', '/confirmed/') },
+      }),
+  ),
 }));
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
+let mockId = 0;
+jest.mock('expo-crypto', () => ({ randomUUID: () => `uuid-${++mockId}` }));
 jest.mock('expo-router', () => ({
-  router: { replace: jest.fn(), back: jest.fn() },
+  router: { replace: jest.fn(), back: jest.fn(), navigate: jest.fn() },
 }));
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual<object>('react-native-safe-area-context'),
@@ -47,7 +58,10 @@ const fill = async (title: string, description: string) => {
   );
 };
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockId = 0;
+});
 
 describe('NewTicketForm', () => {
   it('counts each field against its limit from contracts', async () => {
@@ -89,6 +103,7 @@ describe('NewTicketForm', () => {
       title: 'Laptop charger',
       description: 'It stopped charging.',
       attachments: [],
+      clientRequestId: 'uuid-1',
     });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['/api/v1/tickets'] });
     expect(router.replace).toHaveBeenCalledWith('/tickets/t185');
@@ -113,8 +128,8 @@ describe('NewTicketForm', () => {
     expect(screen.getByTestId('create-ticket')).toBeEnabled();
   });
 
-  it('says it couldn’t create it, keeping the text', async () => {
-    create.mockRejectedValue(new Error('offline'));
+  it('says it couldn’t create it, keeping the text, without retrying a refusal', async () => {
+    create.mockRejectedValue(new ApiError(400, null));
     await renderForm();
     await fill('Laptop charger', 'It stopped charging.');
 
@@ -125,6 +140,78 @@ describe('NewTicketForm', () => {
       'It stopped charging.',
     );
     expect(router.replace).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  describe('when a create gets no answer', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+    /** Lets `sendQuestion`'s waits pass. */
+    const waitOut = (ms: number) =>
+      act(() => jest.advanceTimersByTimeAsync(ms));
+
+    it('sends it again with the same id, and opens what the retry made', async () => {
+      create
+        .mockRejectedValueOnce(new TypeError('Network request failed'))
+        .mockResolvedValueOnce({
+          data: { id: 't186', ticketNumber: 186, skippedAttachments: [] },
+        } as never);
+      await renderForm();
+      await fill('Laptop charger', 'It stopped charging.');
+
+      await fireEvent.press(screen.getByTestId('create-ticket'));
+      await waitOut(1_000);
+      expect(router.replace).toHaveBeenCalledWith('/tickets/t186');
+      expect(create.mock.calls.map(([body]) => body.clientRequestId)).toEqual([
+        'uuid-1',
+        'uuid-1',
+      ]);
+    });
+
+    it('says the request is still being sent past the last retry, linking My requests, and keeps its id for the next try', async () => {
+      create.mockRejectedValue(new ApiError(503, null));
+      await renderForm();
+      await fill('Laptop charger', 'It stopped charging.');
+
+      await fireEvent.press(screen.getByTestId('create-ticket'));
+      await waitOut(15_000);
+      expect(create).toHaveBeenCalledTimes(4);
+      expect(
+        screen.getByText('Your request is still being sent'),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText('Couldn’t create your ticket')).toBeNull();
+      expect(
+        jest.mocked(AccessibilityInfo.announceForAccessibility),
+      ).toHaveBeenCalledWith('Your request is still being sent');
+      expect(screen.getByTestId('new-title')).toHaveProp(
+        'value',
+        'Laptop charger',
+      );
+      await fireEvent.press(screen.getByRole('link', { name: 'My requests' }));
+      expect(router.navigate).toHaveBeenCalledWith('/requests');
+
+      create.mockReset();
+      create.mockRejectedValue(new ApiError(400, null));
+      await fireEvent.press(screen.getByTestId('create-ticket'));
+      await waitOut(0);
+      expect(create.mock.calls[0][0].clientRequestId).toBe('uuid-1');
+    });
+
+    it('gives a changed request a new id', async () => {
+      create.mockRejectedValue(new ApiError(400, null));
+      await renderForm();
+      await fill('Laptop charger', 'It stopped charging.');
+      await fireEvent.press(screen.getByTestId('create-ticket'));
+      await waitOut(0);
+      await fill('Laptop charger', 'It stopped charging, and it smells.');
+      await fireEvent.press(screen.getByTestId('create-ticket'));
+      await waitOut(0);
+
+      expect(create.mock.calls.map(([body]) => body.clientRequestId)).toEqual([
+        'uuid-1',
+        'uuid-2',
+      ]);
+    });
   });
 
   it('goes back on Cancel', async () => {
@@ -179,8 +266,12 @@ describe('NewTicketForm', () => {
       title: 'Laptop charger',
       description: 'It stopped charging.',
       attachments: [
-        { objectPath: 'openings/receipt.pdf', fileName: 'receipt.pdf' },
+        {
+          objectPath: 'openings/confirmed/receipt.pdf',
+          fileName: 'receipt.pdf',
+        },
       ],
+      clientRequestId: 'uuid-1',
     });
   });
 });

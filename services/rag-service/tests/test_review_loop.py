@@ -13,17 +13,24 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import datetime, timezone
+from typing import cast
 
 import pytest
 
 from rag_service.enums import AiGenerationPurpose
-from rag_service.generation.corag import CoRagGenerator, GenerationDelta
+from rag_service.generation.corag import (
+    DOC_MISSING_NO_HANDOFF,
+    DOC_MISSING_WITH_HANDOFF,
+    CoRagGenerator,
+    GenerationDelta,
+)
 from rag_service.generation.parts import Prompt, prompt_text
 from rag_service.generation.review import (
     ReviewVerdict,
     build_refine_prompt,
     parse_review,
 )
+from rag_service.ledger.client import LedgerClient
 from rag_service.retrieval.service import BudgetState, HydratedChunk
 from rag_service.settings import resolve_ai_settings
 
@@ -342,6 +349,57 @@ class TestUngroundedDowngrade:
         assert answer.citations == []
 
 
+class TestDecline:
+    async def test_a_REFINED_draft_that_is_the_marker_is_DOC_MISSING(
+        self, ledger, quota, settings, budget
+    ):
+        generator = ScriptedPasses(
+            reviews=["PARTIAL\nfix", "COMPLETE\n"], refinements=["NO_ANSWER."]
+        )
+
+        answer = await run_reviewed(
+            generator, ledger, quota, settings, budget, max_retries=2
+        )
+
+        assert answer.status == "DOC_MISSING"
+        assert answer.content == DOC_MISSING_WITH_HANDOFF
+        assert answer.citations == []
+
+    async def test_a_REFINED_draft_ending_in_the_marker_keeps_its_answer(
+        self, ledger, quota, settings, budget
+    ):
+        generator = ScriptedPasses(
+            reviews=["PARTIAL\nfix", "COMPLETE\n"],
+            refinements=["Refined [1]. NO_ANSWER"],
+        )
+
+        answer = await run_reviewed(
+            generator, ledger, quota, settings, budget, max_retries=2
+        )
+
+        assert answer.status == "DOC_ANSWER"
+        assert answer.content == "Refined [1]."
+        assert [citation.chunk_id for citation in answer.citations] == ["chunk-1"]
+
+    async def test_a_DRAFT_that_is_the_marker_is_never_reviewed(
+        self, ledger, quota, settings, budget
+    ):
+        class Declines(ScriptedPasses):
+            async def stream(self, prompt, model, max_output_tokens):
+                self.calls.append((_kind(prompt_text(prompt)), model))
+                yield GenerationDelta(text="NO_ANSWER")
+                yield GenerationDelta(done=True, prompt_tokens=400, completion_tokens=2)
+
+        generator = Declines(reviews=[])
+
+        answer = await run_reviewed(
+            generator, ledger, quota, settings, budget, max_retries=2
+        )
+
+        assert answer.status == "DOC_MISSING"
+        assert [kind for kind, _ in generator.calls] == ["draft"]
+
+
 class _NumberedLedger:
     """Keeps each entry in the order the passes recorded them."""
 
@@ -350,6 +408,11 @@ class _NumberedLedger:
 
     async def record(self, entry, cycle_start=None, /) -> None:
         self.entries.append(entry)
+
+
+def _corag(generator, ledger: _NumberedLedger, quota) -> CoRagGenerator:
+    """A generator over the numbered ledger, which stands in for a `LedgerClient`."""
+    return CoRagGenerator(generator, cast(LedgerClient, ledger), quota)
 
 
 class _AllArgsQuota:
@@ -517,7 +580,7 @@ class TestPassRecords:
 
         ledger, quota = _NumberedLedger(), _AllArgsQuota()
         generator = _SplitPasses(reviews=[])
-        corag = CoRagGenerator(generator, ledger, quota)  # type: ignore[bad-argument-type]
+        corag = _corag(generator, ledger, quota)
 
         await corag.generate_reviewed(
             "q",
@@ -547,7 +610,7 @@ async def test_a_pass_without_a_usage_frame_is_charged_and_recorded_at_the_estim
     from rag_service.pricing import estimate_cost_micros
 
     ledger, quota = _NumberedLedger(), _AllArgsQuota()
-    corag = CoRagGenerator(_NoUsageFrame(), ledger, quota)  # type: ignore[bad-argument-type]
+    corag = _corag(_NoUsageFrame(), ledger, quota)
 
     with caplog.at_level("ERROR", logger="rag_service.generation.corag"):
         text = await corag._one_pass(
@@ -573,3 +636,50 @@ async def test_a_pass_without_a_usage_frame_is_charged_and_recorded_at_the_estim
         f"REVIEW stream from {settings.cheap_model} ended without its usage; "
         "charging an estimate"
     ]
+
+
+class TestDeclineAfterRefine:
+    async def test_a_refined_marker_keeps_the_draft_s_usage_and_the_refine_s_id(
+        self, settings, budget
+    ):
+        ledger, quota = _NumberedLedger(), _AllArgsQuota()
+        generator = _SplitPasses(
+            reviews=["PARTIAL\nfix it", "COMPLETE\n"], refinements=["NO_ANSWER."]
+        )
+
+        answer = await _corag(generator, ledger, quota).generate_reviewed(
+            "what is the limit?",
+            [chunk(1)],
+            settings,
+            budget=budget,
+            purpose=AiGenerationPurpose.DRAFT,
+            retrieved_chunk_ids=["chunk-1"],
+            max_retries=2,
+        )
+
+        assert (
+            answer.status,
+            answer.generation_id,
+            answer.prompt_tokens,
+            answer.completion_tokens,
+            answer.citations,
+        ) == ("DOC_MISSING", ledger.entries[2].generation_id, 400, 20, [])
+
+    async def test_a_surface_that_cannot_escalate_gets_the_reply_without_a_handoff(
+        self, ledger, quota, settings, budget
+    ):
+        generator = ScriptedPasses(
+            reviews=["PARTIAL\nfix", "COMPLETE\n"], refinements=["NO_ANSWER"]
+        )
+
+        answer = await CoRagGenerator(generator, ledger, quota).generate_reviewed(
+            "what is the limit?",
+            [chunk(1)],
+            settings,
+            budget=budget,
+            purpose=AiGenerationPurpose.CHAT_ANSWER,
+            retrieved_chunk_ids=["chunk-1"],
+            max_retries=2,
+        )
+
+        assert answer.content == DOC_MISSING_NO_HANDOFF

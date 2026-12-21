@@ -115,10 +115,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     const reauthenticate = async () => {
       refreshed = true;
       try {
-        // Refreshes on a 401; a refresh that fails ends the session.
+        // Refreshes on a 401. A refresh the server refuses ends the session;
+        // one that got no answer leaves it, still expired.
         await usersControllerGetCurrentUserV1();
         if (!closed) socket.connect();
       } catch {
+        // Unanswered: the next refusal refreshes again, after the backoff.
+        refreshed = false;
         reconnectLater();
       }
     };

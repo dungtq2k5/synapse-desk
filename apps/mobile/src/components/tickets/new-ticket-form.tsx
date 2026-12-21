@@ -1,12 +1,14 @@
-import { ApiError, ticketsControllerCreateV1 } from '@synapsedesk/api-client';
+import { ticketsControllerCreateV1 } from '@synapsedesk/api-client';
+import { questionIds, sendQuestion } from '@synapsedesk/client-logic';
 import {
   MAX_TICKET_DESCRIPTION_LENGTH,
   MAX_TICKET_TITLE_LENGTH,
   MIN_TICKET_TITLE_LENGTH,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
+import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
-import { CircleAlertIcon } from 'lucide-react-native';
+import { CircleAlertIcon, InfoIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -29,7 +31,11 @@ import {
 } from '@/lib/attachments';
 import { cn } from '@/lib/utils';
 
-type Failure = { kind: 'failed' } | { kind: 'busy'; minutes: number };
+type Failure =
+  | { kind: 'failed' }
+  | { kind: 'busy'; minutes: number }
+  /** No answer through every retry: it may arrive in My requests. */
+  | { kind: 'pending' };
 
 const number = (value: number) => value.toLocaleString('en-US');
 
@@ -81,6 +87,10 @@ export function NewTicketForm() {
   }>({});
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  // One id per request, kept while its title, description and files stay the
+  // same, so a retry (the person's, or `sendQuestion`'s own) never makes a
+  // second ticket. expo-crypto's: Hermes has no global `crypto`.
+  const ids = useRef(questionIds(() => randomUUID()));
   const files = useAttachments(presignOpening);
   const attach = useAttachPicker(files);
 
@@ -96,33 +106,45 @@ export function NewTicketForm() {
     if (next.title || next.description || files.uploading) return;
     setBusy(true);
     setFailure(null);
-    try {
-      const answer = await ticketsControllerCreateV1({
-        title: title.trim(),
-        description: description.trim(),
-        attachments: files.ready,
-      });
-      if (!answer.data) throw new Error('The new ticket had no data');
-      leaveOpeningSkipped(answer.data.id, answer.data.skippedAttachments);
+    const body = {
+      title: title.trim(),
+      description: description.trim(),
+      attachments: files.ready,
+      clientRequestId: ids.current.for(
+        JSON.stringify([title.trim(), description.trim()]),
+        files.ready.map((file) => file.objectPath),
+      ),
+    };
+    const outcome = await sendQuestion(() => ticketsControllerCreateV1(body));
+    const created = outcome.kind === 'sent' ? outcome.value.data : undefined;
+    if (created) {
+      leaveOpeningSkipped(created.id, created.skippedAttachments);
       void queryClient.invalidateQueries({ queryKey: ['/api/v1/tickets'] });
       AccessibilityInfo.announceForAccessibility(
-        `Ticket #${answer.data.ticketNumber} created`,
+        `Ticket #${created.ticketNumber} created`,
       );
-      router.replace(`/tickets/${answer.data.id}`);
-    } catch (error) {
-      setFailure(
-        error instanceof ApiError && error.status === 429
-          ? {
-              kind: 'busy',
-              minutes: Math.max(
-                1,
-                Math.ceil((error.retryAfterSeconds ?? 60) / 60),
-              ),
-            }
-          : { kind: 'failed' },
-      );
-      setBusy(false);
+      router.replace(`/tickets/${created.id}`);
+      return;
     }
+    setFailure(
+      outcome.kind === 'busy'
+        ? {
+            kind: 'busy',
+            minutes: Math.max(
+              1,
+              Math.ceil((outcome.retryAfterSeconds ?? 60) / 60),
+            ),
+          }
+        : outcome.kind === 'pending'
+          ? { kind: 'pending' }
+          : { kind: 'failed' },
+    );
+    if (outcome.kind === 'pending') {
+      AccessibilityInfo.announceForAccessibility(
+        'Your request is still being sent',
+      );
+    }
+    setBusy(false);
   };
 
   return (
@@ -140,7 +162,23 @@ export function NewTicketForm() {
         </Text>
       </View>
 
-      {failure && (
+      {failure?.kind === 'pending' && (
+        <Alert variant="info" icon={InfoIcon}>
+          <AlertTitle>Your request is still being sent</AlertTitle>
+          <AlertDescription>
+            It will appear in{' '}
+            <Text
+              role="link"
+              className="text-primary underline"
+              onPress={() => router.navigate('/requests')}
+            >
+              My requests
+            </Text>
+            . There’s no need to send it again.
+          </AlertDescription>
+        </Alert>
+      )}
+      {failure && failure.kind !== 'pending' && (
         <Alert variant="destructive" icon={CircleAlertIcon}>
           {failure.kind === 'busy' ? (
             <>

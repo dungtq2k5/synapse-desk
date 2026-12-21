@@ -13,7 +13,13 @@ import {
   XIcon,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, View } from 'react-native';
+import {
+  ActivityIndicator,
+  AppState,
+  Linking,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -28,6 +34,16 @@ import {
   type Picked,
 } from '@/lib/attachments';
 import { cn } from '@/lib/utils';
+
+/**
+ * The room after a file name drawn on one line (with `overflow-visible` on
+ * it), in the thread's chips and the picker's rows.
+ */
+export function useFileNameRoom() {
+  const { fontScale } = useWindowDimensions();
+  // Android's one-line ellipsis draws past the width it measured, more as the font grows.
+  return { marginRight: 6 * fontScale };
+}
 
 /** What a file may be, said where files are chosen. */
 export const FILE_HINT =
@@ -172,6 +188,7 @@ function AttachmentRow({
   onRemove: () => void;
 }) {
   const bad = item.state !== 'uploading' && item.state !== 'done';
+  const room = useFileNameRoom();
   return (
     <View
       className={cn(
@@ -191,7 +208,13 @@ function AttachmentRow({
         />
       )}
       <View className="min-w-0 flex-1 gap-1">
-        <Text numberOfLines={1} className="text-sm font-medium">
+        {/* Shortened in the middle, as the thread's chips: the extension shows. */}
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="middle"
+          style={room}
+          className="overflow-visible text-sm font-medium"
+        >
           {item.name}
         </Text>
         <Meta item={item} />
@@ -237,7 +260,11 @@ function Meta({ item }: { item: Attachment }) {
         </Text>
       );
     case 'failed':
-      return <Text className="text-xs text-destructive">Upload failed.</Text>;
+      return (
+        <Text className="text-xs text-destructive">
+          {item.reason ?? 'Upload failed.'}
+        </Text>
+      );
     case 'too-large':
       return (
         <Text className="text-xs text-destructive">

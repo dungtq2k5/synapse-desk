@@ -162,6 +162,32 @@ export function usDate(iso: string): string {
 }
 
 /**
+ * What is typed into a date-of-birth field, as MM/DD/YYYY: its digits only (at
+ * most 8), with a "/" before the 3rd and the 5th digit once that digit is
+ * there. A numeric keypad has no "/", and adding a slash only before a digit
+ * lets Backspace remove it. A month or day the user ended with a "/" is
+ * complete, so a single digit there is padded to two.
+ *
+ * @example typedDate('031') // '03/1'
+ * @example typedDate('03141990') // '03/14/1990'
+ * @example typedDate('3/4/1990') // '03/04/1990'
+ */
+export function typedDate(input: string): string {
+  const parts = input.split('/');
+  const digits = parts
+    .map((part, index) => {
+      const kept = part.replaceAll(/\D/g, '');
+      const ended = index < 2 && index < parts.length - 1;
+      return ended && kept.length === 1 ? `0${kept}` : kept;
+    })
+    .join('')
+    .slice(0, 8);
+  return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)]
+    .filter(Boolean)
+    .join('/');
+}
+
+/**
  * A typed MM/DD/YYYY date as the ISO calendar date the API takes, or null when
  * it isn't a real date in the past.
  *

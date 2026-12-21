@@ -3,6 +3,17 @@ import { getDocumentAsync } from 'expo-document-picker';
 import { Composer } from './composer';
 
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
+jest.mock('@synapsedesk/api-client', () => ({
+  ...jest.requireActual<object>('@synapsedesk/api-client'),
+  // Confirmed at upload: the path it answers is what the send carries.
+  ticketsControllerConfirmAttachmentUploadV1: jest.fn(
+    ({ objectPath }: { objectPath: string }) =>
+      Promise.resolve({
+        success: true,
+        data: { objectPath: objectPath.replace('/', '/confirmed/') },
+      }),
+  ),
+}));
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual<object>('react-native-safe-area-context'),
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -54,7 +65,7 @@ describe('Composer', () => {
     await fireEvent.press(screen.getByTestId('send'));
 
     expect(onSend).toHaveBeenCalledWith('Here it is', [
-      { objectPath: 'messages/receipt.jpg', fileName: 'receipt.jpg' },
+      { objectPath: 'messages/confirmed/receipt.jpg', fileName: 'receipt.jpg' },
     ]);
     expect(screen.queryByLabelText('Remove receipt.jpg')).toBeNull();
     expect(screen.getByTestId('reply')).toHaveProp('value', '');

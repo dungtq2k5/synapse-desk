@@ -119,6 +119,19 @@ describe('details', () => {
     );
   });
 
+  it('pads a month and day typed with one digit, and saves the date', async () => {
+    const calls = open({ 'PATCH /api/v1/users/sam': ok(summary()) });
+    const dob = await screen.findByLabelText('Date of birth');
+    await userEvent.type(dob, '3/4/1990');
+    expect(dob).toHaveValue('03/04/1990');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual(
+        expect.objectContaining({ dob: '1990-03-04' }),
+      ),
+    );
+  });
+
   it('says when saving failed', async () => {
     open({ 'PATCH /api/v1/users/sam': fail(500, 'Down!') });
     await userEvent.type(

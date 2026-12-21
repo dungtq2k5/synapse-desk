@@ -6,7 +6,7 @@ import {
   within,
 } from '@testing-library/react-native';
 import { getCameraPermissionsAsync } from 'expo-image-picker';
-import { AppState, Linking, View } from 'react-native';
+import { AppState, Dimensions, Linking, View } from 'react-native';
 import {
   pickFiles,
   pickPhotos,
@@ -164,6 +164,19 @@ describe('AttachmentList', () => {
     await render(<AttachmentList files={attachments} />);
 
     expect(screen.getByText('Uploading… 40%')).toBeOnTheScreen();
+    // A name too long for the row: one line, shortened in the middle.
+    expect(screen.getByText('b.pdf')).toHaveProp('numberOfLines', 1);
+    expect(screen.getByText('b.pdf')).toHaveProp('ellipsizeMode', 'middle');
+    // Room for Android's ellipsis, which draws past its box, growing with the
+    // font (Jest's window has fontScale 2).
+    const { fontScale } = Dimensions.get('window');
+    expect(fontScale).not.toBe(1);
+    expect(screen.getByText('b.pdf')).toHaveStyle({
+      marginRight: 6 * fontScale,
+    });
+    expect(screen.getByText('b.pdf').props.className).toContain(
+      'overflow-visible',
+    );
     expect(screen.getByText('Upload failed.')).toBeOnTheScreen();
     expect(
       screen.getByText('11.0 MB is over the 10 MB limit.'),
@@ -177,5 +190,26 @@ describe('AttachmentList', () => {
     expect(attachments.retry).toHaveBeenCalledWith('b');
     await fireEvent.press(screen.getByLabelText('Remove scan.pdf'));
     expect(attachments.remove).toHaveBeenCalledWith('c');
+  });
+
+  it('shows the reason a file was refused in place of "Upload failed.", still with Retry', async () => {
+    const attachments = files({
+      items: [
+        item({
+          key: 'b',
+          name: 'photo.png',
+          state: 'failed',
+          reason: 'File content does not match its declared type!',
+        }),
+      ],
+    });
+    await render(<AttachmentList files={attachments} />);
+
+    expect(
+      screen.getByText('File content does not match its declared type!'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Upload failed.')).toBeNull();
+    await fireEvent.press(screen.getByText('Retry'));
+    expect(attachments.retry).toHaveBeenCalledWith('b');
   });
 });

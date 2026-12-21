@@ -131,6 +131,21 @@ describe('ProfilePhoto', () => {
     expect(screen.getByText('Camera access is off')).toBeOnTheScreen();
   });
 
+  it('shows initials when the photo doesn’t load, still offering Change and Remove', async () => {
+    await render(
+      <ProfilePhoto
+        user={user('https://storage.test/gone.jpg')}
+        onChange={jest.fn()}
+      />,
+    );
+    await fireEvent(screen.getByTestId('avatar-photo'), 'error', {
+      nativeEvent: { error: 'HTTP 404' },
+    });
+    expect(screen.getByText('PS')).toBeOnTheScreen();
+    expect(screen.getByText('Change photo')).toBeOnTheScreen();
+    expect(screen.getByTestId('remove-photo')).toBeOnTheScreen();
+  });
+
   it('removes the photo, busy and dimmed meanwhile, from the button or the sheet', async () => {
     const onChange = jest.fn();
     let removed: (value: unknown) => void = () => undefined;

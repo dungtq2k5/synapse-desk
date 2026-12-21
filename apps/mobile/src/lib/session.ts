@@ -36,7 +36,9 @@ const KEY = Symbol.for('synapsedesk.session');
 /**
  * The one session fetcher: the gateway's base URL, the cookie jar
  * (`credentials: 'include'`), the app's `User-Agent`, and one shared refresh
- * on a 401. A refresh that fails tells every `onSessionEnded` listener.
+ * on a 401. A refresh the server refuses (a 401) tells every
+ * `onSessionEnded` listener; one that gets no answer (a network error, a 5xx,
+ * a 429) is tried again once and then fails the call, the session kept.
  *
  * Made once per JavaScript runtime. Fast refresh can run this module again;
  * the holder on `globalThis` hands back the same fetcher, which
@@ -66,8 +68,8 @@ setDefaultFetcher(session.fetcher);
 export const sessionFetcher = session.fetcher;
 
 /**
- * Calls `listener` when the session ends on its own (a refresh failed);
- * returns the unsubscribe.
+ * Calls `listener` when the session ends on its own (the server refused a
+ * refresh with a 401); returns the unsubscribe.
  *
  * @example useEffect(() => onSessionEnded(() => setStatus('signed-out')), []);
  */

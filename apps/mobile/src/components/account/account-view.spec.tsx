@@ -70,6 +70,16 @@ describe('AccountView', () => {
     expect(screen.queryByText('PS')).toBeNull();
   });
 
+  it('shows the person’s initials when their photo doesn’t load', async () => {
+    mockAvatar = 'https://storage.test/gone.jpg';
+    await render(<AccountView />);
+    await fireEvent(screen.getByTestId('account-photo'), 'error', {
+      nativeEvent: { error: 'HTTP 404' },
+    });
+    expect(screen.getByText('PS')).toBeOnTheScreen();
+    expect(screen.queryByTestId('account-photo')).toBeNull();
+  });
+
   it('opens Notification settings', async () => {
     await render(<AccountView />);
 

@@ -18,6 +18,7 @@ import {
 } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { Dimensions } from 'react-native';
 import { leaveOpeningSkipped } from '@/lib/attachments';
 import { router } from 'expo-router';
 import { TicketView } from './ticket-view';
@@ -150,6 +151,20 @@ describe('TicketView', () => {
       expect(ticketsControllerEscalateV1).toHaveBeenCalledWith('t1', {}),
     );
     expect(mockRefetch).toHaveBeenCalledWith({ ticket: true });
+  });
+
+  it('says the assistant couldn’t be reached when no first answer ever started, with a person on offer', async () => {
+    // Long past the wait, and nothing in the thread.
+    given(ticket(), []);
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    expect(
+      await screen.findByText(
+        'The assistant couldn’t be reached for this question. Ask a person to take over.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/stopped before it finished/)).toBeNull();
+    expect(screen.getByText('Ask a person')).toBeOnTheScreen();
   });
 
   it('offers no person once the support team has it', async () => {
@@ -360,6 +375,45 @@ describe('TicketView', () => {
     await act(() => fireEvent.press(screen.getByTestId('delete-file')));
     expect(attachmentsControllerRemoveV1).toHaveBeenCalledWith('f1');
     expect(screen.queryByLabelText('Delete receipt.pdf?')).toBeNull();
+  });
+
+  it('keeps a long file name inside the bubble: one line, shortened in the middle, the size and Delete beside it', async () => {
+    const long = `Scan_${'x'.repeat(240)}_final.pdf`;
+    given(
+      ticket({
+        attachments: [file('f1', long, null)] as never,
+        openingFilesDeletableUntil: new Date(
+          Date.now() + 10 * 60_000,
+        ).toISOString(),
+      }),
+    );
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    const name = screen.getByText(long);
+    expect(name).toHaveProp('numberOfLines', 1);
+    expect(name).toHaveProp('ellipsizeMode', 'middle');
+    expect(name.props.className).toContain('shrink');
+    // Room for Android's ellipsis, which draws past its box, growing with the
+    // font (Jest's window has fontScale 2).
+    const { fontScale } = Dimensions.get('window');
+    expect(fontScale).not.toBe(1);
+    expect(name).toHaveStyle({ marginRight: 6 * fontScale });
+    expect(name.props.className).toContain('overflow-visible');
+    // The chip and the row holding it and Delete give way to the bubble.
+    const classes: string[] = [];
+    for (let at = name.parent; at; at = at.parent) {
+      if (typeof at.props.className === 'string') {
+        classes.push(at.props.className);
+      }
+    }
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/\bmin-w-0 shrink flex-row\b/),
+        expect.stringMatching(/\bmax-w-full shrink flex-row\b/),
+      ]),
+    );
+    expect(screen.getByText('2 KB')).toBeOnTheScreen();
+    expect(screen.getByLabelText(`Delete ${long}`)).toBeOnTheScreen();
   });
 
   it('offers no Delete once the window closed, or on a message no longer editable', async () => {
