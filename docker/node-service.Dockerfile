@@ -240,7 +240,7 @@ WORKDIR /app
 ARG SERVICE
 ARG GIT_SHA
 ARG BUILD_TIME
-ARG APP_VERSION=1.0.0
+ARG APP_VERSION=2.0.0
 
 # Forces the `build-args` gate into this image's dependency graph. Without a
 # reference to it, BuildKit prunes the stage as unreachable and the guard never

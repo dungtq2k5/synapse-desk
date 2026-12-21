@@ -154,7 +154,7 @@ const config: ExpoConfig = {
   name: 'SynapseDesk',
   slug: 'synapsedesk',
   scheme: 'synapsedesk',
-  version: '1.0.0',
+  version: '2.0.0',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   // The legacy icon; Android 8+ draws the adaptive one. The glyph is Figma's

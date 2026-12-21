@@ -1,6 +1,6 @@
 {
   "name": "@synapsedesk/design-tokens",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "The designer's DTCG export from Figma, read by the web's token build and the mobile app's theme. JSON only, never hand-edited.",

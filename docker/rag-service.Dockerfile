@@ -63,7 +63,7 @@ WORKDIR /app
 
 ARG GIT_SHA
 ARG BUILD_TIME
-ARG APP_VERSION=1.0.0
+ARG APP_VERSION=2.0.0
 
 # Forces the gate into this image's graph — BuildKit prunes an unreferenced
 # stage, and a pruned guard is a guard that never runs. It matters here for the
