@@ -5,6 +5,7 @@ import {
 } from '@synapsedesk/api-client';
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -71,6 +72,12 @@ beforeEach(() => {
 });
 
 describe('RequestList', () => {
+  // Each render of the list schedules its own cells update a batching period
+  // later, cleared when the list unmounts. The automatic cleanup yields outside
+  // act before it unmounts, where an update that came due would warn; this
+  // unmounts each row's list first, inside act, before anything yields.
+  afterEach(() => cleanup());
+
   it('lists the requests, newest activity first, a web one as "Web form"', async () => {
     await render(<RequestList />);
 
