@@ -76,7 +76,7 @@ WORKDIR /app
 
 ARG GIT_SHA
 ARG BUILD_TIME
-ARG APP_VERSION=1.0.0
+ARG APP_VERSION=2.0.0
 
 # Ties the build-args gate into the graph; without a reference BuildKit
 # prunes it and the guard never runs.

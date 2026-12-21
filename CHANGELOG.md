@@ -1,8 +1,97 @@
 # Changelog
 
+<!-- markdownlint-configure-file { "MD024": { "siblings_only": true } } -->
+
 All notable changes to SynapseDesk are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The public surface a version number covers is the gateway's: the REST API (`docs/reference/openapi.json`), the GraphQL schema (`docs/reference/schema.gql`), the WebSocket events and the webhook payloads.
 
 ## [Unreleased]
+
+## [2.0.0] - 2026-12-21
+
+The Android app, and a hardening pass over uploads, sessions and AI spend. The version is major because existing API callers can notice some of the changes: the items marked **Breaking** under Changed list them.
+
+### Added
+
+#### The Android app
+
+- An Android app (Expo, React Native) for end users and agents. It covers Ask with streamed answers and Ask a person, My requests with the live thread, New request, the notification feed and its settings, Knowledge search and articles, and Account (profile, password, two-step verification and sessions).
+- Files in Ask, New request and replies, from Files, Photos or the camera, checked against the same limits as on the web.
+- Push notifications for an agent's reply (Firebase Cloud Messaging). A tapped notification opens its request.
+- Google sign-in through Android's account picker.
+- The web and the app share their client logic (`@synapsedesk/client-logic`) and design tokens, so rules such as password checks and file limits are the same on both.
+
+#### Uploads and sending
+
+- `POST /tickets/attachments/confirm` confirms a file as soon as its upload finishes, so sending a message binds it without waiting on storage. When storage refuses a file, the web and the app show storage's reason on the file instead of "Upload failed."
+- Presign responses carry `uploadHeaders`, the headers the upload must send.
+- `POST /tickets` and `POST /chat/conversations` take an optional `clientRequestId`. A retry with the same id returns the same ticket with its files, never a second one. The web and the app retry a send that got no answer for about 15 seconds, then say it is still being sent.
+
+#### Sessions
+
+- Up to five accounts can each remember the same browser ("Remember this device"), and signing out no longer forgets the device.
+- A refresh token presented again within 10 seconds of its rotation gets the same successor, so a lost answer, a retry or a second tab doesn't sign anyone out.
+- A refresh that gets no answer is retried once, and the realtime connection re-authenticates afterward.
+- A `REFRESH_TOKEN_REPLAYED` audit action, and refreshes counted by outcome (`auth_refresh_total`).
+
+#### AI spend
+
+- AI spend goes through a durable outbox and is retried until the ledger commits it. Its depth, oldest entry and dead entries are exported as metrics, with alerts.
+- Spend by the retrieval service raises the 80, 95 and 100 % quota alerts.
+- Embeddings are charged in tokens (`cl100k_base`), as the models are priced. An answer whose usage never arrived is charged an estimate instead of nothing.
+
+#### The web client
+
+- On a phone, the header's breadcrumb shows the parent page and the current one.
+
+### Changed
+
+- **Breaking:** nine list routes refuse an unknown `sortBy` with a 400 instead of accepting any string. OpenAPI publishes each route's allowed values: the tenant and platform audit logs, feedback, documents, document flags, ingestion jobs, knowledge articles, and ticket and conversation messages.
+- **Breaking:** `GET /platform/roles` no longer accepts `searchTerm`, `includeDeleted` or `organizationId`. It never applied them, and sending them now gets a 400. Its `sortBy` is one of `createdAt`, `name`, `updatedAt` or `userAssigned`.
+- **Breaking:** an upload must send the presign's `uploadHeaders`. The bucket refuses an upload larger than declared, and confirming refuses an object larger than its declaration.
+- **Breaking:** OpenAPI's Stripe and Resend webhook acknowledgment schemas are renamed to American spelling: `StripeWebhookAcknowledgmentResponseDto` and `ResendWebhookAcknowledgmentResponseDto`, with their response wrappers. The bodies are unchanged; a generated client's type names change.
+- Responses publish the values they can hold: `POST /knowledge/ask`'s `status` is `DOC_ANSWER`, `DOC_MISSING` or `REFUSED`, the only three it ever returned. An attachment's `mimeType`, the plan's model tier, permission codes and webhook statuses are published as enums too.
+- Dates and times read one way everywhere, month first and on a 12-hour clock ("Oct 21, 2026", "9:12 AM").
+- Webhook event types are listed by subject, in one order everywhere.
+- An answer is refused, with no citations, when the model finds no relevant source. In a conversation with no history, the answer is to the person's own words, not to the rewritten search text.
+- The retrieval service's reranking model ships in its image and is required at startup. Answers are never left unreranked.
+- Prompt-injection defense layer B asks a dedicated decision model for Ask and drafts, falling back to the LLM classifier, with the fallback logged.
+- Refreshes are rate-limited per session (30 per 15 minutes), under a per-address limit of 600, so people behind one office address no longer share one limit.
+- A 500 reads "Internal server error!", ending like every other error message.
+
+### Removed
+
+- ingestion-service's `DOWNLOAD_URL_TTL_SECONDS`: a download link's expiry now comes from storage.
+
+### Fixed
+
+- Two refreshes of the same token at once no longer fork a session. A remembered session's first refresh no longer fails with a 500.
+- An impossible date such as 2026-02-30 is refused instead of being read as March 2. A time zone written as a bare offset falls back to UTC instead of being read in the opposite direction.
+- An agent's reply that follows an AI answer is pushed to the requester. An auth-service outage delays a notification instead of dropping it.
+- A conversation's opening answer is generated once, even when the request is retried.
+- A document that quotes a special token such as `<|endoftext|>` is ingested instead of failing.
+- A billing-cycle start with milliseconds no longer charges twice. Reconciliation only ever raises the quota counter to the ledger.
+- Long file names stay inside their message bubbles on the web and in the app. The date of birth can be typed on a phone's number pad.
+- A file size that rounds to 1,024 of one unit reads as 1 of the next. A file with no extension is refused by its own name.
+- A tenant's role list counts only that tenant's holders of a system role.
+- A trailing slash on the web address no longer reaches links in emails.
+- Lookups that used to fail silently now fail loud and name their cause: time zones, billing cycles, quiet hours, feed cursors and stored citations.
+
+### Security
+
+- The tenant-scoped database client scopes nested writes too. Each nested create is stamped with the caller's tenant, and a nested connect, update or delete can't reach another tenant's row.
+- The SSRF guard admits public unicast addresses only, in IPv4 and IPv6, by the IANA special-purpose registries.
+- An inbound email's sender is the one mailbox its From header names. An address whose quoted local part holds another `@` no longer reads as the domain it names.
+- A masked phone number never shows a short number nearly whole.
+- Sorting roles by holders no longer reveals how popular a system role is across tenants.
+- An access token carries only current permission codes, never retired ones.
+- Malformed caller context in internal calls is refused instead of being read as empty.
+- The demo's real environment files and tunnel credential are gitignored and kept out of every image's build context.
+
+### Upgrading from 1.0.0
+
+- Run `npm run db:apply`. There are seven new migrations, three in auth-service and four in ticket-service. They move device trust to a `trusted_devices` table, copying what the old columns held, and then drop those columns.
+- For the retrieval service, run `npm run setup:py`: it fetches the reranking model and the token encoding file, and the service refuses to start without them. The images already include both.
+- Regenerate API clients from `docs/reference/openapi.json`, send each presign's `uploadHeaders` with its upload, and use the published `sortBy` values.
 
 ## [1.0.0] - 2026-12-05
 
@@ -81,5 +170,6 @@ The first release: an AI helpdesk with a knowledge base people can ask questions
 - [`docs/reference/known-gaps.md`](docs/reference/known-gaps.md) lists the gaps that are still open.
 - [`docs/reference/launch-checklist.md`](docs/reference/launch-checklist.md) lists what a first deploy must do that the repository can't do for itself, such as TLS on the Ingress.
 
-[Unreleased]: https://github.com/dungtq2k5/synapse-desk/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/dungtq2k5/synapse-desk/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/dungtq2k5/synapse-desk/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/dungtq2k5/synapse-desk/releases/tag/v1.0.0
