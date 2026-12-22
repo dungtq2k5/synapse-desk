@@ -311,6 +311,7 @@ Mutation testing changes the source one small edit at a time and reports every e
 
 - **TypeScript:** `mutation:<target>` runs StrykerJS against that target's own unit suite, with the report in `reports/mutation/<target>/index.html`. The targets are the shared packages with logic (`contracts`, `client-logic`, `core`, `nest-common`, `grpc-proto`), every Node service, the web's pure modules and the app's (both against their own specs only), and the larger services split into parts (`mutation:api-gateway-graphql`, `mutation:ingestion-service-parser`, and so on). `stryker.config.mjs` holds each target's floor, and every file it leaves out names the suite that tests it instead.
 - **rag-service:** `mutation:rag-service-<part>` runs mutmut against its pytest suite, offline, in five parts (`server`, `generation`, `providers`, `retrieval`, `config`).
+- **speech-service:** `mutation:speech-service` runs mutmut against its pytest suite on Whisper `tiny`, in one part. It takes a few minutes.
 - **The weekly run:** the `mutation.yml` workflow (Mondays, or by hand) runs every target in full and fails one whose score falls under its floor.
 
 `test:e2e:mobile` starts nothing: the dev stack, Metro and the installed app come first, and it isn't part of CI (it needs an emulator). [`apps/mobile/README.md`](apps/mobile/README.md) says how to run it.
