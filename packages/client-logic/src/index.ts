@@ -2,6 +2,7 @@ export * from './answer-footer';
 export * from './attachments';
 export * from './code-challenge';
 export * from './codes';
+export * from './dictation';
 export * from './format';
 export * from './notifications';
 export * from './password-rules';

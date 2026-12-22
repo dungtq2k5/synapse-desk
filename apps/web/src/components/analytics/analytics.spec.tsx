@@ -489,6 +489,31 @@ describe('AI usage', () => {
     });
     expect(await screen.findAllByText('No AI use yet')).not.toHaveLength(0);
   });
+
+  it('**counts the cycle’s voice recordings in minutes**, dated from the cycle start', async () => {
+    open(<AiUsageView />);
+    expect(await screen.findByText('Voice recordings')).toBeInTheDocument();
+    expect(screen.getByText('23')).toBeInTheDocument();
+    expect(
+      screen.getByText('41 minutes of audio this cycle'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'About voice recordings' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows no recordings yet as a dash', async () => {
+    open(<AiUsageView />, {
+      'GET /api/v1/analytics/ai-usage': ok({
+        ...AI_USAGE,
+        totalTranscriptions: 0,
+        totalTranscriptionMs: 0,
+      }),
+    });
+    expect(
+      await screen.findByText('No recordings yet this cycle'),
+    ).toBeInTheDocument();
+  });
 });
 
 describe('Feedback', () => {

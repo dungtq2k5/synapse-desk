@@ -1,0 +1,3 @@
+# Web fixtures
+
+- `en15.wav` (PCM, mono, 16 kHz, 15.02 s): the fake microphone in `specs/dictation.e2e-spec.ts`, played by Chromium's `--use-file-for-fake-audio-capture`. It is `services/speech-service/tests/fixtures/en15.webm` decoded with `ffmpeg -ac 1 -ar 16000 -c:a pcm_s16le`. LibriSpeech dev-clean, speaker 1272, chapter 141231, utterances 0018 to 0020, joined. LibriSpeech by Vassil Panayotov, Guoguo Chen, Daniel Povey and Sanjeev Khudanpur, CC BY 4.0 (<https://www.openslr.org/12>); the audio is from LibriVox, public domain. Reference: "a red haired mountain of a man with an apparently inexhaustible store of energy there could be little art in this last and final round of fencing just thrust and parry and victory to the stronger".

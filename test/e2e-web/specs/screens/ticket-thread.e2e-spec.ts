@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '../../utils/coverage';
 import { api } from '../../utils/support';
 import { look } from '../../utils/screens/look';
+import { fakeMicrophone } from '../../utils/screens/microphone';
 import {
   sessionAs,
   signInAs,
@@ -121,6 +122,41 @@ test.describe('the composer', () => {
     await page.getByRole('button', { name: 'Generate draft' }).click();
     await expect(page.getByText('Couldn’t write a draft')).toBeVisible();
     await look(page, 'composer-draft-failed');
+  });
+
+  test('dictating: recording', async ({ page }) => {
+    const { maya, tickets } = await tenant('composer');
+    await fakeMicrophone(page);
+    await page.clock.install();
+    await open(page, maya, tickets.desk);
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(page.getByText('0:00 / 1:00')).toBeVisible();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 12_000);
+    await expect(page.getByText('0:12 / 1:00')).toBeVisible();
+    await look(page, 'composer-dictating-recording', { heldClock: true });
+  });
+
+  test('dictating: failed, with Try again', async ({ page }) => {
+    const { maya, tickets } = await tenant('composer');
+    await fakeMicrophone(page);
+    await page.route('**/api/v1/transcriptions', (route) =>
+      route.fulfill({
+        status: 502,
+        json: {
+          success: false,
+          statusCode: 502,
+          error: "The recording couldn't be transcribed!",
+          details: { code: 'TRANSCRIPTION_FAILED' },
+        },
+      }),
+    );
+    await open(page, maya, tickets.desk);
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await page.getByRole('button', { name: 'Stop recording' }).click();
+    await expect(
+      page.getByText("The recording couldn't be transcribed!"),
+    ).toBeVisible();
+    await look(page, 'composer-dictating-failed');
   });
 
   test('Preview: the Markdown, rendered', async ({ page }) => {
