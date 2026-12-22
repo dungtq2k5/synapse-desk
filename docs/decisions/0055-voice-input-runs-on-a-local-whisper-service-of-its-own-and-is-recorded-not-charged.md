@@ -14,11 +14,11 @@
 
 Measured on the development machine (12 threads, 15 GB RAM, an AMD GPU that `faster-whisper` can't use), with the local LLM loaded:
 
-| Model            | 60 s clip                            | Peak RAM     | Vietnamese WER |
-| :--------------- | :----------------------------------- | :----------- | :------------- |
-| `small`          | 6.7 s (7.5 s while Ollama generates) | 845 MB       | .059           |
-| `large-v3-turbo` | 15.5–19 s                            | 2.05 GB      | .059           |
-| `tiny` / `base`  | 1.3–3.1 s                            | under 400 MB | .324 / .235    |
+| Model | 60 s clip | Peak RAM | Vietnamese WER |
+| :--- | :--- | :--- | :--- |
+| `small` | 6.7 s (7.5 s while Ollama generates) | 845 MB | .059 |
+| `large-v3-turbo` | 15.5–19 s | 2.05 GB | .059 |
+| `tiny` / `base` | 1.3–3.1 s | under 400 MB | .324 / .235 |
 
 `small` matched `large-v3-turbo`'s accuracy at less than half the time and RAM; `tiny` and `base` failed on Vietnamese. Ollama runs on the GPU, so the two barely slowed each other (Whisper +2–22%, Ollama about 5%), and no rule that turns the local LLM off was needed.
 
