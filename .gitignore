@@ -125,5 +125,6 @@ coverage-e2e/
 reports/mutation/
 .stryker-tmp/
 
-# rag-service mutation runs (`[tool.mutmut]` mutants_dir).
+# rag-service and speech-service mutation runs (`[tool.mutmut]` mutants_dir).
 services/rag-service-mutants/
+services/speech-service-mutants/

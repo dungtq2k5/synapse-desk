@@ -746,9 +746,9 @@ describe('the CI contract', () => {
 
       expect(missing).toEqual([]);
       expect(found).toEqual([]);
-      // python, e2e-web and web-vitals (ci.yml), mutation-rag-service and
-      // proto's regeneration check.
-      expect(jobs).toBeGreaterThanOrEqual(5);
+      // python, e2e-web and web-vitals (ci.yml), mutation-rag-service,
+      // mutation-speech-service and proto's regeneration check.
+      expect(jobs).toBeGreaterThanOrEqual(6);
     });
   });
 });

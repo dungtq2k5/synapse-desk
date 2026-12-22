@@ -49,6 +49,26 @@ asyncio_default_fixture_loop_scope = "function"
 # Every skip reported with its reason.
 addopts = "-rs"
 
+[tool.mutmut]
+# Mutation testing: `npm run mutation:speech-service`, on Whisper `tiny` like
+# every test run.
+source_paths = ["speech_service/"]
+do_not_mutate = [
+  # protoc's output, rewritten on every generation: not code written here.
+  "speech_service/generated/*",
+  "speech_service/generated/**/*",
+]
+pytest_add_cli_args_test_selection = ["tests/"]
+# Parses speech_service/*.py as source text: in the copy it would read mutmut's
+# rewrite. It runs in the normal suite.
+pytest_add_cli_args = ["--ignore=tests/test_env_contract.py"]
+# What the suite reads beside the package: its env file and `tiny`'s files.
+also_copy = ["tests/", ".env.test", "pyproject.toml", ".models/tiny/"]
+# A sibling of this directory, as rag-service's is: ignored by git and Docker.
+mutants_dir = "../speech-service-mutants"
+# grpc is not fork-safe; workers fork from a process that never imported it.
+process_isolation = "forkserver"
+
 [tool.pyrefly]
 search-path = ["."]
 infer-with-first-use = false

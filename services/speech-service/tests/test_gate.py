@@ -54,6 +54,9 @@ async def test_past_two_waiting_a_call_is_refused_and_the_rest_finish() -> None:
         with pytest.raises(grpc.aio.AioRpcError) as raised:
             await stub.Transcribe(request)
         assert raised.value.code() == grpc.StatusCode.RESOURCE_EXHAUSTED
+        assert (
+            raised.value.details() == "One transcription is running and 2 are waiting."
+        )
 
         fake.release.set()
         replies = await asyncio.gather(running, *waiting)

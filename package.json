@@ -59,6 +59,7 @@
     "mutation:rag-service-providers": "cd services/rag-service && ulimit -d 1572864 && .venv/bin/mutmut run --max-children 4 'rag_service.generation.copilot.*' 'rag_service.offline.*' 'rag_service.ollama.*' 'rag_service.embeddings.*' 'rag_service.pricing.*' 'rag_service.ledger.*'",
     "mutation:rag-service-config": "cd services/rag-service && ulimit -d 1572864 && .venv/bin/mutmut run --max-children 4 'rag_service.config.*' 'rag_service.settings.*' 'rag_service.enums.*'",
     "mutation:rag-service-retrieval": "cd services/rag-service && ulimit -d 1572864 && .venv/bin/mutmut run --max-children 4 'rag_service.retrieval.*' 'rag_service.qdrant.*'",
+    "mutation:speech-service": "cd services/speech-service && ulimit -d 3145728 && .venv/bin/mutmut run --max-children 2",
     "mutation:auth-service": "dotenv -v MUTATION_PACKAGE=auth-service -- stryker run",
     "mutation:ticket-service": "dotenv -v MUTATION_PACKAGE=ticket-service -- stryker run",
     "mutation:ingestion-service": "dotenv -v MUTATION_PACKAGE=ingestion-service -- stryker run",

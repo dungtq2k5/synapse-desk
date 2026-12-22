@@ -7,7 +7,7 @@ import logging
 import pytest
 
 from speech_service.bootstrap import log_level
-from speech_service.config import load_config
+from speech_service.config import Config, load_config
 from speech_service.models import ModelMissing
 
 
@@ -37,8 +37,20 @@ def test_a_thread_count_below_one_stops_the_boot(
 ) -> None:
     monkeypatch.setenv("SPEECH_CPU_THREADS", raw)
 
-    with pytest.raises(ValueError, match="SPEECH_CPU_THREADS"):
+    with pytest.raises(ValueError, match=r"^SPEECH_CPU_THREADS is ") as raised:
         load_config()
+    assert repr(raw) in str(raised.value)
+
+
+def test_what_is_set_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPEECH_MODEL", " tiny ")
+    monkeypatch.setenv("SPEECH_CPU_THREADS", "1")
+    monkeypatch.setenv("GRPC_HOST", "127.0.0.1")
+    monkeypatch.setenv("GRPC_PORT", "50299")
+
+    assert load_config() == Config(
+        grpc_host="127.0.0.1", grpc_port=50299, model="tiny", cpu_threads=1
+    )
 
 
 def test_log_level_reads_either_case_and_refuses_unknown_names() -> None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import grpc
 import pytest
 
@@ -30,3 +32,16 @@ async def test_the_version_is_the_images(monkeypatch: pytest.MonkeyPatch) -> Non
         "abc123",
         "2026-12-22T00:00:00Z",
     )
+
+
+async def test_a_local_run_reports_nothing_rather_than_a_guess(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("APP_VERSION", "BUILD_SHA", "BUILD_TIME"):
+        monkeypatch.delenv(name, raising=False)
+
+    reply = await OpsServicer().GetVersion(
+        ops_pb2.VersionRequest(), cast(grpc.aio.ServicerContext, None)
+    )
+
+    assert (reply.version, reply.sha, reply.built_at) == ("", "", "")

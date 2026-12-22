@@ -43,7 +43,9 @@ def log_level(name: str) -> int:
     return levels[name.upper()]
 
 
-async def serve() -> None:  # pragma: no cover
+# Only a running server reaches it: `npm run test:system` holds it, where the
+# stack must come up ready and transcribe a recording through the gateway.
+async def serve() -> None:  # pragma: no cover, no mutate block
     logging.basicConfig(level=log_level(os.environ.get("LOG_LEVEL", "INFO")))
     config = load_config()
 
