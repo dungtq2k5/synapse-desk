@@ -70,6 +70,7 @@ Then forward the ports and open the app; it loads its bundle from Metro.
 - **Data services, in Docker:** the four Postgres databases, Redis, NATS, Qdrant and the Firebase emulator (Storage on 9199).
 - **Node services:** api-gateway (3000), auth, ticket, notification, storage and ingestion.
 - **rag-service,** for AI answers.
+- **speech-service (50256),** for dictation. `SPEECH_MODEL=tiny` is enough for the flows and uses the least memory.
 - **The web (5173),** only for the two links above.
 - **The demo seed,** for the flows: they sign in as its requester, read from `.demo-seed/manifest.json`.
 
@@ -79,17 +80,19 @@ Then forward the ports and open the app; it loads its bundle from Metro.
 
 ```sh
 npm run test:mobile        # the unit half: Jest, in-band
-npm run test:e2e:mobile    # the Maestro flows, on the one device adb sees
+npm run test:e2e:mobile    # the Maestro flows, on the one emulator adb sees
 ```
 
 **The unit half** pins `TZ=Asia/Ho_Chi_Minh` in its Jest config, so rows about local time hold on a UTC machine. The root `npm test` runs it between the web half and the rest.
 
-**The flows start nothing:** the stack, Metro and the installed app come first. The runner (`test/e2e-mobile/run.ts`) puts the attachment files in the device's Downloads, forwards 3000 and 9199, signs the requester out everywhere (so a run doesn't depend on how many sessions the dev data holds), starts the hook that replies as an agent, then runs two flows:
+**The flows start nothing:** the stack, Metro and the installed app come first. The runner (`test/e2e-mobile/run.ts`) puts the attachment files in the device's Downloads, forwards 3000 and 9199, signs the requester out everywhere (so a run doesn't depend on how many sessions the dev data holds), starts the hook that replies as an agent and speaks into the microphone, then runs two flows:
 
 - **`sign-in`:** sign in, visit each tab, sign out.
-- **`ask-and-reply`:** ask, get a live reply, then the subflows for attachments, notifications, knowledge, profile and security. Security is last because it signs out everywhere.
+- **`ask-and-reply`:** ask, with part of the question dictated, get a live reply, then the subflows for attachments, a dictated reply, notifications, knowledge, profile and security. Security is last because it signs out everywhere.
 
-One flow alone: `maestro test -e EMAIL=… -e 'PASSWORD=…' apps/mobile/maestro/sign-in.yaml`. `ask-and-reply` needs the runner's reply hook, so it only runs through the runner.
+One flow alone: `maestro test -e EMAIL=… -e 'PASSWORD=…' apps/mobile/maestro/sign-in.yaml`. `ask-and-reply` needs the runner's hook, so it only runs through the runner.
+
+**Dictation needs an emulator started with `-grpc 8554`.** The runner plays a recorded sentence into the emulator's microphone through that port, so `ask-and-reply` can't run on a phone.
 
 ## Low-memory machines
 

@@ -8,7 +8,7 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 
 ### Added
 
-- Dictation on the web, in Ask and in both ticket reply boxes: speak for up to 60 seconds, and the words land at the cursor, unsent. Analytics › AI usage counts the cycle's voice recordings.
+- Dictation on the web (Ask and both ticket reply boxes) and in the Android app (Ask and the reply box): speak for up to 60 seconds, and the words land at the cursor, unsent. Analytics › AI usage counts the cycle's voice recordings.
 - Voice input: `POST /api/v1/transcriptions` turns a recording of up to 60 seconds into text, which the client puts into the chat box unsent. A new service, `speech-service`, runs Whisper (`small`) on the CPU, detects the language itself, and never stores the audio or logs the words. Refusals carry `details.code` (`NO_SPEECH`, `AUDIO_UNREADABLE`, `TRANSCRIPTION_BUSY`, `TRANSCRIPTION_FAILED`, `AUDIO_TOO_LARGE`, `AUDIO_TYPE_UNSUPPORTED`).
 - Each transcription is recorded in `ai_transcriptions`, and `GET /api/v1/analytics/ai-usage` adds this cycle's `totalTranscriptions`, `totalTranscriptionMs` and `billingCycleStart`. Transcription is not charged to the AI allowance.
 
@@ -22,6 +22,7 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 
 - `npm run db:apply` applies ingestion-service's `ai_transcriptions` migration.
 - `npm run setup:py` now also creates `services/speech-service/.venv` and fetches its Whisper models.
+- The Android app needs a new build: dictation adds `expo-audio` and the microphone permission.
 - Every environment needs speech-service running and the gateway's `SPEECH_SERVICE_URL` set.
 
 ## [2.0.0] - 2026-12-21
