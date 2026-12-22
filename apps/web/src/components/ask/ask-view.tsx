@@ -328,9 +328,15 @@ export function AskView() {
                 onClick={() => fileInput.current?.click()}
               >
                 <PaperclipIcon aria-hidden />
-                Attach
+                <span className="max-sm:hidden">Attach</span>
               </Button>
-              <span className="text-xs text-muted-foreground">
+              {/* A phone has no room for the shortcut beside the mic. */}
+              <span
+                className={cn(
+                  'text-xs text-muted-foreground',
+                  !files.full && 'max-sm:hidden',
+                )}
+              >
                 {files.full ? (
                   <span id={limitId}>
                     5 of 5 files. Remove one to attach another.

@@ -391,6 +391,29 @@ test.describe('AI usage and feedback', () => {
     await look(page, 'analytics-ai-usage');
   });
 
+  test('**AI usage at 1024: every tile holds its text**', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await open(page, '/analytics/ai-usage', 'AI usage');
+    await expect(page.getByText('Voice recordings')).toBeVisible();
+
+    const tiles = page.locator('dl').filter({ hasText: 'Voice recordings' });
+    const spilling = await tiles.locator('> div').evaluateAll((all) =>
+      all.flatMap((tile) => {
+        const right =
+          tile.getBoundingClientRect().right -
+          Number.parseFloat(getComputedStyle(tile).paddingRight);
+        const range = document.createRange();
+        return [...tile.querySelectorAll('dt, dd > *')]
+          .filter((part) => {
+            range.selectNodeContents(part);
+            return range.getBoundingClientRect().right > right + 1;
+          })
+          .map((part) => part.textContent);
+      }),
+    );
+    expect(spilling).toEqual([]);
+  });
+
   test('AI usage: over this month’s allowance', async ({ page }) => {
     await open(page, '/analytics/ai-usage', 'AI usage', {
       'GET /analytics/ai-usage': ok({

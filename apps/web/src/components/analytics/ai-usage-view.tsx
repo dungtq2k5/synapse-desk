@@ -119,6 +119,7 @@ export function AiUsageView() {
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,3fr)]">
           <Allowance data={data} over={over} resets={resets} />
           <StatTiles
+            className="lg:grid-cols-2 xl:grid-cols-4"
             tiles={[
               {
                 label: 'Spend',

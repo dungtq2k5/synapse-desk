@@ -162,6 +162,37 @@ const alert = (page: Page) => page.getByRole('main').getByRole('alert');
 const QUESTION =
   'Does the allowance reset in January or on my start date? I started in March and haven’t claimed anything yet.';
 
+/** Storage's side of an attachment: signed, uploaded and confirmed, as a real bucket answers. */
+async function mockUploads(page: Page) {
+  let count = 0;
+  await page.route('**/api/v1/tickets/attachments/upload-url', (route) =>
+    route.fulfill(
+      ok({
+        uploadUrl: `/screens-storage/upload/${++count}`,
+        uploadMethod: 'PUT',
+        // As a real bucket answers: the screens' uploads go to a mock.
+        uploadHeaders: signedUploadHeaders('image/png', 2048),
+        objectPath: `ticket-openings/screens/${count}`,
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      }),
+    ),
+  );
+  await page.route('**/screens-storage/upload/*', (route) =>
+    route.fulfill({ status: 200 }),
+  );
+  // The confirm at upload's end answers the file as storage would.
+  await page.route('**/api/v1/tickets/attachments/confirm', (route) =>
+    route.fulfill(
+      ok({
+        objectPath: (route.request().postDataJSON() as { objectPath: string })
+          .objectPath,
+        sizeBytes: 2048,
+        contentType: 'image/png',
+      }),
+    ),
+  );
+}
+
 test.describe('Ask, as an end user', () => {
   test.beforeEach(async ({ page }) => {
     const { priya } = await tenant('ask');
@@ -203,33 +234,7 @@ test.describe('Ask, as an end user', () => {
 
   test('typed, with two files attached', async ({ page }) => {
     await knowledge(page);
-    let count = 0;
-    await page.route('**/api/v1/tickets/attachments/upload-url', (route) =>
-      route.fulfill(
-        ok({
-          uploadUrl: `/screens-storage/upload/${++count}`,
-          uploadMethod: 'PUT',
-          // As a real bucket answers: the screens' uploads go to a mock.
-          uploadHeaders: signedUploadHeaders('image/png', 2048),
-          objectPath: `ticket-openings/screens/${count}`,
-          expiresAt: '2099-01-01T00:00:00.000Z',
-        }),
-      ),
-    );
-    await page.route('**/screens-storage/upload/*', (route) =>
-      route.fulfill({ status: 200 }),
-    );
-    // The confirm at upload's end answers the file as storage would.
-    await page.route('**/api/v1/tickets/attachments/confirm', (route) =>
-      route.fulfill(
-        ok({
-          objectPath: (route.request().postDataJSON() as { objectPath: string })
-            .objectPath,
-          sizeBytes: 2048,
-          contentType: 'image/png',
-        }),
-      ),
-    );
+    await mockUploads(page);
     await open(page);
     await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
     await page.locator('form input[type="file"]').setInputFiles([
@@ -291,6 +296,48 @@ test.describe('Ask, as an end user', () => {
     await page.getByRole('button', { name: 'Ask', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Sending…' })).toBeVisible();
     await look(page, 'ask-sending');
+  });
+
+  test('**on a phone, the buttons stay inside the box while sending**, five files attached or none', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await knowledge(page);
+    await page.route(START, hang);
+    await mockUploads(page);
+    for (const files of [0, 5]) {
+      await open(page);
+      const box = page.getByRole('textbox', { name: 'Your question' });
+      await box.fill(QUESTION);
+      if (files > 0) {
+        await page.locator('form input[type="file"]').setInputFiles(
+          Array.from({ length: files }, (_, index) => ({
+            name: `receipt-${index + 1}.pdf`,
+            mimeType: 'application/pdf',
+            buffer: Buffer.alloc(2048, 1),
+          })),
+        );
+        await expect(
+          page.getByText('5 of 5 files. Remove one to attach another.'),
+        ).toBeVisible();
+      }
+      await page.getByRole('button', { name: 'Ask', exact: true }).click();
+      const send = page.getByRole('button', { name: 'Sending…' });
+      await expect(send).toBeVisible();
+      // Beside the mic there is no room for the word or the shortcut hint.
+      await expect(
+        page.getByRole('button', { name: 'Attach files' }),
+      ).toBeVisible();
+      await expect(page.getByText('Attach', { exact: true })).toBeHidden();
+      await expect(page.getByText(/Enter to send$/)).toBeHidden();
+
+      // The text field fills the card up to its padding: Send ends with it.
+      const right = (rect: { x: number; width: number } | null) =>
+        rect!.x + rect!.width;
+      expect(right(await send.boundingBox()), `${files} files`).toBeLessThan(
+        right(await box.boundingBox()) + 1,
+      );
+    }
   });
 
   test('failed', async ({ page }) => {
