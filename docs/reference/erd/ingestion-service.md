@@ -126,6 +126,17 @@ erDiagram
     }
 
 
+  "ai_transcriptions" {
+    String id "🗝️"
+    String organization_id
+    String user_id
+    String surface
+    Int duration_ms
+    String language
+    DateTime created_at
+    }
+
+
   "ai_generation_daily_stats" {
     String id "🗝️"
     String organization_id

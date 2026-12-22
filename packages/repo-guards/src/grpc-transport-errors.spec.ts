@@ -45,6 +45,8 @@ describe('transport-class gRPC errors are marked or named', () => {
       'exposes an internal deadline',
     'services/ingestion-service/src/modules/ai-ledger/ai-ledger-grpc.controller.ts|The ledger could not record generation':
       'answered to rag-service, which retries it; no user waits on it',
+    'services/ingestion-service/src/modules/ai-ledger/ai-ledger-grpc.controller.ts|The ledger could not record transcription':
+      'answered to the gateway, which logs and counts a failed record; the person keeps their text',
   };
 
   const TRANSPORT_CODE =

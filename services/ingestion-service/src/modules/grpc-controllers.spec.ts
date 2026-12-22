@@ -13,6 +13,7 @@ import {
   packRequestContext,
 } from '@synapsedesk/grpc-proto';
 import { AiLedgerGrpcController } from './ai-ledger/ai-ledger-grpc.controller';
+import { GenerationIdTakenError } from './ai-ledger/ai-ledger.service';
 import { DocumentsGrpcController } from './documents/documents-grpc.controller';
 import { PlatformGrpcController } from './platform/platform-grpc.controller';
 
@@ -86,6 +87,7 @@ const DIFFERENT: Record<
 /** Their own rows below. */
 const OWN_ROWS = new Set([
   'recordGeneration',
+  'recordTranscription',
   'getAiEntitlement',
   'resolveDocumentFlag',
   'recordGenerationOutcome',
@@ -463,6 +465,99 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
       error.mockClear();
       await controller.recordGeneration(generation as never, system);
       expect(error).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('recording a transcription', () => {
+    const TRANSCRIPTION_ID = '0d9a7c2e-1b3f-4c5d-9e8f-7a6b5c4d3e2f';
+    const USER_ID = '1e2d3c4b-5a69-4788-9a1b-2c3d4e5f6a7b';
+    const ORG_ID = '2f3e4d5c-6b7a-4899-8a0b-1c2d3e4f5a6b';
+    const transcription = {
+      organizationId: ORG_ID,
+      userId: USER_ID,
+      surface: 'TICKET_REPLY',
+      durationMs: 3_120,
+      language: 'vi',
+      transcriptionId: TRANSCRIPTION_ID,
+      occurredAt: { seconds: 1_700_000_000, nanos: 5_000_000 },
+    };
+    const system = packRequestContext(systemContext(ORG_ID));
+    const recording = (
+      recordTranscription = jest.fn().mockResolvedValue(TRANSCRIPTION_ID),
+    ) => {
+      const controller = new AiLedgerGrpcController(
+        { recordTranscription } as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      return { controller, recordTranscription };
+    };
+
+    it('**records every field for a background caller and answers its id**', async () => {
+      const { controller, recordTranscription } = recording();
+
+      await expect(
+        controller.recordTranscription(transcription, system),
+      ).resolves.toEqual({ transcriptionId: TRANSCRIPTION_ID });
+      expect(recordTranscription).toHaveBeenCalledWith({
+        id: TRANSCRIPTION_ID,
+        occurredAt: new Date(1_700_000_000_005),
+        organizationId: ORG_ID,
+        userId: USER_ID,
+        surface: 'TICKET_REPLY',
+        durationMs: 3_120,
+        language: 'vi',
+      });
+    });
+
+    it('**refuses a caller that is not a background job**, recording nothing', async () => {
+      const { controller, recordTranscription } = recording();
+
+      await expect(
+        controller.recordTranscription(transcription, metadata),
+      ).rejects.toThrow('This lookup is for background jobs only');
+      expect(recordTranscription).not.toHaveBeenCalled();
+    });
+
+    it('**a write the ledger could not make is UNAVAILABLE**, for the caller to retry', async () => {
+      const { controller } = recording(
+        jest.fn().mockRejectedValue(new Error('connection lost')),
+      );
+
+      await expect(
+        controller.recordTranscription(transcription, system),
+      ).rejects.toMatchObject({
+        error: {
+          code: status.UNAVAILABLE,
+          message: `The ledger could not record transcription ${TRANSCRIPTION_ID}; retry it`,
+        },
+      });
+    });
+
+    it("**another tenant's id is ALREADY_EXISTS**", async () => {
+      const { controller } = recording(
+        jest
+          .fn()
+          .mockRejectedValue(
+            new GenerationIdTakenError(
+              TRANSCRIPTION_ID,
+              ORG_ID,
+              'Transcription',
+            ),
+          ),
+      );
+
+      await expect(
+        controller.recordTranscription(transcription, system),
+      ).rejects.toMatchObject({
+        error: {
+          code: status.ALREADY_EXISTS,
+          message: `Transcription id ${TRANSCRIPTION_ID} is already recorded for another tenant, not ${ORG_ID}`,
+        },
+      });
     });
   });
 

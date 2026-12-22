@@ -22,6 +22,8 @@ import {
   RecordGenerationOutcomeResponse,
   RecordGenerationRequest,
   RecordGenerationResponse,
+  RecordTranscriptionRequest,
+  RecordTranscriptionResponse,
   RunAiRollupRequest,
   RunAiRollupResponse,
   unpackCallerContext,
@@ -31,6 +33,8 @@ import {
   UUID_PATTERN,
   isAiGenerationPurpose,
   isAiGenerationStatus,
+  isTranscriptionSurface,
+  MAX_TRANSCRIPTION_MS,
 } from '@synapsedesk/contracts';
 import {
   AuditPublisher,
@@ -45,6 +49,32 @@ import { LedgerDailySequence } from '../scheduler/ledger-daily.sequence';
 
 /** How far ahead of the ledger's clock a caller's `occurred_at` may be. */
 const OCCURRED_AT_MAX_AHEAD_MS = 5 * 60 * 1000;
+
+/** Whisper's language codes: ISO 639-1, or 639-2 where it has none ("haw"). */
+const LANGUAGE_CODE = /^[a-z]{2,3}$/;
+
+/** An INVALID_ARGUMENT naming what the caller sent wrong. */
+function invalid(message: string): RpcException {
+  return new RpcException({ code: status.INVALID_ARGUMENT, message });
+}
+
+/**
+ * The caller's `occurred_at`, which files the row in a billing cycle: required,
+ * and refused when more than 5 minutes ahead of this clock, so a clock running
+ * ahead fails here rather than file it in a cycle not yet begun. Past times are
+ * allowed: an outbox entry can be days old.
+ */
+function occurredAtOf(timestamp: RecordGenerationRequest['occurredAt']): Date {
+  const occurredAt = fromProtoTimestamp(timestamp);
+  if (!occurredAt) throw invalid("Field 'occurred_at' is required");
+  const now = new Date();
+  if (occurredAt.getTime() - now.getTime() > OCCURRED_AT_MAX_AHEAD_MS) {
+    throw invalid(
+      `Field 'occurred_at' (${occurredAt.toISOString()}) is more than 5 minutes ahead of the ledger's clock (${now.toISOString()})`,
+    );
+  }
+  return occurredAt;
+}
 
 /**
  * The ledger's remote write path — `ai_generations` keeps ONE writer.
@@ -107,23 +137,7 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
         message: `Generation id '${request.generationId}' in field 'generation_id' is not a UUID`,
       });
     }
-    const occurredAt = fromProtoTimestamp(request.occurredAt);
-    if (!occurredAt) {
-      throw new RpcException({
-        code: status.INVALID_ARGUMENT,
-        message: "Field 'occurred_at' is required",
-      });
-    }
-    // The caller's time files the spend in a billing cycle, so a clock running
-    // ahead must fail here rather than file it in a cycle not yet begun. Past
-    // times are allowed: an outbox entry can be days old.
-    const now = new Date();
-    if (occurredAt.getTime() - now.getTime() > OCCURRED_AT_MAX_AHEAD_MS) {
-      throw new RpcException({
-        code: status.INVALID_ARGUMENT,
-        message: `Field 'occurred_at' (${occurredAt.toISOString()}) is more than 5 minutes ahead of the ledger's clock (${now.toISOString()})`,
-      });
-    }
+    const occurredAt = occurredAtOf(request.occurredAt);
     if (!isAiGenerationPurpose(request.purpose)) {
       this.logger.error(
         `Unknown generation purpose '${request.purpose}' for ${request.organizationId}; recorded as sent`,
@@ -177,6 +191,71 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
       );
 
     return { generationId };
+  }
+
+  /**
+   * One voice recording transcribed, for the gateway, which calls it once
+   * speech-service has answered. Resolves once the row is committed; a failure
+   * is UNAVAILABLE, for the caller to retry with the same id. System callers
+   * only; the tenant is the request field.
+   *
+   * Every field is checked, since nothing about the row is optional: the
+   * surface and the language are closed sets, and the duration is what
+   * speech-service accepts (1 ms to 61 s).
+   */
+  async recordTranscription(
+    request: RecordTranscriptionRequest,
+    metadata?: Metadata,
+  ): Promise<RecordTranscriptionResponse> {
+    requireSystem(unpackCallerContext(metadata));
+    if (!isTranscriptionSurface(request.surface)) {
+      throw invalid(`Unknown surface '${request.surface}' in field 'surface'`);
+    }
+    for (const [field, value] of [
+      ['organization_id', request.organizationId],
+      ['transcription_id', request.transcriptionId],
+      ['user_id', request.userId],
+    ] as const) {
+      if (!UUID_PATTERN.test(value)) {
+        throw invalid(`'${value}' in field '${field}' is not a UUID`);
+      }
+    }
+    if (request.durationMs < 1 || request.durationMs > MAX_TRANSCRIPTION_MS) {
+      throw invalid(
+        `Field 'duration_ms' is ${request.durationMs}; it must be 1 to ${MAX_TRANSCRIPTION_MS}`,
+      );
+    }
+    if (!LANGUAGE_CODE.test(request.language)) {
+      throw invalid(
+        `'${request.language}' in field 'language' is not a language code`,
+      );
+    }
+    const occurredAt = occurredAtOf(request.occurredAt);
+
+    try {
+      await this.ledger.recordTranscription({
+        id: request.transcriptionId,
+        occurredAt,
+        organizationId: request.organizationId,
+        userId: request.userId,
+        surface: request.surface,
+        durationMs: request.durationMs,
+        language: request.language,
+      });
+    } catch (error) {
+      if (error instanceof GenerationIdTakenError) {
+        throw new RpcException({
+          code: status.ALREADY_EXISTS,
+          message: error.message,
+        });
+      }
+      throw new RpcException({
+        code: status.UNAVAILABLE,
+        message: `The ledger could not record transcription ${request.transcriptionId}; retry it`,
+      });
+    }
+
+    return { transcriptionId: request.transcriptionId };
   }
 
   /**

@@ -386,6 +386,9 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
           aiModelTier: ProtoAiModelTier.AI_MODEL_TIER_FAST,
           draftAcceptance: wireRate(6, 10),
           emptyRetrievalRate: wireRate(1, 20),
+          totalTranscriptions: 0,
+          totalTranscriptionMs: 0,
+          billingCycleStart: undefined,
           computedAt: undefined,
         }),
       );
@@ -589,6 +592,9 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
           aiModelTier: 1,
           draftAcceptance: wireRate(0, 0),
           emptyRetrievalRate: wireRate(0, 0),
+          totalTranscriptions: 0,
+          totalTranscriptionMs: 0,
+          billingCycleStart: undefined,
           computedAt: timestamp(),
         }),
       );
@@ -659,6 +665,9 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
           aiModelTier: ProtoAiModelTier.AI_MODEL_TIER_QUALITY,
           draftAcceptance: wireRate(6, 10),
           emptyRetrievalRate: wireRate(1, 20),
+          totalTranscriptions: 0,
+          totalTranscriptionMs: 0,
+          billingCycleStart: undefined,
           computedAt: timestamp(),
         }),
       );
@@ -687,6 +696,9 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
           aiModelTier: ProtoAiModelTier.UNRECOGNIZED,
           draftAcceptance: wireRate(0, 0),
           emptyRetrievalRate: wireRate(0, 0),
+          totalTranscriptions: 0,
+          totalTranscriptionMs: 0,
+          billingCycleStart: undefined,
           computedAt: timestamp(),
         }),
       );

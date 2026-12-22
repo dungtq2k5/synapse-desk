@@ -32,6 +32,7 @@ class AiLedgerServiceStub:
     @_typing.overload
     def __new__(cls, channel: _aio.Channel) -> AiLedgerServiceAsyncStub: ...
     RecordGeneration: _grpc.UnaryUnaryMultiCallable[_ledger_pb2.RecordGenerationRequest, _ledger_pb2.RecordGenerationResponse]
+    RecordTranscription: _grpc.UnaryUnaryMultiCallable[_ledger_pb2.RecordTranscriptionRequest, _ledger_pb2.RecordTranscriptionResponse]
     GetAiEntitlement: _grpc.UnaryUnaryMultiCallable[_ledger_pb2.AiEntitlementRequest, _ledger_pb2.AiEntitlementResponse]
     RecordGenerationOutcome: _grpc.UnaryUnaryMultiCallable[_ledger_pb2.RecordGenerationOutcomeRequest, _ledger_pb2.RecordGenerationOutcomeResponse]
     GetAiUsage: _grpc.UnaryUnaryMultiCallable[_ledger_pb2.AiUsageRequest, _ledger_pb2.AiUsageResponse]
@@ -45,6 +46,7 @@ class AiLedgerServiceStub:
 class AiLedgerServiceAsyncStub(AiLedgerServiceStub):
     def __init__(self, channel: _aio.Channel) -> None: ...
     RecordGeneration: _aio.UnaryUnaryMultiCallable[_ledger_pb2.RecordGenerationRequest, _ledger_pb2.RecordGenerationResponse]  # type: ignore[assignment]
+    RecordTranscription: _aio.UnaryUnaryMultiCallable[_ledger_pb2.RecordTranscriptionRequest, _ledger_pb2.RecordTranscriptionResponse]  # type: ignore[assignment]
     GetAiEntitlement: _aio.UnaryUnaryMultiCallable[_ledger_pb2.AiEntitlementRequest, _ledger_pb2.AiEntitlementResponse]  # type: ignore[assignment]
     RecordGenerationOutcome: _aio.UnaryUnaryMultiCallable[_ledger_pb2.RecordGenerationOutcomeRequest, _ledger_pb2.RecordGenerationOutcomeResponse]  # type: ignore[assignment]
     GetAiUsage: _aio.UnaryUnaryMultiCallable[_ledger_pb2.AiUsageRequest, _ledger_pb2.AiUsageResponse]  # type: ignore[assignment]
@@ -61,6 +63,13 @@ class AiLedgerServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _ledger_pb2.RecordGenerationRequest,
         context: _ServicerContext,
     ) -> _typing.Union[_ledger_pb2.RecordGenerationResponse, _abc.Awaitable[_ledger_pb2.RecordGenerationResponse]]: ...
+
+    @_abc_1.abstractmethod
+    def RecordTranscription(
+        self,
+        request: _ledger_pb2.RecordTranscriptionRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_ledger_pb2.RecordTranscriptionResponse, _abc.Awaitable[_ledger_pb2.RecordTranscriptionResponse]]: ...
 
     @_abc_1.abstractmethod
     def GetAiEntitlement(

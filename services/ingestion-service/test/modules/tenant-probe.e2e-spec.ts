@@ -237,6 +237,19 @@ describe('Cross-tenant probe: ingestion-service (e2e)', () => {
         occurredAt: { seconds: Math.floor(Date.now() / 1000), nanos: 0 },
       }),
     },
+    'AiLedgerService/RecordTranscription': {
+      // System callers only, and the tenant is the request field: B naming A's
+      // tenant is refused.
+      build: (a) => ({
+        organizationId: a.organizationId,
+        userId: a.userId,
+        surface: 'ASK',
+        durationMs: 3_000,
+        language: 'en',
+        transcriptionId: randomUUID(),
+        occurredAt: { seconds: Math.floor(Date.now() / 1000), nanos: 0 },
+      }),
+    },
     'AiLedgerService/RecordGenerationOutcome': {
       build: (a) => ({
         generationId: a.generation,
@@ -341,6 +354,7 @@ describe('Cross-tenant probe: ingestion-service (e2e)', () => {
   const SUPER_ADMIN: Record<string, string> = {
     'AiLedgerService/RecordGeneration': 'refused PERMISSION_DENIED',
     'AiLedgerService/RecordGenerationOutcome': 'refused FAILED_PRECONDITION',
+    'AiLedgerService/RecordTranscription': 'refused PERMISSION_DENIED',
     'DocumentService/CancelIngestionJob': 'refused FAILED_PRECONDITION',
     'DocumentService/ConfirmDocument': 'refused FAILED_PRECONDITION',
     'DocumentService/DeleteDocument': 'refused FAILED_PRECONDITION',

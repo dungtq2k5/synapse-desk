@@ -1772,6 +1772,9 @@ describe('The GraphQL surface (e2e)', () => {
           aiModelTier: ProtoAiModelTier.AI_MODEL_TIER_FAST,
           draftAcceptance: { rate: 0.5, numerator: 4, denominator: 8 },
           emptyRetrievalRate: { rate: 0, numerator: 0, denominator: 0 },
+          totalTranscriptions: 0,
+          totalTranscriptionMs: 0,
+          billingCycleStart: undefined,
           dataThrough: '2026-08-09',
         }),
       );

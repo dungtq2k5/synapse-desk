@@ -167,6 +167,39 @@ export interface RecordGenerationResponse {
 }
 
 /**
+ * One voice recording transcribed by speech-service, written by the gateway
+ * once the text is back. Recorded, not charged: transcription runs on our own
+ * CPU, so the row carries no model and no cost, and never the transcript.
+ *
+ * System callers only, like RecordGeneration; the tenant is a field.
+ * Errors: INVALID_ARGUMENT for an unknown surface, a duration outside
+ * 1 ms to 61 s, an empty language, a `transcription_id` or `user_id` that is
+ * not a UUID, or an `occurred_at` missing or more than 5 minutes ahead;
+ * ALREADY_EXISTS for an id another tenant recorded. The same tenant's id again
+ * is a retry, and writes nothing.
+ *
+ * Example: RecordTranscription({ organization_id, user_id, surface: "ASK",
+ *   duration_ms: 3120, language: "en", transcription_id, occurred_at })
+ *   → { transcription_id }
+ */
+export interface RecordTranscriptionRequest {
+  organizationId: string;
+  userId: string;
+  /** TranscriptionSurface: "ASK" or "TICKET_REPLY". */
+  surface: string;
+  durationMs: number;
+  /** As Whisper detected it, an ISO 639 code ("en", "vi"). */
+  language: string;
+  /** Minted by the caller, so a retried write is the same row. */
+  transcriptionId: string;
+  occurredAt: Timestamp | undefined;
+}
+
+export interface RecordTranscriptionResponse {
+  transcriptionId: string;
+}
+
+/**
  * A tenant's AI allowance, for rag-service's gate and its quota counter: the
  * budget and the start of the billing cycle, as auth-service holds them. System
  * callers only; the tenant is the request field.
@@ -294,7 +327,19 @@ export interface AiUsageResponse {
    * on `ticket.OverviewResponse.data_through`; this is the same fact for a
    * different table, and the two can disagree when one scheduler is down.
    */
-  dataThrough?: string | undefined;
+  dataThrough?:
+    | string
+    | undefined;
+  /**
+   * Voice recordings transcribed in the CURRENT billing cycle, whatever
+   * `from` and `to` ask for: the tile reads "this cycle". Read from
+   * `ai_transcriptions` directly, not the daily rollup.
+   */
+  totalTranscriptions: number;
+  /** Their audio, summed in milliseconds so the total is exact. */
+  totalTranscriptionMs: number;
+  /** When the current billing cycle began: the tile's "since Oct 1, 2026". */
+  billingCycleStart: Timestamp | undefined;
 }
 
 /**
@@ -455,6 +500,11 @@ export interface AiMeanValue {
 export interface AiLedgerServiceClient {
   recordGeneration(request: RecordGenerationRequest, metadata?: Metadata): Observable<RecordGenerationResponse>;
 
+  recordTranscription(
+    request: RecordTranscriptionRequest,
+    metadata?: Metadata,
+  ): Observable<RecordTranscriptionResponse>;
+
   getAiEntitlement(request: AiEntitlementRequest, metadata?: Metadata): Observable<AiEntitlementResponse>;
 
   recordGenerationOutcome(
@@ -480,6 +530,11 @@ export interface AiLedgerServiceController {
     request: RecordGenerationRequest,
     metadata?: Metadata,
   ): Promise<RecordGenerationResponse> | Observable<RecordGenerationResponse> | RecordGenerationResponse;
+
+  recordTranscription(
+    request: RecordTranscriptionRequest,
+    metadata?: Metadata,
+  ): Promise<RecordTranscriptionResponse> | Observable<RecordTranscriptionResponse> | RecordTranscriptionResponse;
 
   getAiEntitlement(
     request: AiEntitlementRequest,
@@ -526,6 +581,7 @@ export function AiLedgerServiceControllerMethods() {
   return function (constructor: Function) {
     const grpcMethods: string[] = [
       "recordGeneration",
+      "recordTranscription",
       "getAiEntitlement",
       "recordGenerationOutcome",
       "getAiUsage",

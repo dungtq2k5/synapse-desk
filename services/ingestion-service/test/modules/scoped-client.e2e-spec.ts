@@ -84,6 +84,15 @@ describe('Every tenant rule of the scoped client (e2e)', () => {
     await db.aiGenerationDailyStat.create({
       data: { organizationId, day, purpose: 'DRAFT', modelName: 'm' },
     });
+    await db.aiTranscription.create({
+      data: {
+        organizationId,
+        userId: randomUUID(),
+        surface: 'ASK',
+        durationMs: 1_000,
+        language: 'en',
+      },
+    });
     await db.limitAlertGeneration.create({
       data: { organizationId, dimension: LIMIT_ALERT_DIMENSIONS[0] },
     });
@@ -99,6 +108,7 @@ describe('Every tenant rule of the scoped client (e2e)', () => {
     ConflictVerdict: ['conflictVerdict', 1],
     AiGeneration: ['aiGeneration', 1],
     AiGenerationDailyStat: ['aiGenerationDailyStat', 1],
+    AiTranscription: ['aiTranscription', 1],
     LimitAlertGeneration: ['limitAlertGeneration', 1],
   } as const;
 

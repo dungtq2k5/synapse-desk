@@ -101,6 +101,30 @@ class RecordGenerationResponse(_message.Message):
     generation_id: str
     def __init__(self, generation_id: _Optional[str] = ...) -> None: ...
 
+class RecordTranscriptionRequest(_message.Message):
+    __slots__ = ("organization_id", "user_id", "surface", "duration_ms", "language", "transcription_id", "occurred_at")
+    ORGANIZATION_ID_FIELD_NUMBER: _ClassVar[int]
+    USER_ID_FIELD_NUMBER: _ClassVar[int]
+    SURFACE_FIELD_NUMBER: _ClassVar[int]
+    DURATION_MS_FIELD_NUMBER: _ClassVar[int]
+    LANGUAGE_FIELD_NUMBER: _ClassVar[int]
+    TRANSCRIPTION_ID_FIELD_NUMBER: _ClassVar[int]
+    OCCURRED_AT_FIELD_NUMBER: _ClassVar[int]
+    organization_id: str
+    user_id: str
+    surface: str
+    duration_ms: int
+    language: str
+    transcription_id: str
+    occurred_at: _timestamp_pb2.Timestamp
+    def __init__(self, organization_id: _Optional[str] = ..., user_id: _Optional[str] = ..., surface: _Optional[str] = ..., duration_ms: _Optional[int] = ..., language: _Optional[str] = ..., transcription_id: _Optional[str] = ..., occurred_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+
+class RecordTranscriptionResponse(_message.Message):
+    __slots__ = ("transcription_id",)
+    TRANSCRIPTION_ID_FIELD_NUMBER: _ClassVar[int]
+    transcription_id: str
+    def __init__(self, transcription_id: _Optional[str] = ...) -> None: ...
+
 class AiEntitlementRequest(_message.Message):
     __slots__ = ("organization_id",)
     ORGANIZATION_ID_FIELD_NUMBER: _ClassVar[int]
@@ -173,7 +197,7 @@ class AiUsagePoint(_message.Message):
     def __init__(self, day: _Optional[str] = ..., generations: _Optional[int] = ..., cost_micros: _Optional[int] = ...) -> None: ...
 
 class AiUsageResponse(_message.Message):
-    __slots__ = ("points", "by_purpose", "by_model", "total_cost_micros", "total_generations", "monthly_budget_micros", "ai_model_tier", "draft_acceptance", "empty_retrieval_rate", "computed_at", "data_through")
+    __slots__ = ("points", "by_purpose", "by_model", "total_cost_micros", "total_generations", "monthly_budget_micros", "ai_model_tier", "draft_acceptance", "empty_retrieval_rate", "computed_at", "data_through", "total_transcriptions", "total_transcription_ms", "billing_cycle_start")
     POINTS_FIELD_NUMBER: _ClassVar[int]
     BY_PURPOSE_FIELD_NUMBER: _ClassVar[int]
     BY_MODEL_FIELD_NUMBER: _ClassVar[int]
@@ -185,6 +209,9 @@ class AiUsageResponse(_message.Message):
     EMPTY_RETRIEVAL_RATE_FIELD_NUMBER: _ClassVar[int]
     COMPUTED_AT_FIELD_NUMBER: _ClassVar[int]
     DATA_THROUGH_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_TRANSCRIPTIONS_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_TRANSCRIPTION_MS_FIELD_NUMBER: _ClassVar[int]
+    BILLING_CYCLE_START_FIELD_NUMBER: _ClassVar[int]
     points: _containers.RepeatedCompositeFieldContainer[AiUsagePoint]
     by_purpose: _containers.RepeatedCompositeFieldContainer[AiUsageSlice]
     by_model: _containers.RepeatedCompositeFieldContainer[AiUsageSlice]
@@ -196,7 +223,10 @@ class AiUsageResponse(_message.Message):
     empty_retrieval_rate: AiRateValue
     computed_at: _timestamp_pb2.Timestamp
     data_through: str
-    def __init__(self, points: _Optional[_Iterable[_Union[AiUsagePoint, _Mapping]]] = ..., by_purpose: _Optional[_Iterable[_Union[AiUsageSlice, _Mapping]]] = ..., by_model: _Optional[_Iterable[_Union[AiUsageSlice, _Mapping]]] = ..., total_cost_micros: _Optional[int] = ..., total_generations: _Optional[int] = ..., monthly_budget_micros: _Optional[int] = ..., ai_model_tier: _Optional[_Union[_common_pb2.AiModelTier, str]] = ..., draft_acceptance: _Optional[_Union[AiRateValue, _Mapping]] = ..., empty_retrieval_rate: _Optional[_Union[AiRateValue, _Mapping]] = ..., computed_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., data_through: _Optional[str] = ...) -> None: ...
+    total_transcriptions: int
+    total_transcription_ms: int
+    billing_cycle_start: _timestamp_pb2.Timestamp
+    def __init__(self, points: _Optional[_Iterable[_Union[AiUsagePoint, _Mapping]]] = ..., by_purpose: _Optional[_Iterable[_Union[AiUsageSlice, _Mapping]]] = ..., by_model: _Optional[_Iterable[_Union[AiUsageSlice, _Mapping]]] = ..., total_cost_micros: _Optional[int] = ..., total_generations: _Optional[int] = ..., monthly_budget_micros: _Optional[int] = ..., ai_model_tier: _Optional[_Union[_common_pb2.AiModelTier, str]] = ..., draft_acceptance: _Optional[_Union[AiRateValue, _Mapping]] = ..., empty_retrieval_rate: _Optional[_Union[AiRateValue, _Mapping]] = ..., computed_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., data_through: _Optional[str] = ..., total_transcriptions: _Optional[int] = ..., total_transcription_ms: _Optional[int] = ..., billing_cycle_start: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class KnowledgeGapsRequest(_message.Message):
     __slots__ = ("to", "limit")
