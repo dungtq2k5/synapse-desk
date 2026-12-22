@@ -26,8 +26,8 @@ groups:
             the ledger, and the drainer sends every entry.
 
       # **Any dead entry.** The ledger refused it outright (an unknown status,
-      # an id another tenant holds), so no retry will record it: an operator
-      # has to look, fix the cause, and send it again.
+      # a malformed id, an id another tenant holds), so no retry will record
+      # it: an operator has to look, fix the cause, and send it again.
       - alert: AiSpendOutboxDead
         expr: ai_spend_outbox_dead_entries > 0
         for: 1m

@@ -917,6 +917,48 @@ describe('The AI ledger and quota gate (e2e)', () => {
       );
       expect(await fx.prisma.aiGeneration.count()).toBe(0);
     });
+
+    it.each([
+      [{ organizationId: 'org-1' }, "'org-1' in field 'organization_id'"],
+      [{ userId: 'u-1' }, "'u-1' in field 'user_id'"],
+      [{ ticketId: 't-1' }, "'t-1' in field 'ticket_id'"],
+      // Every element is checked, not the first alone.
+      [
+        { retrievedChunkIds: [randomUUID(), 'c-1'] },
+        "'c-1' in field 'retrieved_chunk_ids'",
+      ],
+      [
+        { citedChunkIds: [randomUUID(), 'c-1'] },
+        "'c-1' in field 'cited_chunk_ids'",
+      ],
+    ] as [Partial<RecordGenerationRequest>, string][])(
+      '9. **refuses %j as INVALID_ARGUMENT**, writing nothing: a retry can never record it',
+      async (overrides, message) => {
+        const refused = Promise.resolve().then(() => send(overrides));
+
+        await expectRpc(refused, status.INVALID_ARGUMENT);
+        await expect(refused).rejects.toThrow(`${message} is not a UUID`);
+        expect(await fx.prisma.aiGeneration.count()).toBe(0);
+      },
+    );
+
+    it('10. **a generation with no user, no ticket and no chunks is recorded**', async () => {
+      await send({
+        userId: undefined,
+        ticketId: undefined,
+        retrievedChunkIds: [],
+        citedChunkIds: [],
+      });
+
+      await expect(
+        fx.prisma.aiGeneration.findFirstOrThrow(),
+      ).resolves.toMatchObject({
+        userId: null,
+        ticketId: null,
+        retrievedChunkIds: [],
+        citedChunkIds: [],
+      });
+    });
   });
 
   // ------------------------------------------------------- reconciliation
