@@ -1,4 +1,4 @@
-"""One transcription at a time, four waiting, and the rest refused at once."""
+"""One transcription at a time, two waiting, and the rest refused at once."""
 
 from __future__ import annotations
 
@@ -41,14 +41,14 @@ async def started(fake: Blocking) -> None:
     assert await asyncio.to_thread(fake.started.acquire, True, 10)
 
 
-async def test_past_four_waiting_a_call_is_refused_and_the_rest_finish() -> None:
+async def test_past_two_waiting_a_call_is_refused_and_the_rest_finish() -> None:
     fake = Blocking()
     server, channel, stub = await serve(fake)
     request = speech_pb2.TranscribeRequest(audio=b"x")
     try:
         running = asyncio.ensure_future(stub.Transcribe(request))
         await started(fake)
-        waiting = [asyncio.ensure_future(stub.Transcribe(request)) for _ in range(4)]
+        waiting = [asyncio.ensure_future(stub.Transcribe(request)) for _ in range(2)]
         await asyncio.sleep(0.3)
 
         with pytest.raises(grpc.aio.AioRpcError) as raised:
@@ -57,7 +57,7 @@ async def test_past_four_waiting_a_call_is_refused_and_the_rest_finish() -> None
 
         fake.release.set()
         replies = await asyncio.gather(running, *waiting)
-        assert [reply.text for reply in replies] == ["hello"] * 5
+        assert [reply.text for reply in replies] == ["hello"] * 3
         assert fake.most_at_once == 1
     finally:
         fake.release.set()

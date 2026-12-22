@@ -7,10 +7,10 @@
 #
 # **The limits are the measured ones** (2026-12-22, `small`, int8): a 60 s
 # recording peaks at 845 MB RSS, so 1.25 GiB leaves room for the server and
-# the decode; six threads transcribe it in about 7 s, and the CPU limit holds
-# transcription to them so it never starves rag-service's streaming.
+# the decode; six threads transcribe it in 9 to 10 s under this CPU limit,
+# which holds transcription to them so it never starves rag-service's streaming.
 #
-# **One transcription at a time per pod**, four queued (`QUEUE_LIMIT`), so a
+# **One transcription at a time per pod**, two queued (`QUEUE_LIMIT`), so a
 # replica is the unit of throughput.
 apiVersion: apps/v1
 kind: Deployment
