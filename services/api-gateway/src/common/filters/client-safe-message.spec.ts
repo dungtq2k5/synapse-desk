@@ -1,6 +1,7 @@
 import { BadRequestException, Logger } from '@nestjs/common';
 import { status } from '@grpc/grpc-js';
 import { withHttpStatus } from '@synapsedesk/core';
+import { PeerContractError } from '@synapsedesk/grpc-proto';
 import { clientSafeError, clientSafeMessage } from './client-safe-message';
 
 /** A gRPC `ServiceError` as grpc-js raises it: an `Error` with `code` and `details`. */
@@ -148,6 +149,33 @@ describe('clientSafeError', () => {
     expect(
       clientSafeError(bug, { isProduction: false, logger: quiet }).message,
     ).toBe("Cannot read properties of undefined (reading 'id')!");
+  });
+
+  it('**a PeerContractError is a 502 with the generic sentence**: the field and what came are logged, never sent', () => {
+    const logged: string[] = [];
+    const logger = {
+      error: (line: string) => logged.push(line),
+    } as unknown as Logger;
+    const broken = new PeerContractError(
+      'ticket.status',
+      'A service sent 0 for ticket.status, which always has a value',
+    );
+
+    for (const isProduction of [true, false]) {
+      expect(
+        clientSafeError(broken, {
+          isProduction,
+          logger,
+          context: 'GET /api/v1/tickets/1',
+        }),
+      ).toEqual({
+        statusCode: 502,
+        message: 'A service sent an incomplete answer!',
+      });
+    }
+    expect(logged[0]).toBe(
+      'A peer broke its contract on GET /api/v1/tickets/1 (field ticket.status): A service sent 0 for ticket.status, which always has a value',
+    );
   });
 
   it('an unmapped gRPC code is a 500 like any other bug', () => {

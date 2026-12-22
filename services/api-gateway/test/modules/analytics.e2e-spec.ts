@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
   AiModelTier as ProtoAiModelTier,
   ExportKind as ProtoExportKind,
@@ -688,7 +689,10 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
       expect(res.body.data.draftAcceptance.denominator).toBe(10);
     });
 
-    it('21a. a tier this build does not know is a 502 naming the field, never a null', async () => {
+    it('21a. a tier this build does not know is a 502 with the generic sentence, never a null; the field is only in the log', async () => {
+      const logged = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
       // UNRECOGNIZED is a member some newer build knows and this one doesn't.
       // The tier always has a value, so the gateway refuses rather than guess.
       fx.stubs.ledger.getAiUsage.mockReturnValue(
@@ -715,7 +719,47 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
       );
 
       expect(res.status).toBe(502);
-      expect(res.body.error).toContain(' for aiModelTier,');
+      expect(res.body.error).toBe('A service sent an incomplete answer!');
+      expect(JSON.stringify(res.body)).not.toContain('aiModelTier');
+      expect(logged.mock.calls.flat().join('\n')).toContain(
+        '(field aiModelTier)',
+      );
+      logged.mockRestore();
+    });
+
+    it('21b. **a usage answer without its cycle start is a 502 with the generic sentence**; the field is only in the log', async () => {
+      const logged = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
+      fx.stubs.ledger.getAiUsage.mockReturnValue(
+        of({
+          points: [],
+          byPurpose: [],
+          byModel: [],
+          totalCostMicros: 0,
+          totalGenerations: 0,
+          monthlyBudgetMicros: 1_000_000,
+          aiModelTier: ProtoAiModelTier.AI_MODEL_TIER_FAST,
+          draftAcceptance: wireRate(0, 0),
+          emptyRetrievalRate: wireRate(0, 0),
+          totalTranscriptions: 0,
+          totalTranscriptionMs: 0,
+          billingCycleStart: undefined,
+          computedAt: timestamp(),
+        }),
+      );
+
+      const res = await agent().get(
+        `${API}/analytics/ai-usage?from=2024-01-01&to=2024-03-31`,
+      );
+
+      expect(res.status).toBe(502);
+      expect(res.body.error).toBe('A service sent an incomplete answer!');
+      expect(JSON.stringify(res.body)).not.toContain('billingCycleStart');
+      expect(logged.mock.calls.flat().join('\n')).toContain(
+        '(field billingCycleStart)',
+      );
+      logged.mockRestore();
     });
   });
 

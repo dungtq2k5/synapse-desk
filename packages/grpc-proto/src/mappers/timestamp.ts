@@ -3,6 +3,7 @@
  */
 
 import { toIsoDay } from '@synapsedesk/nest-common';
+import { PeerContractError } from './peer-contract-error';
 
 /** The runtime shape of `google.protobuf.Timestamp` under @grpc/proto-loader. */
 export type ProtoTimestamp = { seconds: number; nanos: number };
@@ -34,8 +35,8 @@ export function fromProtoTimestamp(
 /**
  * For proto fields that are non-optional. ts-proto types every message-valued
  * field as `T | undefined` — that is its convention for message fields, not
- * permission to omit them — so a missing value is a contract violation and
- * should say so rather than be papered over with a fallback date.
+ * permission to omit them — so a missing value is a contract violation: a
+ * `PeerContractError` naming the field, never a fallback date.
  */
 export function requireProtoTimestamp(
   timestamp: ProtoTimestamp | undefined,
@@ -43,7 +44,10 @@ export function requireProtoTimestamp(
 ): Date {
   const date = fromProtoTimestamp(timestamp);
   if (!date) {
-    throw new Error(`Received a message without the required ${field}`);
+    throw new PeerContractError(
+      field,
+      `Received a message without the required ${field}`,
+    );
   }
 
   return date;
@@ -55,7 +59,7 @@ export function requireProtoTimestamp(
  * proto3 types every nested message as optional, so a response whose whole
  * payload is one submessage arrives as `T | undefined` and every caller either
  * asserts it away or silently propagates `undefined` into a mapper. This throws
- * with the field's name instead — the same trade `requireProtoTimestamp` makes,
+ * a `PeerContractError` with the field's name instead — the same trade `requireProtoTimestamp` makes,
  * and for the same reason: an absent required field is a peer contract
  * violation, and it should read as one in the log rather than as
  * `Cannot read properties of undefined`.
@@ -70,7 +74,10 @@ export function requireField<T>(
   field: string,
 ): T {
   if (value === undefined || value === null) {
-    throw new Error(`Received a message without the required ${field}`);
+    throw new PeerContractError(
+      field,
+      `Received a message without the required ${field}`,
+    );
   }
 
   return value;

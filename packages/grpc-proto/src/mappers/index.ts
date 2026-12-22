@@ -2,6 +2,7 @@
  * @file Conversions between Prisma rows, domain values and the gRPC wire.
  *
  * - `timestamp` — `google.protobuf.Timestamp` and required-field helpers
+ * - `peer-contract-error` — what those helpers throw when a peer breaks its contract
  * - `upload-method` — how a presigned upload is sent
  * - `enum-bridge` — the factory every domain <-> proto enum pair is built with
  * - `enums` — those pairs
@@ -11,6 +12,7 @@
  */
 
 export * from './timestamp';
+export * from './peer-contract-error';
 export * from './upload-method';
 export * from './enum-bridge';
 export * from './enums';

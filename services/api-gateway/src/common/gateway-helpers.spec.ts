@@ -1,10 +1,7 @@
-import {
-  BadGatewayException,
-  ForbiddenException,
-  Logger,
-} from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { WsException } from '@nestjs/websockets';
 import { OrgAccess, OrgStatus } from '@synapsedesk/contracts';
+import { PeerContractError } from '@synapsedesk/grpc-proto';
 import { requiredEnum } from './grpc/required-enum';
 import { toPaginationMetaDataResponseDto } from './mappers/pagination.mapper';
 import { organizationRefusal } from './organization-status/organization-refusal';
@@ -31,15 +28,13 @@ describe('the pagination meta', () => {
 });
 
 describe('a required enum from a service', () => {
-  it('**maps a known value**, and a missing one is a 502 naming the field and what came, logged', () => {
-    const error = jest
-      .spyOn(Logger.prototype, 'error')
-      .mockImplementation(() => {});
+  it('**maps a known value**, and a missing one is a PeerContractError naming the field and what came', () => {
     const fromProto = (value: number) => (value === 1 ? 'OPEN' : null);
 
     expect(requiredEnum('ticket.status', 1, fromProto)).toBe('OPEN');
     expect(() => requiredEnum('ticket.status', 0, fromProto)).toThrow(
-      new BadGatewayException(
+      new PeerContractError(
+        'ticket.status',
         'A service sent 0 for ticket.status, which always has a value',
       ),
     );
@@ -48,23 +43,6 @@ describe('a required enum from a service', () => {
     ).toThrow(
       'A service sent nothing for ticket.status, which always has a value',
     );
-    expect(error).toHaveBeenCalledWith(
-      'A service sent 0 for ticket.status, which always has a value',
-    );
-  });
-});
-
-describe('a required enum’s log', () => {
-  it('is written under RequiredEnum', () => {
-    const contexts: unknown[] = [];
-    jest.spyOn(Logger.prototype, 'error').mockImplementation(function (this: {
-      context?: string;
-    }) {
-      contexts.push(this.context);
-    });
-
-    expect(() => requiredEnum('ticket.status', 0, () => null)).toThrow();
-    expect(contexts).toEqual(['RequiredEnum']);
   });
 });
 

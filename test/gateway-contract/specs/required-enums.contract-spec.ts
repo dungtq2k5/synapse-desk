@@ -3,9 +3,10 @@
  * enum type the document publishes as never null.
  *
  * Each peer writes these from the contracts enum, so `UNSPECIFIED` (or a number the
- * gateway doesn't know) on the wire is the peer's bug. The gateway answers 502 naming
- * the field rather than mapping it to `null`, which would publish a value the document
- * says can't happen and hide the bug in a list that looks fine.
+ * gateway doesn't know) on the wire is the peer's bug. The gateway answers 502 with a
+ * generic sentence and logs the field, rather than mapping it to `null`, which would
+ * publish a value the document says can't happen and hide the bug in a list that
+ * looks fine.
  *
  * Every row reads as a fresh tenant, so no cached read answers in place of the peer.
  */
@@ -351,16 +352,23 @@ describe('an enum field the peer always fills', () => {
   });
 
   rowFor('Ops').each(CASES.map((c) => [c.name, c.field] as const))(
-    '**%s: the zero value for `%s` is a 502 naming the field, not a null**',
+    '**%s: the zero value for `%s` is a 502 with the generic sentence, not a null; the field is only in the log**',
     async (name) => {
       const testCase = CASES.find((c) => c.name === name)!;
       testCase.program(peers);
+      const logged = gateway.output().length;
 
       const response = await testCase.call(new Session(gateway.baseUrl));
 
       expect(response.status).toBe(502);
-      expect((response.body as { error: string }).error).toContain(
-        ` for ${testCase.field},`,
+      expect((response.body as { error: string }).error).toBe(
+        'A service sent an incomplete answer!',
+      );
+      expect(response.body).not.toHaveProperty('details');
+      // The log line is written as the response goes; give it a moment.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(gateway.output().slice(logged)).toContain(
+        `(field ${testCase.field})`,
       );
     },
   );

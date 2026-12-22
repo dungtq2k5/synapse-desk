@@ -1,4 +1,5 @@
-import { requireField } from './timestamp';
+import { PeerContractError } from './peer-contract-error';
+import { requireField, requireProtoTimestamp } from './timestamp';
 import { uploadMethodOf } from './upload-method';
 
 describe('uploadMethodOf', () => {
@@ -18,6 +19,27 @@ describe('requireField', () => {
     expect(() => requireField(null, 'status')).toThrow(
       'Received a message without the required status',
     );
+  });
+
+  it('**throws a PeerContractError carrying the field**, as requireProtoTimestamp does', () => {
+    for (const thrown of [
+      () => requireField(undefined, 'expiresAt'),
+      () => requireProtoTimestamp(undefined, 'createdAt'),
+    ]) {
+      expect(thrown).toThrow(PeerContractError);
+    }
+    try {
+      requireProtoTimestamp(undefined, 'createdAt');
+    } catch (error) {
+      expect(error).toMatchObject({
+        name: 'PeerContractError',
+        field: 'createdAt',
+        message: 'Received a message without the required createdAt',
+      });
+    }
+    expect(
+      requireProtoTimestamp({ seconds: 0, nanos: 0 }, 'createdAt'),
+    ).toEqual(new Date(0));
   });
 
   it('passes a present value through, falsy ones included', () => {
