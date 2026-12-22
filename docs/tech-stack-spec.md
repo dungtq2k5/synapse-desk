@@ -6,6 +6,7 @@ The system is designed as a **Polyglot Hybrid Microservices Architecture**:
 
 - **TypeScript (Node.js)** drives core business logic, API gateways, authentication, real-time client communication, and helpdesk operations.
 - **Python** powers the RAG (Retrieval-Augmented Generation) microservice: embedding, hybrid retrieval, reranking and every LLM call, against **Gemini** by default or **local models through Ollama**, chosen per role in the environment (§4). **It does not parse documents** — extraction and chunking are TypeScript, in `ingestion-service` (§4a), and `rag-service` is read-only against `postgres_ingestion`.
+- **Python** also runs voice input: `speech-service` turns a recording into text with Whisper on the CPU (§4b).
 - **Synchronous IPC:** gRPC (via Protocol Buffers) for sub-millisecond cross-language function calls.
 - **Asynchronous IPC:** NATS. Domain events go over core NATS (at most once) and are reconciled from state where it exists ([ADR 0041](./decisions/0041-durable-subjects-are-the-ones-with-nothing-to-reconcile-against.md)); JetStream carries only what has no state to reconcile from: audit records and notifications.
 - **Background Processing:** BullMQ (Redis) for heavy job execution (file uploads, parsing queues).
@@ -59,6 +60,14 @@ The end user's product on Android. It shares the web's API client, its session r
 | **Generation models** | Gemini: `gemini-3.5-flash-lite` (FAST, and the cheap preprocessing model), `gemini-4-argon` (QUALITY). Ollama: `qwen2.5:3b-instruct-q4_K_M` (FAST, cheap), `qwen2.5:7b-instruct-q4_K_M` (QUALITY) | — | The plan's AI tier picks the model; tenants never name one. Every call has a deadline (a total one for embeddings, an idle one between streamed frames for generation). A local model's price is the electricity it uses, measured, so a plan's AI allowance keeps metering money on both providers. The Qwen models read text only: an image or PDF attachment is named in the prompt as unread. |
 | **Embedding Model** | Gemini `gemini-embedding-2` or Ollama `nomic-embed-text:v1.5`, both **768-dim** | HuggingFace bge-large-en-v1.5 | **Never tenant-configurable:** one model for the whole deployment. Vectors from different models can't be compared, so each model has its own Qdrant collection behind an alias (§6). Changing model is `npm run ai:reembed`, a rebuild from the chunk text in Postgres, with the services stopped for its catch-up (the procedure is in `ai-reembed.ts`'s docblock). |
 | **Reranking Engine** | **FlashRank** (local cross-encoder, CPU) | Cohere Rerank, BGE-Reranker | Local and CPU-bound on purpose: an API reranker would be spend on the hot path. |
+
+### **4b. Voice input (Python 3.12, in `speech-service`)**
+
+| Layer / Subsystem | Primary Technology | Alternatives Evaluated | Justification |
+| :--- | :--- | :--- | :--- |
+| **Speech to text** | **`faster-whisper`** (CTranslate2), model `small`, int8, on the CPU | Gemini audio input, GCP Speech-to-Text, the browser's Web Speech API, `large-v3-turbo` | Local only, with no provider to switch. `small` matched `large-v3-turbo`'s word error rate on English and Vietnamese at less than half the time and RAM (a 60 s clip in 6.7 s, 845 MB peak), and runs beside Ollama, which sits on the GPU. [ADR 0055](./decisions/0055-voice-input-runs-on-a-local-whisper-service-of-its-own-and-is-recorded-not-charged.md). |
+| **Audio decoding** | **PyAV**'s bundled libav, pinned below 19 | ffmpeg on the image | Reads the browser's webm/opus and the app's m4a/AAC with no ffmpeg installed. `faster-whisper` 1.2.1 can't decode with PyAV 19. |
+| **IPC Server** | **`grpcio` (`grpc.aio`)**, the same as rag-service | — | One call, `Transcribe`, one transcription at a time with four queued. A service of its own, so its CPU and memory are capped apart from rag-service's streamed answers. |
 
 ### **4a. Document & attachment parsing (TypeScript, in `ingestion-service`)**
 

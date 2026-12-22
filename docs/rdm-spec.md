@@ -284,7 +284,7 @@ customer.subscription.created | updated | deleted
                                   device_tokens
 ```
 
-**50 tables**, across four Postgres databases — one per owning service, with no cross-database foreign keys (§1.13). Two are replicated per-service rather than shared, so a service can record its own state without a cross-service write: `job_runs` (Table 38) exists **four times**, once in every service database; `limit_alert_generations` (Table 42) exists **twice**, in `postgres_auth` and `postgres_ingestion`.
+**51 tables**, across four Postgres databases — one per owning service, with no cross-database foreign keys (§1.13). Two are replicated per-service rather than shared, so a service can record its own state without a cross-service write: `job_runs` (Table 38) exists **four times**, once in every service database; `limit_alert_generations` (Table 42) exists **twice**, in `postgres_auth` and `postgres_ingestion`.
 
 Table numbers are **stable identifiers, not reading order** — they are cited from other documents (`api-endpoints-plan` §0.5, §1.1, §1.6, §9, §11) and from code docblocks, so a table keeps its number for life. Tables added after the original 1–25 were assigned are placed in their *domain's* section rather than at the end, which is why the sequence reads **1–9, 47, 10–12, 28, 40–41, 13–16, 26, 31–33, 17–20, 27, 48, 21–22, 29–30, 34–38, 42, 46, 23–25, 39, 44–45, 43**:
 
@@ -315,6 +315,7 @@ Table numbers are **stable identifiers, not reading order** — they are cited f
 | **Table 48** `conflict_verdicts` | Domain C | A conflict check stopped partway keeps what it judged, so a pair of passages is judged, and paid for, once |
 | **Table 49** `ticket_create_claims` | Domain B | A create whose answer was lost was retried while the first was still confirming its files, and the retry made a second ticket without them |
 | **Table 50** `confirmed_attachments` | Domain B | Confirming files at send held the write for seconds per file; a file confirmed at upload needs a record until a write takes it |
+| **Table 51** `ai_transcriptions` | Domain D | Voice input runs on local Whisper and costs nothing external, so it can't be an `ai_generations` row priced in money, yet its use still has to be counted per tenant |
 
 Domain membership, not the number, is what tells you where a table belongs.
 
@@ -1126,6 +1127,28 @@ A client sends one `clientRequestId` per question and keeps it across retries. T
 * **Draft acceptance needs the outcome link, not just the content.** Storing the draft alone tells you how many were generated and nothing about whether the co-pilot helps. When the agent posts their reply the client sends `generatedFromId`; the service compares the sent text against `content` and classifies **ACCEPTED** (verbatim), **EDITED** (used but changed) or **DISCARDED** (never referenced). That is the one metric justifying the feature's cost, and `api-endpoints-plan §4`'s promised *"AI-draft acceptance rate"* is uncomputable without it.
 * **Retention, and the one thing it must not break.** This table holds full generated text and grows on every AI call — `GREETING_CLASSIFY` rows especially will be high-volume and individually worthless. They are still **real spend and must be logged**; the volume is handled by retention, not by leaving another metering hole. Aggregate to daily per-(org, purpose, model) rollups after ~90 days and keep the rollups indefinitely; drop `content` first, since it is the bulk of the bytes and the least useful after the fact. **The rollups do not carry `retrieved_chunk_ids` / `cited_chunk_ids`**, so anything defined against those arrays dies when retention ships. That is why chunk usage is projected into `document_chunks` counters (Table 19) daily, and why the projection job must run **before** the retention job over the same window — the ordering is a correctness constraint, not a scheduling preference.
 * **Relationship to `ai_summaries` (Table 16):** unchanged. That table holds the *current* summary for display, upserted, deliberately without history. This one is the append-only ledger underneath it — a re-generated summary overwrites there and appends here.
+
+#### **Table 51: ai_transcriptions**
+
+*One row per voice recording turned into text. A record of use, not of spend.*
+
+Transcription runs on speech-service's local Whisper model, on the platform's own CPU, so it has no provider cost to price, and it is not an `ai_generations` row: that table's sums are money (§1.14), and a zero-cost row would dilute its rates. Nothing here gates a request; the per-person rate limit at the gateway is the only limit. The AI usage page shows this cycle's count and minutes beside the spend.
+
+| Field Name | Data Type | Constraints / Default | Description & Business Logic |
+| :--- | :--- | :--- | :--- |
+| **id** | UUID | Primary Key | Minted by the gateway before the write, so a retried `RecordTranscription` is the same row: the same tenant's id again writes nothing, and another tenant's is refused. |
+| **organization_id** | UUID | NOT NULL, Indexed | The tenant. Logical reference only (§1.13). |
+| **user_id** | UUID | NOT NULL | The person who dictated. Never NULL: only a person records. |
+| **surface** | VARCHAR(20) | NOT NULL | **Two values**: `ASK \| TICKET_REPLY` (a requester's and an agent's reply box both count as `TICKET_REPLY`). A closed set, refused if unknown. String, not a Prisma enum (§7.3 of development-conventions.md); the values live in `@synapsedesk/contracts`. |
+| **duration_ms** | INT | NOT NULL | The recording's decoded length, 1 to 61,000 (`MAX_TRANSCRIPTION_MS`). Milliseconds, so a cycle's total doesn't drift by a rounding per row. |
+| **language** | VARCHAR(16) | NOT NULL | The language Whisper detected, one of the 99 codes in `TRANSCRIPTION_LANGUAGES` (`@synapsedesk/contracts`). |
+| **created_at** | TIMESTAMPTZ | NOT NULL, NOW() | When the recording was transcribed: the gateway's `occurred_at`, not the write's time. |
+
+* **Indexes:** `(organization_id, created_at DESC)`: the cycle's count and sum.
+* **No transcript, no model, no cost.** The words go to the person's chat box and nowhere else; speech-service never logs them.
+* **Written after the answer, never before it.** The gateway records the row once speech-service has answered, without holding the response. A failed write is logged and counted (`transcription_ledger_failures_total`, alerted by `TranscriptionLedgerFailures`); the person keeps their text, and the cycle's figures undercount by that row.
+* **A retry after a success the client never saw counts twice.** Accepted: the row is a record of use, and nothing is charged.
+* **Not retention-rolled.** The rows are small and the cycle's figures read them directly.
 
 #### **Table 30: billing_events**
 

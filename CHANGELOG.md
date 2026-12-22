@@ -6,6 +6,21 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- Voice input: `POST /api/v1/transcriptions` turns a recording of up to 60 seconds into text, which the client puts into the chat box unsent. A new service, `speech-service`, runs Whisper (`small`) on the CPU, detects the language itself, and never stores the audio or logs the words. Refusals carry `details.code` (`NO_SPEECH`, `AUDIO_UNREADABLE`, `TRANSCRIPTION_BUSY`, `TRANSCRIPTION_FAILED`, `AUDIO_TOO_LARGE`, `AUDIO_TYPE_UNSUPPORTED`).
+- Each transcription is recorded in `ai_transcriptions`, and `GET /api/v1/analytics/ai-usage` adds this cycle's `totalTranscriptions`, `totalTranscriptionMs` and `billingCycleStart`. Transcription is not charged to the AI allowance.
+
+### Changed
+
+- A service answer missing a field it must always send, or carrying an empty or unknown value for an enum it must always fill, is now a 502 with "A service sent an incomplete answer!". It was a 500, or a 502 whose message named the field; the field now goes to the log only.
+
+### Upgrading
+
+- `npm run db:apply` applies ingestion-service's `ai_transcriptions` migration.
+- `npm run setup:py` now also creates `services/speech-service/.venv` and fetches its Whisper models.
+- Every environment needs speech-service running and the gateway's `SPEECH_SERVICE_URL` set.
+
 ## [2.0.0] - 2026-12-21
 
 The Android app, and a hardening pass over uploads, sessions and AI spend. The version is major because existing API callers can notice some of the changes: the items marked **Breaking** under Changed list them.
