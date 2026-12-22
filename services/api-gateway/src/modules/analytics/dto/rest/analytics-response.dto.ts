@@ -161,6 +161,15 @@ export class AiUsageResponseDto {
   /** See `OverviewResponseDto.dataThrough`. */
   dataThrough!: string | null;
   /**
+   * Voice recordings transcribed in the CURRENT billing cycle, whatever range
+   * was asked for: the tile reads "this cycle".
+   */
+  totalTranscriptions!: number;
+  /** Their audio, in milliseconds; the tile shows minutes. */
+  totalTranscriptionMs!: number;
+  /** When the current billing cycle began: the tile's "since Oct 1, 2026". */
+  billingCycleStart!: Date;
+  /**
    * What the allowance gate has charged this billing cycle, in micros — the
    * allowance's spend, read live. `totalCostMicros` is the chosen range's.
    * Null when the counter couldn't be read: unknown, not zero.

@@ -57,3 +57,19 @@ groups:
             LedgerOutboxService: rag-service is down, or unreachable from the
             gateway. While it is unseen, a stuck or refused outbox would not
             alert.
+
+      # **Any failed transcription record.** The gateway writes an
+      # `ai_transcriptions` row after each voice recording, without holding the
+      # person's response; a write that fails is logged and counted, never
+      # retried, so each increase is a recording the usage tile will not show.
+      - alert: TranscriptionLedgerFailures
+        expr: increase(transcription_ledger_failures_total[15m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: '{{ $value }} voice transcriptions were not recorded'
+          description: >-
+            The gateway could not write the ai_transcriptions row for these
+            recordings: ingestion-service's RecordTranscription failed. The
+            people kept their text; the AI usage tile undercounts by this many.
+            The gateway's logs name each one ("Could not record a
+            transcription for <org>").

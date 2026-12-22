@@ -64,7 +64,7 @@ async def test_a_62_second_recording_is_refused(stub: Stub) -> None:
     ("audio", "details"),
     [
         (b"", "The request holds no audio."),
-        (b"this is not audio " * 64, "The audio could not be decoded"),
+        (b"this is not audio " * 64, "The recording could not be read."),
     ],
 )
 async def test_what_does_not_decode_is_refused(
@@ -75,3 +75,13 @@ async def test_what_does_not_decode_is_refused(
 
     assert raised.value.code() == grpc.StatusCode.INVALID_ARGUMENT
     assert str(raised.value.details()).startswith(details)
+
+
+async def test_libav_s_own_error_never_reaches_the_caller(stub: Stub) -> None:
+    with pytest.raises(grpc.aio.AioRpcError) as raised:
+        await stub.Transcribe(
+            speech_pb2.TranscribeRequest(audio=b"this is not audio " * 64)
+        )
+
+    # libav says "Invalid data found when processing input"; that stays in the log.
+    assert raised.value.details() == "The recording could not be read."

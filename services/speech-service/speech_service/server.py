@@ -23,7 +23,7 @@ logger = logging.getLogger("speech_service")
 READINESS_SERVICE = "readiness"
 
 #: Calls that may wait while one transcription runs. Past them a call is
-#: refused at once rather than queued for longer than the gateway's deadline.
+#: refused at once with RESOURCE_EXHAUSTED.
 QUEUE_LIMIT = 4
 
 #: A gRPC message may carry at most this much. The gateway caps an upload at

@@ -240,6 +240,12 @@ export function toAiUsageResponseDto(
     emptyRetrievalRate: toRateResponseDto(response.emptyRetrievalRate),
     computedAt: fromProtoTimestamp(response.computedAt) ?? null,
     dataThrough: response.dataThrough ?? null,
+    totalTranscriptions: response.totalTranscriptions,
+    totalTranscriptionMs: response.totalTranscriptionMs,
+    billingCycleStart: requireProtoTimestamp(
+      response.billingCycleStart,
+      'billingCycleStart',
+    ),
   };
 }
 

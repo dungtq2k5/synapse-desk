@@ -1,5 +1,5 @@
 /**
- * @file Starting seven processes, and — the part that matters — reaping them.
+ * @file Starting eight processes, and — the part that matters — reaping them.
  *
  * **Teardown is the design center.** A harness that spawns a fleet and reaps it
  * unreliably poisons every later run on the machine, and the symptom appears
@@ -278,7 +278,7 @@ function start(spec: ServiceSpec): Running {
     // alone leaves the service holding its port.
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: process.env,
+    env: { ...process.env, ...spec.env },
   });
 
   const output: string[] = [];

@@ -37,7 +37,11 @@ export interface TranscribeRequest {
 
 export interface TranscribeResponse {
   text: string;
-  /** The language Whisper detected, as an ISO 639-1 code ("en", "vi"). */
+  /**
+   * The language Whisper detected, as an ISO 639 code ("en", "vi", "haw"):
+   * one of speech_service.languages.WHISPER_LANGUAGES, which equals
+   * TRANSCRIPTION_LANGUAGES in contracts' transcription.config.ts.
+   */
   language: string;
   languageProbability: number;
   /** The decoded audio's length. */

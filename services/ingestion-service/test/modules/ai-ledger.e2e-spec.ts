@@ -746,10 +746,18 @@ describe('The AI ledger and quota gate (e2e)', () => {
         { durationMs: 61_001 },
         "Field 'duration_ms' is 61001; it must be 1 to 61000",
       ],
-      [{ language: '' }, "in field 'language' is not a language code"],
+      [
+        { language: '' },
+        "in field 'language' is not a language Whisper detects",
+      ],
       [
         { language: 'English' },
-        "'English' in field 'language' is not a language code",
+        "'English' in field 'language' is not a language Whisper detects",
+      ],
+      // Shaped like a code, and no pinned model detects it.
+      [
+        { language: 'yue' },
+        "'yue' in field 'language' is not a language Whisper detects",
       ],
       [{ occurredAt: undefined }, "Field 'occurred_at' is required"],
       [

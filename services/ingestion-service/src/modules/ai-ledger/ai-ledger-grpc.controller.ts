@@ -33,6 +33,7 @@ import {
   UUID_PATTERN,
   isAiGenerationPurpose,
   isAiGenerationStatus,
+  isTranscriptionLanguage,
   isTranscriptionSurface,
   MAX_TRANSCRIPTION_MS,
 } from '@synapsedesk/contracts';
@@ -49,9 +50,6 @@ import { LedgerDailySequence } from '../scheduler/ledger-daily.sequence';
 
 /** How far ahead of the ledger's clock a caller's `occurred_at` may be. */
 const OCCURRED_AT_MAX_AHEAD_MS = 5 * 60 * 1000;
-
-/** Whisper's language codes: ISO 639-1, or 639-2 where it has none ("haw"). */
-const LANGUAGE_CODE = /^[a-z]{2,3}$/;
 
 /** An INVALID_ARGUMENT naming what the caller sent wrong. */
 function invalid(message: string): RpcException {
@@ -200,7 +198,7 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
    * only; the tenant is the request field.
    *
    * Every field is checked, since nothing about the row is optional: the
-   * surface and the language are closed sets, and the duration is what
+   * surface and the language (`TRANSCRIPTION_LANGUAGES`) are closed sets, and the duration is what
    * speech-service accepts (1 ms to 61 s).
    */
   async recordTranscription(
@@ -225,9 +223,9 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
         `Field 'duration_ms' is ${request.durationMs}; it must be 1 to ${MAX_TRANSCRIPTION_MS}`,
       );
     }
-    if (!LANGUAGE_CODE.test(request.language)) {
+    if (!isTranscriptionLanguage(request.language)) {
       throw invalid(
-        `'${request.language}' in field 'language' is not a language code`,
+        `'${request.language}' in field 'language' is not a language Whisper detects`,
       );
     }
     const occurredAt = occurredAtOf(request.occurredAt);

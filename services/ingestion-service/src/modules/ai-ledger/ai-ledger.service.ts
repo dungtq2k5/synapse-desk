@@ -10,6 +10,7 @@ import {
   AT_CAP_POLICY,
   AtCapAction,
   BudgetDecision,
+  type TranscriptionLanguage,
   type TranscriptionSurface,
   estimateCostMicros,
   QUOTA_ALERT_THRESHOLDS,
@@ -72,7 +73,7 @@ export type AiTranscriptionEntry = {
   userId: string;
   surface: TranscriptionSurface;
   durationMs: number;
-  language: string;
+  language: TranscriptionLanguage;
 };
 
 /** A caller-minted id another tenant already recorded: never a match. */

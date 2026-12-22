@@ -38,6 +38,9 @@ export const INGESTION_GRPC_CLIENT = Symbol('INGESTION_GRPC_CLIENT');
 /** The DI token for the connection to `rag-service` — the one Python peer. */
 export const RAG_GRPC_CLIENT = Symbol('RAG_GRPC_CLIENT');
 
+/** The DI token for the connection to `speech-service`, local Whisper. */
+export const SPEECH_GRPC_CLIENT = Symbol('SPEECH_GRPC_CLIENT');
+
 /** The DI token for the connection to `notification-service` — Domain E. */
 export const NOTIFICATION_GRPC_CLIENT = Symbol('NOTIFICATION_GRPC_CLIENT');
 
@@ -253,6 +256,7 @@ export const GRPC_PEERS = [
   'ingestion-service',
   'notification-service',
   'rag-service',
+  'speech-service',
 ] as const;
 
 export type GrpcPeer = (typeof GRPC_PEERS)[number];

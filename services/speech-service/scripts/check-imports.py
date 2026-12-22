@@ -5,9 +5,6 @@
 the image installs; tests and scripts may also draw on `requirements-dev.txt`.
 It walks the AST, so imports inside functions count too.
 
-Copied from rag-service's check, not shared: each Python service is its own
-toolchain.
-
 Run: `npm run lint:py` (chained), or `.venv/bin/python scripts/check-imports.py`.
 """
 
@@ -47,7 +44,7 @@ SCOPES: list[tuple[str, tuple[str, ...]]] = [
 
 
 def normalize(name: str) -> str:
-    """PEP 503 normalization — `FlashRank` and `flashrank` are one package."""
+    """PEP 503 normalization: `Faster_Whisper` and `faster-whisper` are one package."""
     return name.lower().replace("_", "-").replace(".", "-")
 
 
@@ -76,14 +73,10 @@ def declared_in(*filenames: str) -> set[str]:
 
 
 def build_owner_index() -> dict[str, str]:
-    """Every installed FILE mapped to the distribution that owns it.
+    """Every installed file mapped to the distribution that owns it.
 
-    **Paths rather than `packages_distributions()`**, which maps only top-level
-    names — and `google` maps to three distributions at once (`google-genai`,
-    `google-auth`, `protobuf`). That ambiguity is precisely what let
-    `google-genai` hide: a top-level check sees `google` as covered because
-    `protobuf` is installed. Resolving the full dotted path to a file, and the
-    file to its owner, tells the three apart.
+    By file, not by top-level name: one top-level package (`google`) can belong
+    to several distributions, and only the file tells them apart.
     """
     owner: dict[str, str] = {}
 
@@ -103,12 +96,8 @@ def build_owner_index() -> dict[str, str]:
 
 
 def imported_modules(tree: ast.AST) -> set[str]:
-    """Every module this file imports, however deeply nested.
-
-    `ast.walk` rather than reading `tree.body`: both undeclared packages were
-    imported INSIDE a method, which a top-level scan would have missed entirely
-    — and the lazy style is deliberate elsewhere too, because the reranker's
-    model is tens of megabytes.
+    """Every module this file imports, however deeply nested: an import inside
+    a function counts.
 
     Relative imports are skipped: `from .x import y` names no distribution.
     """

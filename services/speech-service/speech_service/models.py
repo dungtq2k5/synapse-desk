@@ -3,8 +3,8 @@
 Each model is fetched once, ahead of time, from an exact Hugging Face revision,
 and every file must match its SHA-256. They land in `.models/<name>` beside the
 `speech_service` package (`services/speech-service/.models` in the repo,
-`/app/.models` in the image). The service refuses to start without its model
-rather than download on the hot path.
+`/app/.models` in the image). The service refuses to start without its model,
+and never downloads one at run time.
 
 Standard library only: the image's build runs this file as a script before any
 dependency is installed.

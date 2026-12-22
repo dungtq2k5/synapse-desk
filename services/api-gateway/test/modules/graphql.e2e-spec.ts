@@ -1774,7 +1774,7 @@ describe('The GraphQL surface (e2e)', () => {
           emptyRetrievalRate: { rate: 0, numerator: 0, denominator: 0 },
           totalTranscriptions: 0,
           totalTranscriptionMs: 0,
-          billingCycleStart: undefined,
+          billingCycleStart: timestamp(new Date('2026-08-01T00:00:00.000Z')),
           dataThrough: '2026-08-09',
         }),
       );

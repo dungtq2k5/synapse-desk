@@ -164,6 +164,7 @@ export const SERVICE_WORDS: Record<GrpcPeer, string> = {
   'notification-service': 'Notifications',
   'rag-service': 'Answers',
   'storage-service': 'Files',
+  'speech-service': 'Voice input',
 };
 
 export function serviceWords(service: GrpcPeer): string {

@@ -28,6 +28,7 @@ export * from './generated/synapsedesk/ingestion/document';
 export * from './generated/synapsedesk/ingestion/ledger';
 export * from './generated/synapsedesk/ingestion/platform';
 export * from './generated/synapsedesk/rag/rag';
+export * from './generated/synapsedesk/speech/speech';
 export * from './generated/synapsedesk/notification/notification';
 
 export * from './constants';
@@ -85,5 +86,8 @@ export const INGESTION_PACKAGE_NAME = 'synapsedesk.ingestion';
  * runtime, from a server that is running and healthy.
  */
 export const RAG_PACKAGE_NAME = 'synapsedesk.rag';
+
+/** speech-service's package: a Python peer too, so the same caution applies. */
+export const SPEECH_PACKAGE_NAME = 'synapsedesk.speech';
 
 export const NOTIFICATION_PACKAGE_NAME = 'synapsedesk.notification';

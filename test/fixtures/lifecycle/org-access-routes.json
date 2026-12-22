@@ -254,6 +254,7 @@
   ["GET", "/api/v1/tickets/by-number/{ticketNumber}", "READ", true, false],
   ["POST", "/api/v1/tickets/export", "WRITE", true, false],
   ["GET", "/api/v1/tickets/export/{id}", "READ", true, false],
+  ["POST", "/api/v1/transcriptions", "WRITE", true, false],
   ["GET", "/api/v1/users", "READ", true, false],
   ["POST", "/api/v1/users", "WRITE", true, false],
   ["DELETE", "/api/v1/users/{id}", "WRITE", true, false],

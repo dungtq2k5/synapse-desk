@@ -35,6 +35,7 @@ import {
   INGESTION_PROTO_PATHS,
   NOTIFICATION_PROTO_PATHS,
   RAG_PROTO_PATHS,
+  SPEECH_PROTO_PATHS,
   TICKET_PROTO_PATHS,
 } from '@synapsedesk/grpc-proto';
 import { once, track } from './started';
@@ -286,6 +287,7 @@ export type Peers = {
   ticket: FakePeer;
   ingestion: FakePeer;
   rag: FakePeer;
+  speech: FakePeer;
   notification: FakePeer;
   /** The `*_SERVICE_URL` environment the gateway is started with. */
   env: Record<string, string>;
@@ -300,6 +302,7 @@ export async function startPeers(): Promise<Peers> {
     ticket: new FakePeer('ticket', TICKET_PROTO_PATHS),
     ingestion: new FakePeer('ingestion', INGESTION_PROTO_PATHS),
     rag: new FakePeer('rag', RAG_PROTO_PATHS),
+    speech: new FakePeer('speech', SPEECH_PROTO_PATHS),
     notification: new FakePeer('notification', NOTIFICATION_PROTO_PATHS),
   };
 
@@ -312,6 +315,7 @@ export async function startPeers(): Promise<Peers> {
       TICKET_SERVICE_URL: peers.ticket.address,
       INGESTION_SERVICE_URL: peers.ingestion.address,
       RAG_SERVICE_URL: peers.rag.address,
+      SPEECH_SERVICE_URL: peers.speech.address,
       NOTIFICATION_SERVICE_URL: peers.notification.address,
     },
     stop: async () => {

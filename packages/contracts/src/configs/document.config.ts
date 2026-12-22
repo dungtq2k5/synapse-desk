@@ -331,30 +331,6 @@ export function isAiGenerationStatus(
   return AI_GENERATION_STATUSES.some((status) => String(status) === value);
 }
 
-/**
- * Where a voice recording was dictated: the Ask box, or a ticket's reply box
- * (a requester's or an agent's). One `ai_transcriptions` row each.
- */
-export enum TranscriptionSurface {
-  ASK = 'ASK',
-  TICKET_REPLY = 'TICKET_REPLY',
-}
-
-export const TRANSCRIPTION_SURFACES = Object.values(TranscriptionSurface);
-
-/**
- * The longest recording a transcription row may hold: speech-service refuses
- * audio past 61 s (`MAX_SECONDS` in `speech_service/audio.py`).
- */
-export const MAX_TRANSCRIPTION_MS = 61_000;
-
-/** Whether a surface sent by another service is one this build knows. */
-export function isTranscriptionSurface(
-  value: string,
-): value is TranscriptionSurface {
-  return TRANSCRIPTION_SURFACES.some((surface) => String(surface) === value);
-}
-
 /** Drafts only, written after the fact when the agent acts (or a sweep gives up). */
 export enum AiGenerationOutcome {
   ACCEPTED = 'ACCEPTED',

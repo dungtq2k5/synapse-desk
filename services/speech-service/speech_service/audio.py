@@ -9,9 +9,12 @@ past the limit, so a long recording costs at most the limit's worth of memory.
 from __future__ import annotations
 
 import io
+import logging
 
 import av
 import numpy as np
+
+logger = logging.getLogger("speech_service")
 
 #: The rate Whisper's feature extractor expects.
 SAMPLE_RATE = 16000
@@ -59,7 +62,9 @@ def decode(data: bytes, max_seconds: float = MAX_SECONDS) -> np.ndarray:
                 out.to_ndarray().reshape(-1) for out in resampler.resample(None)
             )
     except av.error.FFmpegError as error:
-        raise AudioRejected(f"The audio could not be decoded: {error}") from error
+        # libav's own words are internal detail: logged here, never answered.
+        logger.info("Undecodable audio (%d bytes): %s", len(data), error)
+        raise AudioRejected("The recording could not be read.") from error
 
     samples = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.int16)
     if samples.size == 0:

@@ -346,6 +346,9 @@ describe('analytics', () => {
         draftAcceptance: { numerator: 0, denominator: 0 },
         emptyRetrievalRate: { numerator: 0, denominator: 0 },
         dataThrough: '2024-01-31',
+        totalTranscriptions: 3,
+        totalTranscriptionMs: 125_000,
+        billingCycleStart: { seconds: 1_704_067_200, nanos: 0 },
       });
       const usage = (aiTokens: object) => ({
         seats: { available: true, used: 1, limit: 5 },
@@ -372,6 +375,9 @@ describe('analytics', () => {
       expect(first.status).toBe(200);
       expect(first.body).toMatchObject({
         data: {
+          totalTranscriptions: 3,
+          totalTranscriptionMs: 125_000,
+          billingCycleStart: '2024-01-01T00:00:00.000Z',
           totalCostMicros: 4_500,
           cycleSpentMicros: 250_000,
           planName: 'Pro',

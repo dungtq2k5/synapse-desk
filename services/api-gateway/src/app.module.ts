@@ -1,6 +1,11 @@
 import { OriginMiddleware } from './common/middleware/origin.middleware';
 import { JsonBodyMiddleware } from './common/middleware/json-body.middleware';
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import {
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  RequestMethod,
+} from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import {
   ENV_VALIDATION_OPTIONS,
@@ -45,6 +50,9 @@ import { BillingModule } from './modules/billing/billing.module';
 import { TicketGrpcModule } from './common/grpc/ticket-grpc.module';
 import { IngestionGrpcModule } from './common/grpc/ingestion-grpc.module';
 import { RagGrpcModule } from './common/grpc/rag-grpc.module';
+import { SpeechGrpcModule } from './common/grpc/speech-grpc.module';
+import { TranscriptionsModule } from './modules/transcriptions/transcriptions.module';
+import { API_VERSION } from './modules/health/ops-routes';
 import { NotificationGrpcModule } from './common/grpc/notification-grpc.module';
 import { MetricsModule } from './modules/metrics/metrics.module';
 
@@ -81,6 +89,7 @@ import { MetricsModule } from './modules/metrics/metrics.module';
     TicketGrpcModule,
     IngestionGrpcModule,
     RagGrpcModule,
+    SpeechGrpcModule,
     NotificationGrpcModule,
     AuthModule,
 
@@ -116,6 +125,7 @@ import { MetricsModule } from './modules/metrics/metrics.module';
     WebhookEndpointsModule,
     AnalyticsModule,
     KnowledgeModule,
+    TranscriptionsModule,
     BillingModule,
     RealtimeModule,
     HealthModule,
@@ -146,6 +156,16 @@ export class AppModule implements NestModule {
    * module, so both get this.
    */
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(OriginMiddleware, JsonBodyMiddleware).forRoutes('*');
+    consumer.apply(OriginMiddleware).forRoutes('*');
+    // Every body is JSON but the one upload: `POST /transcriptions` takes a
+    // multipart recording, and checks its own content type.
+    consumer
+      .apply(JsonBodyMiddleware)
+      .exclude({
+        path: 'transcriptions',
+        method: RequestMethod.POST,
+        version: API_VERSION,
+      })
+      .forRoutes('*');
   }
 }

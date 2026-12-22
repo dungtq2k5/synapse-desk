@@ -388,7 +388,7 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
           emptyRetrievalRate: wireRate(1, 20),
           totalTranscriptions: 0,
           totalTranscriptionMs: 0,
-          billingCycleStart: undefined,
+          billingCycleStart: timestamp(new Date('2026-08-01T00:00:00.000Z')),
           computedAt: undefined,
         }),
       );
@@ -594,7 +594,7 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
           emptyRetrievalRate: wireRate(0, 0),
           totalTranscriptions: 0,
           totalTranscriptionMs: 0,
-          billingCycleStart: undefined,
+          billingCycleStart: timestamp(new Date('2026-08-01T00:00:00.000Z')),
           computedAt: timestamp(),
         }),
       );
@@ -665,9 +665,9 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
           aiModelTier: ProtoAiModelTier.AI_MODEL_TIER_QUALITY,
           draftAcceptance: wireRate(6, 10),
           emptyRetrievalRate: wireRate(1, 20),
-          totalTranscriptions: 0,
-          totalTranscriptionMs: 0,
-          billingCycleStart: undefined,
+          totalTranscriptions: 14,
+          totalTranscriptionMs: 512_340,
+          billingCycleStart: timestamp(new Date('2026-08-01T00:00:00.000Z')),
           computedAt: timestamp(),
         }),
       );
@@ -678,6 +678,12 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
 
       expect(res.body.data.byPurpose[0].purpose).toBe('EMBEDDING');
       expect(res.body.data.monthlyBudgetMicros).toBe(1_000_000);
+      // The cycle's voice recordings, whatever range was asked for.
+      expect(res.body.data).toMatchObject({
+        totalTranscriptions: 14,
+        totalTranscriptionMs: 512_340,
+        billingCycleStart: '2026-08-01T00:00:00.000Z',
+      });
       expect(res.body.data.aiModelTier).toBe('QUALITY');
       expect(res.body.data.draftAcceptance.denominator).toBe(10);
     });
@@ -698,7 +704,7 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
           emptyRetrievalRate: wireRate(0, 0),
           totalTranscriptions: 0,
           totalTranscriptionMs: 0,
-          billingCycleStart: undefined,
+          billingCycleStart: timestamp(new Date('2026-08-01T00:00:00.000Z')),
           computedAt: timestamp(),
         }),
       );

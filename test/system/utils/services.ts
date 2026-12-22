@@ -44,10 +44,16 @@ export type ServiceSpec = {
    * spelling of the launch line.
    */
   command?: [string, string[]];
+  /**
+   * Variables set for this service alone, over the harness's own
+   * environment. `start:prod` runs with `--no-override`, so these win over
+   * the service's `.env`.
+   */
+  env?: Readonly<Record<string, string>>;
 };
 
 /**
- * The seven processes, in start order.
+ * The eight processes, in start order.
  *
  * **Order is a convenience, not a dependency graph.** Every service retries its
  * own connections, so the stack converges whatever order it starts in — but
@@ -96,6 +102,16 @@ export const SERVICES: readonly ServiceSpec[] = [
     // the spawn fail instantly rather than time out — so the message is worth
     // more than the poll.
     hint: 'rag-service needs its virtualenv — run `npm run setup:py`',
+  },
+  {
+    pkg: '@synapsedesk/speech-service',
+    dir: 'services/speech-service',
+    port: 50256,
+    probe: { kind: 'grpc' },
+    // Whisper `tiny`: the model CI caches, and seconds rather than a minute
+    // on a cold start. What the stack proves is the wiring, not accuracy.
+    env: { SPEECH_MODEL: 'tiny', SPEECH_CPU_THREADS: '4' },
+    hint: 'speech-service needs its virtualenv and models — run `npm run setup:py`',
   },
   {
     pkg: '@synapsedesk/api-gateway',

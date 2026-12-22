@@ -150,8 +150,10 @@ message RecordGenerationResponse {
 //
 // System callers only, like RecordGeneration; the tenant is a field.
 // Errors: INVALID_ARGUMENT for an unknown surface, a duration outside
-// 1 ms to 61 s, an empty language, a `transcription_id` or `user_id` that is
-// not a UUID, or an `occurred_at` missing or more than 5 minutes ahead;
+// 1 ms to 61 s, a language outside `TRANSCRIPTION_LANGUAGES` (contracts'
+// transcription.config.ts), an `organization_id`, `transcription_id` or
+// `user_id` that is not a UUID, or an
+// `occurred_at` missing or more than 5 minutes ahead;
 // ALREADY_EXISTS for an id another tenant recorded. The same tenant's id again
 // is a retry, and writes nothing.
 //

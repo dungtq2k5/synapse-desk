@@ -2,10 +2,8 @@
 
 # `speech-service` — local Whisper on the CPU.
 #
-# Its own file rather than a generalized rag-service.Dockerfile: the stages
-# that differ are the model stages (rag fetches a reranker and a token
-# encoding, this one a Whisper model), and parameterizing them would put an
-# `if` in a Dockerfile.
+# Its stages: a build-args gate, the locked dependencies, the pinned Whisper
+# model, and the runtime.
 #
 #     docker build -f docker/speech-service.Dockerfile \
 #       --build-arg GIT_SHA="$(git rev-parse HEAD)" \

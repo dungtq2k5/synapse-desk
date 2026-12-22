@@ -34,8 +34,8 @@ class Transcriber:
         """The recording's text, or `AudioRejected` / `NoSpeech`.
 
         The voice-activity filter is on: without it Whisper fills silence with
-        text it invents ("Thank you."), and with it silence yields no segment,
-        which is `NoSpeech` rather than an empty transcript.
+        text it invents ("Thank you."). With it, silence yields no segment and
+        raises `NoSpeech`; an empty transcript is never returned.
 
         @example transcribe(webm).text == "Where is my invoice?"
         """

@@ -26,7 +26,9 @@ message TranscribeRequest {
 
 message TranscribeResponse {
   string text = 1;
-  // The language Whisper detected, as an ISO 639-1 code ("en", "vi").
+  // The language Whisper detected, as an ISO 639 code ("en", "vi", "haw"):
+  // one of speech_service.languages.WHISPER_LANGUAGES, which equals
+  // TRANSCRIPTION_LANGUAGES in contracts' transcription.config.ts.
   string language = 2;
   float language_probability = 3;
   // The decoded audio's length.

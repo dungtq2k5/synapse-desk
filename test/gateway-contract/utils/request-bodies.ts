@@ -326,6 +326,7 @@ export function bodySender(gateway: () => Gateway, peers: () => Peers) {
       fakes.ticket,
       fakes.ingestion,
       fakes.rag,
+      fakes.speech,
       fakes.notification,
     ]
       .flatMap((peer) => peer.calls())

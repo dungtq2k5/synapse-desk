@@ -20,6 +20,7 @@ export * from './contracts/ticket.contract';
 export * from './contracts/storage.contract';
 export * from './contracts/webhook.contract';
 export * from './configs/document.config';
+export * from './configs/transcription.config';
 export * from './configs/export.config';
 export * from './contracts/document.contract';
 export * from './configs/ai-models.config';
