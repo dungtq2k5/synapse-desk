@@ -4,6 +4,10 @@ import {
   type ApiResponseTranscriptionResponseDto,
   type TranscriptionResponseDto,
 } from '@synapsedesk/api-client';
+import {
+  DICTATION_LIMIT_MS,
+  TRANSCRIBE_TIMEOUT_MS,
+} from '@synapsedesk/client-logic';
 import type { TranscriptionSurface } from '@synapsedesk/contracts';
 import {
   AudioQuality,
@@ -15,15 +19,9 @@ import {
   type PermissionResponse,
   type RecordingOptions,
 } from 'expo-audio';
-import { File } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-
-/** The longest recording: at a minute it stops by itself and is handed over. */
-const LIMIT_MS = 60_000;
-
-/** How long a transcription may take before the app gives up on it. */
-const TIMEOUT_MS = 50_000;
 
 /** How a dictation is recorded: AAC in MPEG-4, mono, about 240 KB a minute. */
 export const RECORDING_OPTIONS: RecordingOptions = {
@@ -69,86 +67,149 @@ export function discard(recording: Pick<Recording, 'uri'>): void {
 }
 
 /**
+ * Deletes the recordings an earlier run left behind (the app was killed while
+ * recording or transcribing). Called once, when the app starts.
+ */
+export function discardLeftovers(): void {
+  try {
+    // Where expo-audio records, and how it names what it records.
+    const folder = new Directory(Paths.cache, 'Audio');
+    if (!folder.exists) return;
+    for (const entry of folder.list()) {
+      if (/^recording-.+\.m4a$/.test(entry.name)) entry.delete();
+    }
+  } catch (error) {
+    console.warn('Deleting leftover recordings failed', error);
+  }
+}
+
+/** What the microphone is doing; `stopping` until the file is complete. */
+export type RecorderState = 'idle' | 'recording' | 'stopping';
+
+/**
  * The microphone: asks for it, records, and hands each finished recording to
  * `onRecorded`, whether Stop was tapped, the minute ran out, or the app left
- * the front (a phone call does that too). Cancel discards the recording.
+ * the front (a phone call does that too); null when the recording couldn't be
+ * finished, so there is none. Cancel discards the recording.
  * The microphone is let go on every path: stop, cancel, a failed start, and
  * the screen going away. Whether the app may record is read again each time
  * it returns to the front, as Android settings may have changed it.
  *
  * @example
- * const mic = useRecorder((recording) => void send(recording));
+ * const mic = useRecorder((recording) => recording && void send(recording));
  * if ((await mic.start()) !== 'granted') showMicOff();
  */
-export function useRecorder(onRecorded: (recording: Recording) => void) {
+export function useRecorder(onRecorded: (recording: Recording | null) => void) {
   const recorder = useAudioRecorder(RECORDING_OPTIONS);
   const [permission, setPermission] = useState<MicPermission>('undetermined');
-  const [recording, setRecording] = useState(false);
-  const started = useRef<{ at: number; uri: string | null } | null>(null);
+  const [state, setState] = useState<RecorderState>('idle');
+  const started = useRef<{ at: number; uri: string } | null>(null);
   const limit = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The start under way, which a second tap joins.
   const starting = useRef<Promise<MicPermission> | null>(null);
-  // Counts the stops: one that lands while a start prepares calls it off.
-  const stops = useRef(0);
-  const gone = useRef(false);
+  // Android's prompt is open, which itself takes the app off the front.
+  const asking = useRef(false);
+  // What the next recording waits for: a stop, or a start called off.
+  const ending = useRef<Promise<unknown>>(Promise.resolve());
+  // Bumped by every way out: a start or a stop still under way then drops
+  // what it was waiting for.
+  const turn = useRef(0);
   const handOver = useRef(onRecorded);
   useEffect(() => {
     handOver.current = onRecorded;
   }, [onRecorded]);
 
-  /** Stops the recorder, if it runs; the file it wrote, or null. */
-  const halt = useCallback(async () => {
-    stops.current += 1;
-    if (limit.current) clearTimeout(limit.current);
-    limit.current = null;
-    const run = started.current;
-    if (!run) return null;
-    started.current = null;
-    setRecording(false);
-    await recorder.stop();
-    const uri = recorder.uri ?? run.uri;
-    return uri ? { uri, durationMs: Date.now() - run.at } : null;
-  }, [recorder]);
+  /** Lets the microphone go; the recording, or null when it's no use. */
+  const finish = useCallback(
+    (run: { at: number; uri: string }): Promise<Recording | null> => {
+      if (limit.current) clearTimeout(limit.current);
+      limit.current = null;
+      started.current = null;
+      const recording = { uri: run.uri, durationMs: Date.now() - run.at };
+      const end = async () => {
+        try {
+          // Typed void, but it answers the file: without a `url` when
+          // Android couldn't finish it, which doesn't throw.
+          const answer: unknown = await recorder.stop();
+          if (!answer || typeof answer !== 'object' || 'url' in answer) {
+            return recording;
+          }
+          console.warn('The recording could not be finished');
+        } catch (error) {
+          console.warn('Stopping the recorder failed', error);
+        }
+        discard(recording);
+        return null;
+      };
+      const ended = end();
+      ending.current = ended;
+      return ended;
+    },
+    [recorder],
+  );
 
   const stop = useCallback(async () => {
-    const done = await halt();
-    if (!done) return;
-    if (gone.current) discard(done);
-    else handOver.current(done);
-  }, [halt]);
+    const run = started.current;
+    if (!run) {
+      // Not recording yet: the start under way is called off.
+      if (starting.current && !asking.current) turn.current += 1;
+      return;
+    }
+    const mine = turn.current;
+    setState('stopping');
+    const recording = await finish(run);
+    if (turn.current !== mine) {
+      if (recording) discard(recording);
+      return;
+    }
+    setState('idle');
+    handOver.current(recording);
+  }, [finish]);
 
   const cancel = useCallback(async () => {
-    const done = await halt();
-    if (done) discard(done);
-  }, [halt]);
+    turn.current += 1;
+    setState('idle');
+    if (starting.current) {
+      ending.current = starting.current.catch(() => undefined);
+      starting.current = null;
+    }
+    const run = started.current;
+    const recording = run && (await finish(run));
+    if (recording) discard(recording);
+  }, [finish]);
 
   const begin = useCallback(async () => {
-    const answer = await requestRecordingPermissionsAsync();
+    const mine = turn.current;
+    const before = ending.current;
+    asking.current = true;
+    const answer = await requestRecordingPermissionsAsync().finally(() => {
+      asking.current = false;
+    });
     const allowed = micPermission(answer);
-    if (gone.current) return allowed;
     setPermission(allowed);
-    if (allowed !== 'granted') return allowed;
-    // Read after the answer: Android's prompt itself takes the app off the front.
-    const before = stops.current;
+    if (allowed !== 'granted' || turn.current !== mine) return allowed;
     try {
+      await before;
       await recorder.prepareToRecordAsync();
-      if (stops.current === before) recorder.record();
+      if (turn.current === mine) recorder.record();
     } catch (error) {
       await recorder.stop().catch(() => undefined);
-      if (gone.current) return allowed;
+      if (turn.current !== mine) return allowed;
       throw error;
     }
     const { uri } = recorder;
-    if (stops.current !== before) {
-      await recorder.stop();
-      if (uri) discard({ uri });
+    if (!uri) throw new Error('The recorder has no file');
+    const run = { at: Date.now(), uri };
+    if (turn.current !== mine) {
+      const recording = await finish(run);
+      if (recording) discard(recording);
       return allowed;
     }
-    started.current = { at: Date.now(), uri };
-    setRecording(true);
-    limit.current = setTimeout(() => void stop(), LIMIT_MS);
+    started.current = run;
+    setState('recording');
+    limit.current = setTimeout(() => void stop(), DICTATION_LIMIT_MS);
     return allowed;
-  }, [recorder, stop]);
+  }, [recorder, stop, finish]);
 
   /**
    * Asks for the microphone and, once allowed, records. Answers whether it's
@@ -156,43 +217,41 @@ export function useRecorder(onRecorded: (recording: Recording) => void) {
    */
   const start = useCallback((): Promise<MicPermission> => {
     if (started.current) return Promise.resolve('granted');
-    starting.current ??= begin().finally(() => {
-      starting.current = null;
+    if (starting.current) return starting.current;
+    const mine = begin().finally(() => {
+      if (starting.current === mine) starting.current = null;
     });
-    return starting.current;
+    starting.current = mine;
+    return mine;
   }, [begin]);
 
   useEffect(() => {
-    void getRecordingPermissionsAsync().then((answer) =>
-      setPermission(micPermission(answer)),
-    );
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        void getRecordingPermissionsAsync().then((answer) =>
-          setPermission(micPermission(answer)),
-        );
-      } else {
-        void stop();
-      }
+    const read = () =>
+      void getRecordingPermissionsAsync().then((answer) =>
+        setPermission(micPermission(answer)),
+      );
+    read();
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') read();
+      else void stop();
     });
     return () => subscription.remove();
   }, [stop]);
 
   // Leaving the screen discards the recording; the recorder itself is
   // released (and the microphone with it) by `useAudioRecorder`.
-  useEffect(() => {
-    gone.current = false;
-    return () => {
-      gone.current = true;
-      stops.current += 1;
+  useEffect(
+    () => () => {
+      turn.current += 1;
       if (limit.current) clearTimeout(limit.current);
-      const uri = started.current?.uri;
+      const run = started.current;
       started.current = null;
-      if (uri) discard({ uri });
-    };
-  }, []);
+      if (run) discard(run);
+    },
+    [],
+  );
 
-  return { permission, recording, start, stop, cancel };
+  return { permission, state, start, stop, cancel };
 }
 
 /**
@@ -220,7 +279,7 @@ export async function transcribe(
   form.append('audio', part as unknown as Blob);
   form.append('surface', surface);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), TRANSCRIBE_TIMEOUT_MS);
   const cancel = () => controller.abort();
   if (signal?.aborted) cancel();
   signal?.addEventListener('abort', cancel);

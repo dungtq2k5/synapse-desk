@@ -11,6 +11,7 @@ import {
 } from 'expo-audio';
 import { AppState, type AppStateStatus } from 'react-native';
 import {
+  discardLeftovers,
   micPermission,
   RECORDING_OPTIONS,
   transcribe,
@@ -38,7 +39,25 @@ jest.mock('expo-audio', () => ({
 
 /** The files deleted, by uri. */
 const mockDeleted: string[] = [];
+/** What's in the recorder's folder, or null when there is none. */
+let mockFolder: string[] | null = null;
 jest.mock('expo-file-system', () => ({
+  Paths: { cache: 'cache' },
+  Directory: class {
+    readonly path: string;
+    constructor(...parts: string[]) {
+      this.path = parts.join('/');
+    }
+    get exists() {
+      return this.path === 'cache/Audio' && mockFolder !== null;
+    }
+    list() {
+      return (mockFolder ?? []).map((name) => ({
+        name,
+        delete: () => mockDeleted.push(name),
+      }));
+    }
+  },
   File: class {
     readonly path: string;
     constructor(path: string) {
@@ -70,6 +89,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockRecorder.uri = null;
   mockDeleted.length = 0;
+  mockFolder = null;
   jest
     .mocked(getRecordingPermissionsAsync)
     .mockResolvedValue({ ...refused, status: 'undetermined' } as never);
@@ -138,14 +158,14 @@ describe('useRecorder', () => {
     });
     expect(result.current).toMatchObject({
       permission: 'granted',
-      recording: true,
+      state: 'recording',
     });
     expect(mockRecorder.record).toHaveBeenCalled();
 
     jest.advanceTimersByTime(12_000);
     await act(() => result.current.stop());
     expect(mockRecorder.stop).toHaveBeenCalledTimes(1);
-    expect(result.current.recording).toBe(false);
+    expect(result.current.state).toBe('idle');
     expect(onRecorded).toHaveBeenCalledWith({
       uri: 'file:///cache/recording-1.m4a',
       durationMs: 12_000,
@@ -164,7 +184,7 @@ describe('useRecorder', () => {
     });
     expect(result.current).toMatchObject({
       permission: state,
-      recording: false,
+      state: 'idle',
     });
     expect(mockRecorder.prepareToRecordAsync).not.toHaveBeenCalled();
   });
@@ -176,7 +196,7 @@ describe('useRecorder', () => {
     expect(mockRecorder.stop).toHaveBeenCalledTimes(1);
     expect(mockDeleted).toEqual(['file:///cache/recording-1.m4a']);
     expect(onRecorded).not.toHaveBeenCalled();
-    expect(result.current.recording).toBe(false);
+    expect(result.current.state).toBe('idle');
   });
 
   it('stops by itself at a minute and hands the recording over', async () => {
@@ -199,7 +219,7 @@ describe('useRecorder', () => {
     await act(() => result.current.start());
     await act(() => jest.advanceTimersByTimeAsync(59_999));
     expect(onRecorded).toHaveBeenCalledTimes(1);
-    expect(result.current.recording).toBe(true);
+    expect(result.current.state).toBe('recording');
   });
 
   it('stops when the app leaves the front (a phone call too) and hands over what there is', async () => {
@@ -243,7 +263,7 @@ describe('useRecorder', () => {
       await expect(result.current.start()).rejects.toThrow('Microphone in use');
     });
     expect(mockRecorder.stop).toHaveBeenCalledTimes(1);
-    expect(result.current.recording).toBe(false);
+    expect(result.current.state).toBe('idle');
   });
 
   it('a second tap while it starts joins the first, and records once', async () => {
@@ -254,7 +274,7 @@ describe('useRecorder', () => {
     expect(mockRecorder.prepareToRecordAsync).toHaveBeenCalledTimes(1);
     expect(mockRecorder.record).toHaveBeenCalledTimes(1);
     expect(mockRecorder.stop).not.toHaveBeenCalled();
-    expect(result.current.recording).toBe(true);
+    expect(result.current.state).toBe('recording');
   });
 
   /** A prepare that ends when the answer is called. */
@@ -280,18 +300,21 @@ describe('useRecorder', () => {
     expect(mockRecorder.record).not.toHaveBeenCalled();
     expect(mockRecorder.stop).toHaveBeenCalledTimes(1);
     expect(mockDeleted).toEqual(['file:///cache/recording-1.m4a']);
-    expect(result.current.recording).toBe(false);
+    expect(result.current.state).toBe('idle');
     expect(onRecorded).not.toHaveBeenCalled();
   });
 
   it('records after Android’s prompt, which itself takes the app off the front', async () => {
-    jest.mocked(requestRecordingPermissionsAsync).mockImplementationOnce(() => {
-      appState('background');
-      return Promise.resolve(allowed as never);
-    });
+    jest
+      .mocked(requestRecordingPermissionsAsync)
+      .mockImplementationOnce(async () => {
+        await Promise.resolve();
+        appState('background');
+        return allowed as never;
+      });
     const { result } = await renderRecorder();
     await act(() => result.current.start());
-    expect(result.current.recording).toBe(true);
+    expect(result.current.state).toBe('recording');
   });
 
   it('hands nothing over when the screen goes away while it stops', async () => {
@@ -312,6 +335,181 @@ describe('useRecorder', () => {
     expect(mockDeleted).toEqual(['file:///cache/recording-1.m4a']);
   });
 
+  it.each([
+    [
+      'throws',
+      () => Promise.reject<undefined>(new Error('stop failed')),
+      'Stopping the recorder failed',
+    ],
+    [
+      'answers no file',
+      () => Promise.resolve({ isRecording: false } as never),
+      'The recording could not be finished',
+    ],
+  ])('hands over null when the stop %s, and lets go', async (_, end, said) => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockRecorder.stop.mockImplementationOnce(end);
+    const { result, onRecorded } = await renderRecorder();
+    await act(() => result.current.start());
+    await act(() => result.current.stop());
+    expect(onRecorded.mock.calls).toEqual([[null]]);
+    expect(result.current.state).toBe('idle');
+    expect(mockDeleted).toEqual(['file:///cache/recording-1.m4a']);
+    expect(warn.mock.calls[0]?.[0]).toBe(said);
+    warn.mockRestore();
+  });
+
+  /** A stop that ends when the answer is called. */
+  const slowStop = () => {
+    let ended: () => void = () => undefined;
+    mockRecorder.stop.mockImplementationOnce(
+      () => new Promise<void>((done) => (ended = done)),
+    );
+    return () => ended();
+  };
+
+  it('is stopping until the file is complete, whatever else stops it MEANWHILE', async () => {
+    const ended = slowStop();
+    const { result, onRecorded } = await renderRecorder();
+    await act(() => result.current.start());
+    await act(() => {
+      void result.current.stop();
+      appState('background');
+    });
+    expect(result.current.state).toBe('stopping');
+    expect(onRecorded).not.toHaveBeenCalled();
+    await act(async () => {
+      ended();
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    expect(mockRecorder.stop).toHaveBeenCalledTimes(1);
+    expect(onRecorded).toHaveBeenCalledTimes(1);
+    expect(result.current.state).toBe('idle');
+  });
+
+  it('Cancel while it stops hands nothing over', async () => {
+    const ended = slowStop();
+    const { result, onRecorded } = await renderRecorder();
+    await act(() => result.current.start());
+    await act(async () => {
+      const stopping = result.current.stop();
+      await result.current.cancel();
+      ended();
+      await stopping;
+    });
+    expect(onRecorded).not.toHaveBeenCalled();
+    expect(mockDeleted).toEqual(['file:///cache/recording-1.m4a']);
+    expect(result.current.state).toBe('idle');
+  });
+
+  it('never records when it’s let go while Android’s prompt is open', async () => {
+    let allow: (value: never) => void = () => undefined;
+    jest
+      .mocked(requestRecordingPermissionsAsync)
+      .mockReturnValueOnce(new Promise((done) => (allow = done)));
+    const { result } = await renderRecorder();
+    await act(async () => {
+      const starting = result.current.start();
+      await result.current.cancel();
+      allow(allowed as never);
+      await starting;
+    });
+    expect(mockRecorder.prepareToRecordAsync).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({
+      permission: 'granted',
+      state: 'idle',
+    });
+  });
+
+  it('never records when the app leaves the front BEFORE the microphone is ready', async () => {
+    const ready = slowPrepare();
+    const { result } = await renderRecorder();
+    await act(async () => {
+      const starting = result.current.start();
+      await jest.advanceTimersByTimeAsync(0);
+      appState('background');
+      ready();
+      await starting;
+    });
+    expect(mockRecorder.record).not.toHaveBeenCalled();
+    expect(result.current.state).toBe('idle');
+  });
+
+  it('a start after one that was called off waits for it, then records', async () => {
+    const ready = slowPrepare();
+    const { result } = await renderRecorder();
+    await act(async () => {
+      const first = result.current.start();
+      await jest.advanceTimersByTimeAsync(0);
+      await result.current.cancel();
+      const second = result.current.start();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(mockRecorder.prepareToRecordAsync).toHaveBeenCalledTimes(1);
+      ready();
+      await Promise.all([first, second]);
+    });
+    expect(mockRecorder.prepareToRecordAsync).toHaveBeenCalledTimes(2);
+    expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+    expect(result.current.state).toBe('recording');
+  });
+
+  it('hands the recording to the LATEST callback', async () => {
+    const first = jest.fn();
+    const second = jest.fn();
+    const { result, rerender } = await renderHook(
+      ({ done }: { done: jest.Mock }) => useRecorder(done),
+      { initialProps: { done: first } },
+    );
+    await act(() => result.current.start());
+    await rerender({ done: second });
+    await act(() => result.current.stop());
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tap while it records changes nothing', async () => {
+    const { result } = await renderRecorder();
+    await act(() => result.current.start());
+    await act(async () => {
+      expect(await result.current.start()).toBe('granted');
+    });
+    expect(mockRecorder.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('can’t start without a file to record into', async () => {
+    mockRecorder.prepareToRecordAsync.mockResolvedValueOnce(undefined);
+    const { result } = await renderRecorder();
+    await act(async () => {
+      await expect(result.current.start()).rejects.toThrow(
+        'The recorder has no file',
+      );
+    });
+    expect(result.current.state).toBe('idle');
+  });
+
+  it('a start called off that then FAILS says nothing', async () => {
+    let fail: (error: Error) => void = () => undefined;
+    mockRecorder.prepareToRecordAsync.mockReturnValueOnce(
+      new Promise((_, no) => (fail = no)),
+    );
+    const { result } = await renderRecorder();
+    await act(async () => {
+      const starting = result.current.start();
+      await jest.advanceTimersByTimeAsync(0);
+      await result.current.cancel();
+      fail(new Error('Microphone in use'));
+      await expect(starting).resolves.toBe('granted');
+    });
+  });
+
+  it('stops listening when the screen goes away', async () => {
+    const remove = jest.fn();
+    jest.mocked(AppState.addEventListener).mockReturnValue({ remove });
+    const { unmount } = await renderRecorder();
+    await unmount();
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
   it('discards the recording when the screen goes away mid-recording', async () => {
     const { result, unmount, onRecorded } = await renderRecorder();
     await act(() => result.current.start());
@@ -319,6 +517,36 @@ describe('useRecorder', () => {
     expect(mockDeleted).toEqual(['file:///cache/recording-1.m4a']);
     jest.advanceTimersByTime(60_000);
     expect(onRecorded).not.toHaveBeenCalled();
+  });
+});
+
+describe('discardLeftovers', () => {
+  it('deletes the recordings a killed run left, and nothing else', () => {
+    mockFolder = [
+      'recording-a1.m4a',
+      'song.m4a',
+      'recording-b2.m4a',
+      'my-recording-c3.m4a',
+      'recording-d4.m4a.part',
+    ];
+    discardLeftovers();
+    expect(mockDeleted).toEqual(['recording-a1.m4a', 'recording-b2.m4a']);
+  });
+
+  it('does nothing before anything was ever recorded', () => {
+    discardLeftovers();
+    expect(mockDeleted).toEqual([]);
+  });
+
+  it('never keeps the app from starting', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockFolder = ['recording-a1.m4a'];
+    jest.spyOn(mockDeleted, 'push').mockImplementationOnce(() => {
+      throw new Error('denied');
+    });
+    expect(discardLeftovers).not.toThrow();
+    expect(warn.mock.calls[0]?.[0]).toBe('Deleting leftover recordings failed');
+    warn.mockRestore();
   });
 });
 
@@ -430,5 +658,24 @@ describe('transcribe', () => {
     );
     controller.abort();
     await expect(failure).rejects.toThrow('Aborted');
+  });
+
+  it('is aborted from the start when it was canceled BEFORE it began', () => {
+    hang();
+    const controller = new AbortController();
+    controller.abort();
+    void transcribe(
+      recording,
+      TranscriptionSurface.ASK,
+      controller.signal,
+    ).catch(() => undefined);
+    const [, init] = mockFetch.mock.calls.at(-1) as [string, RequestInit];
+    expect(init.signal?.aborted).toBe(true);
+  });
+
+  it('leaves no timer once it’s answered', async () => {
+    mockFetch.mockResolvedValue({ data: { text: 'Hi' } });
+    await transcribe(recording, TranscriptionSurface.ASK);
+    expect(jest.getTimerCount()).toBe(0);
   });
 });

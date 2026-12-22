@@ -1,6 +1,7 @@
 import {
   ApiError,
   chatControllerStartV1,
+  customFetch,
   ticketsControllerPresignOpeningAttachmentV1,
   useKnowledgeControllerListArticlesV1,
   useTicketsControllerListV1,
@@ -31,6 +32,7 @@ jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
   chatControllerStartV1: jest.fn(),
   ticketsControllerPresignOpeningAttachmentV1: jest.fn(),
+  customFetch: jest.fn(),
   // Confirmed at upload: the path it answers is what the send carries.
   ticketsControllerConfirmAttachmentUploadV1: jest.fn(
     ({ objectPath }: { objectPath: string }) =>
@@ -44,6 +46,11 @@ jest.mock('@synapsedesk/api-client', () => ({
 }));
 let mockParams: { question?: string } = {};
 jest.mock('expo-router', () => ({
+  // On screen until it unmounts.
+  useFocusEffect: (effect: () => () => void) =>
+    jest
+      .requireActual<typeof import('react')>('react')
+      .useEffect(effect, [effect]),
   router: { push: jest.fn(), navigate: jest.fn(), setParams: jest.fn() },
   useLocalSearchParams: () => mockParams,
 }));
@@ -448,5 +455,75 @@ describe('AskView', () => {
       'Parking spaces',
     );
     expect(router.setParams).toHaveBeenCalledWith({ question: undefined });
+  });
+});
+
+describe('AskView dictation', () => {
+  const press = async (id: string) => {
+    await fireEvent.press(screen.getByTestId(id));
+    await flush();
+  };
+
+  it('puts what was said in the box, unsent, titled as if it were typed', async () => {
+    jest.mocked(customFetch).mockResolvedValue({
+      data: { text: 'Where is the expenses policy?' },
+    });
+    await renderAsk();
+    // An empty box is where it's needed most.
+    expect(screen.getByTestId('dictate')).toBeEnabled();
+    await press('dictate');
+
+    // The bar takes the footer's place, and the box is locked.
+    expect(screen.getByText('Recording')).toBeOnTheScreen();
+    for (const id of ['ask', 'attach', 'dictate']) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    expect(screen.getByTestId('question')).toHaveProp('editable', false);
+
+    await press('stop-recording');
+    expect(screen.getByTestId('question')).toHaveProp(
+      'value',
+      'Where is the expenses policy?',
+    );
+    expect(screen.getByTestId('question')).toHaveProp('editable', true);
+    expect(
+      screen.getByText(/saved as “Where is the expenses policy\?”/),
+    ).toBeOnTheScreen();
+    expect(screen.getByTestId('ask')).toBeEnabled();
+    expect(start).not.toHaveBeenCalled();
+    const [, init] = jest.mocked(customFetch).mock.calls[0] ?? [];
+    expect((init?.body as FormData).get('surface')).toBe('ASK');
+  });
+
+  it('is off while the question is sending', async () => {
+    start.mockReturnValue(new Promise(() => undefined));
+    await renderAsk();
+    await fireEvent.changeText(
+      screen.getByTestId('question'),
+      'Where is the expenses policy?',
+    );
+    await press('ask');
+    expect(screen.getByTestId('dictate')).toBeDisabled();
+  });
+
+  it('sending the question takes a dictation’s alert with it', async () => {
+    jest
+      .mocked(customFetch)
+      .mockRejectedValue(
+        new ApiError(503, { error: 'Voice transcription is busy!' }),
+      );
+    start.mockResolvedValue({
+      data: { id: 't1', skippedAttachments: [] },
+    } as never);
+    await renderAsk();
+    await press('dictate');
+    await press('stop-recording');
+    expect(screen.getByText('Voice transcription is busy!')).toBeOnTheScreen();
+    await fireEvent.changeText(
+      screen.getByTestId('question'),
+      'Where is the expenses policy?',
+    );
+    await press('ask');
+    expect(screen.queryByText('Voice transcription is busy!')).toBeNull();
   });
 });

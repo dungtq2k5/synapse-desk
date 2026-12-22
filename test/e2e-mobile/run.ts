@@ -19,16 +19,32 @@
  * A flow that needs the support team's side calls `HOOK_URL`, a server on
  * this machine for the run: `POST /agent-reply` assigns the requester's
  * newest ticket to the seed's admin, posts a reply as them, and answers with
- * its text.
+ * its text. `POST /speak` plays a recorded sentence into the emulator's
+ * microphone and answers once it's said; it needs an emulator, and
+ * speech-service on `localhost:50256` for the words to come back.
  *
  *   npm run test:e2e:mobile
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import {
+  credentials,
+  loadPackageDefinition,
+  Metadata,
+  type ClientWritableStream,
+  type ServiceError,
+} from '@grpc/grpc-js';
+import { loadSync } from '@grpc/proto-loader';
 import {
   DEMO_PASSWORD,
   seededActors,
@@ -240,9 +256,110 @@ async function call<T>(
   return (JSON.parse(body) as { data: T }).data;
 }
 
+/** What `/speak` says: 16 kHz mono PCM, whose first sentence ends by `SAID_MS`. */
+const SPEECH = join(REPO_ROOT, 'test/e2e-web/fixtures/en15.wav');
+const SAID_MS = 6_000;
+
+/**
+ * The running emulator's gRPC address and token, from the file it writes when
+ * it starts.
+ *
+ * @throws Error when the device is a phone, or the emulator offers no gRPC.
+ */
+function emulatorGrpc(): { address: string; token: string | undefined } {
+  const serial = execFileSync('adb', ['get-serialno'], {
+    encoding: 'utf8',
+  }).trim();
+  const console = /^emulator-(\d+)$/.exec(serial)?.[1];
+  const folder = join(
+    process.env.XDG_RUNTIME_DIR ?? join(homedir(), '.android'),
+    'avd/running',
+  );
+  const files = console && existsSync(folder) ? readdirSync(folder) : [];
+  for (const file of files.filter((name) => name.endsWith('.ini'))) {
+    const text = readFileSync(join(folder, file), 'utf8');
+    const read = (key: string) =>
+      new RegExp(`^${key.replace('.', '\\.')}=(.+)$`, 'm').exec(text)?.[1];
+    const port = read('grpc.port');
+    if (read('port.serial') === console && port) {
+      return { address: `localhost:${port}`, token: read('grpc.token') };
+    }
+  }
+  throw new Error(
+    `${serial} has no emulator gRPC, which speaks into its microphone: start one emulator with -grpc 8554.`,
+  );
+}
+
+/** Says the clip's first sentence into the emulator's microphone. */
+async function speak(): Promise<void> {
+  const { address, token } = emulatorGrpc();
+  const sdk =
+    process.env.ANDROID_HOME ??
+    process.env.ANDROID_SDK_ROOT ??
+    join(homedir(), 'Android/Sdk');
+  const { android } = loadPackageDefinition(
+    loadSync(join(sdk, 'emulator/lib/emulator_controller.proto')),
+  ) as unknown as {
+    android: {
+      emulation: {
+        control: {
+          EmulatorController: new (
+            address: string,
+            channel: ReturnType<typeof credentials.createInsecure>,
+          ) => {
+            injectAudio: (
+              metadata: Metadata,
+              done: (error: ServiceError | null) => void,
+            ) => ClientWritableStream<object>;
+            close: () => void;
+          };
+        };
+      };
+    };
+  };
+  const client = new android.emulation.control.EmulatorController(
+    address,
+    credentials.createInsecure(),
+  );
+  const metadata = new Metadata();
+  if (token) metadata.set('authorization', `Bearer ${token}`);
+  // 16-bit samples after the WAV's 44-byte header, a tenth of a second each.
+  const chunk = 3_200;
+  const audio = readFileSync(SPEECH).subarray(44, 44 + (SAID_MS / 100) * chunk);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const stream = client.injectAudio(metadata, (error) =>
+        error ? reject(error) : resolve(),
+      );
+      void (async () => {
+        for (let at = 0; at < audio.length; at += chunk) {
+          // The emulator reads at the microphone's pace; its queue holds 0.3 s.
+          const room = stream.write({
+            format: {
+              samplingRate: 16_000,
+              channels: 'Mono',
+              format: 'AUD_FMT_S16',
+            },
+            audio: audio.subarray(at, at + chunk),
+          });
+          if (!room) {
+            await new Promise<void>((next) =>
+              stream.once('drain', () => next()),
+            );
+          }
+        }
+        stream.end();
+      })();
+    });
+  } finally {
+    client.close();
+  }
+}
+
 /**
  * The support team's side, for the flows: a reply, as `admin`, on the
- * requester's newest ticket. Listens on a free port of this machine.
+ * requester's newest ticket; and a voice (`speak`). Listens on a free port of
+ * this machine.
  */
 async function startHook(
   admin: Actor,
@@ -253,6 +370,18 @@ async function startHook(
 }> {
   const cookie = await signIn(admin);
   const server = createServer((request, response) => {
+    if (request.method === 'POST' && request.url === '/speak') {
+      speak().then(
+        () => response.writeHead(204).end(),
+        (error: unknown) => {
+          const message =
+            error instanceof Error ? error.message : String(error);
+          console.error(`speak hook: ${message}`);
+          response.writeHead(500).end(message);
+        },
+      );
+      return;
+    }
     if (request.method !== 'POST' || request.url !== '/agent-reply') {
       response.writeHead(404).end();
       return;

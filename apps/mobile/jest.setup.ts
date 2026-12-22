@@ -12,6 +12,15 @@ jest.mock('@/lib/gateway', () => ({
   },
 }));
 
+/** React Native's own mock of the text box lacks `setSelection`, which the real one has. */
+jest.mock('react-native/Libraries/Components/TextInput/TextInput', () => {
+  const mock = jest.requireActual<{
+    default: { prototype: Record<string, unknown> };
+  }>('@react-native/jest-preset/jest/mocks/TextInput');
+  mock.default.prototype.setSelection = jest.fn();
+  return mock;
+});
+
 /** The keyboard library's own mock: its native module doesn't exist under Jest. */
 jest.mock('react-native-keyboard-controller', () =>
   jest.requireActual<object>('react-native-keyboard-controller/jest'),
@@ -33,6 +42,31 @@ jest.mock('expo-notifications', () => ({
   unregisterForNotificationsAsync: jest.fn(() => Promise.resolve()),
   setNotificationHandler: jest.fn(),
 }));
+
+/**
+ * The microphone's native module doesn't exist under Jest: `mockRecorder` is
+ * the one recorder, writing `recording-1.m4a`. Recording is allowed unless a
+ * test says otherwise.
+ */
+jest.mock('expo-audio', () => {
+  const recorder = {
+    uri: 'file:///cache/Audio/recording-1.m4a',
+    prepareToRecordAsync: jest.fn(() => Promise.resolve()),
+    record: jest.fn(),
+    stop: jest.fn(() => Promise.resolve({ url: 'recording-1.m4a' })),
+  };
+  const allowed = { status: 'granted', granted: true, canAskAgain: true };
+  return {
+    ...jest.requireActual<object>('expo-audio/build/RecordingConstants'),
+    PermissionStatus:
+      jest.requireActual<Record<string, unknown>>('expo-modules-core')
+        .PermissionStatus,
+    useAudioRecorder: () => recorder,
+    getRecordingPermissionsAsync: jest.fn(() => Promise.resolve(allowed)),
+    requestRecordingPermissionsAsync: jest.fn(() => Promise.resolve(allowed)),
+    mockRecorder: recorder,
+  };
+});
 
 /** The splash's native module: nothing to hold up or hide under Jest. */
 jest.mock('expo-splash-screen', () => ({
