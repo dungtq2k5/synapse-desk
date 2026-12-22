@@ -4,7 +4,7 @@
 
 ## Decision
 
-**Speech to text is a separate Python service, `speech-service`, running `faster-whisper` on the CPU,** with no external provider and no switch to one. It serves one gRPC call, `Transcribe`: a recording of at most 61 seconds in, its text, detected language and length out. It holds one pinned model (`SPEECH_MODEL`, `small` in production, int8, `SPEECH_CPU_THREADS` 6), refuses to start without it, runs one transcription at a time with four waiting, and never stores the audio or logs the words.
+**Speech to text is a separate Python service, `speech-service`, running `faster-whisper` on the CPU,** with no external provider and no switch to one. It serves one gRPC call, `Transcribe`: a recording of at most 61 seconds in, its text, detected language and length out. It holds one pinned model (`SPEECH_MODEL`, `small` in production, int8, `SPEECH_CPU_THREADS` 6), refuses to start without it, runs one transcription at a time with two waiting, and never stores the audio or logs the words.
 
 **Clients send the recording once it is finished, over HTTP:** `POST /api/v1/transcriptions`, multipart, 1 MB at most. The text goes into the chat box unsent, for the person to edit.
 
@@ -33,8 +33,8 @@ The alternatives that lost:
 ## Consequences
 
 - **A seventh gRPC service and a second Python image** (1.7 GB, mostly the model), with its own CI jobs, model cache and k8s manifest.
-- **One instance answers about eight 60-second recordings a minute.** A sixth concurrent call is a 503 `TRANSCRIPTION_BUSY` at once; scaling is more replicas, each holding its own model.
-- **The gateway's deadline follows the queue:** 45 seconds covers the last of four queued 60-second recordings.
+- **One instance answers about six 60-second recordings a minute.** In its container a 60-second recording takes 9 to 10 seconds, longer than the table's bare process. A fourth concurrent call is a 503 `TRANSCRIPTION_BUSY` at once; scaling is more replicas, each holding its own model.
+- **The queue is as deep as the gateway's 45-second deadline allows.** Two waiting means the last of three simultaneous 60-second recordings answers in about 30 seconds. Four waiting was measured first: the fifth took 47 to 61 seconds on a quiet machine, so that person waited 45 seconds only to be told it failed. On a machine whose every CPU is busy the third still misses the deadline (62 seconds), and Try again is the way out.
 - **Languages are a closed list:** the 99 codes in the pinned models' vocabularies, held equal across speech-service, contracts and the model by two guards. A model that adds one (`large-v3` adds `yue`) needs the list widened first.
 - **A failed record is an undercount, never a lost answer.** It is logged and alerted (`TranscriptionLedgerFailures`); a retry after a success the client never saw counts twice. Both are accepted for a record that charges nothing.
 - **Silence is an error, not text.** The voice-activity filter is on, because without it Whisper invents words ("Thank you.") for silence; an empty transcript is a 422 `NO_SPEECH`.

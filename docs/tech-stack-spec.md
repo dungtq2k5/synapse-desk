@@ -67,7 +67,7 @@ The end user's product on Android. It shares the web's API client, its session r
 | :--- | :--- | :--- | :--- |
 | **Speech to text** | **`faster-whisper`** (CTranslate2), model `small`, int8, on the CPU | Gemini audio input, GCP Speech-to-Text, the browser's Web Speech API, `large-v3-turbo` | Local only, with no provider to switch. `small` matched `large-v3-turbo`'s word error rate on English and Vietnamese at less than half the time and RAM (a 60 s clip in 6.7 s, 845 MB peak), and runs beside Ollama, which sits on the GPU. [ADR 0055](./decisions/0055-voice-input-runs-on-a-local-whisper-service-of-its-own-and-is-recorded-not-charged.md). |
 | **Audio decoding** | **PyAV**'s bundled libav, pinned below 19 | ffmpeg on the image | Reads the browser's webm/opus and the app's m4a/AAC with no ffmpeg installed. `faster-whisper` 1.2.1 can't decode with PyAV 19. |
-| **IPC Server** | **`grpcio` (`grpc.aio`)**, the same as rag-service | — | One call, `Transcribe`, one transcription at a time with four queued. A service of its own, so its CPU and memory are capped apart from rag-service's streamed answers. |
+| **IPC Server** | **`grpcio` (`grpc.aio`)**, the same as rag-service | — | One call, `Transcribe`, one transcription at a time with two queued. A service of its own, so its CPU and memory are capped apart from rag-service's streamed answers. |
 
 ### **4a. Document & attachment parsing (TypeScript, in `ingestion-service`)**
 

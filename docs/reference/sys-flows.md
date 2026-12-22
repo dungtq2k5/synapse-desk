@@ -296,7 +296,7 @@ sequenceDiagram
   C->>G: multipart audio + surface
   Note over G: size, type, rate limit,<br/>tenant required
   G->>S: Transcribe (45 s deadline)
-  Note over S: decode, ≤ 61 s,<br/>one at a time, 4 queued
+  Note over S: decode, ≤ 61 s,<br/>one at a time, 2 queued
   S-->>G: text, language, duration_ms
   G-->>C: 200 { text, language, durationMs }
   G--)I: RecordTranscription (system call, not awaited)
@@ -306,5 +306,5 @@ sequenceDiagram
 - **The answer never waits for the record.** The gateway sends `RecordTranscription` after it has answered. A failed write is logged and counted (`transcription_ledger_failures_total`, alerted by `TranscriptionLedgerFailures`), and that cycle's voice figures undercount by the row. Nothing is charged, so nothing is retried through an outbox, unlike rag-service's spend ([RDM §1.14](../rdm-spec.md)).
 - **The id is the gateway's.** It mints the row's id before the call, so a gRPC retry lands on the same row; another tenant presenting the id is refused.
 - **speech-service is a peer the gateway's readiness does not wait for,** as rag-service isn't: when it is down, only voice input fails (502 `TRANSCRIPTION_FAILED`), and every other route keeps answering.
-- **The queue is speech-service's, and its depth sets the deadline.** One transcription runs and four wait; a sixth is `RESOURCE_EXHAUSTED` at once (503 `TRANSCRIPTION_BUSY`). Four 60-second recordings ahead take about 30 seconds on the CPU, so the gateway's 45-second deadline covers the last one admitted.
+- **The queue is speech-service's, and the deadline bounds its depth.** One transcription runs and two wait; a fourth is `RESOURCE_EXHAUSTED` at once (503 `TRANSCRIPTION_BUSY`). A 60-second recording takes 9 to 10 seconds, so the last one admitted answers in about 30, inside the gateway's 45-second deadline ([ADR 0055](../decisions/0055-voice-input-runs-on-a-local-whisper-service-of-its-own-and-is-recorded-not-charged.md)).
 - **The audio is never stored and the words never logged.** speech-service logs a recording's length, type, language and time taken; the text exists only in the answer.
