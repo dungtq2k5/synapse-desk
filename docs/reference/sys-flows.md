@@ -280,3 +280,31 @@ The alert's `notifications.event_id` is derived, and Domain E holds a **permanen
 Put that counter in Redis beside the level and one flush resets it to zero; the next crossing republishes a held id, and **that dimension stops alerting for that tenant permanently**, from a transient failure. A counter that steps past a permanent guard must outlive it.
 
 It increments once per **recovery**, never per threshold cleared — falling from 100% to 5% is one recovery, not three.
+
+---
+
+## 7. Voice input: transcribe, then record
+
+`POST /api/v1/transcriptions` crosses three services, and the record is written after the person already has their answer.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant G as api-gateway
+  participant S as speech-service
+  participant I as ingestion-service
+  C->>G: multipart audio + surface
+  Note over G: size, type, rate limit,<br/>tenant required
+  G->>S: Transcribe (45 s deadline)
+  Note over S: decode, ≤ 61 s,<br/>one at a time, 4 queued
+  S-->>G: text, language, duration_ms
+  G-->>C: 200 { text, language, durationMs }
+  G--)I: RecordTranscription (system call, not awaited)
+  Note over I: ai_transcriptions row (Table 51)
+```
+
+- **The answer never waits for the record.** The gateway sends `RecordTranscription` after it has answered. A failed write is logged and counted (`transcription_ledger_failures_total`, alerted by `TranscriptionLedgerFailures`), and that cycle's voice figures undercount by the row. Nothing is charged, so nothing is retried through an outbox, unlike rag-service's spend ([RDM §1.14](../rdm-spec.md)).
+- **The id is the gateway's.** It mints the row's id before the call, so a gRPC retry lands on the same row; another tenant presenting the id is refused.
+- **speech-service is a peer the gateway's readiness does not wait for,** as rag-service isn't: when it is down, only voice input fails (502 `TRANSCRIPTION_FAILED`), and every other route keeps answering.
+- **The queue is speech-service's, and its depth sets the deadline.** One transcription runs and four wait; a sixth is `RESOURCE_EXHAUSTED` at once (503 `TRANSCRIPTION_BUSY`). Four 60-second recordings ahead take about 30 seconds on the CPU, so the gateway's 45-second deadline covers the last one admitted.
+- **The audio is never stored and the words never logged.** speech-service logs a recording's length, type, language and time taken; the text exists only in the answer.

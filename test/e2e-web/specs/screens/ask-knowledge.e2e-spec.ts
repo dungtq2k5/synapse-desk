@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '../../utils/coverage';
 import { api } from '../../utils/support';
 import { look } from '../../utils/screens/look';
+import { fakeMicrophone } from '../../utils/screens/microphone';
 import {
   sessionAs,
   signInAs,
@@ -23,6 +24,7 @@ const ARTICLE = '**/api/v1/knowledge/articles/d1?*';
 const SEARCH = '**/api/v1/knowledge/search';
 const ASK = '**/api/v1/knowledge/ask';
 const START = '**/api/v1/chat/conversations';
+const TRANSCRIPTIONS = '**/api/v1/transcriptions';
 const TICKETS = '**/api/v1/tickets?*';
 
 /** The gateway's envelope around `data`, or its error. */
@@ -300,6 +302,67 @@ test.describe('Ask, as an end user', () => {
     await page.getByRole('button', { name: 'Ask', exact: true }).click();
     await expect(alert(page)).toContainText('Couldn’t send your question');
     await look(page, 'ask-failed');
+  });
+
+  test('dictating: recording', async ({ page }) => {
+    await knowledge(page);
+    await fakeMicrophone(page);
+    await page.clock.install();
+    await open(page);
+    await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(page.getByText('0:00 / 1:00')).toBeVisible();
+    // Held at 12 seconds, as the design draws it.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 12_000);
+    await expect(page.getByText('0:12 / 1:00')).toBeVisible();
+    await look(page, 'ask-dictating-recording', { heldClock: true });
+  });
+
+  test('dictating: transcribing', async ({ page }) => {
+    await knowledge(page);
+    await fakeMicrophone(page);
+    await page.route(TRANSCRIPTIONS, hang);
+    await open(page);
+    await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    // Held, so the client's own 50 s wait can't end it during the captures.
+    await page.clock.install();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+    await page.getByRole('button', { name: 'Stop recording' }).click();
+    await expect(page.getByText('This takes a few seconds.')).toBeVisible();
+    await look(page, 'ask-dictating-transcribing', { heldClock: true });
+  });
+
+  test('dictating: microphone access is off', async ({ page }) => {
+    await knowledge(page);
+    await fakeMicrophone(page, 'refused');
+    await open(page);
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(alert(page)).toContainText('Microphone access is off');
+    await look(page, 'ask-dictating-mic-off');
+  });
+
+  test('dictating: failed, with Try again', async ({ page }) => {
+    await knowledge(page);
+    await fakeMicrophone(page);
+    await page.route(TRANSCRIPTIONS, (route) =>
+      route.fulfill({
+        status: 502,
+        json: {
+          success: false,
+          statusCode: 502,
+          error: "The recording couldn't be transcribed!",
+          details: { code: 'TRANSCRIPTION_FAILED' },
+        },
+      }),
+    );
+    await open(page);
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await page.getByRole('button', { name: 'Stop recording' }).click();
+    await expect(
+      alert(page).getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+    await look(page, 'ask-dictating-failed');
   });
 
   test('still being sent', async ({ page }) => {

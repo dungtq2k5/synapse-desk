@@ -3,7 +3,10 @@ import {
   type AiDraftResponseDto,
   type NewAttachmentDto,
 } from '@synapsedesk/api-client';
-import { ALLOWED_ATTACHMENT_MIME_TYPES } from '@synapsedesk/contracts';
+import {
+  ALLOWED_ATTACHMENT_MIME_TYPES,
+  TranscriptionSurface,
+} from '@synapsedesk/contracts';
 import {
   CircleAlertIcon,
   EyeIcon,
@@ -26,6 +29,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Citations } from '@/components/knowledge/citations';
+import {
+  DictationAlertView,
+  MicButton,
+  VoiceBar,
+} from '@/components/dictation/dictation';
+import {
+  useCanRecord,
+  useDictation,
+} from '@/components/dictation/use-dictation';
 import {
   firstName,
   TYPING_IDLE_MS,
@@ -106,6 +118,14 @@ export function Composer({
   const note = agent && mode === 'note';
   const name = requesterName ? firstName(requesterName) : null;
   const writing = draft.state === 'writing';
+  const canRecord = useCanRecord();
+  const dictation = useDictation({
+    surface: TranscriptionSurface.TICKET_REPLY,
+    box: textareaRef,
+    value: content,
+    setValue: setContent,
+    locked: writing,
+  });
 
   const stopTyping = () => {
     globalThis.clearTimeout(idle.current);
@@ -141,6 +161,8 @@ export function Composer({
     if (value !== 'reply' && value !== 'note') return;
     stopTyping();
     setMode(value);
+    // A screen reader's voice would be recorded, and focus stays on Stop.
+    if (dictation.active) return;
     announce(
       value === 'note'
         ? 'Internal note. Only agents will see this.'
@@ -163,7 +185,7 @@ export function Composer({
   };
 
   const write = async () => {
-    if (!generateDraft) return;
+    if (!generateDraft || dictation.active) return;
     const controller = new AbortController();
     cancel.current = controller;
     setDraft({ ...NO_DRAFT, state: 'writing' });
@@ -210,8 +232,9 @@ export function Composer({
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = content.trim();
-    if (!text || files.uploading || writing) return;
+    if (!text || files.uploading || writing || dictation.active) return;
     stopTyping();
+    dictation.reset();
     onSend(text, note, {
       attachments: files.ready,
       generatedFromId: draft.generationId,
@@ -281,6 +304,7 @@ export function Composer({
           <Toggle
             variant="outline"
             size="sm"
+            disabled={dictation.active}
             pressed={preview}
             onPressedChange={togglePreview}
           >
@@ -300,7 +324,7 @@ export function Composer({
               className={cn('ml-auto', drafting && 'bg-accent')}
               aria-expanded={drafting}
               aria-label="Draft with AI"
-              disabled={writing}
+              disabled={writing || dictation.active}
               onClick={() => setDrafting((open) => !open)}
             >
               <SparklesIcon aria-hidden />
@@ -316,6 +340,7 @@ export function Composer({
           state={draft.state}
           instruction={instruction}
           replaces={content.trim().length > 0}
+          disabled={dictation.active}
           onInstruction={setInstruction}
           onGenerate={() => void write()}
           onCancel={stopWriting}
@@ -348,6 +373,8 @@ export function Composer({
         </div>
       )}
 
+      <DictationAlertView dictation={dictation} />
+
       {preview ? (
         <div
           aria-label={`${formName}, preview`}
@@ -361,11 +388,15 @@ export function Composer({
           aria-label={formName}
           aria-describedby={help ? helpId : undefined}
           aria-busy={writing || undefined}
-          readOnly={writing}
+          readOnly={writing || dictation.active}
           placeholder={placeholder}
           value={content}
           rows={3}
-          className={cn(note && 'bg-background')}
+          className={cn(
+            note && 'bg-background',
+            dictation.active && 'text-muted-foreground',
+          )}
+          onFocus={dictation.onFocus}
           onChange={(event) => change(event.target.value)}
           onBlur={stopTyping}
           onKeyDown={(event) => {
@@ -386,8 +417,10 @@ export function Composer({
         onRemove={files.remove}
       />
 
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
+      {dictation.active ? (
+        <VoiceBar dictation={dictation} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
           {presign && (
             <>
               <input
@@ -414,7 +447,14 @@ export function Composer({
               </Button>
             </>
           )}
-          <p id={helpId} className="text-xs text-muted-foreground">
+          {/* At 390 the agent's line takes its own row above the buttons. */}
+          <p
+            id={helpId}
+            className={cn(
+              'min-w-0 text-xs text-muted-foreground',
+              agent && 'max-sm:order-first max-sm:basis-full',
+            )}
+          >
             {files.full ? (
               <span id={limitId}>
                 5 of 5 files. Remove one to attach another.
@@ -423,15 +463,34 @@ export function Composer({
               help
             )}
           </p>
+          <div className="ml-auto flex items-center gap-2">
+            {canRecord && (
+              <MicButton
+                dictation={dictation}
+                disabled={writing}
+                onPress={() => {
+                  if (!preview) return;
+                  // Preview goes first, and the box comes back with its caret.
+                  setPreview(false);
+                  requestAnimationFrame(() =>
+                    textareaRef.current?.setSelectionRange(
+                      caret.current,
+                      caret.current,
+                    ),
+                  );
+                }}
+              />
+            )}
+            <Button
+              type="submit"
+              disabled={!content.trim() || files.uploading || writing}
+            >
+              {note ? <LockIcon aria-hidden /> : <SendIcon aria-hidden />}
+              {!agent ? 'Send' : note ? 'Add internal note' : 'Send reply'}
+            </Button>
+          </div>
         </div>
-        <Button
-          type="submit"
-          disabled={!content.trim() || files.uploading || writing}
-        >
-          {note ? <LockIcon aria-hidden /> : <SendIcon aria-hidden />}
-          {!agent ? 'Send' : note ? 'Add internal note' : 'Send reply'}
-        </Button>
-      </div>
+      )}
 
       {drop.dragging && <DropOverlay />}
     </form>
@@ -444,6 +503,7 @@ function DraftPanel({
   state,
   instruction,
   replaces,
+  disabled,
   onInstruction,
   onGenerate,
   onCancel,
@@ -452,6 +512,8 @@ function DraftPanel({
   state: Draft['state'];
   instruction: string;
   replaces: boolean;
+  /** A dictation has the box: no draft can be written into it. */
+  disabled: boolean;
   onInstruction: (value: string) => void;
   onGenerate: () => void;
   onCancel: () => void;
@@ -503,6 +565,7 @@ function DraftPanel({
                   type="button"
                   variant="outline"
                   size="xs"
+                  disabled={disabled}
                   onClick={onGenerate}
                 >
                   Try again
@@ -535,7 +598,12 @@ function DraftPanel({
             )}
           </Field>
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" size="sm" onClick={onGenerate}>
+            <Button
+              type="button"
+              size="sm"
+              disabled={disabled}
+              onClick={onGenerate}
+            >
               <SparklesIcon aria-hidden />
               Generate draft
             </Button>

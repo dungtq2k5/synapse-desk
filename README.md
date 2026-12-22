@@ -51,6 +51,7 @@ A Turborepo monorepo in three parts: `apps/` holds the clients, `services/` hold
 | [`ingestion-service`](services/ingestion-service/) | `5004` | gRPC | Documents, parsing, OCR, chunking, embedding, quotas |
 | [`notification-service`](services/notification-service/) | `5005` | gRPC | Email, SMS, push, in-app, webhooks |
 | [`rag-service`](services/rag-service/) | `50255` | gRPC | Python. Retrieval, reranking, generation, injection defense |
+| [`speech-service`](services/speech-service/) | `50256` | gRPC | Python. Voice input: a recording to text with local Whisper on the CPU, never stored |
 
 | Also | What it is |
 | :--- | :--- |
@@ -76,7 +77,7 @@ Backing services, all from `docker-compose.yml`: four Postgres instances (one pe
 | If you want to | Read |
 | :--- | :--- |
 | Write code in this repo | [`docs/development-conventions.md`](docs/development-conventions.md) |
-| Know why something is the way it is | [`docs/decisions/`](docs/decisions/) — 54 ADRs, append-only |
+| Know why something is the way it is | [`docs/decisions/`](docs/decisions/) — 55 ADRs, append-only |
 | Follow an end-to-end path | [`docs/reference/flows/`](docs/reference/flows/) |
 | Build a client | [`docs/graphql-api.md`](docs/graphql-api.md), [`docs/websocket-api.md`](docs/websocket-api.md), [`docs/webhooks.md`](docs/webhooks.md) |
 | Know what is currently broken | [`docs/reference/known-gaps.md`](docs/reference/known-gaps.md) |
@@ -91,7 +92,7 @@ Backing services, all from `docker-compose.yml`: four Postgres instances (one pe
 | Node | **24.22.1** — see `.nvmrc` | `nvm use` picks it up |
 | npm | **11.19.1** — pinned by `packageManager` | Workspaces |
 | Docker + Compose | any current | The eight backing services |
-| Python | **3.12** | `rag-service`; matches the image base |
+| Python | **3.12** | `rag-service` and `speech-service`; matches the image base |
 
 Optional, and only for **scanned** PDFs: `poppler-utils` and `tesseract-ocr` on your PATH. `OcrService` probes for both at boot and degrades with a warning rather than failing, so skip them until you need OCR.
 
@@ -183,7 +184,7 @@ Each service loads `.env` from its **own** directory, validated by a Joi schema 
 
 ```sh
 for s in api-gateway auth-service ticket-service ingestion-service \
-         notification-service storage-service rag-service; do
+         notification-service storage-service rag-service speech-service; do
   cp "services/$s/.env.example" "services/$s/.env"
 done
 cp apps/web/.env.example apps/web/.env
@@ -212,7 +213,7 @@ Also worth setting now, though nothing refuses to boot without them:
 npm run setup:py
 ```
 
-Creates `services/rag-service/.venv`, installs `requirements.lock` with every hash checked, then the development tools from `requirements-dev.txt`, and fetches the reranker's model into `services/rag-service/.models/`, pinned by revision and checksum (the image ships the same model). rag-service refuses to start without it, or with a model from an older pin, and names this command; run it again whenever it says so. `turbo run dev` launches rag-service from that venv, so it has to exist before step 8 — and `npm run format`, `format:check` and `check` run Ruff from it, so they need it too. After changing `requirements.txt`, `npm run lock:py` regenerates the lock; it needs [`uv`](https://docs.astral.sh/uv/).
+Creates a venv for each Python service, `services/rag-service/.venv` and `services/speech-service/.venv`. For each it installs `requirements.lock` with every hash checked, then the development tools from `requirements-dev.txt`. It fetches speech-service's Whisper models (`tiny` and `small`; `SPEECH_SETUP_MODELS=tiny` fetches only the test model) into `services/speech-service/.models/`, and the reranker's model into `services/rag-service/.models/`, pinned by revision and checksum (the image ships the same model). rag-service refuses to start without it, or with a model from an older pin, and names this command; run it again whenever it says so. `turbo run dev` launches rag-service from that venv, so it has to exist before step 8 — and `npm run format`, `format:check` and `check` run Ruff from it, so they need it too. After changing `requirements.txt`, `npm run lock:py` regenerates the lock; it needs [`uv`](https://docs.astral.sh/uv/).
 
 ### 7. Build, then create the databases
 
@@ -298,6 +299,7 @@ In the cluster the Ingress sends `/api`, `/graphql` and `/socket.io` to the gate
 ```sh
 npm test                 # unit, every workspace, in three halves: the web, the mobile app, then the rest
 npm run test:py          # pytest, rag-service
+npm run test:py:speech   # pytest, speech-service
 npm run test:e2e:mobile  # the app's Maestro flows, on the one device adb sees
 npm run check            # lint, lint:py, format:check, typecheck, typecheck:py
 npm run mutation:core    # mutation testing of one target; every target has its own mutation:<target> script
@@ -365,7 +367,7 @@ docker build -f docker/node-service.Dockerfile \
 | `runtime-ocr` | ingestion-service — adds poppler and one Tesseract language pack per `OCR_LANGUAGES` entry |
 | `migrate` | auth, ticket, ingestion, notification. `FROM build`, not `FROM runtime` — the Prisma CLI is a devDependency and `prisma.config.ts` loads through TypeScript. 3.17 GB against runtime's 1.01 GB, and it runs for seconds in a pod's init phase |
 
-rag-service builds from `docker/rag-service.Dockerfile`; its stages genuinely differ. `./docker/check-images.sh` builds everything and asserts the runtime trees resolve; CI runs it on every push (`npm run images:check`), and locally it is minutes, not seconds, so run it when the Dockerfiles change.
+rag-service and speech-service build from their own Dockerfiles (`docker/rag-service.Dockerfile`, `docker/speech-service.Dockerfile`); their stages genuinely differ. `./docker/check-images.sh` builds everything and asserts the runtime trees resolve; CI runs it on every push (`npm run images:check`), and locally it is minutes, not seconds, so run it when the Dockerfiles change.
 
 To run a locally built image against the Compose stack, generate the per-service container env first — it rewrites host addresses to Compose service names:
 

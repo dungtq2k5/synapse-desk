@@ -135,6 +135,19 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
         message: `Generation id '${request.generationId}' in field 'generation_id' is not a UUID`,
       });
     }
+    // Not UNAVAILABLE from the write below: a retry can never record it.
+    for (const [field, values] of [
+      ['organization_id', [request.organizationId]],
+      ['user_id', request.userId === undefined ? [] : [request.userId]],
+      ['ticket_id', request.ticketId === undefined ? [] : [request.ticketId]],
+      ['retrieved_chunk_ids', request.retrievedChunkIds],
+      ['cited_chunk_ids', request.citedChunkIds],
+    ] as const) {
+      const bad = values.find((value) => !UUID_PATTERN.test(value));
+      if (bad !== undefined) {
+        throw invalid(`'${bad}' in field '${field}' is not a UUID`);
+      }
+    }
     const occurredAt = occurredAtOf(request.occurredAt);
     if (!isAiGenerationPurpose(request.purpose)) {
       this.logger.error(
