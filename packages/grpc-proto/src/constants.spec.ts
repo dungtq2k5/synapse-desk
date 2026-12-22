@@ -19,6 +19,7 @@ import {
   OPS_PROTO_PATHS,
   PROTO_ROOT,
   RAG_PROTO_PATHS,
+  SPEECH_PROTO_PATHS,
   STORAGE_PROTO_PATHS,
   TICKET_PROTO_PATHS,
 } from './constants';
@@ -42,6 +43,7 @@ describe('the proto path lists', () => {
     STORAGE_PROTO_PATHS,
     INGESTION_PROTO_PATHS,
     RAG_PROTO_PATHS,
+    SPEECH_PROTO_PATHS,
     NOTIFICATION_PROTO_PATHS,
     OPS_PROTO_PATHS,
   ];

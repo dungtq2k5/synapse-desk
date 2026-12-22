@@ -10,7 +10,7 @@
 # decide: that the images build, that the runtime trees resolve, that the
 # stage guards actually fire.
 #
-#     ./docker/check-images.sh            # everything: ~all seven builds
+#     ./docker/check-images.sh            # everything: ~all eight builds
 #     ./docker/check-images.sh --ocr-only # just the OCR section
 #
 # Minutes, not seconds. CI runs it on every push (`npm run images:check`, the
@@ -121,7 +121,7 @@ fi
 # ---------------------------------------------------------------- 1. every image builds
 
 # ingestion-service builds its REAL target (`runtime-ocr`); the others build
-# the default. rag has its own file.
+# the default. rag and speech have their own files.
 echo "1. every service image builds"
 for service in "${NODE_SERVICES[@]}"; do
   target=""
@@ -136,7 +136,13 @@ docker build -f docker/rag-service.Dockerfile $(cache_args synapsedesk/rag-servi
   --build-arg GIT_SHA="$GIT_SHA" \
   --build-arg BUILD_TIME="$BUILD_TIME" \
   -t synapsedesk/rag-service . >/dev/null || fail "rag-service did not build"
-echo "   ok — all seven built"
+echo "   building speech-service…"
+# shellcheck disable=SC2046
+docker build -f docker/speech-service.Dockerfile $(cache_args synapsedesk/speech-service) \
+  --build-arg GIT_SHA="$GIT_SHA" \
+  --build-arg BUILD_TIME="$BUILD_TIME" \
+  -t synapsedesk/speech-service . >/dev/null || fail "speech-service did not build"
+echo "   ok — all eight built"
 
 # --------------------------------------------------------------- 3. the runtime tree actually resolves
 #
@@ -214,11 +220,13 @@ for service in "${NODE_SERVICES[@]}"; do
       || fail "$service: $var is empty or missing"
   done
 done
-for var in BUILD_SHA BUILD_TIME; do
-  env_of synapsedesk/rag-service | grep -q "^$var=.." \
-    || fail "rag-service: $var is empty or missing"
+for python_service in rag-service speech-service; do
+  for var in BUILD_SHA BUILD_TIME; do
+    env_of "synapsedesk/$python_service" | grep -q "^$var=.." \
+      || fail "$python_service: $var is empty or missing"
+  done
 done
-echo "   ok — all seven"
+echo "   ok — all eight"
 
 # --------------------------------------------------- 7a. the migrate target
 #
@@ -299,6 +307,32 @@ web_checks() {
 }
 
 web_checks
+
+# --------------------------------------------------------------- 10. speech section
+#
+# What a build cannot show: the pinned model is in the image and readable by
+# its non-root user, and a browser recording decodes with no ffmpeg installed.
+# The fixture goes in on stdin; the image ships no tests.
+speech_checks() {
+  echo "10. speech-service transcribes inside its image, as its own user, with no ffmpeg"
+  [[ "$(docker image inspect synapsedesk/speech-service --format '{{.Config.User}}')" = speech ]] \
+    || fail "speech-service does not run as the speech user"
+  out=$(docker run --rm -i --entrypoint python synapsedesk/speech-service -c '
+import shutil, sys
+from speech_service.config import load_config
+from speech_service.transcriber import Transcriber, load_model
+assert shutil.which("ffmpeg") is None, "ffmpeg is installed"
+config = load_config()
+transcript = Transcriber(load_model(config.model, 2)).transcribe(sys.stdin.buffer.read())
+print(config.model, transcript.language, transcript.duration_ms)
+' < services/speech-service/tests/fixtures/en15.webm) \
+    || fail "speech-service did not transcribe its fixture inside the image"
+  [[ "$out" =~ ^small\ en\ 150[0-9][0-9]$ ]] \
+    || fail "speech-service answered '$out', not 'small en 15xxx'"
+  echo "   ok — $out"
+}
+
+speech_checks
 
 printf '\nsizes:\n'
 docker images 'synapsedesk/*' --format '  {{.Repository}}:{{.Tag}}: {{.Size}}' | grep -v ocr-check

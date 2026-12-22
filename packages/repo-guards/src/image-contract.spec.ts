@@ -156,6 +156,10 @@ describe('the image contract (static half)', () => {
         'Python — pip has no workspace hoisting to hide an undeclared ' +
         'import, and requirements.txt was audited for exactly that (its ' +
         'google-genai and flashrank docblocks are that audit)',
+      'services/speech-service':
+        'Python — its scripts/check-imports.py, chained into lint:py, holds ' +
+        'every speech_service/ import to requirements.txt, the one file the ' +
+        'image installs',
     };
 
     /**
@@ -498,30 +502,54 @@ describe('the image contract (static half)', () => {
     });
   });
 
-  // ------------------------------------------------------ the rag-service lock
+  // ------------------------------------------------------ the Python locks
 
-  it('every rag-service requirement is pinned at the same version in the lock', () => {
-    // The image installs `requirements.lock` with `--require-hashes`, never
-    // `requirements.txt`, so a pin bumped in the one and not regenerated
-    // (`npm run lock:py`) would ship the old version without a word.
-    const pins = (file: string): Map<string, string> =>
-      new Map(
-        [...read(file).matchAll(/^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)/gm)].map(
-          ([, name, version]) => [
+  /**
+   * Every Python service's pins, found by its lock: a requirement count it
+   * must reach, so a pattern that stops matching fails instead of comparing
+   * nothing. A new lock with no entry here fails the first row.
+   */
+  const PYTHON_PIN_FLOORS: Readonly<Record<string, number>> = {
+    'services/rag-service': 8,
+    'services/speech-service': 6,
+  };
+  const pythonServices = (): string[] =>
+    repoFiles('services/*/requirements.lock')
+      .map((file) => file.replace(/\/requirements\.lock$/, ''))
+      .sort();
+
+  it('every Python service with a lock has a pin floor', () => {
+    expect(pythonServices()).toEqual(Object.keys(PYTHON_PIN_FLOORS).sort());
+  });
+
+  it.each(Object.keys(PYTHON_PIN_FLOORS))(
+    'every %s requirement is pinned at the same version in the lock',
+    (service) => {
+      // The image installs `requirements.lock` with `--require-hashes`, never
+      // `requirements.txt`, so a pin bumped in the one and not regenerated
+      // (`npm run lock:py`) would ship the old version without a word.
+      const pins = (file: string): Map<string, string> =>
+        new Map(
+          [
+            // Extras (`python-dotenv[cli]`) pin the same distribution.
+            ...read(file).matchAll(
+              /^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==(\S+)/gm,
+            ),
+          ].map(([, name, version]) => [
             name.toLowerCase().replace(/[._-]+/g, '-'),
             version,
-          ],
-        ),
-      );
-    const wanted = pins('services/rag-service/requirements.txt');
-    const locked = pins('services/rag-service/requirements.lock');
+          ]),
+        );
+      const wanted = pins(`${service}/requirements.txt`);
+      const locked = pins(`${service}/requirements.lock`);
 
-    // Floor: a pattern that stops matching must fail, not compare nothing.
-    expect(wanted.size).toBeGreaterThanOrEqual(8);
-    for (const [name, version] of wanted) {
-      expect(`${name}==${locked.get(name)}`).toBe(`${name}==${version}`);
-    }
-  });
+      // Floor: a pattern that stops matching must fail, not compare nothing.
+      expect(wanted.size).toBeGreaterThanOrEqual(PYTHON_PIN_FLOORS[service]);
+      for (const [name, version] of wanted) {
+        expect(`${name}==${locked.get(name)}`).toBe(`${name}==${version}`);
+      }
+    },
+  );
 
   // ------------------------------------------------------- the types major
 
@@ -686,6 +714,7 @@ describe('the image contract (static half)', () => {
       const cases = [
         ['docker/node-service.Dockerfile', 'NODE_VERSION'],
         ['docker/rag-service.Dockerfile', 'PYTHON_VERSION'],
+        ['docker/speech-service.Dockerfile', 'PYTHON_VERSION'],
       ] as const;
 
       for (const [file, name] of cases) {

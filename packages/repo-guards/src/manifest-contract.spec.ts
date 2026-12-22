@@ -222,10 +222,10 @@ describe('the manifest contract', () => {
         .filter((service) => documented(service).has('GRPC_PORT'))
         .map((service) => [service, Number(envValue(service, 'GRPC_PORT'))]);
 
-    it('covers six gRPC services — the pattern-fires floor', () => {
-      expect(grpcServices()).toHaveLength(6);
-      expect(grpcServices().map(([service]) => service)).toContain(
-        'rag-service',
+    it('covers seven gRPC services — the pattern-fires floor', () => {
+      expect(grpcServices()).toHaveLength(7);
+      expect(grpcServices().map(([service]) => service)).toEqual(
+        expect.arrayContaining(['rag-service', 'speech-service']),
       );
     });
 
@@ -323,11 +323,11 @@ describe('the manifest contract', () => {
       .map(([, readiness]) => readiness)
       .filter((probe): probe is { service?: string } => Boolean(probe));
 
-    // Six of the seven; api-gateway probes over HTTP.
-    expect([live.length, ready.length]).toEqual([6, 6]);
-    expect(live.map((probe) => probe.service)).toEqual(Array(6).fill(''));
+    // Seven of the eight; api-gateway probes over HTTP.
+    expect([live.length, ready.length]).toEqual([7, 7]);
+    expect(live.map((probe) => probe.service)).toEqual(Array(7).fill(''));
     expect(ready.map((probe) => probe.service)).toEqual(
-      Array(6).fill('readiness'),
+      Array(7).fill('readiness'),
     );
   });
 
@@ -474,9 +474,30 @@ describe('the manifest contract', () => {
       'SUPER_ADMIN_TOTP_SECRET',
     ]);
 
-    /** rag-service declares its variables in Python; its guard is pytest. */
+    /** The Python services declare their variables in Python; their guards are pytest. */
     const GUARDED_ELSEWHERE: Readonly<Record<string, string>> = {
       'rag-service': 'pytest: services/rag-service/tests/test_env_contract.py',
+      'speech-service':
+        'pytest: services/speech-service/tests/test_env_contract.py',
+    };
+
+    /**
+     * Each Python service's declaration site, with two floors: the SHOUTY
+     * strings it holds, and how many of them `.env.example` documents.
+     */
+    const PYTHON_CONFIGS: Readonly<
+      Record<string, { file: string; keys: number; checked: number }>
+    > = {
+      'rag-service': {
+        file: 'services/rag-service/rag_service/config.py',
+        keys: 5,
+        checked: 8,
+      },
+      'speech-service': {
+        file: 'services/speech-service/speech_service/config.py',
+        keys: 4,
+        checked: 4,
+      },
     };
 
     const schemaFiles = (): Map<string, string> => {
@@ -529,44 +550,52 @@ describe('the manifest contract', () => {
       expect([...keys].filter((key) => !supplied.has(key)).sort()).toEqual([]);
     });
 
-    it('rag-service too, from its own declaration site', () => {
-      // Its config is Python, so the key list comes from `config.py` rather
-      // than a Joi schema — but the manifest half of the question is identical
-      // and there is no reason for the one non-Node service to be exempt from
-      // it.
-      const source = read('services/rag-service/rag_service/config.py');
-      const keys = new Set(
-        [...source.matchAll(/["']([A-Z][A-Z0-9_]{2,})["']/g)].map(
-          (match) => match[1],
-        ),
+    it('every Python service is in the table below', () => {
+      expect(Object.keys(PYTHON_CONFIGS)).toEqual(
+        Object.keys(GUARDED_ELSEWHERE),
       );
-
-      expect(keys.size).toBeGreaterThanOrEqual(5);
-
-      const supplied = new Set([
-        ...Object.keys(
-          byKind('ConfigMap').find(
-            ({ doc }) => doc.metadata?.name === 'rag-service-config',
-          )?.doc.data ?? {},
-        ),
-        ...Object.keys(
-          byKind('Secret').find(
-            ({ doc }) => doc.metadata?.name === 'rag-service-secret',
-          )?.doc.stringData ?? {},
-        ),
-        ...EXCLUDED,
-      ]);
-
-      // Narrowed to the ones `.env.example` also documents, so a plain string
-      // constant in `config.py` that happens to be SHOUTY does not read as a
-      // variable. All ten intersect today; the floor is what stops the filter
-      // from quietly emptying the corpus.
-      const documentedByRag = documented('rag-service');
-      const checked = [...keys].filter((key) => documentedByRag.has(key));
-
-      expect(checked.length).toBeGreaterThanOrEqual(8);
-      expect(checked.filter((key) => !supplied.has(key)).sort()).toEqual([]);
     });
+
+    it.each(Object.entries(PYTHON_CONFIGS))(
+      '%s too, from its own declaration site',
+      (service, floors) => {
+        // Its config is Python, so the key list comes from `config.py` rather
+        // than a Joi schema — but the manifest half of the question is identical
+        // and there is no reason for a non-Node service to be exempt from it.
+        const source = read(floors.file);
+        const keys = new Set(
+          [...source.matchAll(/["']([A-Z][A-Z0-9_]{2,})["']/g)].map(
+            (match) => match[1],
+          ),
+        );
+
+        expect(keys.size).toBeGreaterThanOrEqual(floors.keys);
+
+        const supplied = new Set([
+          ...Object.keys(
+            byKind('ConfigMap').find(
+              ({ doc }) => doc.metadata?.name === `${service}-config`,
+            )?.doc.data ?? {},
+          ),
+          ...Object.keys(
+            byKind('Secret').find(
+              ({ doc }) => doc.metadata?.name === `${service}-secret`,
+            )?.doc.stringData ?? {},
+          ),
+          ...EXCLUDED,
+        ]);
+
+        // Narrowed to the ones `.env.example` also documents, so a plain string
+        // constant in `config.py` that happens to be SHOUTY does not read as a
+        // variable. The floor is what stops the filter from quietly emptying
+        // the corpus.
+        const documentedHere = documented(service);
+        const checked = [...keys].filter((key) => documentedHere.has(key));
+
+        expect(checked.length).toBeGreaterThanOrEqual(floors.checked);
+        expect(checked.filter((key) => !supplied.has(key)).sort()).toEqual([]);
+      },
+    );
   });
 
   // ------------------------------ 4a. the one value three surfaces must share

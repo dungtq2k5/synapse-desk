@@ -146,8 +146,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-node-deps
-      # Python 3.12, the reranker's cached model, then `npm run setup:py`.
-      - uses: ./.github/actions/setup-rag-python
+      # Python 3.12, both services' cached models, then `npm run setup:py`.
+      - uses: ./.github/actions/setup-python-services
 
       # The stores the suite reads, and the ingestion test database with its
       # schema, as the python job in ci.yml starts them. No key and no

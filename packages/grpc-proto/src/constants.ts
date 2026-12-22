@@ -131,6 +131,14 @@ export const RAG_PROTO_PATHS = [
 ];
 
 /**
+ * `speech-service`, the second Python peer: one RPC, `Transcribe`. Compiled
+ * into Python stubs from the same file, like rag's.
+ */
+export const SPEECH_PROTO_PATHS = [
+  join(PROTO_ROOT, 'synapsedesk', 'speech', 'speech.proto'),
+];
+
+/**
  * Domain E's read surface. One file: the feed and preferences are the same
  * user's settings for the same inbox, and splitting them would be two files
  * that are always loaded together.

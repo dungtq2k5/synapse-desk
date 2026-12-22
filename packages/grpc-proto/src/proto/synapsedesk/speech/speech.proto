@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package synapsedesk.speech;
+
+// Speech to text, served by speech-service (local Whisper on the CPU).
+//
+// The audio is transcribed in memory and never stored. speech-service decodes
+// it and checks its length itself, whatever the caller already checked.
+//
+// Errors, one code each, so the caller can tell them apart:
+// - INVALID_ARGUMENT: no audio, audio that does not decode, or audio longer
+//   than 61 seconds.
+// - FAILED_PRECONDITION: the audio held no speech (the transcript is empty).
+// - RESOURCE_EXHAUSTED: one transcription is running and the queue is full.
+//
+// Example: Transcribe({ audio: <a webm recording>, content_type: "audio/webm" })
+//   → { text: "Where is my invoice?", language: "en",
+//       language_probability: 0.99, duration_ms: 3120 }
+message TranscribeRequest {
+  // The recording as the client sent it: webm/opus, ogg, mp4/m4a/aac, mpeg or
+  // wav. Decoded by the bundled libav, so the format is read from the bytes.
+  bytes audio = 1;
+  // The upload's content type, for the log only; the bytes decide the format.
+  string content_type = 2;
+}
+
+message TranscribeResponse {
+  string text = 1;
+  // The language Whisper detected, as an ISO 639-1 code ("en", "vi").
+  string language = 2;
+  float language_probability = 3;
+  // The decoded audio's length.
+  uint32 duration_ms = 4;
+}
+
+service SpeechService {
+  rpc Transcribe(TranscribeRequest) returns (TranscribeResponse);
+}

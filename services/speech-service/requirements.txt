@@ -1,0 +1,21 @@
+# Pinned, like every npm dependency in this repo; `requirements.lock` holds the
+# hashes the image installs (`npm run lock:py`).
+
+# Whisper on CTranslate2: int8 on the CPU, with Silero VAD bundled.
+faster-whisper==1.2.1
+
+# The decoder faster-whisper reads audio through, with libav bundled, so no
+# ffmpeg is needed at runtime. Below 19: faster-whisper 1.2.1 passes
+# `metadata_errors` to `av.open`, which PyAV 19 removed, and every decode fails.
+av==18.1.1
+
+# The decoded samples' array type; already locked as faster-whisper's
+# dependency, declared because `speech_service/audio.py` imports it.
+numpy==2.5.5
+
+# The gRPC runtime and the standard health service the kubelet probes.
+grpcio==1.85.0
+grpcio-health-checking==1.85.0
+
+# `dotenv run` in `npm run dev` and `start:prod`; `[cli]` brings its click.
+python-dotenv[cli]==1.2.4

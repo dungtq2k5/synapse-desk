@@ -192,6 +192,7 @@ const SUBSTITUTIONS = [
   ['localhost:5005', 'notification-service:5005'],
   ['localhost:50253', 'storage-service:50253'],
   ['localhost:50255', 'rag-service:50255'],
+  ['localhost:50256', 'speech-service:50256'],
 ];
 
 /**

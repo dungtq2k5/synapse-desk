@@ -124,10 +124,13 @@ jobs:
 
           docker push "$IMAGE_PREFIX/${name}:$GITHUB_SHA"
 
-  # rag-service builds from its own Dockerfile — it is the one service where
-  # the stages genuinely differ, so it is a job rather than a matrix row.
-  build-rag:
-    name: build and push (rag-service)
+  # The Python services build from their own Dockerfiles, whose stages differ
+  # from the Node one, so they are a job of their own.
+  build-python:
+    name: build and push (${{ matrix.service }})
+    strategy:
+      matrix:
+        service: [rag-service, speech-service]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -139,18 +142,20 @@ jobs:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
       - run: gcloud auth configure-docker "$REGISTRY" --quiet
-      - run: |
+      - env:
+          SERVICE: ${{ matrix.service }}
+        run: |
           set -euo pipefail
-          docker build -f docker/rag-service.Dockerfile \
+          docker build -f "docker/$SERVICE.Dockerfile" \
             --build-arg GIT_SHA="$GITHUB_SHA" \
             --build-arg BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            -t "$IMAGE_PREFIX/rag-service:$GITHUB_SHA" .
-          docker push "$IMAGE_PREFIX/rag-service:$GITHUB_SHA"
+            -t "$IMAGE_PREFIX/$SERVICE:$GITHUB_SHA" .
+          docker push "$IMAGE_PREFIX/$SERVICE:$GITHUB_SHA"
 
   # ----------------------------------------------------------------- deploy
   deploy:
     name: apply and wait
-    needs: [build, build-rag]
+    needs: [build, build-python]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -200,7 +205,7 @@ jobs:
           set -euo pipefail
           for service in api-gateway auth-service ticket-service \
                          ingestion-service notification-service \
-                         storage-service rag-service; do
+                         storage-service rag-service speech-service; do
             kubectl set image "deployment/$service" \
               "$service=$IMAGE_PREFIX/$service:$GITHUB_SHA"
           done
@@ -221,7 +226,7 @@ jobs:
           set -euo pipefail
           for service in api-gateway auth-service ticket-service \
                          ingestion-service notification-service \
-                         storage-service rag-service; do
+                         storage-service rag-service speech-service; do
             kubectl rollout status "deployment/$service" --timeout=5m
           done
 

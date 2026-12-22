@@ -1,0 +1,39 @@
+name: setup the Python services
+description: >-
+  Python 3.12 with the pip cache, then each Python service's pinned models
+  restored from their cache: rag-service's reranker and `cl100k_base`
+  encoding, and speech-service's Whisper `tiny` (the one model its tests
+  load). Then `npm run setup:py`: both venvs and the locked dependencies, and
+  the models fetched only when the cache missed. Every job that runs a Python
+  service from source calls this, after `setup-node-deps`: `setup:py` is an
+  npm script, so it relies on that action's Node.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        # Matches the image base, `python:3.12.14-slim-trixie`.
+        python-version: '3.12'
+        cache: pip
+        cache-dependency-path: |
+          services/rag-service/requirements.lock
+          services/rag-service/requirements-dev.txt
+          services/speech-service/requirements.lock
+          services/speech-service/requirements-dev.txt
+    # The reranker's pinned model (`rerank_model.py`) and the pinned token
+    # encoding (`token_encoding.py`), so `setup:py` finds them instead of
+    # fetching them. Keyed by the two files, which hold the pins: a new
+    # revision or checksum is a new key.
+    - uses: actions/cache@v6
+      with:
+        path: services/rag-service/.models
+        key: rag-models-${{ hashFiles('services/rag-service/rag_service/retrieval/rerank_model.py', 'services/rag-service/rag_service/token_encoding.py') }}
+    # Whisper `tiny`, keyed by `models.py`, which holds the pins.
+    - uses: actions/cache@v6
+      with:
+        path: services/speech-service/.models
+        key: speech-models-tiny-${{ hashFiles('services/speech-service/speech_service/models.py') }}
+    - run: npm run setup:py
+      shell: bash
+      env:
+        SPEECH_SETUP_MODELS: tiny

@@ -677,7 +677,7 @@ describe('the CI contract', () => {
 
   // --------------------------------------------- the reranker's model cache
 
-  describe('every job that runs setup:py restores the reranker model first', () => {
+  describe('every job that runs setup:py restores the pinned models first', () => {
     type Step = {
       uses?: string;
       run?: string;
@@ -700,7 +700,19 @@ describe('the CI contract', () => {
         return action.runs?.steps ?? [];
       });
 
-    it('a cache of services/rag-service/.models, keyed by the pin, comes before setup:py, inline or in a local action', () => {
+    /** Each Python service's model cache, and the file holding its pins. */
+    const MODEL_CACHES = [
+      {
+        path: 'services/rag-service/.models',
+        pins: 'services/rag-service/rag_service/retrieval/rerank_model.py',
+      },
+      {
+        path: 'services/speech-service/.models',
+        pins: 'services/speech-service/speech_service/models.py',
+      },
+    ];
+
+    it('a cache of each service’s .models, keyed by its pins, comes before setup:py, inline or in a local action', () => {
       const found: string[] = [];
       const missing: string[] = [];
       let jobs = 0;
@@ -718,17 +730,17 @@ describe('the CI contract', () => {
           );
           if (setup < 0) continue;
           jobs++;
-          const cached = steps
-            .slice(0, setup)
-            .some(
-              (step) =>
-                step.uses?.startsWith('actions/cache@') &&
-                step.with?.path === 'services/rag-service/.models' &&
-                step.with.key?.includes(
-                  'services/rag-service/rag_service/retrieval/rerank_model.py',
-                ),
-            );
-          if (!cached) found.push(`${file}: ${name}`);
+          for (const cache of MODEL_CACHES) {
+            const cached = steps
+              .slice(0, setup)
+              .some(
+                (step) =>
+                  step.uses?.startsWith('actions/cache@') &&
+                  step.with?.path === cache.path &&
+                  step.with.key?.includes(cache.pins),
+              );
+            if (!cached) found.push(`${file}: ${name}: ${cache.path}`);
+          }
         }
       }
 

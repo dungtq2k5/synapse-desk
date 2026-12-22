@@ -1,0 +1,16 @@
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+.ruff_cache/
+
+# Virtual environment
+.venv/
+
+# The pinned Whisper models, fetched by `npm run setup:py`
+.models/
+
+# Testing
+.pytest_cache/
+
+# Environment configurations / secrets
+.env

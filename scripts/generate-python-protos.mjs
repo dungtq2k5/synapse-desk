@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Generates rag-service's Python protobuf stubs.
+ * Generates the Python services' protobuf stubs: rag-service's and
+ * speech-service's, each into its own package's `generated/`.
  *
  *   node scripts/generate-python-protos.mjs           # write them
  *   node scripts/generate-python-protos.mjs --check    # fail if they are stale
@@ -32,6 +33,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
+  mkdirSync,
   readFileSync,
   readdirSync,
   statSync,
@@ -42,10 +44,6 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROTO_ROOT = join(REPO_ROOT, 'packages/grpc-proto/src/proto');
-const RAG_ROOT = join(REPO_ROOT, 'services/rag-service');
-const OUT_DIR = join(RAG_ROOT, 'rag_service/generated');
-const VENV_PYTHON = join(RAG_ROOT, '.venv/bin/python');
-const MYPY_GRPC_PLUGIN = join(RAG_ROOT, '.venv/bin/protoc-gen-mypy_grpc');
 
 /**
  * An absolute `git` and a fixed PATH — the same pair `graphql.e2e-spec.ts` uses
@@ -67,29 +65,40 @@ const FIXED_PATH_ENV = { ...process.env, PATH: '/usr/bin:/bin' };
 const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0); // NOSONAR
 
 /**
- * The protos rag-service imports BY HAND — the closure below finds the rest.
+ * Each Python service, and the protos it imports BY HAND — the closure below
+ * finds the rest.
  *
- * Listing dependencies here too is how this list goes stale: `ledger.proto`
- * gained `auth/common.proto` and `ingestion/document.proto` in the same change
- * that prompted this script, and a hand-maintained list would have missed both
- * exactly as the manual process did. Roots are what a human chose to consume;
- * everything else is derived.
+ * Listing dependencies here too is how a list goes stale: `ledger.proto`
+ * gained `auth/common.proto` and `ingestion/document.proto` in one change, and
+ * a hand-maintained list would have missed both. Roots are what a human chose
+ * to consume; everything else is derived.
  */
-const ROOTS = [
-  // Implemented BY rag-service.
-  'synapsedesk/rag/rag.proto',
-  'synapsedesk/ops/ops.proto',
-  // Called BY rag-service: `ai_generations` has one writer, and this is how a
-  // spending service asks that writer to record a row.
-  'synapsedesk/ingestion/ledger.proto',
+const TARGETS = [
+  {
+    service: 'services/rag-service',
+    pkg: 'rag_service',
+    roots: [
+      // Implemented BY rag-service.
+      'synapsedesk/rag/rag.proto',
+      'synapsedesk/ops/ops.proto',
+      // Called BY rag-service: `ai_generations` has one writer, and this is
+      // how a spending service asks that writer to record a row.
+      'synapsedesk/ingestion/ledger.proto',
+    ],
+  },
+  {
+    service: 'services/speech-service',
+    pkg: 'speech_service',
+    // Implemented BY speech-service; it calls no one.
+    roots: ['synapsedesk/speech/speech.proto', 'synapsedesk/ops/ops.proto'],
+  },
 ];
 
 /** The rewrite protoc's output needs to be importable from the package root. */
 const ABSOLUTE_IMPORT = /^from synapsedesk\./gm;
-const PACKAGE_IMPORT = 'from rag_service.generated.synapsedesk.';
 
 /**
- * Every proto reachable from {@link ROOTS}, roots included.
+ * Every proto reachable from `roots`, roots included.
  *
  * protoc compiles a file's dependencies but only GENERATES for the files it is
  * handed — and a generated module imports its dependencies' modules by name. So
@@ -171,6 +180,17 @@ function ensurePackageMarkers(dir) {
 
 function main() {
   const check = process.argv.includes('--check');
+  for (const target of TARGETS) generate(target, check);
+}
+
+/** Writes (or, with `check`, verifies) one service's stubs. */
+function generate({ service, pkg, roots }, check) {
+  const root = join(REPO_ROOT, service);
+  const OUT_DIR = join(root, pkg, 'generated');
+  const VENV_PYTHON = join(root, '.venv/bin/python');
+  const MYPY_GRPC_PLUGIN = join(root, '.venv/bin/protoc-gen-mypy_grpc');
+  const PACKAGE_IMPORT = `from ${pkg}.generated.synapsedesk.`;
+  const name = service.split('/').pop();
 
   if (!existsSync(VENV_PYTHON)) {
     // **A skip in write mode and a failure in check mode**, deliberately.
@@ -183,22 +203,24 @@ function main() {
     const message = `no virtualenv at ${relative(REPO_ROOT, VENV_PYTHON)}`;
     if (check) {
       console.error(
-        `python protos: ${message}.\n` +
+        `${name} protos: ${message}.\n` +
           `A staleness check cannot pass by skipping. Run \`npm run setup:py\` first.`,
       );
       process.exit(1);
     }
 
     console.warn(
-      `python protos: ${message} — SKIPPED.\n` +
-        `  rag-service's stubs are unchanged. Run \`npm run setup:py\` and re-run\n` +
-        `  this if you edited a proto rag-service reads.`,
+      `${name} protos: ${message} — SKIPPED.\n` +
+        `  ${name}'s stubs are unchanged. Run \`npm run setup:py\` and re-run\n` +
+        `  this if you edited a proto ${name} reads.`,
     );
     return;
   }
 
-  const files = transitiveClosure(ROOTS);
-  console.log(`python protos: generating ${files.length} file(s)`);
+  const files = transitiveClosure(roots);
+  // protoc writes into the directory but won't create it.
+  mkdirSync(OUT_DIR, { recursive: true });
+  console.log(`${name} protos: generating ${files.length} file(s)`);
 
   execFileSync(
     VENV_PYTHON,
@@ -228,7 +250,7 @@ function main() {
       rewritten += 1;
     }
   }
-  console.log(`python protos: rewrote imports in ${rewritten} file(s)`);
+  console.log(`${name} protos: rewrote imports in ${rewritten} file(s)`);
 
   // **protoc creates the directories and none of the `__init__.py` files.**
   //
@@ -241,7 +263,7 @@ function main() {
   const created = ensurePackageMarkers(OUT_DIR);
   if (created.length > 0) {
     console.log(
-      `python protos: created ${created.length} __init__.py — ` +
+      `${name} protos: created ${created.length} __init__.py — ` +
         created.map((path) => relative(OUT_DIR, path)).join(', '),
     );
   }
@@ -258,12 +280,12 @@ function main() {
 
     if (diff.trim()) {
       console.error(
-        `\npython protos are STALE — a .proto changed and these were not regenerated:\n\n${diff}\n` +
+        `\n${name} protos are STALE — a .proto changed and these were not regenerated:\n\n${diff}\n` +
           `Run \`npm run proto:generate\` and stage the result.`,
       );
       process.exit(1);
     }
-    console.log('python protos: up to date');
+    console.log(`${name} protos: up to date`);
   }
 }
 
