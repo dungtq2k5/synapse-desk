@@ -5,6 +5,7 @@ import {
   notificationHref,
   priorityLabel,
   typesFor,
+  byDay,
 } from './notifications';
 
 describe('notificationHref', () => {
@@ -80,5 +81,22 @@ describe('priorityLabel', () => {
     expect(critical).not.toBe(high);
     expect(priorityLabel('NORMAL')).toBeNull();
     expect(priorityLabel('LOW')).toBeNull();
+  });
+});
+
+describe('byDay', () => {
+  it('groups under day headings, keeping the order they came in', () => {
+    // Local times: the headings follow the reader's own calendar.
+    const at = (day: number, hour: number) =>
+      ({
+        id: `${day}-${hour}`,
+        createdAt: new Date(2026, 9, day, hour).toISOString(),
+      }) as never;
+    const items = [at(16, 11), at(16, 9), at(15, 20)];
+
+    expect(byDay(items, new Date(2026, 9, 16, 12))).toEqual([
+      ['Today', [items[0], items[1]]],
+      ['Yesterday', [items[2]]],
+    ]);
   });
 });

@@ -119,6 +119,19 @@ describe('details', () => {
     );
   });
 
+  it('a one-letter name is said here, not sent', async () => {
+    const calls = open({ 'PATCH /api/v1/users/sam': ok(summary()) });
+    const name = await screen.findByLabelText('Full name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'S');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(
+      screen.getByText('Enter their full name (at least 2 characters).'),
+    ).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === 'PATCH')).toEqual([]);
+  });
+
   it('pads a month and day typed with one digit, and saves the date', async () => {
     const calls = open({ 'PATCH /api/v1/users/sam': ok(summary()) });
     const dob = await screen.findByLabelText('Date of birth');

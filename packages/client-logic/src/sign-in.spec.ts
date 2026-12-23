@@ -4,6 +4,7 @@ import {
   manualKey,
   minutesFrom,
   signInStep,
+  signInFailure,
 } from './sign-in';
 
 describe('signInStep', () => {
@@ -128,5 +129,41 @@ describe('deviceName', () => {
     expect(deviceName('SynapseDesk app (Android)')).toBe(
       'SynapseDesk app on Android',
     );
+  });
+});
+
+describe('signInFailure', () => {
+  const refused = (status: number, over: object = {}) =>
+    Object.assign(new Error('The server’s words!'), { status, ...over });
+
+  it.each([
+    ['a wrong password', refused(401), { kind: 'credentials' }],
+    [
+      'too many tries',
+      refused(429, { retryAfterSeconds: 30 }),
+      { kind: 'throttled', seconds: 30 },
+    ],
+    [
+      'too many tries, no wait named',
+      refused(429),
+      { kind: 'throttled', seconds: null },
+    ],
+    [
+      'a frozen organization',
+      refused(403, { organizationStatus: 'FROZEN' }),
+      { kind: 'frozen' },
+    ],
+    [
+      'any other status',
+      refused(403, { organizationStatus: 'SUSPENDED_PAST_DUE' }),
+      { kind: 'other', message: 'The server’s words!' },
+    ],
+    [
+      'no answer',
+      new TypeError('Failed to fetch'),
+      { kind: 'other', message: 'Check your connection and try again.' },
+    ],
+  ])('%s', (_, error, failure) => {
+    expect(signInFailure(error)).toEqual(failure);
   });
 });

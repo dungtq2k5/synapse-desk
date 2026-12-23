@@ -124,6 +124,23 @@ export function limitSize(bytes: number): string {
 }
 
 /**
+ * "{n}/{max}" beside a field with a limit. A screen reader hears it once each
+ * time `level` rises: 1 at 90% of the limit, 2 at the limit.
+ *
+ * @example characterCount(1_800, 2_000) // { text: '1,800/2,000', level: 1 }
+ */
+export function characterCount(
+  length: number,
+  max: number,
+): { text: string; level: 0 | 1 | 2 } {
+  const number = (value: number) => value.toLocaleString('en-US');
+  return {
+    text: `${number(length)}/${number(max)}`,
+    level: length >= max ? 2 : length >= max * 0.9 ? 1 : 0,
+  };
+}
+
+/**
  * A name's initials, for an avatar with no picture.
  *
  * @example initials('Maya Chen') // 'MC'

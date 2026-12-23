@@ -3,6 +3,7 @@ import {
   NOTIFICATION_TYPE_VALUES,
   type NotificationType,
   shortDayText,
+  type PreferenceSource,
 } from '@synapsedesk/contracts';
 import { calendarDays } from './format';
 
@@ -144,3 +145,41 @@ export function newer(
   // One fixed-width UTC form, so text order is time order.
   return incoming > held;
 }
+
+/**
+ * The notifications under their day headings, in the order they came.
+ *
+ * @example byDay(items) // [['Today', […]], ['Yesterday', […]]]
+ */
+export function byDay(
+  items: NotificationResponseDto[],
+  now: Date = new Date(),
+): [string, NotificationResponseDto[]][] {
+  const days = new Map<string, NotificationResponseDto[]>();
+  for (const item of items) {
+    const day = dayHeading(item.createdAt, now);
+    days.set(day, [...(days.get(day) ?? []), item]);
+  }
+  return [...days];
+}
+
+/**
+ * The most notifications a selection holds. There's no bulk archive, so
+ * archiving a selection is one request per item.
+ */
+// ponytail: 50 at a time; a bulk-archive route when people need more.
+export const MAX_SELECTION = 50;
+
+/** How often emails go out, as the preferences offer it. */
+export const DIGEST_LABEL = {
+  IMMEDIATE: 'Right away',
+  HOURLY: 'Hourly',
+  DAILY: 'Daily',
+} as const;
+
+/** Where a preference's value comes from. */
+export const PREFERENCE_SOURCE_LABEL: Record<`${PreferenceSource}`, string> = {
+  EXPLICIT: 'Set by you',
+  WILDCARD: 'From “All types”',
+  DEFAULT: 'Default',
+};

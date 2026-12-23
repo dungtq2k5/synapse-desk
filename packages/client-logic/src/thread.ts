@@ -4,6 +4,7 @@ import type {
   TicketStatusChangeResponseDto,
 } from '@synapsedesk/api-client';
 import { AT_CAP_REASON } from '@synapsedesk/contracts';
+import type { Perspective } from './answer-footer';
 import { ANSWER_REFETCH_MS, OPENING_ANSWER_MS } from './realtime';
 import { BEFORE_ESCALATION } from './tickets';
 
@@ -257,4 +258,36 @@ export function lastNonAnswerId(entries: Entry[]): string | null {
     }
   }
   return null;
+}
+
+/** A notice's sentence: an agent is told why, the requester what comes next. */
+export function noticeText(
+  kind: Notice['kind'],
+  perspective: Perspective,
+): string {
+  const agent = perspective === 'agent';
+  if (kind === 'escalated') {
+    return agent
+      ? 'Escalated to the support team.'
+      : 'Escalated to the support team. A person will reply here.';
+  }
+  return agent
+    ? 'The assistant wasn’t available: the AI limit is reached.'
+    : 'The assistant isn’t available right now.';
+}
+
+/**
+ * How long a message stays editable, from its own window (the server's
+ * `MESSAGE_EDIT_WINDOW_MINUTES`, which the client is never sent).
+ *
+ * @example editWindow({ createdAt: '2026-10-10T09:00:00Z', editableUntil: '2026-10-10T09:15:00Z' }) // '15 minutes'
+ */
+export function editWindow(
+  message: Pick<MessageResponseDto, 'createdAt' | 'editableUntil'>,
+): string {
+  const minutes = Math.round(
+    (Date.parse(message.editableUntil!) - Date.parse(message.createdAt)) /
+      60_000,
+  );
+  return minutes === 1 ? '1 minute' : `${minutes} minutes`;
 }

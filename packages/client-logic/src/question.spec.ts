@@ -2,6 +2,7 @@ import {
   QUESTION_RETRY_DELAYS_MS,
   questionIds,
   sendQuestion,
+  questionFailure,
 } from './question';
 
 /** An error as the API client throws it: an HTTP status, maybe Retry-After. */
@@ -109,5 +110,24 @@ describe('questionIds', () => {
     const refiled = ids.for('Does it reset in January?', ['a.png', 'c.png']);
 
     expect(new Set([first, edited, refiled]).size).toBe(3);
+  });
+});
+
+describe('questionFailure', () => {
+  it.each([
+    [{ kind: 'pending' }, { kind: 'pending' }],
+    [{ kind: 'failed' }, { kind: 'failed' }],
+    [
+      { kind: 'busy', retryAfterSeconds: 90 },
+      { kind: 'busy', minutes: 2 },
+    ],
+    [
+      { kind: 'busy', retryAfterSeconds: null },
+      { kind: 'busy', minutes: 1 },
+    ],
+    // Answered, but with nothing to open.
+    [{ kind: 'sent', value: undefined }, { kind: 'failed' }],
+  ] as const)('%j → %j', (outcome, failure) => {
+    expect(questionFailure(outcome)).toEqual(failure);
   });
 });

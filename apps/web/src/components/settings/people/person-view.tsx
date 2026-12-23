@@ -36,7 +36,7 @@ import { toast } from 'sonner';
 import { ClosingActions } from '@/components/closing-actions';
 import { Field } from '@/components/auth/field';
 import { SectionCard } from '@/components/account/section-card';
-import { DeviceIcon, sessionName } from '@/components/account/sessions-section';
+import { DeviceIcon } from '@/components/account/sessions-section';
 import { useDepartmentNames } from '@/components/documents/parts';
 import { usePeople } from '@/components/ticket/use-directory';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -66,6 +66,8 @@ import {
   typedDate,
   relativeTime,
   usDate,
+  fullNameNeeds,
+  sessionName,
 } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -274,6 +276,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
     gender: genderOf(user.gender),
   };
   const [draft, setDraft] = useState(saved);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [dobError, setDobError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const changed = (Object.keys(saved) as (keyof typeof saved)[]).some(
@@ -306,11 +309,11 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
   const save = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const dob = draft.dob.trim() ? isoDate(draft.dob) : null;
-    if (draft.dob.trim() && !dob) {
-      setDobError('Enter a date like 03/14/1990.');
-      return;
-    }
-    setDobError(null);
+    const nameNeeds = fullNameNeeds(draft.fullName, 'their');
+    const badDob = draft.dob.trim() !== '' && !dob;
+    setNameError(nameNeeds);
+    setDobError(badDob ? 'Enter a date like 03/14/1990.' : null);
+    if (nameNeeds || badDob) return;
     setBusy(true);
     try {
       await userAdminControllerUpdateV1(user.id, {
@@ -335,7 +338,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
         onSubmit={(event) => void save(event)}
         noValidate
       >
-        <Field id="person-name" label="Full name">
+        <Field id="person-name" label="Full name" error={nameError} announce>
           {(aria) => (
             <Input
               id="person-name"
@@ -422,10 +425,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
           </div>
         </div>
         <ClosingActions>
-          <Button
-            type="submit"
-            disabled={!changed || busy || draft.fullName.trim().length < 2}
-          >
+          <Button type="submit" disabled={!changed || busy}>
             Save changes
           </Button>
         </ClosingActions>

@@ -9,6 +9,7 @@ import {
   TRANSCRIBE_TIMEOUT_MS,
   transcriptionAlert,
   type DictationAlert,
+  RECORDING_NOT_STARTED,
 } from '@synapsedesk/client-logic';
 import {
   MAX_MESSAGE_CONTENT_LENGTH,
@@ -43,12 +44,7 @@ const NO_MIC: ShownAlert = {
   text: 'Connect one and try again. You can still type.',
   retry: false,
 };
-const NOT_STARTED: ShownAlert = {
-  kind: 'mic',
-  title: 'Couldn’t start recording',
-  text: 'Another app may be using the microphone. Close that app, then try again. You can still type.',
-  retry: false,
-};
+const NOT_STARTED: ShownAlert = { kind: 'mic', ...RECORDING_NOT_STARTED };
 
 /**
  * A microphone lost sooner than this after recording began gave nothing worth

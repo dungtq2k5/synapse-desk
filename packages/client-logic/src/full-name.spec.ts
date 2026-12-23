@@ -13,4 +13,10 @@ describe('fullNameNeeds', () => {
   ])('%s', (_, name, words) => {
     expect(fullNameNeeds(name)).toBe(words);
   });
+
+  it('says “their” on a form about someone else', () => {
+    expect(fullNameNeeds('S', 'their')).toBe(
+      'Enter their full name (at least 2 characters).',
+    );
+  });
 });

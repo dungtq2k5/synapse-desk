@@ -1,9 +1,8 @@
 'use client';
 
+import { characterCount } from '@synapsedesk/client-logic';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
-
-const number = (value: number) => value.toLocaleString('en-US');
 
 /**
  * "{n}/{max}" for a field with a limit. The field points at it with
@@ -19,8 +18,7 @@ export function CharacterCount({
   length: number;
   max: number;
 }) {
-  const text = `${number(length)}/${number(max)}`;
-  const level = length >= max ? 2 : length >= max * 0.9 ? 1 : 0;
+  const { text, level } = characterCount(length, max);
   const said = useRef(level);
   const [spoken, setSpoken] = useState('');
 
