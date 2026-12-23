@@ -445,6 +445,27 @@ describe('In-app notification delivery (e2e)', () => {
     });
   });
 
+  describe('whose clock', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('13b. `created_at` is Postgres’s time, even when this service’s clock is an hour ahead', async () => {
+      // Marking all read compares it with the time Postgres counted: from
+      // this service's clock, a skew would leave a counted row unread.
+      const real = Date.now();
+      jest.useFakeTimers({ now: real + 3_600_000, advanceTimers: true });
+      await inApp.deliver(quotaAlert(80));
+      jest.useRealTimers();
+
+      const rows = await fx.prisma.$queryRaw<{ skew: number }[]>`
+        SELECT abs(extract(epoch FROM now() - created_at))::float AS skew
+        FROM notifications`;
+      expect(rows).toHaveLength(ADMINS.length);
+      for (const { skew } of rows) expect(skew).toBeLessThan(60);
+    });
+  });
+
   describe('email as a second channel', () => {
     it('14. Emails a CRITICAL alert, so 100% is not merely available to read', async () => {
       // An in-app row that sits unread until someone opens the app is a record
