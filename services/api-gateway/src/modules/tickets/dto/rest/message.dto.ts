@@ -29,6 +29,7 @@ import {
 } from '@synapsedesk/contracts';
 import { trimIfString } from '@synapsedesk/core';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
+import { NotFromInternalNote } from '../../../../common/decorators/not-from-internal-note.decorator';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
 
 export class ListMessagesQueryDto extends OmitType(SearchPaginationDto, [
@@ -62,15 +63,15 @@ export class CreateMessageDto {
   readonly isInternalNote: boolean = false;
 
   /**
-   * Ask for an AI draft after this message lands.
+   * Ask the assistant to answer after this message lands. The answer is posted
+   * to the thread, so an internal note can't ask for one: 400.
    *
-   * Two writes, never one: the draft can fail without losing what the human
-   * typed. Today it always fails — `rag-service` does not exist — and the
-   * caller's own message still commits, which is exactly the behavior that
-   * has to survive Domain C shipping.
+   * Two writes, never one: the answer can fail without losing what the human
+   * typed.
    */
   @OptionalNonNull()
   @IsBoolean()
+  @NotFromInternalNote()
   @ApiPropertyOptional()
   readonly invokeAi: boolean = false;
 

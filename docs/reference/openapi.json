@@ -68576,7 +68576,7 @@
           },
           "excludedFromAiContext": {
             "type": "boolean",
-            "description": "Kept OUT of AI prompts.\n\nExposed rather than stripped: the transcript builder in `AiStreamService`\nfilters on it AFTER fetching, because the same route serves the UI, where a\nrefused message stays visible."
+            "description": "Kept OUT of AI prompts: the assistant refused it. The message itself stays\nvisible in the thread."
           },
           "answerStatus": {
             "nullable": true,
@@ -68653,7 +68653,7 @@
           },
           "invokeAi": {
             "type": "boolean",
-            "description": "Ask for an AI draft after this message lands.\n\nTwo writes, never one: the draft can fail without losing what the human\ntyped. Today it always fails — `rag-service` does not exist — and the\ncaller's own message still commits, which is exactly the behavior that\nhas to survive Domain C shipping.",
+            "description": "Ask the assistant to answer after this message lands. The answer is posted\nto the thread, so an internal note can't ask for one: 400.\n\nTwo writes, never one: the answer can fail without losing what the human\ntyped.",
             "default": false
           },
           "attachments": {

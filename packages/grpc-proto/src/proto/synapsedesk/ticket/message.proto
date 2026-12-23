@@ -332,6 +332,23 @@ message GetAiAttachmentsResponse {
   repeated string skipped = 2;
 }
 
+message GetAiTranscriptRequest {
+  string ticket_id = 1;
+}
+
+// One turn, in the shape rag's `ConversationTurn` has: declared here for the
+// reason `AiAttachmentPart` is.
+message AiTranscriptTurn {
+  // `user` or `assistant`: contracts' `ConversationRole`.
+  string role = 1;
+  string content = 2;
+}
+
+message GetAiTranscriptResponse {
+  // Oldest first.
+  repeated AiTranscriptTurn turns = 1;
+}
+
 message DownloadAttachmentRequest {
   string attachment_id = 1;
 }
@@ -382,6 +399,10 @@ service MessageService {
   // ticket-service already does for its own two Draft call sites. One
   // implementation of the eligibility rule, in the service that owns the rows.
   rpc GetAiAttachments(GetAiAttachmentsRequest) returns (GetAiAttachmentsResponse);
+  // The conversation as a model may read it before an answer is posted to the
+  // thread: the opening question and the newest turns, without internal notes
+  // and refused text, whoever asks. The caller must be able to see the ticket.
+  rpc GetAiTranscript(GetAiTranscriptRequest) returns (GetAiTranscriptResponse);
   rpc DeleteAttachment(DeleteAttachmentRequest) returns (DeleteAttachmentResponse);
   rpc ListAttachments(ListAttachmentsRequest) returns (ListAttachmentsResponse);
 }

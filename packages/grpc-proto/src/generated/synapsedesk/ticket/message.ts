@@ -428,6 +428,25 @@ export interface GetAiAttachmentsResponse {
   skipped: string[];
 }
 
+export interface GetAiTranscriptRequest {
+  ticketId: string;
+}
+
+/**
+ * One turn, in the shape rag's `ConversationTurn` has: declared here for the
+ * reason `AiAttachmentPart` is.
+ */
+export interface AiTranscriptTurn {
+  /** `user` or `assistant`: contracts' `ConversationRole`. */
+  role: string;
+  content: string;
+}
+
+export interface GetAiTranscriptResponse {
+  /** Oldest first. */
+  turns: AiTranscriptTurn[];
+}
+
 export interface DownloadAttachmentRequest {
   attachmentId: string;
 }
@@ -508,6 +527,14 @@ export interface MessageServiceClient {
    */
 
   getAiAttachments(request: GetAiAttachmentsRequest, metadata?: Metadata): Observable<GetAiAttachmentsResponse>;
+
+  /**
+   * The conversation as a model may read it before an answer is posted to the
+   * thread: the opening question and the newest turns, without internal notes
+   * and refused text, whoever asks. The caller must be able to see the ticket.
+   */
+
+  getAiTranscript(request: GetAiTranscriptRequest, metadata?: Metadata): Observable<GetAiTranscriptResponse>;
 
   deleteAttachment(request: DeleteAttachmentRequest, metadata?: Metadata): Observable<DeleteAttachmentResponse>;
 
@@ -618,6 +645,17 @@ export interface MessageServiceController {
     metadata?: Metadata,
   ): Promise<GetAiAttachmentsResponse> | Observable<GetAiAttachmentsResponse> | GetAiAttachmentsResponse;
 
+  /**
+   * The conversation as a model may read it before an answer is posted to the
+   * thread: the opening question and the newest turns, without internal notes
+   * and refused text, whoever asks. The caller must be able to see the ticket.
+   */
+
+  getAiTranscript(
+    request: GetAiTranscriptRequest,
+    metadata?: Metadata,
+  ): Promise<GetAiTranscriptResponse> | Observable<GetAiTranscriptResponse> | GetAiTranscriptResponse;
+
   deleteAttachment(
     request: DeleteAttachmentRequest,
     metadata?: Metadata,
@@ -645,6 +683,7 @@ export function MessageServiceControllerMethods() {
       "confirmAttachmentUpload",
       "downloadAttachment",
       "getAiAttachments",
+      "getAiTranscript",
       "deleteAttachment",
       "listAttachments",
     ];

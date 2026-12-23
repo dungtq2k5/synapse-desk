@@ -180,6 +180,25 @@ describe('messages', () => {
     },
   );
 
+  rowFor('Messages')(
+    '**an internal note that asks the assistant is a 400**, and nothing is posted',
+    async () => {
+      const response = await new Session(gateway.baseUrl).post(
+        `${API}/tickets/${TICKET}/messages`,
+        { content: 'Internal note', isInternalNote: true, invokeAi: true },
+        headers([]),
+      );
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({
+        error: "An internal note can't ask the assistant!",
+      });
+      expect(peers.ticket.calls('MessageService/CreateMessage')).toHaveLength(
+        0,
+      );
+    },
+  );
+
   rowFor('Messages')('**`update` needs no permission**', async () => {
     const id = '22222222-1111-4111-8111-222222222222';
     peers.ticket

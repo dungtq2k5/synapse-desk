@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AnswerStatus, RequestContext } from '@synapsedesk/contracts';
 import {
+  AiTranscriptTurn,
   DraftCitation,
   GetAiAttachmentsResponse,
   toPageRequest,
@@ -260,6 +261,19 @@ export class MessagesService {
     context: RequestContext,
   ): Promise<GetAiAttachmentsResponse> {
     return this.messagesGrpcClient.aiAttachments(messageId, context);
+  }
+
+  /** The turns a streamed answer's prompt carries, oldest first. */
+  async aiTranscript(
+    ticketId: string,
+    context: RequestContext,
+  ): Promise<AiTranscriptTurn[]> {
+    const { turns } = await this.messagesGrpcClient.aiTranscript(
+      ticketId,
+      context,
+    );
+
+    return turns;
   }
 
   async downloadAttachment(

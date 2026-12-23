@@ -329,6 +329,9 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
     'MessageService/GetAiAttachments': {
       build: (a) => ({ messageId: a.message }),
     },
+    'MessageService/GetAiTranscript': {
+      build: (a) => ({ ticketId: a.ticket }),
+    },
     'MessageService/DeleteAttachment': {
       build: (a) => ({ attachmentId: a.attachment }),
     },
@@ -533,6 +536,7 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
     'MessageService/DownloadAttachment': 'refused FAILED_PRECONDITION',
     'MessageService/ExcludeFromAiContext': 'refused FAILED_PRECONDITION',
     'MessageService/GetAiAttachments': 'refused FAILED_PRECONDITION',
+    'MessageService/GetAiTranscript': 'refused FAILED_PRECONDITION',
     'MessageService/IngestAttachment': 'refused FAILED_PRECONDITION',
     'MessageService/ListAttachments': 'refused FAILED_PRECONDITION',
     'MessageService/ListMessages': 'refused FAILED_PRECONDITION',
