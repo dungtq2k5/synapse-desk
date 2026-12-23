@@ -11,6 +11,7 @@ import {
 } from 'expo-audio';
 import { AppState, type AppStateStatus } from 'react-native';
 import {
+  discard,
   discardLeftovers,
   micPermission,
   RECORDING_OPTIONS,
@@ -53,7 +54,8 @@ jest.mock('expo-file-system', () => ({
       return this.path === 'cache/Audio' && mockFolder !== null;
     }
     list() {
-      return (mockFolder ?? []).map((name) => ({
+      if (!mockFolder) throw new Error('No such folder');
+      return mockFolder.map((name) => ({
         name,
         delete: () => mockDeleted.push(name),
       }));
@@ -68,6 +70,7 @@ jest.mock('expo-file-system', () => ({
       return !mockDeleted.includes(this.path);
     }
     delete() {
+      if (!this.exists) throw new Error('No such file');
       mockDeleted.push(this.path);
     }
     bytes() {
@@ -529,6 +532,14 @@ describe('useRecorder', () => {
   });
 });
 
+describe('discard', () => {
+  it('deletes a recording once; one already gone is fine', () => {
+    discard({ uri: 'file:///cache/recording-1.m4a' });
+    discard({ uri: 'file:///cache/recording-1.m4a' });
+    expect(mockDeleted).toEqual(['file:///cache/recording-1.m4a']);
+  });
+});
+
 describe('discardLeftovers', () => {
   it('deletes the recordings a killed run left, and nothing else', () => {
     mockFolder = [
@@ -543,7 +554,10 @@ describe('discardLeftovers', () => {
   });
 
   it('does nothing before anything was ever recorded', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     discardLeftovers();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
     expect(mockDeleted).toEqual([]);
   });
 

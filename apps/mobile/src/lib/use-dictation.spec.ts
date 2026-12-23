@@ -98,7 +98,7 @@ async function renderBox(initial = '') {
   const box = { focus: jest.fn(), setSelection: jest.fn() };
   const ref = { current: box as never };
   const view = await renderHook(
-    ({ locked }: { locked: boolean }) => {
+    ({ locked }: { locked?: boolean }) => {
       const [value, setValue] = useState(initial);
       const dictation = useDictation({
         surface: TranscriptionSurface.ASK,
@@ -109,7 +109,7 @@ async function renderBox(initial = '') {
       });
       return { value, setValue, dictation };
     },
-    { initialProps: { locked: false } },
+    { initialProps: {} },
   );
   const settle = () => act(() => jest.advanceTimersByTimeAsync(0));
   const tap = async (what: 'start' | 'stop' | 'cancel' | 'retry') => {
@@ -275,9 +275,14 @@ describe('useDictation', () => {
     await tap('start');
     expect(now().dictation).toMatchObject({
       phase: 'idle',
-      alert: { kind: 'mic', title: 'Couldn’t start recording', retry: false },
+      alert: {
+        kind: 'mic',
+        title: 'Couldn’t start recording',
+        text: 'Another app may be using the microphone. Close that app, then try again. You can still type.',
+        retry: false,
+      },
     });
-    expect(warn).toHaveBeenCalled();
+    expect(warn.mock.calls[0]?.[0]).toBe('Recording did not start');
     warn.mockRestore();
   });
 
@@ -291,7 +296,12 @@ describe('useDictation', () => {
       value: 'Typed',
       dictation: {
         active: false,
-        alert: { kind: 'failed', title: FAILED, retry: false },
+        alert: {
+          kind: 'failed',
+          title: FAILED,
+          text: 'The recording couldn’t be saved. Dictate it again. You can still type.',
+          retry: false,
+        },
       },
     });
     expect(mockFetch).not.toHaveBeenCalled();

@@ -148,7 +148,13 @@ function Clock() {
     return () => clearInterval(tick);
   }, []);
   return (
-    <Text numberOfLines={1} className="shrink-0 text-sm text-muted-foreground">
+    <Text
+      numberOfLines={1}
+      className="shrink-0 text-sm text-muted-foreground"
+      // Digits of one width, so the wave's edge stays still. NativeWind drops
+      // the `tabular-nums` class.
+      style={{ fontVariant: ['tabular-nums'] }}
+    >
       {recordingClock(elapsed)}
     </Text>
   );

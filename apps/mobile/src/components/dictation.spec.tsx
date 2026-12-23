@@ -62,6 +62,9 @@ describe('DictationFooter, idle', () => {
     await render(<Footer dictation={shown} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
     expect(shown.start).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Attach')).toBeOnTheScreen();
+    expect(screen.getByText('Send')).toBeOnTheScreen();
+    expect(screen.queryByText('Transcribing…')).toBeNull();
   });
 
   it('is off while the box is sending', async () => {
@@ -76,9 +79,13 @@ describe('DictationFooter, dictating', () => {
     await render(<Footer dictation={shown} />);
     expect(screen.getByText('Attach')).toBeOnTheScreen();
     expect(screen.queryByText('Send')).toBeNull();
+    expect(screen.queryByText('Transcribing…')).toBeNull();
     expect(screen.getByText('0:00 / 1:00')).toBeOnTheScreen();
     await act(() => jest.advanceTimersByTimeAsync(12_400));
-    expect(screen.getByText('0:12 / 1:00')).toBeOnTheScreen();
+    // One width for every digit, or the wave's edge would move each second.
+    expect(screen.getByText('0:12 / 1:00')).toHaveStyle({
+      fontVariant: ['tabular-nums'],
+    });
 
     await fireEvent.press(
       screen.getByRole('button', { name: 'Stop recording' }),
@@ -192,6 +199,8 @@ describe('DictationFooter, dictating', () => {
     await view.rerender(
       <Footer dictation={dictation({ phase: 'transcribing', active: true })} />,
     );
+    // And stays there.
+    await act(() => jest.advanceTimersByTimeAsync(1_000));
     expect(focus).toHaveBeenCalledTimes(1);
     expect(focus.mock.calls[0]?.[0]).toMatchObject({
       props: { testID: 'cancel-dictation' },
