@@ -371,6 +371,7 @@ export function useLiveTicket(
             invokeAi: askAi,
             attachments: send.attachments,
             generatedFromId: send.generatedFromId ?? undefined,
+            clientMessageId: send.clientMessageId,
           });
           settle({ state: 'sending', messageId: answer.data?.message.id });
           if (answer.data) {

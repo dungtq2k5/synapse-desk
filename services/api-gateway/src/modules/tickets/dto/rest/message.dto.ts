@@ -105,6 +105,15 @@ export class CreateMessageDto {
   @OptionalNonNull()
   @IsUUID()
   readonly generatedFromId?: string;
+
+  /**
+   * The client's own id for this message. Posting again with the same one, as
+   * a client does when the first reply was lost, answers the message already
+   * stored rather than storing a second.
+   */
+  @OptionalNonNull()
+  @IsUUID()
+  readonly clientMessageId?: string;
 }
 
 /**

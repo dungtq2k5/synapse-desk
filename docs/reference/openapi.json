@@ -68672,6 +68672,11 @@
             "type": "string",
             "description": "The `ai_generations` row this reply came from — `AiDraftResponseDto`'s\n`generationId`, handed back.\n\nSend it when posting an AI-drafted reply so the draft is recorded ACCEPTED\nor EDITED rather than DISCARDED. Absent for an ordinary reply.",
             "format": "uuid"
+          },
+          "clientMessageId": {
+            "type": "string",
+            "description": "The client's own id for this message. Posting again with the same one, as\na client does when the first reply was lost, answers the message already\nstored rather than storing a second.",
+            "format": "uuid"
           }
         },
         "required": ["content"]

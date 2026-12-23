@@ -54,16 +54,10 @@ export class MessagesService {
     );
   }
 
-  /**
-   * @param clientMessageId The sender's own id, for idempotency. An argument
-   * rather than a DTO field because it belongs to the WEBSOCKET transport —
-   * HTTP clients do not re-emit unacked requests on reconnect.
-   */
   async create(
     ticketId: string,
     dto: CreateMessageDto,
     context: RequestContext,
-    clientMessageId?: string,
   ): Promise<CreateMessageResponseDto> {
     return toCreateMessageResponseDto(
       await this.messagesGrpcClient.create(
@@ -72,7 +66,7 @@ export class MessagesService {
           content: dto.content,
           isInternalNote: dto.isInternalNote,
           invokeAi: dto.invokeAi,
-          clientMessageId,
+          clientMessageId: dto.clientMessageId,
           attachments: dto.attachments,
           // Closes the acceptance loop — not sending it made every accepted
           // draft look discarded.

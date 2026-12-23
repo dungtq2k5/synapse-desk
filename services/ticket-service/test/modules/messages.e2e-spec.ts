@@ -603,6 +603,40 @@ describe('Ticket messages & attachments (e2e)', () => {
       expect(a.id).not.toBe(b.id);
     });
 
+    it('**23b. a question posted again with its id is one message and one answer**', async () => {
+      isAvailable.mockReturnValue(true);
+      generateReplyDraft.mockResolvedValue({
+        content: 'An answer',
+        modelName: 'test-model-v1',
+        promptTokens: 10,
+        completionTokens: 20,
+        generationId: 'gen-auto-reply',
+        citations: [],
+      });
+      const ticket = await createTicket(fx.prisma, tenant);
+      const clientMessageId = faker.string.uuid();
+      const post = async () => {
+        const message = await createTestMessage(
+          messages,
+          {
+            ticketId: ticket.id,
+            content: 'Please help',
+            isInternalNote: false,
+            invokeAi: true,
+            clientMessageId,
+          },
+          author(),
+        );
+        await backgroundWorkDone();
+        return message.id;
+      };
+
+      expect(await post()).toBe(await post());
+      await expect(
+        fx.prisma.ticketMessage.count({ where: { ticketId: ticket.id } }),
+      ).resolves.toBe(2);
+    });
+
     it('24. an HTTP-style call with NO clientMessageId is never deduped', async () => {
       // The column is NULL for every HTTP message, and the partial index
       // excludes NULLs — otherwise two ordinary replies would collide.

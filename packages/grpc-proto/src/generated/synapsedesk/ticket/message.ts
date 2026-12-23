@@ -132,7 +132,7 @@ export interface CreateMessageRequest {
   /**
    * The SENDER's own id, for idempotency.
    *
-   * Absent for an HTTP call and REQUIRED for the WebSocket path, because a
+   * Optional for an HTTP call and REQUIRED for the WebSocket path, because a
    * socket that reconnects with an unacked message re-emits it. A duplicate
    * returns the ORIGINAL message rather than an error: the client's intent was
    * satisfied, and an error would make it retry again.
