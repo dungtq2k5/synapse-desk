@@ -1051,7 +1051,14 @@ export class MessagesService {
         // The same exclusion as the co-pilot's transcript. Two
         // Prisma readers, one clause each, and a refusal that reached only one
         // of them would be a defense on one surface and a delay on the other.
-        where: { ticketId, excludedFromAiContext: false },
+        //
+        // No internal notes, whoever asked: the answer is posted to the thread
+        // the customer reads. `internalNoteScope` would let an agent's through.
+        where: {
+          ticketId,
+          excludedFromAiContext: false,
+          isInternalNote: false,
+        },
         // NEWEST first so `take` keeps the tail; reversed below into reading
         // order. `asc` here would take the first forty turns instead.
         orderBy: { createdAt: 'desc' },
@@ -1088,6 +1095,7 @@ export class MessagesService {
       const attachments = await this.aiAttachments.forLastUserMessage(
         ticketId,
         context,
+        { includeNotes: false },
       );
 
       const draft = await this.rag.generateReplyDraft(
@@ -1223,7 +1231,9 @@ export class MessagesService {
     if (!isDraftRefusal(error)) return;
 
     try {
-      await this.aiAttachments.markRefused(ticketId, context);
+      await this.aiAttachments.markRefused(ticketId, context, {
+        includeNotes: false,
+      });
     } catch (writeError) {
       this.logger.error(
         `Could not exclude a refused message from AI context: ${formatErrorMsg(writeError)}`,

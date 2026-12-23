@@ -179,6 +179,7 @@ export class AiService {
     const attachments = await this.aiAttachments.forLastUserMessage(
       ticket.id,
       context,
+      { includeNotes: true },
     );
 
     let draft: Awaited<ReturnType<RagClientService['generateReplyDraft']>>;
@@ -422,7 +423,9 @@ export class AiService {
     if (!isDraftRefusal(error)) return;
 
     try {
-      await this.aiAttachments.markRefused(ticketId, context);
+      await this.aiAttachments.markRefused(ticketId, context, {
+        includeNotes: true,
+      });
     } catch (writeError) {
       this.logger.error(
         `Could not exclude a refused message from AI context: ${formatErrorMsg(writeError)}`,
