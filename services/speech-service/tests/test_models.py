@@ -3,13 +3,23 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import urllib.request
+from email.message import Message
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 
 import pytest
 
 from speech_service import models
-from speech_service.models import MODELS, ModelMismatch, ModelMissing, marker, require
+from speech_service.models import (
+    MODELS,
+    ModelMismatch,
+    ModelMissing,
+    ModelPin,
+    marker,
+    require,
+)
 
 
 def placed(tmp_path: Path, name: str, pin_text: str | None) -> Path:
@@ -171,6 +181,119 @@ def test_fetch_replaces_a_model_from_another_pin(
         [*MODELS["tiny"].files, ".pin"]
     )
     assert [entry.name for entry in directory.iterdir()] == ["tiny"]
+
+
+def status(code: int) -> HTTPError:
+    return HTTPError("https://example.test", code, "said so", Message(), None)
+
+
+class Cut(io.BytesIO):
+    """A body whose connection was lost with 9 bytes to come."""
+
+    length = 9
+
+
+class Host:
+    """Answers each try with the next of `answers`; records tries and pauses."""
+
+    def __init__(self) -> None:
+        self.answers: list[Exception | io.BytesIO] = []
+        self.tries: list[str] = []
+        self.pauses: list[float] = []
+
+    def urlopen(self, url: str, timeout: float) -> io.BytesIO:
+        self.tries.append(url)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+@pytest.fixture
+def host(monkeypatch: pytest.MonkeyPatch) -> Host:
+    """The host of a `tiny` that is one file holding `{}`."""
+    host = Host()
+    monkeypatch.setattr(urllib.request, "urlopen", host.urlopen)
+    monkeypatch.setattr("time.sleep", host.pauses.append)
+    sha256 = hashlib.sha256(b"{}").hexdigest()
+    monkeypatch.setitem(MODELS, "tiny", ModelPin("r", "v", {"config.json": sha256}))
+    return host
+
+
+URL = "https://huggingface.co/r/resolve/v/config.json"
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        (status(500), "<HTTPError 500: 'said so'>"),
+        (status(504), "<HTTPError 504: 'said so'>"),
+        (status(429), "<HTTPError 429: 'said so'>"),
+        (URLError("no route"), "URLError('no route')"),
+        (TimeoutError("read"), "TimeoutError('read')"),
+        (ConnectionResetError(), "ConnectionResetError()"),
+        # Its bytes must not count toward the second try's checksum.
+        (Cut(b"{"), "IncompleteRead(0 bytes read, 9 more expected)"),
+    ],
+)
+def test_what_can_pass_later_is_tried_again(
+    host: Host,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    answer: Exception | io.BytesIO,
+    error: str,
+) -> None:
+    host.answers = [answer, io.BytesIO(b"{}")]
+
+    path = models.fetch("tiny", tmp_path)
+
+    assert (path / "config.json").read_bytes() == b"{}"
+    assert host.tries == [URL, URL]
+    assert host.pauses == [5]
+    assert caplog.messages == [f"Try 1 of 4 for {URL} failed: {error}"]
+
+
+def test_the_fourth_failure_is_raised_as_it_came_each_one_logged(
+    host: Host, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    errors = [status(504), status(503), TimeoutError(), status(502)]
+    host.answers = [*errors]
+
+    with pytest.raises(HTTPError) as raised:
+        models.fetch("tiny", tmp_path)
+
+    assert raised.value is errors[-1]
+    assert host.pauses == [5, 15, 45]
+    assert caplog.messages == [
+        f"Try {number} of 4 for {URL} failed: {error!r}"
+        for number, error in enumerate(errors, 1)
+    ]
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "raises"),
+    [
+        (status(404), HTTPError),
+        (status(499), HTTPError),
+        (io.BytesIO(b"other"), ModelMismatch),
+    ],
+)
+def test_a_404_or_other_bytes_fail_at_once(
+    host: Host,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    answer: Exception | io.BytesIO,
+    raises: type[Exception],
+) -> None:
+    host.answers = [answer]
+
+    with pytest.raises(raises):
+        models.fetch("tiny", tmp_path)
+
+    assert len(host.tries) == 1
+    assert host.pauses == []
+    assert caplog.records == []
 
 
 def _umask() -> int:

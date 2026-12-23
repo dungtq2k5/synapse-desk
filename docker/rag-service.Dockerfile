@@ -49,14 +49,17 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # pinned one fails this build. Standard library only, so it runs before any
 # dependency is installed.
 FROM python:${PYTHON_VERSION} AS rerank-model
-COPY services/rag-service/rag_service/retrieval/rerank_model.py /fetch/rag_service/retrieval/rerank_model.py
-RUN python /fetch/rag_service/retrieval/rerank_model.py /models
+WORKDIR /fetch
+COPY services/rag-service/rag_service/download.py ./rag_service/
+COPY services/rag-service/rag_service/retrieval/rerank_model.py ./rag_service/retrieval/
+RUN python -m rag_service.retrieval.rerank_model /models
 
 # The `cl100k_base` encoding a question's embedding is charged by, pinned by
 # checksum (`token_encoding.py`) on the same terms as the reranker's model.
 FROM python:${PYTHON_VERSION} AS token-encoding
-COPY services/rag-service/rag_service/token_encoding.py /fetch/token_encoding.py
-RUN python /fetch/token_encoding.py /models
+WORKDIR /fetch
+COPY services/rag-service/rag_service/download.py services/rag-service/rag_service/token_encoding.py ./rag_service/
+RUN python -m rag_service.token_encoding /models
 
 FROM python:${PYTHON_VERSION} AS runtime
 WORKDIR /app

@@ -169,6 +169,22 @@ describe('transcriptions', () => {
         expect(record.metadata.organization_id).toBe(ORGANIZATION);
       },
     );
+
+    rowFor('Transcriptions').each(['speech-service', 'ingestion-service'])(
+      'the call to %s is timed under its own name on /metrics',
+      async (peer) => {
+        expect((await transcribe()).status).toBe(200);
+        await recorded();
+
+        const scrape = await fetch(`${gateway.metricsUrl}/metrics`);
+        expect(await scrape.text()).toMatch(
+          new RegExp(
+            `^grpc_client_duration_seconds_count\\{peer="${peer}",code="OK"\\} `,
+            'mu',
+          ),
+        );
+      },
+    );
   });
 
   describe('who may dictate', () => {

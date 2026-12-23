@@ -34,6 +34,9 @@ process.env.SYNAPSEDESK_SYSTEM_PID_FILE = PID_FILE;
 // exact bug this placement prevents.
 import { startStack, stopService, stopStack } from './stack';
 
+// The ports below are under 32768, where Linux starts handing them to outgoing
+// connections: one of those may hold any port above.
+
 describe('startStack on the readiness-timeout path', () => {
   afterEach(() => rmSync(PID_FILE, { force: true }));
 
@@ -52,14 +55,14 @@ describe('startStack on the readiness-timeout path', () => {
           {
             pkg: 'fake-service',
             dir: '.',
-            port: 59_871,
+            port: 29_871,
             probe: { kind: 'http', path: '/never' },
             command: ['sleep', ['30']],
           },
         ],
         readyTimeoutMs: 2_000,
       }),
-    ).rejects.toThrow(/fake-service never answered on 59871/);
+    ).rejects.toThrow(/fake-service never answered on 29871/);
 
     // The property: the failure cleaned up after itself. An empty or absent
     // table means the `sleep` was killed and nothing is left for
@@ -74,7 +77,7 @@ describe('startStack on the readiness-timeout path', () => {
     // `child.pid === undefined` means the spawn itself failed — no process
     // exists, so nothing leaks. What silently continuing cost instead: a hole
     // in the PID table and two minutes of polling a port nothing was ever
-    // going to bind, reported as "never answered on 59872" with an empty
+    // going to bind, reported as "never answered on 29872" with an empty
     // output tail — blaming a service that was never started.
     await expect(
       startStack({
@@ -82,7 +85,7 @@ describe('startStack on the readiness-timeout path', () => {
           {
             pkg: 'unspawnable-service',
             dir: '.',
-            port: 59_872,
+            port: 29_872,
             probe: { kind: 'http', path: '/never' },
             command: ['definitely-not-a-binary-x91', []],
           },
@@ -104,14 +107,14 @@ describe('startStack on the readiness-timeout path', () => {
             {
               pkg: 'fake-service',
               dir: '.',
-              port: 59_873,
+              port: 29_873,
               probe: { kind: 'http', path: '/never' },
               command: ['sleep', ['30']],
             },
           ],
           readyTimeoutMs: 2_000,
         }),
-      ).rejects.toThrow(/fake-service never answered on 59873/);
+      ).rejects.toThrow(/fake-service never answered on 29873/);
       expect(new URL(process.env.RESEND_BASE_URL!).port).not.toBe('12112');
     } finally {
       said.mockRestore();
@@ -148,15 +151,15 @@ describe('how a service ends', () => {
   it('**exit 0 on SIGTERM is the only clean end**: every other is named', async () => {
     await startStack({
       services: [
-        fake('clean', 59_881, onTerm('process.exit(0)')),
-        fake('no-handler', 59_882, ''),
-        fake('exits-3', 59_883, onTerm('process.exit(3)')),
-        fake('stuck', 59_884, onTerm('')),
+        fake('clean', 29_881, onTerm('process.exit(0)')),
+        fake('no-handler', 29_882, ''),
+        fake('exits-3', 29_883, onTerm('process.exit(3)')),
+        fake('stuck', 29_884, onTerm('')),
         {
-          ...fake('says-143', 59_889, onTerm('process.exit(143)')),
+          ...fake('says-143', 29_889, onTerm('process.exit(143)')),
           cleanExit: 143,
         },
-        { ...fake('not-143', 59_890, ''), cleanExit: 143 },
+        { ...fake('not-143', 29_890, ''), cleanExit: 143 },
       ],
       readyTimeoutMs: 20_000,
     });
@@ -176,8 +179,8 @@ describe('how a service ends', () => {
       `setTimeout(() => process.exit(${code}), 1500)`;
     await startStack({
       services: [
-        fake('left', 59_885, '', dies(0)),
-        fake('crashed', 59_886, '', dies(1)),
+        fake('left', 29_885, '', dies(0)),
+        fake('crashed', 29_886, '', dies(1)),
       ],
       readyTimeoutMs: 20_000,
     });
@@ -192,8 +195,8 @@ describe('how a service ends', () => {
   it('stopping one service fails the same way, and teardown doesn’t say it twice', async () => {
     await startStack({
       services: [
-        fake('clean', 59_887, onTerm('process.exit(0)')),
-        fake('exits-3', 59_888, onTerm('process.exit(3)')),
+        fake('clean', 29_887, onTerm('process.exit(0)')),
+        fake('exits-3', 29_888, onTerm('process.exit(3)')),
       ],
       readyTimeoutMs: 20_000,
     });

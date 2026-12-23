@@ -15,12 +15,21 @@ Example: ``.venv/bin/python speech_service/models.py .models tiny small``
 from __future__ import annotations
 
 import hashlib
+import logging
 import shutil
 import sys
 import tempfile
+import time
 import urllib.request
 from dataclasses import dataclass
+from http.client import IncompleteRead
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+
+logger = logging.getLogger(__name__)
+
+#: Seconds before a download's second, third and fourth try.
+PAUSES = (5, 15, 45)
 
 
 @dataclass(frozen=True)
@@ -120,8 +129,43 @@ def _download(url: str, target: Path, sha256: str) -> None:
         while chunk := response.read(1 << 20):
             digest.update(chunk)
             out.write(chunk)
+        # A read in chunks just ends when the connection is lost.
+        if left := getattr(response, "length", None):
+            raise IncompleteRead(b"", left)
     if digest.hexdigest() != sha256:
         raise ModelMismatch(f"{url} has SHA-256 {digest.hexdigest()}, not {sha256}.")
+
+
+def can_pass_later(error: Exception) -> bool:
+    """Whether the same request may succeed on another try.
+
+    @example can_pass_later(HTTPError(url, 504, ...)) # True; a 404 is False
+    """
+    if isinstance(error, HTTPError):
+        return error.code == 429 or error.code >= 500
+    return isinstance(error, URLError | TimeoutError | ConnectionError | IncompleteRead)
+
+
+def _download_patiently(url: str, target: Path, sha256: str) -> None:
+    """`_download` in up to four tries.
+
+    Tries again after a 5xx, a 429, a timeout or a lost connection, logging each;
+    any other error, and the last try's, is raised as it came.
+    """
+    number = 0
+    while True:
+        number += 1
+        try:
+            return _download(url, target, sha256)
+        except Exception as error:
+            if not can_pass_later(error):
+                raise
+            logger.warning(
+                "Try %d of %d for %s failed: %r", number, len(PAUSES) + 1, url, error
+            )
+            if number > len(PAUSES):
+                raise
+        time.sleep(PAUSES[number - 1])
 
 
 def fetch(name: str, model_dir: Path = MODEL_DIR) -> Path:
@@ -144,7 +188,7 @@ def fetch(name: str, model_dir: Path = MODEL_DIR) -> Path:
         stage.mkdir(mode=0o755)
         for file, sha256 in pin.files.items():
             url = f"https://huggingface.co/{pin.repo}/resolve/{pin.revision}/{file}"
-            _download(url, stage / file, sha256)
+            _download_patiently(url, stage / file, sha256)
         (stage / PIN_FILE).write_text(marker(pin))
         target = model_dir / name
         shutil.rmtree(target, ignore_errors=True)

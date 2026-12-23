@@ -81,9 +81,10 @@ async def drain(  # pragma: no cover
 ) -> int:
     """Refuses new calls and lets the admitted ones finish, for up to `grace`.
 
-    Readiness goes red first, so nothing new is routed here; a call that still
-    comes is refused at once with UNAVAILABLE. Returns how many recordings were
-    still here when `grace` ran out.
+    Readiness goes red first, so nothing new is routed here. A call that comes
+    once the port has closed is refused with UNAVAILABLE; one in the few ms
+    before may get RESOURCE_EXHAUSTED or CANCELLED. Returns how many recordings
+    were still here when `grace` ran out.
     """
     await health_servicer.set(
         READINESS_SERVICE, health_pb2.HealthCheckResponse.NOT_SERVING

@@ -74,7 +74,7 @@ def test_a_model_already_present_is_not_fetched(tmp_path, monkeypatch):
     def no_network(*args, **kwargs):
         raise AssertionError("fetched a model that was already there")
 
-    monkeypatch.setattr(rerank_model.urllib.request, "urlopen", no_network)
+    monkeypatch.setattr("urllib.request.urlopen", no_network)
 
     assert fetch(tmp_path) == require(tmp_path)
 
@@ -113,9 +113,23 @@ def test_a_model_from_another_pin_or_none_is_fetched_again(tmp_path, monkeypatch
         fetched.append(url)
         return io.BytesIO(archive)
 
-    monkeypatch.setattr(rerank_model.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
 
     path = fetch(tmp_path)
 
     assert fetched == [rerank_model.MODEL_URL]
     assert (path / PIN_FILE).read_text() == PIN
+
+
+def test_an_archive_with_other_bytes_is_not_downloaded_again(tmp_path, monkeypatch):
+    fetched: list[str] = []
+
+    def urlopen(url, timeout):
+        fetched.append(url)
+        return io.BytesIO(b"other")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+
+    with pytest.raises(RerankModelMismatch):
+        fetch(tmp_path)
+    assert len(fetched) == 1

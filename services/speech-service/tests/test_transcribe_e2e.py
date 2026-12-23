@@ -38,7 +38,9 @@ async def test_vietnamese_from_a_phone_recording(stub: Stub) -> None:
     )
 
     assert reply.language == "vi"
-    for words in ("tổ chức", "sáng tạo"):
+    # int8 rounds differently per CPU, and `tiny` then hears "tổ chức" as "đổi chức"
+    # on some. These hold on each; the second is the clip's last words.
+    for words in ("sáng tạo", "tập thể"):
         assert words in reply.text.lower()
 
 
