@@ -297,6 +297,7 @@ export class RealtimeGateway
       // AFTER `connection:ready`, and not awaited into it: presence is an
       // availability signal for colleagues, and a slow Redis must not delay the
       // frame that tells this client it may start talking.
+
       void this.announceConnected(payload);
 
       // WebSocket traffic was entirely invisible to monitoring —

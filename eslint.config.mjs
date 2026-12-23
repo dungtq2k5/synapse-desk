@@ -80,6 +80,19 @@ export default defineConfig(
     },
   },
   {
+    // The process ends once its shutdown hooks return, so work nobody waits for
+    // is cut off: `inBackground` holds the shutdown for it, a bare `void`
+    // doesn't.
+    files: ['services/*/src/**/*.ts', 'packages/nest-common/src/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        { ignoreVoid: false },
+      ],
+    },
+  },
+  {
     // `**/*.spec.ts` alone does NOT match `foo.e2e-spec.ts` or
     // `foo.integration-spec.ts` — those end in `-spec.ts`, and the glob wants a
     // literal dot. The `test/**` entry also covers the fixtures and helpers,
