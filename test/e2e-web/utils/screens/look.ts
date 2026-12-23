@@ -58,6 +58,11 @@ export async function look(
      * that reverts): axe gets the clock moved on only as far as it needs.
      */
     heldClock?: boolean;
+    /**
+     * What must show before each capture, for a state a change of width
+     * leaves and comes back to: a panel mounted again fetches again.
+     */
+    shows?: Locator;
   } = {},
 ): Promise<void> {
   const initial = page.viewportSize();
@@ -107,6 +112,7 @@ export async function look(
         await page.evaluate(() => window.scrollTo(0, 0));
         const mask = [...variable(page), ...(options.mask ?? [])];
         const file = `${name}-${width}-${scheme}.png`;
+        if (options.shows) await expect(options.shows).toBeVisible();
         if (options.target) {
           await expect(options.target).toHaveScreenshot(file, { mask });
         } else {
