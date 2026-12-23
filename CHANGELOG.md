@@ -17,9 +17,12 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 - A service answer missing a field it must always send, or carrying an empty or unknown value for an enum it must always fill, is now a 502 with "A service sent an incomplete answer!". It was a 500, or a 502 whose message named the field; the field now goes to the log only.
 - An AI spend row with a malformed organization, user, ticket or chunk id is refused, set aside and alerted (`AiSpendOutboxDead`). It was retried forever and never recorded.
 - The web app's `Permissions-Policy` allows the microphone for its own pages.
+- `POST /api/v1/notifications/read` accepts exactly one form per request. `ids` together with a resource was accepted and is now a 400.
 
 ### Fixed
 
+- "Mark all as read" marks every unread notification, on the web and in the app. It marked only the ones already loaded, and then the button went away. `POST /api/v1/notifications/read` takes a new form for it, `{ all: true, before }`.
+- After a dropped connection, the web and the app read the unread count and the notification lists again.
 - speech-service and rag-service finish the work they have when they're stopped, and refuse new work at once. In a container both ignored the stop signal, stayed ready, and were killed after the wait.
 - An AI answer cut off by rag-service shutting down is still charged and recorded. Its spend could be lost.
 - In the Android app, the reply box and two list headers on Ask have the height they were drawn with, and the active tab's highlight stays round after the theme changes.
