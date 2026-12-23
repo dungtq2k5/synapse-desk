@@ -118,8 +118,12 @@ export function Composer({
           dictation={dictation}
           start={
             <>
-              <AttachButton full={files.full} onPress={attach.open} />
-              {files.full && (
+              <AttachButton
+                full={files.full}
+                disabled={dictation.active}
+                onPress={attach.open}
+              />
+              {files.full && !dictation.active && (
                 <Text className="flex-1 text-xs text-muted-foreground">
                   {FULL_HINT}
                 </Text>

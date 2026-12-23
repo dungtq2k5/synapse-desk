@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AccessibilityInfo, Animated, Linking, Text } from 'react-native';
+import { AccessibilityInfo, Linking, Text } from 'react-native';
 import type { Dictation, ShownAlert } from '@/lib/use-dictation';
 import { DictationAlertView, DictationFooter } from './dictation';
 
@@ -13,6 +13,7 @@ const dictation = (over: Partial<Dictation> = {}): Dictation => ({
   stop: jest.fn(),
   cancel: jest.fn(),
   retry: jest.fn(),
+  level: () => -160,
   input: { onSelectionChange: jest.fn() },
   ...over,
 });
@@ -33,7 +34,23 @@ const Footer = ({ dictation: shown }: { dictation: Dictation }) => (
   />
 );
 
-beforeEach(() => jest.useFakeTimers());
+/** The bars' heights, oldest first. */
+const bars = () =>
+  screen
+    .getByTestId('wave', { includeHiddenElements: true })
+    .children.map((bar) =>
+      typeof bar === 'string' ? bar : bar.props.style?.height,
+    );
+const dot = () =>
+  screen.queryByTestId('recording-dot', { includeHiddenElements: true });
+let motion: jest.SpyInstance;
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  motion = jest
+    .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
+    .mockResolvedValue(false);
+});
 afterEach(() => {
   jest.clearAllMocks();
   jest.useRealTimers();
@@ -45,6 +62,9 @@ describe('DictationFooter, idle', () => {
     await render(<Footer dictation={shown} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Dictate' }));
     expect(shown.start).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Attach')).toBeOnTheScreen();
+    expect(screen.getByText('Send')).toBeOnTheScreen();
+    expect(screen.queryByText('Transcribing…')).toBeNull();
   });
 
   it('is off while the box is sending', async () => {
@@ -57,10 +77,15 @@ describe('DictationFooter, dictating', () => {
   it('counts up while recording, with Cancel and Stop', async () => {
     const shown = dictation({ phase: 'recording', active: true });
     await render(<Footer dictation={shown} />);
-    expect(screen.getByText('Recording')).toBeOnTheScreen();
+    expect(screen.getByText('Attach')).toBeOnTheScreen();
+    expect(screen.queryByText('Send')).toBeNull();
+    expect(screen.queryByText('Transcribing…')).toBeNull();
     expect(screen.getByText('0:00 / 1:00')).toBeOnTheScreen();
     await act(() => jest.advanceTimersByTimeAsync(12_400));
-    expect(screen.getByText('0:12 / 1:00')).toBeOnTheScreen();
+    // One width for every digit, or the wave's edge would move each second.
+    expect(screen.getByText('0:12 / 1:00')).toHaveStyle({
+      fontVariant: ['tabular-nums'],
+    });
 
     await fireEvent.press(
       screen.getByRole('button', { name: 'Stop recording' }),
@@ -72,21 +97,58 @@ describe('DictationFooter, dictating', () => {
     expect(shown.cancel).toHaveBeenCalledTimes(1);
   });
 
-  it('its clock and its pulse end with it, even one not begun yet', async () => {
-    const pulse = { start: jest.fn(), stop: jest.fn(), reset: jest.fn() };
-    jest.spyOn(Animated, 'loop').mockReturnValue(pulse);
-    let answer: (reduced: boolean) => void = () => undefined;
-    jest
-      .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
-      .mockReturnValue(new Promise((done) => (answer = done)));
-    const view = await render(
-      <Footer dictation={dictation({ phase: 'recording', active: true })} />,
+  it('its wave moves one bar every 100 ms, the newest last', async () => {
+    const level = jest.fn(() => -20);
+    await render(
+      <Footer
+        dictation={dictation({ phase: 'recording', active: true, level })}
+      />,
     );
-    await view.unmount();
+    expect(bars()).toEqual(Array(40).fill(3));
+    await act(() => jest.advanceTimersByTimeAsync(99));
+    expect(level).not.toHaveBeenCalled();
+    await act(() => jest.advanceTimersByTimeAsync(1));
+    level.mockReturnValue(0);
+    await act(() => jest.advanceTimersByTimeAsync(100));
+    expect(level).toHaveBeenCalledTimes(2);
+    expect(bars()).toHaveLength(40);
+    expect(bars().slice(-3)).toEqual([3, 13.5, 24]);
+    expect(dot()).toBeNull();
+    // Decorative: a screen reader never finds it.
+    expect(screen.queryByTestId('wave')).toBeNull();
+  });
+
+  it('with less motion, a still red dot and no wave', async () => {
+    motion.mockResolvedValue(true);
+    const level = jest.fn(() => -20);
+    await render(
+      <Footer
+        dictation={dictation({ phase: 'recording', active: true, level })}
+      />,
+    );
+    expect(dot()).not.toBeNull();
+    await act(() => jest.advanceTimersByTimeAsync(1_000));
+    // Only the dot, which has no height of its own.
+    expect(bars()).toEqual([undefined]);
+    expect(level).not.toHaveBeenCalled();
+  });
+
+  it('its clock and its wave end with it, even one not begun yet', async () => {
+    let answer: (reduced: boolean) => void = () => undefined;
+    motion.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    const shown = dictation({ phase: 'recording', active: true });
+    const early = await render(<Footer dictation={shown} />);
+    await early.unmount();
     answer(false);
     await jest.advanceTimersByTimeAsync(0);
-    expect(pulse.start).not.toHaveBeenCalled();
     expect(jest.getTimerCount()).toBe(0);
+
+    const level = jest.fn(() => -20);
+    const begun = await render(<Footer dictation={{ ...shown, level }} />);
+    await act(() => jest.advanceTimersByTimeAsync(100));
+    await begun.unmount();
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(level).toHaveBeenCalledTimes(1);
   });
 
   it('the mic BECOMES Stop, one view, so a screen reader on it stays there', async () => {
@@ -137,6 +199,8 @@ describe('DictationFooter, dictating', () => {
     await view.rerender(
       <Footer dictation={dictation({ phase: 'transcribing', active: true })} />,
     );
+    // And stays there.
+    await act(() => jest.advanceTimersByTimeAsync(1_000));
     expect(focus).toHaveBeenCalledTimes(1);
     expect(focus.mock.calls[0]?.[0]).toMatchObject({
       props: { testID: 'cancel-dictation' },
@@ -147,36 +211,17 @@ describe('DictationFooter, dictating', () => {
     const shown = dictation({ phase: 'transcribing', active: true });
     await render(<Footer dictation={shown} />);
     expect(screen.getByText('Transcribing…')).toBeOnTheScreen();
-    expect(screen.getByText('This takes a few seconds.')).toBeOnTheScreen();
-    expect(screen.queryByText('Stop')).toBeNull();
-    expect(screen.queryByText('Attach')).toBeNull();
+    expect(screen.getByText('Attach')).toBeOnTheScreen();
+    expect(screen.queryByTestId('stop-recording')).toBeNull();
     expect(screen.queryByText('Send')).toBeNull();
-    expect(screen.queryByTestId('recording-dot')).toBeNull();
+    expect(
+      screen.queryByTestId('wave', { includeHiddenElements: true }),
+    ).toBeNull();
     await fireEvent.press(
       screen.getByRole('button', { name: 'Cancel transcribing' }),
     );
     expect(shown.cancel).toHaveBeenCalledTimes(1);
   });
-
-  it.each([
-    [false, 1],
-    [true, 0],
-  ])(
-    'with less motion %s, the dot’s pulse starts %i times',
-    async (reduced, times) => {
-      const pulse = { start: jest.fn(), stop: jest.fn(), reset: jest.fn() };
-      jest.spyOn(Animated, 'loop').mockReturnValue(pulse);
-      jest
-        .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
-        .mockResolvedValue(reduced);
-      const view = await render(
-        <Footer dictation={dictation({ phase: 'recording', active: true })} />,
-      );
-      expect(pulse.start).toHaveBeenCalledTimes(times);
-      await view.unmount();
-      expect(pulse.stop).toHaveBeenCalledTimes(1);
-    },
-  );
 });
 
 describe('DictationAlertView', () => {

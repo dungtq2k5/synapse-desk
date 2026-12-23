@@ -11,6 +11,7 @@ import {
 } from 'expo-audio';
 import { AppState, type AppStateStatus } from 'react-native';
 import {
+  discard,
   discardLeftovers,
   micPermission,
   RECORDING_OPTIONS,
@@ -26,6 +27,7 @@ const mockRecorder = {
   }),
   record: jest.fn(),
   stop: jest.fn(() => Promise.resolve()),
+  getStatus: jest.fn<{ metering?: number }, []>(() => ({ metering: -23 })),
 };
 jest.mock('expo-audio', () => ({
   ...jest.requireActual<object>('expo-audio/build/RecordingConstants'),
@@ -52,7 +54,8 @@ jest.mock('expo-file-system', () => ({
       return this.path === 'cache/Audio' && mockFolder !== null;
     }
     list() {
-      return (mockFolder ?? []).map((name) => ({
+      if (!mockFolder) throw new Error('No such folder');
+      return mockFolder.map((name) => ({
         name,
         delete: () => mockDeleted.push(name),
       }));
@@ -67,6 +70,7 @@ jest.mock('expo-file-system', () => ({
       return !mockDeleted.includes(this.path);
     }
     delete() {
+      if (!this.exists) throw new Error('No such file');
       mockDeleted.push(this.path);
     }
     bytes() {
@@ -467,6 +471,14 @@ describe('useRecorder', () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 
+  it('reads the voice’s level, silent when the recorder has none', async () => {
+    expect(RECORDING_OPTIONS.isMeteringEnabled).toBe(true);
+    const { result } = await renderRecorder();
+    expect(result.current.level()).toBe(-23);
+    mockRecorder.getStatus.mockReturnValueOnce({});
+    expect(result.current.level()).toBe(-Infinity);
+  });
+
   it('a tap while it records changes nothing', async () => {
     const { result } = await renderRecorder();
     await act(() => result.current.start());
@@ -520,6 +532,14 @@ describe('useRecorder', () => {
   });
 });
 
+describe('discard', () => {
+  it('deletes a recording once; one already gone is fine', () => {
+    discard({ uri: 'file:///cache/recording-1.m4a' });
+    discard({ uri: 'file:///cache/recording-1.m4a' });
+    expect(mockDeleted).toEqual(['file:///cache/recording-1.m4a']);
+  });
+});
+
 describe('discardLeftovers', () => {
   it('deletes the recordings a killed run left, and nothing else', () => {
     mockFolder = [
@@ -534,7 +554,10 @@ describe('discardLeftovers', () => {
   });
 
   it('does nothing before anything was ever recorded', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     discardLeftovers();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
     expect(mockDeleted).toEqual([]);
   });
 

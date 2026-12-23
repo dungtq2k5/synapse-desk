@@ -7,7 +7,8 @@ appId: com.synapsedesk.mobile
 - tapOn:
     id: dictate
 - extendedWaitUntil:
-    visible: Recording
+    visible:
+      id: stop-recording
     timeout: 10000
 - tapOn:
     id: cancel-dictation
@@ -19,7 +20,8 @@ appId: com.synapsedesk.mobile
 - tapOn:
     id: dictate
 - extendedWaitUntil:
-    visible: Recording
+    visible:
+      id: stop-recording
     timeout: 10000
 - runScript: ../scripts/speak.js
 - tapOn:

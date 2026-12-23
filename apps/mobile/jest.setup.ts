@@ -54,6 +54,7 @@ jest.mock('expo-audio', () => {
     prepareToRecordAsync: jest.fn(() => Promise.resolve()),
     record: jest.fn(),
     stop: jest.fn(() => Promise.resolve({ url: 'recording-1.m4a' })),
+    getStatus: jest.fn(() => ({ metering: -160 })),
   };
   const allowed = { status: 'granted', granted: true, canAskAgain: true };
   return {

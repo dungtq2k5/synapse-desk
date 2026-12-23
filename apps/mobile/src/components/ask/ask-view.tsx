@@ -266,10 +266,10 @@ export function AskView() {
               <>
                 <AttachButton
                   full={files.full}
-                  disabled={busy}
+                  disabled={busy || dictation.active}
                   onPress={attach.open}
                 />
-                {files.full && (
+                {files.full && !dictation.active && (
                   <Text className="flex-1 text-xs text-muted-foreground">
                     {FULL_HINT}
                   </Text>

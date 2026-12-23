@@ -30,6 +30,8 @@ export const RECORDING_OPTIONS: RecordingOptions = {
   sampleRate: 16_000,
   numberOfChannels: 1,
   bitRate: 32_000,
+  // For the wave.
+  isMeteringEnabled: true,
   android: { outputFormat: 'mpeg4', audioEncoder: 'aac' },
   ios: {
     outputFormat: IOSOutputFormat.MPEG4AAC,
@@ -238,6 +240,18 @@ export function useRecorder(onRecorded: (recording: Recording | null) => void) {
     return () => subscription.remove();
   }, [stop]);
 
+  /** Hidden, not gone: a recording is handed over, a start is called off. */
+  const leave = useCallback(
+    () => (starting.current ? cancel() : stop()),
+    [cancel, stop],
+  );
+
+  /** The loudest moment since the last call, in dBFS; silent when not recording. */
+  const level = useCallback(
+    () => recorder.getStatus().metering ?? -Infinity,
+    [recorder],
+  );
+
   // Leaving the screen discards the recording; the recorder itself is
   // released (and the microphone with it) by `useAudioRecorder`.
   useEffect(
@@ -251,7 +265,7 @@ export function useRecorder(onRecorded: (recording: Recording | null) => void) {
     [],
   );
 
-  return { permission, state, start, stop, cancel };
+  return { permission, state, start, stop, cancel, leave, level };
 }
 
 /**

@@ -12,13 +12,19 @@ import {
 } from 'react-native';
 import { useDictation } from './use-dictation';
 
-/** What leaving the screen runs, as a tab does without unmounting. */
+/** What hiding the screen runs, without unmounting it, and showing it again. */
 let mockLeave: () => void = () => undefined;
+let mockReturn: () => void = () => undefined;
+/** The navigator the screen is in: the app's tabs, or the stack over them. */
+let mockNavigator = 'tab';
+const mockNavigation = { getState: () => ({ type: mockNavigator }) };
 jest.mock('expo-router', () => ({
+  useNavigation: () => mockNavigation,
   useFocusEffect: (effect: () => () => void) => {
     jest.requireActual<typeof import('react')>('react').useEffect(() => {
-      mockLeave = effect();
-      return mockLeave;
+      mockReturn = () => (mockLeave = effect());
+      mockReturn();
+      return () => mockLeave();
     }, [effect]);
   },
 }));
@@ -66,6 +72,7 @@ let reader: jest.SpyInstance;
 
 beforeEach(() => {
   jest.useFakeTimers();
+  mockNavigator = 'tab';
   mockDeleted.length = 0;
   mockFetch.mockReset();
   announce = jest
@@ -91,7 +98,7 @@ async function renderBox(initial = '') {
   const box = { focus: jest.fn(), setSelection: jest.fn() };
   const ref = { current: box as never };
   const view = await renderHook(
-    ({ locked }: { locked: boolean }) => {
+    ({ locked }: { locked?: boolean }) => {
       const [value, setValue] = useState(initial);
       const dictation = useDictation({
         surface: TranscriptionSurface.ASK,
@@ -102,7 +109,7 @@ async function renderBox(initial = '') {
       });
       return { value, setValue, dictation };
     },
-    { initialProps: { locked: false } },
+    { initialProps: {} },
   );
   const settle = () => act(() => jest.advanceTimersByTimeAsync(0));
   const tap = async (what: 'start' | 'stop' | 'cancel' | 'retry') => {
@@ -268,9 +275,14 @@ describe('useDictation', () => {
     await tap('start');
     expect(now().dictation).toMatchObject({
       phase: 'idle',
-      alert: { kind: 'mic', title: 'Couldn’t start recording', retry: false },
+      alert: {
+        kind: 'mic',
+        title: 'Couldn’t start recording',
+        text: 'Another app may be using the microphone. Close that app, then try again. You can still type.',
+        retry: false,
+      },
     });
-    expect(warn).toHaveBeenCalled();
+    expect(warn.mock.calls[0]?.[0]).toBe('Recording did not start');
     warn.mockRestore();
   });
 
@@ -284,7 +296,12 @@ describe('useDictation', () => {
       value: 'Typed',
       dictation: {
         active: false,
-        alert: { kind: 'failed', title: FAILED, retry: false },
+        alert: {
+          kind: 'failed',
+          title: FAILED,
+          text: 'The recording couldn’t be saved. Dictate it again. You can still type.',
+          retry: false,
+        },
       },
     });
     expect(mockFetch).not.toHaveBeenCalled();
@@ -438,7 +455,8 @@ describe('useDictation', () => {
     expect(now().dictation.alert).toBeNull();
   });
 
-  it('leaving the screen discards the recording and lets the microphone go', async () => {
+  it('leaving a screen outside the tabs discards the recording and lets the microphone go', async () => {
+    mockNavigator = 'stack';
     keyboardUp.mockReturnValue(true);
     const { now, tap, settle, box } = await renderBox();
     await tap('start');
@@ -453,6 +471,82 @@ describe('useDictation', () => {
     expect(reader).not.toHaveBeenCalled();
   });
 
+  it('another tab of the app transcribes what was said, there on return', async () => {
+    keyboardUp.mockReturnValue(true);
+    let answer: (value: unknown) => void = () => undefined;
+    mockFetch.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    const { now, tap, settle, box } = await renderBox('Hi');
+    await tap('start');
+    await act(() => mockLeave());
+    await settle();
+    expect(mockRecorder.stop).toHaveBeenCalledTimes(1);
+    expect(now().dictation.phase).toBe('transcribing');
+
+    answer({ data: { text: 'there' } });
+    await settle();
+    expect(now()).toMatchObject({
+      value: 'Hi there',
+      dictation: { phase: 'idle', alert: null },
+    });
+    // Not over the tab they went to.
+    expect(box.focus).not.toHaveBeenCalled();
+    expect(reader).not.toHaveBeenCalled();
+    expect(announce.mock.calls).toEqual([['Transcribing…']]);
+  });
+
+  it('back on the tab BEFORE the words arrive, all is as if they never left', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    mockFetch.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    const { now, tap, settle, box } = await renderBox();
+    await tap('start');
+    await tap('stop');
+    await act(() => mockLeave());
+    await act(() => mockReturn());
+    await act(() => jest.advanceTimersByTimeAsync(DOUBLE_PRESS_MS));
+    answer({ data: { text: 'Hello.' } });
+    await settle();
+    expect(now().value).toBe('Hello.');
+    expect(reader.mock.calls).toEqual([[box, 'focus']]);
+    expect(announce).toHaveBeenLastCalledWith(
+      'Text added. Review it before sending.',
+    );
+    // A Cancel pressed as the words arrive isn't Send's.
+    expect(now().dictation.settling()).toBe(true);
+  });
+
+  it('a failure behind another tab waits there, with Try again', async () => {
+    refuses(503, 'Busy!', 'TRANSCRIPTION_UNAVAILABLE');
+    const { now, tap, settle } = await renderBox();
+    await tap('start');
+    await act(() => mockLeave());
+    await settle();
+    expect(now().dictation.alert).toMatchObject({ title: FAILED });
+    await act(() => mockReturn());
+    expect(now().dictation.alert).toMatchObject({ title: FAILED });
+    expect(mockDeleted).toEqual([]);
+  });
+
+  it('a tab that closes for good while transcribing aborts it, keeping nothing', async () => {
+    mockFetch.mockReturnValueOnce(new Promise(() => undefined));
+    const { tap, unmount } = await renderBox();
+    await tap('start');
+    await tap('stop');
+    await unmount();
+    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(init.signal?.aborted).toBe(true);
+    expect(mockDeleted).toEqual([RECORDING]);
+  });
+
+  it('three dictations in a row are all in the box, in order', async () => {
+    const { now, tap } = await renderBox();
+    for (const words of ['One.', 'Two.', 'Three.']) {
+      heard(words);
+      await tap('start');
+      await tap('stop');
+    }
+    expect(now().value).toBe('One. Two. Three.');
+  });
+
   /** Android's prompt, answered when the test says so. */
   const prompt = () => {
     let answer: (value: object) => void = () => undefined;
@@ -463,11 +557,14 @@ describe('useDictation', () => {
   };
 
   it.each([
-    ['allowed', allowed],
-    ['refused', refused],
+    ['allowed', 'tab', allowed],
+    ['refused', 'tab', refused],
+    ['allowed', 'stack', allowed],
+    ['refused', 'stack', refused],
   ])(
-    'a prompt %s AFTER they left records nothing and says nothing',
-    async (_, value) => {
+    'a prompt %s AFTER they left a %s screen records nothing and says nothing',
+    async (_, navigator, value) => {
+      mockNavigator = navigator;
       const answer = prompt();
       read.mockResolvedValue(refused as never);
       const { now, tap, settle } = await renderBox();

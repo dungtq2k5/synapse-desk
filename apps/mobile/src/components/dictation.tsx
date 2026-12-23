@@ -1,4 +1,9 @@
-import { recordingClock } from '@synapsedesk/client-logic';
+import {
+  nextWave,
+  recordingClock,
+  SILENT_WAVE,
+  WAVE_BAR_MS,
+} from '@synapsedesk/client-logic';
 import {
   CircleAlertIcon,
   ExternalLinkIcon,
@@ -6,6 +11,7 @@ import {
   MicOffIcon,
   RotateCwIcon,
   SquareIcon,
+  XIcon,
 } from 'lucide-react-native';
 import {
   type ComponentRef,
@@ -17,7 +23,6 @@ import {
 import {
   AccessibilityInfo,
   ActivityIndicator,
-  Animated,
   Linking,
   View,
 } from 'react-native';
@@ -27,15 +32,18 @@ import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { focusReader } from '@/lib/reader-focus';
 import type { Dictation } from '@/lib/use-dictation';
+import { cn } from '@/lib/utils';
 
 /** When a screen reader has settled after the box locked and the keyboard closed. */
 const SETTLED_MS = 1_000;
 
 /**
  * A box's footer: what the box puts there (`start` at the left, `send` at the
- * right) with the mic, named "Dictate", left of Send; and in their place while
- * recording and transcribing, the voice bar, so nothing can be sent half-done.
- * The mic is off only while the box is sending.
+ * right) with the mic, named "Dictate", left of Send. While recording, `start`
+ * stays and the rest is the voice's wave, the time, Cancel and Stop; while
+ * transcribing, a line saying so and Cancel: nothing can be sent half-done.
+ * The mic is off only while the box is sending. The box turns its own `start`
+ * off while `dictation.active`.
  *
  * @example <DictationFooter dictation={dictation} start={<AttachButton … />} send={<Button … />} />
  */
@@ -66,8 +74,20 @@ export function DictationFooter({
     if (!dictation.settling()) press();
   };
   return (
-    <View className="flex-row items-center gap-3">
-      {active ? <Status recording={recording} /> : start}
+    <View className={cn('flex-row items-center', active ? 'gap-2' : 'gap-3')}>
+      {start}
+      {recording && (
+        <>
+          <Wave level={dictation.level} />
+          <Clock />
+        </>
+      )}
+      {phase === 'transcribing' && (
+        <View className="min-w-0 flex-1 flex-row items-center gap-2">
+          <ActivityIndicator size={16} className="text-muted-foreground" />
+          <Text className="shrink text-sm font-medium">Transcribing…</Text>
+        </View>
+      )}
       <View className="ml-auto flex-row gap-2">
         {active && (
           <Button
@@ -75,12 +95,13 @@ export function DictationFooter({
             ref={cancel}
             testID="cancel-dictation"
             variant="outline"
+            size="icon"
             accessibilityLabel={
               recording ? 'Cancel recording' : 'Cancel transcribing'
             }
             onPress={meant(dictation.cancel)}
           >
-            <Text>Cancel</Text>
+            <Icon as={XIcon} className="size-4" />
           </Button>
         )}
         {/* One button, by its key: the mic becomes Stop. As two, Android moves
@@ -91,11 +112,11 @@ export function DictationFooter({
             key="mic"
             ref={stop}
             testID="stop-recording"
+            size="icon"
             accessibilityLabel="Stop recording"
             onPress={meant(dictation.stop)}
           >
             <Icon as={SquareIcon} className="size-4" />
-            <Text>Stop</Text>
           </Button>
         ) : (
           !active && (
@@ -118,31 +139,6 @@ export function DictationFooter({
   );
 }
 
-/** What the dictation is doing, in two lines beside a dot or a spinner. */
-function Status({ recording }: { recording: boolean }) {
-  return (
-    <View className="min-w-0 flex-1 flex-row items-center gap-3">
-      {recording ? (
-        <RecordingDot />
-      ) : (
-        <ActivityIndicator size={16} className="text-muted-foreground" />
-      )}
-      <View className="min-w-0 flex-1">
-        <Text className="text-sm font-medium">
-          {recording ? 'Recording' : 'Transcribing…'}
-        </Text>
-        {recording ? (
-          <Clock />
-        ) : (
-          <Text className="text-sm text-muted-foreground">
-            This takes a few seconds.
-          </Text>
-        )}
-      </View>
-    </View>
-  );
-}
-
 /** The time since it appeared, against the minute: "0:12 / 1:00". */
 function Clock() {
   const [elapsed, setElapsed] = useState(0);
@@ -152,36 +148,60 @@ function Clock() {
     return () => clearInterval(tick);
   }, []);
   return (
-    <Text className="text-sm text-muted-foreground">
+    <Text
+      numberOfLines={1}
+      className="shrink-0 text-sm text-muted-foreground"
+      // Digits of one width, so the wave's edge stays still. NativeWind drops
+      // the `tabular-nums` class.
+      style={{ fontVariant: ['tabular-nums'] }}
+    >
       {recordingClock(elapsed)}
     </Text>
   );
 }
 
-/** The red dot, pulsing unless the phone asks for less motion. */
-function RecordingDot() {
-  const [opacity] = useState(() => new Animated.Value(1));
+/**
+ * The voice as moving bars, a new one at the right every 100 ms and the oldest
+ * cut off at the left, or a still red dot when the phone asks for less motion.
+ * Decorative: a screen reader never lands on it.
+ */
+function Wave({ level }: { level: () => number }) {
+  // Null until the phone answers, so nothing moves before that.
+  const [reduced, setReduced] = useState<boolean | null>(null);
+  const [wave, setWave] = useState(SILENT_WAVE);
   useEffect(() => {
-    const fade = (toValue: number) =>
-      Animated.timing(opacity, {
-        toValue,
-        duration: 1000,
-        useNativeDriver: true,
-      });
-    const pulse = Animated.loop(Animated.sequence([fade(0.5), fade(1)]));
-    let gone = false;
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
-      if (!reduced && !gone) pulse.start();
-    });
-    return () => {
-      gone = true;
-      pulse.stop();
-    };
-  }, [opacity]);
+    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
+  }, []);
+  useEffect(() => {
+    if (reduced !== false) return;
+    const tick = setInterval(() => {
+      // Read here: React may run an updater twice, and each read starts anew.
+      const now = level();
+      setWave((held) => nextWave(held, now));
+    }, WAVE_BAR_MS);
+    return () => clearInterval(tick);
+  }, [reduced, level]);
   return (
-    <Animated.View testID="recording-dot" style={{ opacity }}>
-      <View className="size-2.5 rounded-full bg-destructive" />
-    </Animated.View>
+    <View
+      testID="wave"
+      aria-hidden
+      className="h-6 min-w-0 flex-1 flex-row items-center justify-end gap-[3px] overflow-hidden"
+    >
+      {reduced && (
+        <View
+          testID="recording-dot"
+          className="size-2.5 rounded-full bg-destructive"
+        />
+      )}
+      {reduced === false &&
+        wave.map((height, index) => (
+          <View
+            key={index}
+            className="w-[3px] shrink-0 rounded-full bg-foreground"
+            style={{ height }}
+          />
+        ))}
+    </View>
   );
 }
 

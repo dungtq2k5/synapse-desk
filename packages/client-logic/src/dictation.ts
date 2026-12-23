@@ -1,6 +1,6 @@
 /**
- * @file Dictation in a chat box: where the words land, the recording's clock,
- * what each refused transcription shows, and the AI usage tile's words. The
+ * @file Dictation in a chat box: where the words land, the recording's clock
+ * and wave, what each refused transcription shows, and the AI usage tile's words. The
  * web and the app record differently; these rules are the same on both.
  */
 
@@ -19,6 +19,41 @@ export const DOUBLE_PRESS_MS = 500;
 
 /** The client's own wait for a transcription, above the gateway's 45 s. */
 export const TRANSCRIBE_TIMEOUT_MS = 50_000;
+
+/** The recording wave: how many bars, each a moment's loudness, newest last. */
+export const WAVE_BARS = 40;
+
+/** How often the wave moves one bar on. */
+export const WAVE_BAR_MS = 100;
+
+/**
+ * The level at or below which a bar is a dot. In dBFS, the PEAK of the bar's
+ * moment, as Android gives it: an average reads some 10 dB lower.
+ */
+export const WAVE_QUIET_DB = -40;
+
+/** The level, a peak in dBFS, at or above which a bar is at its tallest. */
+export const WAVE_LOUD_DB = 0;
+
+/**
+ * A bar's height in px for a peak in dBFS: 3 (a dot) when quiet, 24 when loud.
+ *
+ * @example waveBarHeight(-20) // 13.5
+ */
+export function waveBarHeight(level: number): number {
+  const loudness = (level - WAVE_QUIET_DB) / (WAVE_LOUD_DB - WAVE_QUIET_DB);
+  return 3 + 21 * Math.min(Math.max(loudness, 0), 1);
+}
+
+/** The bars' heights as a recording starts: a full row of dots. */
+export const SILENT_WAVE: readonly number[] = Array<number>(WAVE_BARS).fill(
+  waveBarHeight(-Infinity),
+);
+
+/** The bars' heights with `level` heard next: the oldest goes. */
+export function nextWave(wave: readonly number[], level: number): number[] {
+  return [...wave.slice(1), waveBarHeight(level)];
+}
 
 /** Where the words go: the caret or selection, or null when never focused. */
 export type Caret = { start: number; end: number } | null;

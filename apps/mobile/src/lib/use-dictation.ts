@@ -10,7 +10,7 @@ import {
   MAX_MESSAGE_CONTENT_LENGTH,
   type TranscriptionSurface,
 } from '@synapsedesk/contracts';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useNavigation } from 'expo-router';
 import {
   type ComponentRef,
   type RefObject,
@@ -65,7 +65,8 @@ const NOT_RECORDED: ShownAlert = {
  * One dictation into a box: record (60 s at most), transcribe, and put the
  * words at the caret, unsent. The recording is kept for Try again until it
  * succeeds, another starts, the message is sent (`cancel`), or the screen is
- * left. Nothing is announced while recording, since a screen reader's voice
+ * left for good; behind another of the app's tabs it is transcribed, so the
+ * words are there on return. Nothing is announced while recording, since a screen reader's voice
  * would be recorded.
  *
  * `locked` is the box sending its message: until it ends nothing records or
@@ -102,6 +103,8 @@ export function useDictation({
   const keyboard = useRef(false);
   // Whether the box was locked, so the screen reader returns to it.
   const locking = useRef(false);
+  // Whether another screen is shown: this one then takes no focus.
+  const away = useRef(false);
   // When the buttons last changed places.
   const moved = useRef(-Infinity);
   // Bumped when a start no longer counts: its late answer shows nothing.
@@ -141,6 +144,7 @@ export function useDictation({
     caret.current = { start: placed.caret, end: placed.caret };
     caretAfter.current = placed.caret;
     setValue(placed.value);
+    if (away.current) return;
     AccessibilityInfo.announceForAccessibility(
       'Text added. Review it before sending.',
     );
@@ -174,7 +178,7 @@ export function useDictation({
     AccessibilityInfo.announceForAccessibility('Transcribing…');
     void send(recording);
   });
-  const { cancel: letGo, start: record } = mic;
+  const { cancel: letGo, start: record, leave } = mic;
 
   /** Ends the dictation wherever it is, keeping nothing of it. */
   const cancel = useCallback(() => {
@@ -187,16 +191,24 @@ export function useDictation({
     setAlert(null);
   }, [letGo, drop]);
 
-  // Leaving the screen, for another tab too, discards the dictation.
+  // Gone for good: signed out, or its screen closed.
+  useEffect(() => cancel, [cancel]);
+
+  // One of the app's tabs is still there behind another one, or behind a
+  // request opened over it, so what was said is transcribed into its box. Any
+  // other screen is left by going back or to another request, which discards.
+  const navigation = useNavigation();
   useFocusEffect(
-    useCallback(
-      () => () => {
+    useCallback(() => {
+      away.current = false;
+      return () => {
+        away.current = true;
         keyboard.current = false;
-        locking.current = false;
-        cancel();
-      },
-      [cancel],
-    ),
+        if (navigation.getState()?.type !== 'tab') return cancel();
+        turn.current += 1;
+        void leave();
+      };
+    }, [navigation, cancel, leave]),
   );
 
   // Sending began while the microphone was starting.
@@ -246,7 +258,7 @@ export function useDictation({
       locking.current = true;
       return;
     }
-    if (locking.current) focusReader(box.current);
+    if (locking.current && !away.current) focusReader(box.current);
     locking.current = false;
     if (!keyboard.current) return;
     keyboard.current = false;
@@ -275,6 +287,8 @@ export function useDictation({
     stop: () => void mic.stop(),
     cancel,
     retry,
+    /** The voice's level now, in dBFS, for the wave. */
+    level: mic.level,
     /** For the box: the words go at its caret. */
     input: {
       onSelectionChange: ({ nativeEvent }: TextInputSelectionChangeEvent) => {
