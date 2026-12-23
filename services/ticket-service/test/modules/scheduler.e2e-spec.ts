@@ -57,13 +57,17 @@ describe('The scheduler (e2e)', () => {
   it('1. registers the daily rollup on boot', async () => {
     await registrar.onApplicationBootstrap();
 
-    const [scheduler] = await queue.getJobSchedulers();
-
-    expect(scheduler.name).toBe(SCHEDULED_JOBS.ANALYTICS_DAILY);
-    expect(scheduler.pattern).toBe(
-      SCHEDULE_CRON[SCHEDULED_JOBS.ANALYTICS_DAILY],
+    // By name: the list is ordered by next run, which the time of day decides.
+    const daily = (await queue.getJobSchedulers()).filter(
+      ({ name }) => name === SCHEDULED_JOBS.ANALYTICS_DAILY,
     );
-    expect(scheduler.key).toBe(repeatJobId(SCHEDULED_JOBS.ANALYTICS_DAILY));
+
+    expect(daily).toEqual([
+      expect.objectContaining({
+        key: repeatJobId(SCHEDULED_JOBS.ANALYTICS_DAILY),
+        pattern: SCHEDULE_CRON[SCHEDULED_JOBS.ANALYTICS_DAILY],
+      }),
+    ]);
   });
 
   it('2. **restarting does not create a duplicate schedule**', async () => {
