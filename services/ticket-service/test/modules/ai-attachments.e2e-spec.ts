@@ -1,3 +1,4 @@
+import { backgroundWorkDone } from '@synapsedesk/nest-common';
 import { faker } from '@faker-js/faker';
 import { requireField } from '@synapsedesk/grpc-proto';
 import {
@@ -494,6 +495,7 @@ describe('Attachments as model input (e2e)', () => {
             },
             caller(),
           );
+          await backgroundWorkDone();
         },
       },
     ];

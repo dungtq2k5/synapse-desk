@@ -1,3 +1,4 @@
+import { backgroundWorkDone } from '@synapsedesk/nest-common';
 import { Logger } from '@nestjs/common';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
@@ -642,6 +643,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         },
         author(),
       );
+      await backgroundWorkDone();
 
       const rows = await fx.prisma.ticketMessage.findMany({
         where: { ticketId: ticket.id },
@@ -695,6 +697,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         },
         author(),
       );
+      await backgroundWorkDone();
 
       const rows = await fx.prisma.ticketMessage.findMany({
         where: { ticketId: ticket.id },
@@ -734,11 +737,53 @@ describe('Ticket messages & attachments (e2e)', () => {
         },
         author(),
       );
+      await backgroundWorkDone();
 
       expect(publish).toHaveBeenCalledTimes(2);
       expect(publish).toHaveBeenLastCalledWith(
         expect.objectContaining({ isAiGenerated: true, senderId: null }),
       );
+    });
+
+    it('**4b. posting returns before the answer exists**, and the answer follows', async () => {
+      isAvailable.mockReturnValue(true);
+      let answer!: (draft: object) => void;
+      generateReplyDraft.mockReturnValue(
+        new Promise((resolve) => (answer = resolve)),
+      );
+      const ticket = await createTicket(fx.prisma, tenant);
+
+      const posted = await createTestMessage(
+        messages,
+        {
+          ticketId: ticket.id,
+          content: 'Please help',
+          isInternalNote: false,
+          invokeAi: true,
+        },
+        author(),
+      );
+      const thread = () =>
+        fx.prisma.ticketMessage.findMany({
+          where: { ticketId: ticket.id },
+          orderBy: { createdAt: 'asc' },
+        });
+      expect((await thread()).map(({ id }) => id)).toEqual([posted.id]);
+
+      answer({
+        content: 'A slow answer',
+        modelName: 'test-model-v1',
+        promptTokens: 10,
+        completionTokens: 20,
+        generationId: 'gen-auto-reply',
+        citations: [],
+      });
+      await backgroundWorkDone();
+
+      expect((await thread()).map(({ content }) => content)).toEqual([
+        'Please help',
+        'A slow answer',
+      ]);
     });
 
     it('5. SKIPS the AI call entirely when rag-service is unconfigured', async () => {
@@ -757,6 +802,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         },
         author(),
       );
+      await backgroundWorkDone();
 
       expect(generateReplyDraft).not.toHaveBeenCalled();
       expect(

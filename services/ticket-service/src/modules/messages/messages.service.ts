@@ -271,12 +271,11 @@ export class MessagesService {
   // ------------------------------------------------------------------------- Write
 
   /**
-   * Post a message, and optionally ask for an AI draft.
+   * Post a message, and optionally ask the assistant to answer it.
    *
-   * With `invokeAi` these are TWO separate writes, never one transaction. The
-   * draft can legitimately fail — `rag-service` does not exist yet, and will
-   * still be able to be down once it does — and rolling back would throw away
-   * what the human actually typed because a machine could not answer them.
+   * With `invokeAi` the answer is a second message, written after this returns
+   * and announced like any other. One that fails is logged and leaves no
+   * message; the caller's own is kept either way.
    *
    * **Attachments are bound HERE, in the same call**. Presign and
    * confirm both took a `messageId`, so an attachment row could only be written
@@ -458,11 +457,10 @@ export class MessagesService {
     }
 
     if (request.invokeAi) {
-      // Awaited, but its failure is swallowed — the caller's own message is
-      // already committed and is what this RPC promises to return. An AI draft
-      // that could not be produced is a missing SECOND message, not a failed
-      // request.
-      await this.tryAppendAiReply(ticket, context);
+      // Not awaited: the caller's own message is committed and is all this RPC
+      // returns, and an answer outlasts the caller's deadline. The handler
+      // catches everything it can throw.
+      inBackground(this.tryAppendAiReply(ticket, context));
     }
 
     return { message: this.respond(message, context), skippedAttachments };

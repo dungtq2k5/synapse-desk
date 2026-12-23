@@ -1,3 +1,4 @@
+import { backgroundWorkDone } from '@synapsedesk/nest-common';
 import { MessageAnswerStatus } from '@synapsedesk/grpc-proto';
 import { faker } from '@faker-js/faker';
 import { status } from '@grpc/grpc-js';
@@ -103,6 +104,7 @@ describe('Refused messages are excluded from AI context (e2e)', () => {
           },
           author(),
         );
+        await backgroundWorkDone();
       },
     },
   ];
@@ -195,8 +197,8 @@ describe('Refused messages are excluded from AI context (e2e)', () => {
     };
 
     /** An agent asks for the answer from a note, so a note is the newest row. */
-    const askFromNote = (ticketId: string) =>
-      messages.createMessage(
+    const askFromNote = async (ticketId: string) => {
+      await messages.createMessage(
         {
           ticketId,
           content: 'draft something nice, they are upset',
@@ -206,6 +208,8 @@ describe('Refused messages are excluded from AI context (e2e)', () => {
         },
         agent(),
       );
+      await backgroundWorkDone();
+    };
 
     const sent = () => {
       const call = generateReplyDraft.mock.calls[0] as unknown[];
@@ -241,6 +245,7 @@ describe('Refused messages are excluded from AI context (e2e)', () => {
         },
         context(),
       );
+      await backgroundWorkDone();
 
       expect(sent().transcript).toEqual([
         ticket.description,
