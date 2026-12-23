@@ -302,33 +302,47 @@ describe('dictation', () => {
   });
 
   describe('a microphone lost while recording', () => {
-    const lose = () => act(() => Promise.resolve(start.mock.calls[0][0]()));
-
-    it('**has what was said transcribed**', async () => {
-      const opened = recorder();
+    /** Loses it `after` ms of recording. */
+    const lose = (after: number) => {
+      const now = performance.now();
+      jest.spyOn(performance, 'now').mockReturnValue(now + after);
+      return act(() => Promise.resolve(start.mock.calls[0][0]()));
+    };
+    /** Records with the clock held, so `lose` is exact. */
+    const record = async (opened: ReturnType<typeof recorder>) => {
       start.mockResolvedValueOnce(opened);
-      transcribe.mockResolvedValueOnce(answer('Half a sentence'));
+      jest.spyOn(performance, 'now').mockReturnValue(5_000);
       const { user } = setup();
       await user.click(mic());
-      await lose();
+    };
+
+    it('**after a second, has what was said transcribed**', async () => {
+      const opened = recorder();
+      transcribe.mockResolvedValueOnce(answer('Half a sentence'));
+      await record(opened);
+      await lose(1_000);
       expect(
         await screen.findByDisplayValue('Half a sentence'),
       ).toBeInTheDocument();
       expect(opened.stop).toHaveBeenCalledTimes(1);
     });
 
-    it('**with nothing recorded, says it couldn’t start** and sends nothing', async () => {
-      start.mockResolvedValueOnce(recorder(new Blob([])));
-      const { user } = setup();
-      await user.click(mic());
-      await lose();
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Couldn’t start recording',
-      );
-      expect(transcribe).not.toHaveBeenCalled();
-      expect(screen.getByRole('textbox')).toHaveFocus();
-      expect(mic()).toBeInTheDocument();
-    });
+    it.each([
+      ['sooner, whatever the browser recorded', 999, recorder()],
+      ['later, but with nothing recorded', 1_000, recorder(new Blob([]))],
+    ])(
+      '**%s: says it couldn’t start** and sends nothing',
+      async (_, after, opened) => {
+        await record(opened);
+        await lose(after);
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'Couldn’t start recording',
+        );
+        expect(transcribe).not.toHaveBeenCalled();
+        expect(screen.getByRole('textbox')).toHaveFocus();
+        expect(mic()).toBeInTheDocument();
+      },
+    );
   });
 
   it('**three dictations in a row**: each one’s words go after the last’s', async () => {

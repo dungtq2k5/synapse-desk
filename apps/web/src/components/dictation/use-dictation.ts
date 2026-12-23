@@ -50,6 +50,12 @@ const NOT_STARTED: ShownAlert = {
   retry: false,
 };
 
+/**
+ * A microphone lost sooner than this after recording began gave nothing worth
+ * transcribing: Chromium still answers a recording then, its header alone.
+ */
+const LOST_AT_ONCE_MS = 1_000;
+
 /** Why recording didn't start: access refused, no microphone, or the rest. */
 function startAlert(error: unknown): ShownAlert {
   const name = error instanceof DOMException ? error.name : null;
@@ -101,6 +107,8 @@ export function useDictation({
   const [elapsed, setElapsed] = useState(0);
   const [alert, setAlert] = useState<ShownAlert | null>(null);
   const recorder = useRef<Recorder | null>(null);
+  // When it began, on the clock nobody can set.
+  const began = useRef(0);
   const request = useRef<AbortController | null>(null);
   const held = useRef<Blob | null>(null);
   const unplaced = useRef<string | null>(null);
@@ -257,9 +265,10 @@ export function useDictation({
     unplaced.current = null;
     try {
       const { startRecorder } = await import('@/lib/recorder');
-      const started = await startRecorder(() => void stop());
+      const started = await startRecorder(lost);
       if (run.current !== mine) return started.cancel();
       recorder.current = started;
+      began.current = performance.now();
     } catch (error) {
       if (run.current !== mine) return;
       setAlert(startAlert(error));
@@ -268,6 +277,22 @@ export function useDictation({
     setElapsed(0);
     setPhase('recording');
   };
+
+  const notStarted = () => {
+    setPhase('idle');
+    setAlert(NOT_STARTED);
+    focusBox();
+  };
+
+  /** The microphone went while recording. */
+  function lost() {
+    if (performance.now() - began.current >= LOST_AT_ONCE_MS)
+      return void stop();
+    run.current += 1;
+    recorder.current?.cancel();
+    recorder.current = null;
+    notStarted();
+  }
 
   async function stop() {
     const current = recorder.current;
@@ -279,12 +304,7 @@ export function useDictation({
     const audio = await current.stop();
     if (run.current !== mine) return;
     // The microphone was lost before it gave anything.
-    if (audio.size === 0) {
-      setPhase('idle');
-      setAlert(NOT_STARTED);
-      focusBox();
-      return;
-    }
+    if (audio.size === 0) return notStarted();
     held.current = audio;
     await transcribe(audio);
   }
