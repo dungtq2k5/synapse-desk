@@ -70,6 +70,7 @@ import {
   PERMISSION_CODES,
   MAX_ROLE_DESCRIPTION_LENGTH,
   MAX_ROLE_NAME_LENGTH,
+  MIN_ROLE_NAME_LENGTH,
 } from '@synapsedesk/contracts';
 
 const NOTHING = '__nothing__';
@@ -520,7 +521,11 @@ export function NewRoleDialog({
             </DialogClose>
             <Button
               type="submit"
-              disabled={busy || name.trim().length < 2 || Boolean(startError)}
+              disabled={
+                busy ||
+                name.trim().length < MIN_ROLE_NAME_LENGTH ||
+                Boolean(startError)
+              }
               aria-describedby={startError ? 'role-start-error' : undefined}
             >
               Create role

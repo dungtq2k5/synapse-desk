@@ -1,5 +1,5 @@
 import { TICKET_STATUS_TRANSITIONS } from '@synapsedesk/contracts';
-import { statusMoves, titleFrom } from './tickets';
+import { statusMoves, titleFrom, ticketNumberIn } from './tickets';
 
 describe('titleFrom', () => {
   it.each([
@@ -95,5 +95,18 @@ describe('statusMoves', () => {
         ).map(({ to }) => to),
       ).toEqual(allowed);
     }
+  });
+});
+
+describe('ticketNumberIn', () => {
+  it.each([
+    ['#1042', '1042'],
+    [' 1042 ', '1042'],
+    ['1042 printer', null],
+    ['# 1042', null],
+    ['1234567890', null],
+    ['', null],
+  ])('%j → %j', (search, number) => {
+    expect(ticketNumberIn(search)).toBe(number);
   });
 });

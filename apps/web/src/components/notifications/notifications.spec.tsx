@@ -1,3 +1,4 @@
+import { MAX_SELECTION } from '@synapsedesk/client-logic';
 import type { NotificationResponseDto } from '@synapsedesk/api-client';
 import { REALTIME_EVENTS } from '@synapsedesk/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -10,7 +11,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { fail, ok, stubApi, type Reply } from '@/test/api';
 import { lastSocket } from '@/test/socket';
 import { NotificationBell } from './bell';
-import { MAX_SELECTION, NotificationFeed } from './feed';
+import { NotificationFeed } from './feed';
 import { NotificationPreferences } from './preferences';
 import { NotificationsLive } from './store';
 

@@ -11,6 +11,8 @@ import {
   readUntilAnswered,
   type Entry,
   type PendingSend,
+  editWindow,
+  noticeText,
 } from './thread';
 
 const ticket = {
@@ -466,5 +468,39 @@ describe('lastNonAnswerId', () => {
         thread([message({ id: 'person', answerStatus: 'REFUSED' })]),
       ),
     ).toBeNull();
+  });
+});
+
+describe('noticeText', () => {
+  it.each([
+    ['escalated', 'agent', 'Escalated to the support team.'],
+    [
+      'escalated',
+      'requester',
+      'Escalated to the support team. A person will reply here.',
+    ],
+    [
+      'ai-unavailable',
+      'agent',
+      'The assistant wasn’t available: the AI limit is reached.',
+    ],
+    [
+      'ai-unavailable',
+      'requester-escalated',
+      'The assistant isn’t available right now.',
+    ],
+  ] as const)('%s, to the %s', (kind, perspective, words) => {
+    expect(noticeText(kind, perspective)).toBe(words);
+  });
+});
+
+describe('editWindow', () => {
+  it.each([
+    ['2026-10-10T09:15:00Z', '15 minutes'],
+    ['2026-10-10T09:01:00Z', '1 minute'],
+  ])('until %s is %s', (editableUntil, words) => {
+    expect(
+      editWindow({ createdAt: '2026-10-10T09:00:00Z', editableUntil }),
+    ).toBe(words);
   });
 });

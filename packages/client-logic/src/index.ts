@@ -1,3 +1,4 @@
+export * from './account';
 export * from './answer-footer';
 export * from './attachments';
 export * from './code-challenge';
@@ -6,6 +7,7 @@ export * from './dictation';
 export { serverMessage } from './failure';
 export * from './format';
 export * from './full-name';
+export * from './highlight';
 export * from './links';
 export * from './live-ticket';
 export * from './notifications';

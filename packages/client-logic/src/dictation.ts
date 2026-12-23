@@ -102,6 +102,13 @@ export type DictationAlert = { title: string; text: string; retry: boolean };
 
 const NOT_TRANSCRIBED = 'Couldn’t turn your recording into text';
 
+/** Recording didn't start, and not for want of access or a microphone. */
+export const RECORDING_NOT_STARTED: DictationAlert = {
+  title: 'Couldn’t start recording',
+  text: 'Another app may be using the microphone. Close that app, then try again. You can still type.',
+  retry: false,
+};
+
 /** The words would pass the box's limit: nothing was inserted. */
 export function overLimitAlert(limit: number): DictationAlert {
   return {

@@ -48,8 +48,9 @@ import {
   relativeTime,
   sendQuestion,
   titleFrom,
-  minutesFrom,
   FILES_FULL_HINT,
+  questionFailure,
+  type QuestionFailure,
 } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -91,12 +92,6 @@ function handedQuestion(): string {
   }
 }
 
-type Failure =
-  | { kind: 'failed' }
-  | { kind: 'busy'; minutes: number }
-  /** No answer through every retry: it may arrive in My requests. */
-  | { kind: 'pending' };
-
 /**
  * Ask: one question, sent as a new conversation (`POST /chat/conversations`)
  * under a title derived from it, then the conversation's thread. Below the
@@ -114,7 +109,7 @@ export function AskView() {
   const [question, setQuestion] = useState(handedQuestion);
   const [tooShort, setTooShort] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<QuestionFailure | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   // One id per question, kept while its text and files stay the same, so a
   // retry (the person's, or `sendQuestion`'s own) never makes a second one.
@@ -185,15 +180,7 @@ export function AskView() {
       router.push(`/tickets/${started.id}`);
       return;
     }
-    const next: Failure =
-      outcome.kind === 'busy'
-        ? {
-            kind: 'busy',
-            minutes: minutesFrom(outcome.retryAfterSeconds ?? 60),
-          }
-        : outcome.kind === 'pending'
-          ? { kind: 'pending' }
-          : { kind: 'failed' };
+    const next = questionFailure(outcome);
     setFailure(next);
     setBusy(false);
     announce(

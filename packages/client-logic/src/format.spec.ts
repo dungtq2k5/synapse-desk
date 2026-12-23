@@ -11,6 +11,8 @@ import {
   relativeTime,
   typedDate,
   usDate,
+  characterCount,
+  limitSize,
 } from './format';
 
 describe('format', () => {
@@ -167,4 +169,25 @@ describe('calendarDay', () => {
     expect(calendarDay(late, 'UTC')).toBe(Date.UTC(2026, 9, 12));
     expect(calendarDay(late, 'Asia/Ho_Chi_Minh')).toBe(Date.UTC(2026, 9, 13));
   });
+});
+
+describe('characterCount', () => {
+  it.each([
+    [0, 0],
+    [1_799, 0],
+    [1_800, 1],
+    [1_999, 1],
+    [2_000, 2],
+    [2_001, 2],
+  ])('%i of 2,000 is level %i', (length, level) => {
+    expect(characterCount(length, 2_000).level).toBe(level);
+  });
+
+  it('writes both numbers with separators', () => {
+    expect(characterCount(1_800, 2_000).text).toBe('1,800/2,000');
+  });
+});
+
+it('limitSize writes whole megabytes', () => {
+  expect(limitSize(100 * 1024 ** 2)).toBe('100 MB');
 });

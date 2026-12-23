@@ -26,6 +26,7 @@ import {
   MAX_ORGANIZATION_NAME_LENGTH,
   MAX_ORGANIZATION_SLUG_LENGTH,
   MAX_ORGANIZATION_DOMAIN_LENGTH,
+  MIN_ORGANIZATION_NAME_LENGTH,
 } from '@synapsedesk/contracts';
 import { toast } from 'sonner';
 import { toastError } from '@/lib/toast';
@@ -230,7 +231,11 @@ function ProfileCard({
           <ClosingActions>
             <Button
               type="submit"
-              disabled={!changed || saving || name.trim().length < 2}
+              disabled={
+                !changed ||
+                saving ||
+                name.trim().length < MIN_ORGANIZATION_NAME_LENGTH
+              }
             >
               Save changes
             </Button>

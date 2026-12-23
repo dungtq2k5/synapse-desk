@@ -1,4 +1,4 @@
-import { ApiError, authControllerLoginV1 } from '@synapsedesk/api-client';
+import { authControllerLoginV1 } from '@synapsedesk/api-client';
 import { CircleAlertIcon, InfoIcon, CircleCheckIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState, type SubmitEvent } from 'react';
@@ -19,14 +19,9 @@ import {
   EMAIL,
   signInStep,
   type SignInStep,
-  serverMessage,
+  signInFailure,
+  type SignInFailure,
 } from '@synapsedesk/client-logic';
-
-type Failure =
-  | { kind: 'credentials' }
-  | { kind: 'throttled'; seconds: number | null }
-  | { kind: 'frozen' }
-  | { kind: 'other'; message: string };
 
 /**
  * The first leg: Google (when it's configured), or email and password, with
@@ -50,7 +45,7 @@ export function CredentialsForm({
   const [errors, setErrors] = useState<{ email?: string; password?: string }>(
     {},
   );
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<SignInFailure | null>(null);
   const [busy, setBusy] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -79,7 +74,7 @@ export function CredentialsForm({
       onAnswer(signInStep(answer.data));
     } catch (error) {
       setBusy(false);
-      setFailure(failureOf(error));
+      setFailure(signInFailure(error));
       emailRef.current?.focus();
     }
   };
@@ -197,23 +192,6 @@ export function CredentialsForm({
       </p>
     </AuthCard>
   );
-}
-
-function failureOf(error: unknown): Failure {
-  if (error instanceof ApiError && error.status === 401) {
-    return { kind: 'credentials' };
-  }
-  if (error instanceof ApiError && error.status === 429) {
-    return { kind: 'throttled', seconds: error.retryAfterSeconds };
-  }
-  // A frozen organization, for any cause: the refusal says so as data.
-  if (error instanceof ApiError && error.organizationStatus === 'FROZEN') {
-    return { kind: 'frozen' };
-  }
-  return {
-    kind: 'other',
-    message: serverMessage(error),
-  };
 }
 
 function NoticeAlert({ notice }: { notice: SignInNotice }) {

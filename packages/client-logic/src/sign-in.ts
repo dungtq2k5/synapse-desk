@@ -1,3 +1,5 @@
+import { OrgStatus } from '@synapsedesk/contracts';
+import { retryAfterOf, serverMessage, statusOf } from './failure';
 import type {
   LoginResponseDto,
   TenantOptionResponseDto,
@@ -43,6 +45,32 @@ export function signInStep(
 
 /** A plausible email address: what the field checks before sending. */
 export const EMAIL = /^[^\s@"]+@[^\s@."]+(?:\.[^\s@."]+)+$/;
+
+/** Why a sign-in was refused, as the form shows it. */
+export type SignInFailure =
+  | { kind: 'credentials' }
+  | { kind: 'throttled'; seconds: number | null }
+  | { kind: 'frozen' }
+  | { kind: 'other'; message: string };
+
+/**
+ * Reads a refused `POST /auth/login` from its status and its data, never its
+ * sentence. `frozen` is the organization's, whatever froze it.
+ *
+ * @example signInFailure(new ApiError(429, null, 30)) // { kind: 'throttled', seconds: 30 }
+ */
+export function signInFailure(error: unknown): SignInFailure {
+  const status = statusOf(error);
+  if (status === 401) return { kind: 'credentials' };
+  if (status === 429) {
+    return { kind: 'throttled', seconds: retryAfterOf(error) };
+  }
+  const { organizationStatus } = (error ?? {}) as {
+    organizationStatus?: unknown;
+  };
+  if (organizationStatus === OrgStatus.FROZEN) return { kind: 'frozen' };
+  return { kind: 'other', message: serverMessage(error) };
+}
 
 /**
  * The minutes a `Retry-After` of this many seconds reads as, at least 1.

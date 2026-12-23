@@ -39,6 +39,7 @@ import {
   type PendingSend,
   ANSWER_FOOTER,
   type Perspective,
+  noticeText,
 } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -520,15 +521,6 @@ export function NoticeEntry({
   perspective: Perspective;
   focusRef?: React.Ref<HTMLDivElement>;
 }) {
-  const agent = perspective === 'agent';
-  const text =
-    notice.kind === 'escalated'
-      ? agent
-        ? 'Escalated to the support team.'
-        : 'Escalated to the support team. A person will reply here.'
-      : agent
-        ? 'The assistant wasn’t available: the AI limit is reached.'
-        : 'The assistant isn’t available right now.';
   const Icon = notice.kind === 'escalated' ? UsersIcon : ZapOffIcon;
   return (
     <div className="flex justify-center">
@@ -538,7 +530,7 @@ export function NoticeEntry({
         className="inline-flex items-center gap-2 rounded-md bg-muted px-3 py-1.5 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Icon aria-hidden className="size-3.5" />
-        <span>{text}</span>
+        <span>{noticeText(notice.kind, perspective)}</span>
         <Time at={notice.at} />
       </div>
     </div>

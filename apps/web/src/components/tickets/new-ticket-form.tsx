@@ -9,6 +9,8 @@ import {
   sendQuestion,
   FILES_FULL_HINT,
   FILE_HINT,
+  questionFailure,
+  type QuestionFailure,
 } from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -51,12 +53,6 @@ import {
 } from '@synapsedesk/contracts';
 
 type Person = { id: string; fullName: string; email: string };
-type Failure =
-  | { kind: 'failed' }
-  | { kind: 'busy'; minutes: number }
-  /** No answer through every retry: it may arrive in My requests. */
-  | { kind: 'pending' };
-
 /** The bar above the form, hanging from the queue or the person's requests. */
 export function NewTicketHeader() {
   return <AppHeader crumbs={[useTicketsCrumb(), { label: 'New ticket' }]} />;
@@ -78,7 +74,7 @@ export function NewTicketForm() {
     title?: string;
     description?: string;
   }>({});
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<QuestionFailure | null>(null);
   const [busy, setBusy] = useState(false);
   // One id per submission, kept while its fields and files stay the same, so a
   // retry (the person's, or `sendQuestion`'s own) never makes a second ticket.
@@ -124,18 +120,7 @@ export function NewTicketForm() {
       router.push(`/tickets/${created.id}`);
       return;
     }
-    const failed: Failure =
-      outcome.kind === 'busy'
-        ? {
-            kind: 'busy',
-            minutes: Math.max(
-              1,
-              Math.ceil((outcome.retryAfterSeconds ?? 60) / 60),
-            ),
-          }
-        : outcome.kind === 'pending'
-          ? { kind: 'pending' }
-          : { kind: 'failed' };
+    const failed = questionFailure(outcome);
     setFailure(failed);
     setBusy(false);
     if (failed.kind === 'pending') {

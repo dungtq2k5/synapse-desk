@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { fail, ok, stubApi, type Reply } from '@/test/api';
 import '@/test/dom';
 import { leaveFor } from '@/lib/leave';
-import { PasswordSection, signedOutElsewhere } from './password-section';
+import { PasswordSection } from './password-section';
 import { SessionsSection } from './sessions-section';
 import { TwoStepSection } from './two-step-section';
 
@@ -45,14 +45,6 @@ function wrap(node: React.ReactNode, routes: Record<string, Reply> = {}) {
 const STRONG = 'Northwind-2026';
 
 describe('the password section', () => {
-  it.each([
-    [0, 'No other devices were signed in.'],
-    [1, 'You were signed out on 1 other device.'],
-    [2, 'You were signed out on 2 other devices.'],
-  ])('after a change that ended %i sessions, says “%s”', (count, text) => {
-    expect(signedOutElsewhere(count)).toBe(text);
-  });
-
   it('says what the new password needs, and sends nothing', async () => {
     const { calls, user } = wrap(
       <PasswordSection email="maya@northwind.health" hasPassword />,
