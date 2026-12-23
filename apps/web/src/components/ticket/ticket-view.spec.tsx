@@ -7,7 +7,10 @@ import {
   MAX_MESSAGE_CONTENT_LENGTH,
   REALTIME_EVENTS,
 } from '@synapsedesk/contracts';
-import { ANSWER_REFETCH_MS } from '@synapsedesk/client-logic';
+import {
+  ANSWER_REFETCH_MS,
+  OPENING_ANSWER_MS,
+} from '@synapsedesk/client-logic';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
@@ -264,6 +267,52 @@ describe('the ticket page', () => {
     const before = reads();
     await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS * 3));
     expect(reads()).toBe(before);
+  });
+
+  it('**without a socket, an answer stored while the tab slept through the wait is still shown**', async () => {
+    jest.useFakeTimers();
+    const asked = () =>
+      messageOf({
+        id: 'asked',
+        senderId: PRIYA.id,
+        sender: PRIYA,
+        content: 'Where is my refund?',
+      });
+    const { state } = setup({
+      connected: false,
+      routes: {
+        'POST /api/v1/tickets/t1/messages': () => {
+          state.messages = [asked()];
+          return ok(
+            { message: state.messages[0], skippedAttachments: [] },
+            201,
+          );
+        },
+      },
+    });
+    await loaded();
+    fireEvent.change(screen.getByRole('textbox', { name: /reply|message/i }), {
+      target: { value: 'Where is my refund?' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('Where is my refund?');
+    // The reads that follow the post itself, done before the answer exists.
+    await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS / 2));
+    // Asleep: the clock moves on, and no timer runs.
+    jest.setSystemTime(Date.now() + OPENING_ANSWER_MS);
+    state.messages = [
+      ...state.messages,
+      messageOf({
+        senderId: null,
+        sender: null,
+        isAiGenerated: true,
+        content: 'It was sent on Oct 9.',
+      }),
+    ];
+    await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS));
+    expect(
+      await screen.findByText('It was sent on Oct 9.'),
+    ).toBeInTheDocument();
   });
 
   describe('who may write', () => {

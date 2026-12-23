@@ -3,11 +3,12 @@ import type {
   TicketResponseDto,
   TicketStatusChangeResponseDto,
 } from '@synapsedesk/api-client';
-import { OPENING_ANSWER_MS } from './realtime';
+import { ANSWER_REFETCH_MS, OPENING_ANSWER_MS } from './realtime';
 import {
   awaitsAnswer,
   buildThread,
   lastNonAnswerId,
+  readUntilAnswered,
   type Entry,
   type PendingSend,
 } from './thread';
@@ -75,6 +76,34 @@ describe('awaitsAnswer', () => {
       ).toBe(expected);
     },
   );
+});
+
+describe('readUntilAnswered', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('**reads while it waits, and once more when the wait has ended**', () => {
+    let waiting = true;
+    const read = jest.fn();
+    readUntilAnswered(() => waiting, read);
+    expect(read).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(ANSWER_REFETCH_MS * 2);
+    expect(read).toHaveBeenCalledTimes(2);
+
+    waiting = false;
+    jest.advanceTimersByTime(ANSWER_REFETCH_MS * 5);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads nothing when nothing waits, or once stopped', () => {
+    const read = jest.fn();
+    readUntilAnswered(() => false, read)();
+    readUntilAnswered(() => true, read)();
+
+    jest.advanceTimersByTime(ANSWER_REFETCH_MS * 2);
+    expect(read).not.toHaveBeenCalled();
+  });
 });
 
 describe('buildThread', () => {

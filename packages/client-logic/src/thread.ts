@@ -4,7 +4,7 @@ import type {
   TicketStatusChangeResponseDto,
 } from '@synapsedesk/api-client';
 import { AT_CAP_REASON } from '@synapsedesk/contracts';
-import { OPENING_ANSWER_MS } from './realtime';
+import { ANSWER_REFETCH_MS, OPENING_ANSWER_MS } from './realtime';
 import { BEFORE_ESCALATION } from './tickets';
 
 /** A reply of mine, sent from this tab and not yet in the stored thread. */
@@ -32,8 +32,8 @@ export type LiveAnswerState =
 
 /**
  * Whether a reply that asked the assistant without a socket still waits for
- * its answer. While one does, the client reads the thread and the ticket again
- * every {@link ANSWER_REFETCH_MS}: nothing else tells it the answer is stored.
+ * its answer. While one does, the client reads again
+ * ({@link readUntilAnswered}): nothing else tells it the answer is stored.
  *
  * The wait ends with an answer stored after the reply, with the ticket handed
  * to a person, or after {@link OPENING_ANSWER_MS}.
@@ -61,6 +61,27 @@ export function awaitsAnswer({
       message.isAiGenerated &&
       Date.parse(message.createdAt) >= Date.parse(asked.createdAt),
   );
+}
+
+/**
+ * Reads every {@link ANSWER_REFETCH_MS} while `waits`, and once more when the
+ * wait is over: it can run out while no timer runs (a suspended tab, an app in
+ * the background), with the answer stored meanwhile.
+ *
+ * @returns stops the reading.
+ *
+ * @example useEffect(() => readUntilAnswered(waits, () => refetch({ messages: true, ticket: true })), [waits, refetch]);
+ */
+export function readUntilAnswered(
+  waits: () => boolean,
+  read: () => void,
+): () => void {
+  if (!waits()) return () => undefined;
+  const timer = setInterval(() => {
+    read();
+    if (!waits()) clearInterval(timer);
+  }, ANSWER_REFETCH_MS);
+  return () => clearInterval(timer);
 }
 
 /** An AI answer this tab asked for, as it streams in. Never stored as such. */
