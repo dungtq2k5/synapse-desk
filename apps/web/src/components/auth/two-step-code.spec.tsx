@@ -92,6 +92,27 @@ describe('the two-step code', () => {
     expect(calls).toEqual([]);
   });
 
+  it.each([
+    ['no answer', null, 'Check your connection and try again.'],
+    ['a server error', fail(503, 'Try again later!'), 'Try again later!'],
+  ])(
+    '**%s is not called a wrong code**, and the code stays',
+    async (_, reply, words) => {
+      stubApi(reply ? { [AUTHENTICATE]: reply } : {});
+      if (!reply) {
+        (globalThis.fetch as jest.Mock).mockRejectedValue(
+          new TypeError('Failed to fetch'),
+        );
+      }
+      const { user } = setup();
+
+      await user.type(code(), '123456');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      expect(code()).toHaveValue('123456');
+    },
+  );
+
   it('clears a wrong code and says so', async () => {
     stubApi({ [AUTHENTICATE]: fail(400, 'Invalid code') });
     const { onSignedIn, user } = setup();

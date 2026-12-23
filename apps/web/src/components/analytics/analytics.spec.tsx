@@ -270,8 +270,21 @@ describe('Overview', () => {
     open(<OverviewView />, {
       'GET /api/v1/analytics/overview': ok({ ...EMPTY.overview, ...none }),
       'GET /api/v1/analytics/volume': ok({ ...EMPTY.volume, ...none }),
+      // Chats already solved, before the first daily run has any day of them.
+      'GET /api/v1/analytics/deflection': ok({
+        ...EMPTY.deflection,
+        ...none,
+        total: { rate: 0.5, numerator: 1, denominator: 2 },
+      }),
     });
     expect(await screen.findAllByText('Not computed yet')).not.toHaveLength(0);
+    const volume = await screen.findByRole('figure', { name: 'Volume' });
+    expect(await within(volume).findByText('No data')).toBeInTheDocument();
+    expect(within(volume).queryByText('No tickets in this period')).toBeNull();
+    expect(
+      await screen.findByText(/^50% across the period \(1 of 2 chats\)\.$/),
+    ).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('Infinity');
   });
 
   it('shows each chart’s failure on its own', async () => {

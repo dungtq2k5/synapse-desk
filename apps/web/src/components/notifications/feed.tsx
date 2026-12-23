@@ -125,9 +125,10 @@ export function NotificationFeed() {
             pageParams: data.pageParams.slice(0, 1),
           },
       );
-      await feed.refetch();
-      announce('The list was out of date, so it was reloaded from the top');
-      return;
+      if (!(await feed.refetch()).isError) {
+        announce('The list was out of date, so it was reloaded from the top');
+        return;
+      }
     }
     toastError('Couldn’t load more notifications', 'Try again in a moment.', {
       label: 'Try again',

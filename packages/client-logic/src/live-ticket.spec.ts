@@ -66,10 +66,12 @@ describe('a reply', () => {
       'sending',
     ]);
 
-    const again = [
-      { type: 'retried', clientMessageId: 'c1' } as const,
-      stored(),
-    ].reduce(liveTicket, failed);
+    const onItsWay = liveTicket(failed, {
+      type: 'retried',
+      clientMessageId: 'c1',
+    });
+    expect(onItsWay.pending[0].state).toBe('sending');
+    const again = liveTicket(onItsWay, stored());
     expect(again.pending[0]).toEqual({
       ...send,
       messageId: 'm1',
@@ -97,14 +99,14 @@ describe('an answer', () => {
     expect(after(token('Five '), token('days.')).answers[0].text).toBe(
       'Five days.',
     );
-    for (const end of [
-      done(),
-      { type: 'answer-stopped', streamId: 's1', at: AT },
-      { type: 'answer-failed', streamId: 's1', at: AT },
-    ] as LiveTicketAction[]) {
+    for (const [end, state] of [
+      [done(), 'done'],
+      [{ type: 'answer-stopped', streamId: 's1', at: AT }, 'stopped'],
+      [{ type: 'answer-failed', streamId: 's1', at: AT }, 'failed'],
+    ] as [LiveTicketAction, string][]) {
       const ended = after(token('Five'), end);
       expect(liveTicket(ended, token(' more'))).toBe(ended);
-      expect(ended.answers[0].text).toBe('Five');
+      expect(ended.answers[0]).toMatchObject({ text: 'Five', state });
     }
   });
 

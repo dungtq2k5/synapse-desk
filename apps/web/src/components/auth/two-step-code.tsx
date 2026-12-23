@@ -18,7 +18,7 @@ import { Label } from '@/components/ui/label';
 import { AuthCard } from './auth-card';
 import { Field } from './field';
 import { RetryAlert } from './retry-alert';
-import { deviceName } from '@synapsedesk/client-logic';
+import { deviceName, serverMessage } from '@synapsedesk/client-logic';
 
 /**
  * The slots for a numeric code, split in two halves (6 is 3 + 3): an
@@ -151,6 +151,11 @@ export function TwoStepCode({
       setBusy(false);
       if (failure instanceof ApiError && failure.status === 429) {
         setThrottled({ seconds: failure.retryAfterSeconds });
+        return;
+      }
+      // Only a refusal says the code is wrong; otherwise nobody checked it.
+      if (!(failure instanceof ApiError) || failure.status >= 500) {
+        setError(serverMessage(failure));
         return;
       }
       setError(
