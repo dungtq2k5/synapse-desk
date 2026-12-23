@@ -1,7 +1,11 @@
 import { expect, test, type Page, type Route } from '../../utils/coverage';
 import { api } from '../../utils/support';
 import { look } from '../../utils/screens/look';
-import { fakeMicrophone } from '../../utils/screens/microphone';
+import {
+  fakeMicrophone,
+  recordToTwelveSeconds,
+  SPEAKING,
+} from '../../utils/screens/microphone';
 import {
   sessionAs,
   signInAs,
@@ -351,18 +355,30 @@ test.describe('Ask, as an end user', () => {
     await look(page, 'ask-failed');
   });
 
-  test('dictating: recording', async ({ page }) => {
+  for (const [state, levels] of [
+    ['quiet', undefined],
+    ['speaking', SPEAKING],
+  ] as const) {
+    test(`dictating: recording, ${state}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await knowledge(page);
+      await fakeMicrophone(page, 'allowed', levels);
+      await page.clock.install();
+      await open(page);
+      await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
+      await recordToTwelveSeconds(page);
+      await look(page, `ask-dictating-${state}`, { heldClock: true });
+    });
+  }
+
+  test('dictating: recording, with less motion', async ({ page }) => {
     await knowledge(page);
     await fakeMicrophone(page);
     await page.clock.install();
     await open(page);
     await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
-    await page.getByRole('button', { name: 'Dictate' }).click();
-    await expect(page.getByText('0:00 / 1:00')).toBeVisible();
-    // Held at 12 seconds, as the design draws it.
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 12_000);
-    await expect(page.getByText('0:12 / 1:00')).toBeVisible();
-    await look(page, 'ask-dictating-recording', { heldClock: true });
+    await recordToTwelveSeconds(page);
+    await look(page, 'ask-dictating-less-motion', { heldClock: true });
   });
 
   test('dictating: transcribing', async ({ page }) => {
@@ -372,10 +388,15 @@ test.describe('Ask, as an end user', () => {
     await open(page);
     await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
     await page.getByRole('button', { name: 'Dictate' }).click();
+    // Recording first: a Stop too soon after it counts as the mic's double press.
+    await expect(
+      page.getByRole('button', { name: 'Stop recording' }),
+    ).toBeVisible();
     // Held, so the client's own 50 s wait can't end it during the captures.
     await page.clock.install();
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 600);
     await page.getByRole('button', { name: 'Stop recording' }).click();
+    await page.mouse.move(0, 0);
     await expect(page.getByText('This takes a few seconds.')).toBeVisible();
     await look(page, 'ask-dictating-transcribing', { heldClock: true });
   });
@@ -405,7 +426,9 @@ test.describe('Ask, as an end user', () => {
     );
     await open(page);
     await page.getByRole('button', { name: 'Dictate' }).click();
-    await expect(page.getByText('Recording', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Stop recording' }),
+    ).toBeVisible();
     // Sooner, the press would still count as the mic's own double press.
     await page.waitForTimeout(600);
     await page.getByRole('button', { name: 'Stop recording' }).click();

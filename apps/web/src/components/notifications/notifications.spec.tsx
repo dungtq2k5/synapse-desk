@@ -59,7 +59,11 @@ const ME = (codes: string[], user: object = {}) =>
     departmentIds: [],
   });
 
-function show(ui: ReactNode, routes: Parameters<typeof stubApi>[0]) {
+function show(
+  ui: ReactNode,
+  routes: Parameters<typeof stubApi>[0],
+  { connected = true } = {},
+) {
   const calls = stubApi({
     'GET /api/v1/users/me': ME(['ticket.read.all']),
     'GET /api/v1/users': ok({ items: [], meta: {} }),
@@ -81,7 +85,7 @@ function show(ui: ReactNode, routes: Parameters<typeof stubApi>[0]) {
     </QueryClientProvider>,
   );
   const socket = lastSocket();
-  act(() => socket.receive(REALTIME_EVENTS.connectionReady));
+  if (connected) act(() => socket.receive(REALTIME_EVENTS.connectionReady));
   return { calls, socket, user: userEvent.setup() };
 }
 
@@ -160,6 +164,42 @@ describe('the bell', () => {
     expect(bell()).not.toHaveTextContent(/\d/);
   });
 
+  it('reads the count and the list again when the socket is back, not on the first connection', async () => {
+    let count = 0;
+    const { calls, socket } = show(
+      <NotificationFeed />,
+      {
+        'GET /api/v1/notifications/unread-count': () => ok({ count }),
+        'GET /api/v1/notifications': ok({
+          items: [notification()],
+          nextCursor: null,
+          hasMore: false,
+        }),
+      },
+      { connected: false },
+    );
+    const asked = (path: RegExp) =>
+      calls.filter(({ url }) => path.test(url)).length;
+    const counts = () => asked(/\/notifications\/unread-count$/);
+    const lists = () => asked(/\/notifications\?/);
+    // Connected once both have loaded: before that, a second fetch would join
+    // the first and not show.
+    expect(await screen.findByText('0 unread')).toBeInTheDocument();
+    await screen.findByText('Jordan Lee assigned #1051 to you');
+    act(() => socket.receive(REALTIME_EVENTS.connectionReady));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect([counts(), lists()]).toEqual([1, 1]);
+
+    count = 1;
+    act(() => socket.receive('disconnect', 'transport close'));
+    act(() => socket.receive(REALTIME_EVENTS.connectionReady));
+
+    expect(
+      await screen.findByRole('button', { name: 'Mark all as read' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect([counts(), lists()]).toEqual([2, 2]));
+  });
+
   it('keeps the newest count, whichever way it arrives', async () => {
     // A refetch, an answer and a push travel separately, so an older count
     // can arrive after a newer one: the server's time of counting decides.
@@ -220,7 +260,7 @@ describe('the bell', () => {
 
   it('opens the latest; opening one marks it read, and the badge takes the server’s answer', async () => {
     const { calls, user } = show(<NotificationBell />, {
-      'GET /api/v1/notifications/unread-count': ok({ count: 2 }),
+      'GET /api/v1/notifications/unread-count': ok({ count: 40 }),
       'GET /api/v1/notifications': ok({
         items: [
           notification(),
@@ -236,8 +276,16 @@ describe('the bell', () => {
         nextCursor: null,
         hasMore: false,
       }),
-      'POST /api/v1/notifications/n1/read': ok({ updated: 1, unreadCount: 1 }),
-      'POST /api/v1/notifications/read': ok({ updated: 2, unreadCount: 0 }),
+      'POST /api/v1/notifications/n1/read': ok({
+        updated: 1,
+        unreadCount: 39,
+        countedAt: '2026-12-23T10:00:00.123456Z',
+      }),
+      'POST /api/v1/notifications/read': ok({
+        updated: 39,
+        unreadCount: 0,
+        countedAt: '2026-12-23T10:00:01.000000Z',
+      }),
     });
     await user.click(
       await screen.findByRole('button', { name: /^Notifications/ }),
@@ -266,19 +314,24 @@ describe('the bell', () => {
     item.addEventListener('click', (event) => event.preventDefault());
     await user.click(item);
     await waitFor(() =>
-      expect(bell()).toHaveAccessibleName('Notifications, 1 unread'),
+      expect(bell()).toHaveAccessibleName('Notifications, 39 unread'),
     );
 
+    // Everything up to the count on the badge, not the ten this panel loaded.
     await user.click(screen.getByRole('button', { name: /^Notifications/ }));
     await user.click(
       await screen.findByRole('button', { name: 'Mark all as read' }),
     );
     await waitFor(() =>
       expect(posts(calls, '/notifications/read')[0]?.body).toEqual({
-        ids: ['n1', 'n2'],
+        all: true,
+        before: '2026-12-23T10:00:00.123456Z',
       }),
     );
     await waitFor(() => expect(bell()).toHaveAccessibleName('Notifications'));
+    expect(
+      screen.queryByRole('button', { name: 'Mark all as read' }),
+    ).toBeNull();
   });
 });
 
@@ -436,6 +489,37 @@ describe('all notifications', () => {
     });
     await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull());
     expect(MAX_SELECTION).toBe(50);
+  });
+
+  it('offers Mark all as read by the server’s count, not by the rows loaded', async () => {
+    const countedAt = '2026-12-23T10:00:00.123456Z';
+    const { calls, user } = show(<NotificationFeed />, {
+      'GET /api/v1/notifications/unread-count': ok({ count: 3, countedAt }),
+      'GET /api/v1/notifications': page(
+        [notification({ readAt: new Date(NOW).toISOString() })],
+        'c2',
+      ),
+      'POST /api/v1/notifications/read': ok({
+        updated: 3,
+        unreadCount: 0,
+        countedAt: '2026-12-23T10:00:01.000000Z',
+      }),
+    });
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Mark all as read' }),
+    );
+
+    await waitFor(() =>
+      expect(posts(calls, '/notifications/read')[0]?.body).toEqual({
+        all: true,
+        before: countedAt,
+      }),
+    );
+    expect(await screen.findByText('0 unread')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Mark all as read' }),
+    ).toBeNull();
   });
 
   describe('Load more', () => {

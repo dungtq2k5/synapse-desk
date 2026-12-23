@@ -1,5 +1,6 @@
 /**
- * @file The one failure of `startStack` that matters: the timeout path reaps.
+ * @file The one failure of `startStack` that matters: the timeout path reaps;
+ * and what counts as a service stopping cleanly.
  *
  * **This is `.spec.ts`, not `.system-spec.ts`, and the difference is where it
  * can run.** Every system spec executes with the fleet up and every port held —
@@ -31,7 +32,7 @@ process.env.SYNAPSEDESK_SYSTEM_PID_FILE = PID_FILE;
 // The import COMES AFTER the env assignment above, and must: `stack.ts` reads
 // the variable at module load. A formatter hoisting this to the top is the
 // exact bug this placement prevents.
-import { startStack } from './stack';
+import { startStack, stopService, stopStack } from './stack';
 
 describe('startStack on the readiness-timeout path', () => {
   afterEach(() => rmSync(PID_FILE, { force: true }));
@@ -117,6 +118,92 @@ describe('startStack on the readiness-timeout path', () => {
       if (held) await new Promise((resolve) => held.close(resolve));
     }
   }, 30_000);
+});
+
+describe('how a service ends', () => {
+  /** A service ready on `port` that does `onTerm` when it gets `SIGTERM`. */
+  const fake = (pkg: string, port: number, onTerm: string, then = '') => ({
+    pkg,
+    dir: '.',
+    port,
+    probe: { kind: 'http' as const, path: '/' },
+    command: [
+      process.execPath,
+      [
+        '-e',
+        `${onTerm}; require('node:http').createServer((q, r) => r.end()).listen(${port}); ${then}`,
+      ],
+    ] as [string, string[]],
+  });
+  const onTerm = (body: string) => `process.on('SIGTERM', () => { ${body} })`;
+
+  beforeEach(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(async () => {
+    await stopStack(1_000);
+    jest.restoreAllMocks();
+  });
+
+  it('**exit 0 on SIGTERM is the only clean end**: every other is named', async () => {
+    await startStack({
+      services: [
+        fake('clean', 59_881, onTerm('process.exit(0)')),
+        fake('no-handler', 59_882, ''),
+        fake('exits-3', 59_883, onTerm('process.exit(3)')),
+        fake('stuck', 59_884, onTerm('')),
+        {
+          ...fake('says-143', 59_889, onTerm('process.exit(143)')),
+          cleanExit: 143,
+        },
+        { ...fake('not-143', 59_890, ''), cleanExit: 143 },
+      ],
+      readyTimeoutMs: 20_000,
+    });
+
+    await expect(stopStack(2_000)).resolves.toEqual([
+      'no-handler was killed by SIGTERM when stopped',
+      'exits-3 exited 3 when stopped',
+      'stuck was still running 2 s after SIGTERM and had to be killed',
+      'not-143 was killed by SIGTERM when stopped',
+    ]);
+    expect(existsSync(PID_FILE)).toBe(false);
+    expect(existsSync(`${PID_FILE}.exits`)).toBe(false);
+  }, 60_000);
+
+  it('**a service that ended before anything stopped it is named**, exit 0 included', async () => {
+    const dies = (code: number) =>
+      `setTimeout(() => process.exit(${code}), 1500)`;
+    await startStack({
+      services: [
+        fake('left', 59_885, '', dies(0)),
+        fake('crashed', 59_886, '', dies(1)),
+      ],
+      readyTimeoutMs: 20_000,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+
+    await expect(stopStack(2_000)).resolves.toEqual([
+      'left ended before anything stopped it: it exited 0',
+      'crashed ended before anything stopped it: it exited 1',
+    ]);
+  }, 60_000);
+
+  it('stopping one service fails the same way, and teardown doesn’t say it twice', async () => {
+    await startStack({
+      services: [
+        fake('clean', 59_887, onTerm('process.exit(0)')),
+        fake('exits-3', 59_888, onTerm('process.exit(3)')),
+      ],
+      readyTimeoutMs: 20_000,
+    });
+
+    await expect(stopService('clean')).resolves.toBeUndefined();
+    await expect(stopService('exits-3')).rejects.toThrow(
+      'exits-3 exited 3 when stopped',
+    );
+    await expect(stopStack(2_000)).resolves.toEqual([]);
+  }, 60_000);
 });
 
 /** Listens on `port` as another run would, unless something already does. */

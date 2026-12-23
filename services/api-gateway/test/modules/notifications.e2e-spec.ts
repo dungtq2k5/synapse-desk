@@ -314,6 +314,37 @@ describe('B Notifications at the HTTP boundary (e2e)', () => {
 
       expect(res.status).toBe(400);
     });
+
+    it('16b. Mark all forwards `before` as sent, to the microsecond', async () => {
+      fx.stubs.notification.markManyRead.mockReturnValue(
+        of({ updated: 25, unreadCount: 0, countedAt: '2026-10-24T10:00:01Z' }),
+      );
+      const before = '2026-10-24T10:00:00.123456Z';
+
+      const res = await authenticatedAgent(fx.app)
+        .post(`${API}/notifications/read`)
+        .send({ all: true, before });
+
+      expect(res.status).toBe(200);
+      expect(fx.stubs.notification.markManyRead).toHaveBeenCalledWith(
+        expect.objectContaining({ ids: [], all: true, before }),
+        expect.anything(),
+      );
+    });
+
+    it.each([
+      ['a time with no offset', { all: true, before: '2026-10-24T10:00:00' }],
+      ['a day', { all: true, before: '2026-10-24' }],
+      ['a null before', { all: true, before: null }],
+      ['`all` as a string', { all: 'true', before: '2026-10-24T10:00:00Z' }],
+    ])('16c. Refuses %s before dialing the service', async (_, body) => {
+      const res = await authenticatedAgent(fx.app)
+        .post(`${API}/notifications/read`)
+        .send(body);
+
+      expect(res.status).toBe(400);
+      expect(fx.stubs.notification.markManyRead).not.toHaveBeenCalled();
+    });
   });
 
   describe('preferences', () => {

@@ -205,6 +205,22 @@ export function AskView() {
     );
   };
 
+  // Off while dictating, in its place in the voice bar.
+  const attach = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      aria-label="Attach files"
+      aria-describedby={files.full && !dictation.active ? limitId : undefined}
+      disabled={files.full || busy || dictation.active}
+      onClick={() => fileInput.current?.click()}
+    >
+      <PaperclipIcon aria-hidden />
+      <span className="max-sm:hidden">Attach</span>
+    </Button>
+  );
+
   return (
     <PageColumn className="gap-6">
       <div className="flex flex-col gap-2">
@@ -305,7 +321,7 @@ export function AskView() {
             onRemove={files.remove}
           />
           {dictation.active ? (
-            <VoiceBar dictation={dictation} />
+            <VoiceBar dictation={dictation} start={attach} />
           ) : (
             <div className="flex items-center gap-3">
               <input
@@ -319,18 +335,7 @@ export function AskView() {
                   event.target.value = '';
                 }}
               />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Attach files"
-                aria-describedby={files.full ? limitId : undefined}
-                disabled={files.full || busy}
-                onClick={() => fileInput.current?.click()}
-              >
-                <PaperclipIcon aria-hidden />
-                <span className="max-sm:hidden">Attach</span>
-              </Button>
+              {attach}
               {/* A phone has no room for the shortcut beside the mic. */}
               <span
                 className={cn(

@@ -56881,7 +56881,7 @@
             "access-cookie": []
           }
         ],
-        "summary": "Mark many read",
+        "summary": "Mark many read: by ids, by resource, or all",
         "tags": ["Notifications"]
       }
     },
@@ -70440,6 +70440,12 @@
               "format": "uuid"
             }
           },
+          "before": {
+            "type": "string",
+            "description": "The `countedAt` of the unread count the person saw, sent back unchanged.\nRequired with `all`; one that arrived later stays unread.",
+            "format": "date-time",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d+)?(Z|[+-]([01]\\d|2[0-3]):[0-5]\\d)$"
+          },
           "resourceType": {
             "type": "string",
             "enum": ["DOCUMENT", "ORGANIZATION", "TICKET", "USER"]
@@ -70447,6 +70453,10 @@
           "resourceId": {
             "type": "string",
             "format": "uuid"
+          },
+          "all": {
+            "type": "boolean",
+            "description": "Every unread, non-archived notification that arrived up to `before`."
           }
         }
       },

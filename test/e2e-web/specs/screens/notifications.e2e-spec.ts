@@ -368,10 +368,13 @@ test.describe('the bell', () => {
     await notifications(page, { count: 4, items: [], list: failed(500) });
     await page.goto('/tickets');
     await bell(page).click();
-    await expect(
-      panel(page).getByText('Couldn’t load notifications'),
-    ).toBeVisible();
-    await look(page, 'bell-error', { viewportOnly: true, disabled: MENU });
+    const shows = panel(page).getByText('Couldn’t load notifications');
+    await expect(shows).toBeVisible();
+    await look(page, 'bell-error', {
+      viewportOnly: true,
+      disabled: MENU,
+      shows,
+    });
   });
 });
 

@@ -116,7 +116,9 @@ test.describe('Ask', () => {
     const box = await openAsk(page, priya);
 
     await page.getByRole('button', { name: 'Dictate' }).click();
-    await expect(page.getByText('Recording', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Stop recording' }),
+    ).toBeVisible();
     await expect(box).toHaveAttribute('readonly', '');
     await expect(
       page.getByRole('button', { name: 'Ask', exact: true }),
@@ -125,7 +127,9 @@ test.describe('Ask', () => {
     await page.waitForTimeout(5000);
     await page.getByRole('button', { name: 'Stop recording' }).click();
 
-    await expect(page.getByText('Transcribing…')).toBeVisible();
+    await expect(
+      page.locator('#main').getByText('Transcribing…'),
+    ).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Cancel transcribing' }),
     ).toBeFocused();
@@ -179,7 +183,9 @@ test.describe('Ask', () => {
     const box = await openAsk(page, priya);
 
     await page.getByRole('button', { name: 'Dictate' }).click();
-    await expect(page.getByText('Recording', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Stop recording' }),
+    ).toBeVisible();
     await settled(page);
     await page.getByRole('button', { name: 'Cancel recording' }).click();
 
@@ -254,7 +260,9 @@ test.describe('Ask', () => {
     const box = await openAsk(page, priya);
 
     await dictate(page);
-    await expect(page.getByText('Transcribing…')).toBeVisible();
+    await expect(
+      page.locator('#main').getByText('Transcribing…'),
+    ).toBeVisible();
     await settled(page);
     await page.getByRole('button', { name: 'Cancel transcribing' }).click();
 
@@ -281,6 +289,149 @@ test.describe('Ask', () => {
 
     await expect(box).toHaveValue('Sixty seconds');
     expect(sent).toHaveLength(1);
+  });
+
+  test('**another browser tab leaves it recording**, until 1:00', async ({
+    page,
+    context,
+  }) => {
+    const { priya } = await tenant('dictation-ask');
+    const sent = await transcribeWith(page, () => answered('Sixty seconds'));
+    await page.clock.install();
+    const box = await openAsk(page, priya);
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(page.getByText('0:00 / 1:00')).toBeVisible();
+
+    const other = await context.newPage();
+    await other.bringToFront();
+    // Headless Chromium calls every tab visible, so the page is told.
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+      Object.defineProperty(document, 'hidden', { value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      globalThis.dispatchEvent(new Event('blur'));
+    });
+    await page.clock.runFor(59_000);
+    expect(sent).toHaveLength(0);
+    await expect(
+      page.getByRole('button', { name: 'Stop recording' }),
+    ).toBeVisible();
+
+    await page.clock.runFor(1_100);
+    await expect(box).toHaveValue('Sixty seconds');
+    expect(sent).toHaveLength(1);
+  });
+
+  test('**the wave moves with the voice**', async ({ page }) => {
+    const { priya } = await tenant('dictation-ask');
+    await openAsk(page, priya);
+    const heights = () =>
+      page
+        .locator('[data-wave="moving"] > span')
+        .evaluateAll((bars) => bars.map((bar) => bar.clientHeight));
+
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect.poll(async () => (await heights()).length).toBe(40);
+
+    // The clip's words, well above the dots of silence.
+    await expect
+      .poll(async () => Math.max(...(await heights())), { timeout: 10_000 })
+      .toBeGreaterThan(10);
+  });
+
+  test('**reloading asks first while recording and transcribing**, and only then', async ({
+    page,
+  }) => {
+    const { priya } = await tenant('dictation-ask');
+    await transcribeWith(page, () => null);
+    await openAsk(page, priya);
+    const asked: string[] = [];
+    page.on('dialog', async (dialog) => {
+      asked.push(dialog.type());
+      await dialog.dismiss();
+    });
+    // Closing asks as reloading does; staying keeps the page.
+    const leave = () => page.close({ runBeforeUnload: true });
+
+    await dictate(page);
+    await expect(
+      page.locator('#main').getByText('Transcribing…'),
+    ).toBeVisible();
+    await leave();
+    await expect.poll(() => asked).toEqual(['beforeunload']);
+    await settled(page);
+    await page.getByRole('button', { name: 'Cancel transcribing' }).click();
+    await page.getByRole('button', { name: 'Dictate' }).waitFor();
+    await settled(page);
+
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Stop recording' }),
+    ).toBeVisible();
+    await leave();
+    await expect.poll(() => asked).toEqual(['beforeunload', 'beforeunload']);
+    await settled(page);
+    await page.getByRole('button', { name: 'Cancel recording' }).click();
+    await page.getByRole('button', { name: 'Dictate' }).waitFor();
+
+    await leave();
+    await expect.poll(() => page.isClosed()).toBe(true);
+    expect(asked).toHaveLength(2);
+  });
+
+  test('**a microphone lost while recording** has what was said transcribed', async ({
+    page,
+  }) => {
+    const { priya } = await tenant('dictation-ask');
+    const sent = await transcribeWith(page, () => answered('Half a sentence'));
+    await page.addInitScript(() => {
+      const devices = navigator.mediaDevices;
+      const open = devices.getUserMedia.bind(devices);
+      devices.getUserMedia = async (constraints) => {
+        const stream = await open(constraints);
+        Object.assign(globalThis, { microphone: stream });
+        return stream;
+      };
+    });
+    const box = await openAsk(page, priya);
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Stop recording' }),
+    ).toBeVisible();
+    await page.waitForTimeout(1500);
+
+    // As the browser does it: the track ends, then says so. Stopping it here
+    // says nothing by itself.
+    await page.evaluate(() => {
+      const { microphone } = globalThis as unknown as {
+        microphone: MediaStream;
+      };
+      const [track] = microphone.getTracks();
+      track.stop();
+      track.dispatchEvent(new Event('ended'));
+    });
+
+    await expect(box).toHaveValue('Half a sentence');
+    expect(sent).toHaveLength(1);
+    expect(sent[0].length).toBeGreaterThan(1000);
+  });
+
+  test('**three in a row**: each one’s words go after the last’s', async ({
+    page,
+  }) => {
+    const { priya } = await tenant('dictation-ask');
+    const words = ['My desk', 'is broken,', 'please help.'];
+    await transcribeWith(page, () => answered(words.shift()!));
+    const box = await openAsk(page, priya);
+    for (const shown of [
+      'My desk',
+      'My desk is broken,',
+      'My desk is broken, please help.',
+    ]) {
+      await dictate(page, 700);
+      await expect(box).toHaveValue(shown);
+      await settled(page);
+    }
   });
 
   test('**microphone access off** is a warning, and the box still takes typing', async ({

@@ -297,6 +297,7 @@ export class RealtimeGateway
       // AFTER `connection:ready`, and not awaited into it: presence is an
       // availability signal for colleagues, and a slow Redis must not delay the
       // frame that tells this client it may start talking.
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises -- nothing to say on a socket that is closing.
       void this.announceConnected(payload);
 
       // WebSocket traffic was entirely invisible to monitoring —

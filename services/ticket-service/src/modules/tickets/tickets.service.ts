@@ -50,6 +50,7 @@ import {
   requireTenant,
   restoreData,
   softDeleteData,
+  inBackground,
 } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -559,7 +560,7 @@ export class TicketsService {
     // an escalation is the agent's action and must succeed on its own terms. A
     // summary that could not be generated is a missing convenience, not a
     // failed escalation.
-    void this.ai.generateSummaryOnEscalation(ticket.id, context);
+    inBackground(this.ai.generateSummaryOnEscalation(ticket.id, context));
 
     return this.respond(ticket, context);
   }

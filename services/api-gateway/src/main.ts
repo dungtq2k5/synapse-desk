@@ -1,4 +1,5 @@
 import { NestFactory, Reflector } from '@nestjs/core';
+import { exitAfterShutdown } from '@synapsedesk/nest-common';
 import { AppModule } from './app.module';
 import { GatewayExpressAdapter } from './common/adapters/gateway-express.adapter';
 import {
@@ -68,8 +69,8 @@ async function bootstrap() {
 
   const configService = app.get(ConfigService);
 
-  // Tells Nestjs to listen for system shutdown signals (SIGNINT, SIGNTERM, etc.)
-  app.enableShutdownHooks();
+  // SIGTERM runs `app.close()`, which runs the coordinator first.
+  exitAfterShutdown(app);
 
   // The prefix, then the version — two mechanisms that render `/api/v1/…`.
   // `GLOBAL_PREFIX` never carries the version; the env schema refuses one that

@@ -22,6 +22,7 @@ import {
   grpcDetailsOf,
   grpcStatusCodeOf,
   NO_TENANT_MESSAGE,
+  inBackground,
 } from '@synapsedesk/nest-common';
 import { withDetails } from '../../common/filters/client-safe-message';
 import { MetricsRegistry } from '../metrics/metrics.registry';
@@ -134,21 +135,23 @@ export class TranscriptionsService {
     reply: TranscribeResponse,
     language: TranscriptionLanguage,
   ): void {
-    this.ledger
-      .record({
-        organizationId,
-        userId,
-        surface,
-        durationMs: reply.durationMs,
-        language,
-        transcriptionId: randomUUID(),
-        occurredAt: toProtoTimestamp(new Date()),
-      })
-      .catch((error: unknown) => {
-        this.metrics.transcriptionLedgerFailures.inc();
-        this.logger.error(
-          `Could not record a transcription for ${organizationId}: ${formatErrorMsg(error)}`,
-        );
-      });
+    inBackground(
+      this.ledger
+        .record({
+          organizationId,
+          userId,
+          surface,
+          durationMs: reply.durationMs,
+          language,
+          transcriptionId: randomUUID(),
+          occurredAt: toProtoTimestamp(new Date()),
+        })
+        .catch((error: unknown) => {
+          this.metrics.transcriptionLedgerFailures.inc();
+          this.logger.error(
+            `Could not record a transcription for ${organizationId}: ${formatErrorMsg(error)}`,
+          );
+        }),
+    );
   }
 }

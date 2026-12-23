@@ -287,6 +287,32 @@ describe('notifications', () => {
   );
 
   rowFor('Notifications')(
+    'marking all read forwards `all` and the count’s own time, unchanged',
+    async () => {
+      peers.notification.on('NotificationService/MarkManyRead').reply({
+        updated: 25,
+        unreadCount: 0,
+        countedAt: '2026-10-24T10:00:01.000001Z',
+      });
+
+      const response = await new Session(gateway.baseUrl).post(
+        `${API}/notifications/read`,
+        { all: true, before: '2026-10-24T10:00:00.123456Z' },
+        cookie(),
+      );
+
+      expect(response.status).toBe(200);
+      const [call] = peers.notification.calls(
+        'NotificationService/MarkManyRead',
+      );
+      expect(call.request).toMatchObject({
+        all: true,
+        before: '2026-10-24T10:00:00.123456Z',
+      });
+    },
+  );
+
+  rowFor('Notifications')(
     'archive is idempotent-shaped — 200, not a 409, on a re-archive',
     async () => {
       peers.notification

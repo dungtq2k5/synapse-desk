@@ -5,7 +5,7 @@ import {
   DOCUMENT_PATTERNS,
   TICKET_PATTERNS,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, inBackground } from '@synapsedesk/nest-common';
 import { CacheService } from './cache.service';
 import { OrganizationStatusService } from '../organization-status/organization-status.service';
 import { CACHE_SCOPES, type CacheScopeKey } from '../config/cache.config';
@@ -94,7 +94,7 @@ export class CacheInvalidationConsumer {
     // gate would let a past-due tenant write for the status cache's thirty
     // seconds. The same event that carries the new grants carries this.
     const organizationId = organizationIdOf(event);
-    if (organizationId) void this.statuses.invalidate(organizationId);
+    if (organizationId) inBackground(this.statuses.invalidate(organizationId));
   }
 
   /**
@@ -102,8 +102,7 @@ export class CacheInvalidationConsumer {
    *
    * **Not `await`ed, and it is a `void` handler on purpose.** A NATS event
    * handler has no caller to report to; returning a promise only gives the
-   * framework something to reject. The floating promise is closed by the
-   * `.catch()` rather than left to the process.
+   * framework something to reject. A shutdown waits for it.
    */
   private drop(scope: CacheScopeKey, event: unknown): void {
     const organizationId = organizationIdOf(event);
@@ -116,20 +115,22 @@ export class CacheInvalidationConsumer {
       return;
     }
 
-    this.cache
-      .invalidateScope(organizationId, scope)
-      .then((removed) =>
-        removed > 0
-          ? this.logger.debug(
-              `Dropped ${removed} ${scope} entries for ${organizationId}`,
-            )
-          : undefined,
-      )
-      .catch((error: unknown) =>
-        this.logger.error(
-          `Cache invalidation failed for ${scope}: ${formatErrorMsg(error)}`,
+    inBackground(
+      this.cache
+        .invalidateScope(organizationId, scope)
+        .then((removed) =>
+          removed > 0
+            ? this.logger.debug(
+                `Dropped ${removed} ${scope} entries for ${organizationId}`,
+              )
+            : undefined,
+        )
+        .catch((error: unknown) =>
+          this.logger.error(
+            `Cache invalidation failed for ${scope}: ${formatErrorMsg(error)}`,
+          ),
         ),
-      );
+    );
   }
 }
 

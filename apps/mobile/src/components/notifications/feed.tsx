@@ -1,5 +1,6 @@
 import {
   ApiError,
+  getNotificationsControllerUnreadCountV1QueryKey,
   notificationsControllerListV1,
   type NotificationResponseDto,
 } from '@synapsedesk/api-client';
@@ -46,7 +47,7 @@ import { Text } from '@/components/ui/text';
 import {
   NOTIFICATIONS,
   useNotificationActions,
-  useUnreadCount,
+  useUnread,
 } from '@/lib/notifications';
 import { cn } from '@/lib/utils';
 import { NotificationItem } from './notification-item';
@@ -69,10 +70,10 @@ type Filters = {
  * headings, with the web's filters and a selection for marking read or
  * archiving several at once. The type filter offers the Tickets types: the
  * other groups are an administrator's, which the app doesn't serve. Pulling
- * down reads it again.
+ * down reads it and the unread count again.
  */
 export function NotificationFeed() {
-  const unread = useUnreadCount();
+  const unread = useUnread();
   const actions = useNotificationActions();
   const [filters, setFilters] = useState<Filters>({});
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -136,7 +137,6 @@ export function NotificationFeed() {
     );
   };
   const filtered = Object.keys(filters).length > 0;
-  const unreadIds = (items ?? []).filter((n) => !n.readAt).map((n) => n.id);
 
   const change = (next: Filters) => {
     setFilters(next);
@@ -164,7 +164,13 @@ export function NotificationFeed() {
       refreshControl={
         <RefreshControl
           refreshing={feed.isRefetching && !feed.isFetchingNextPage}
-          onRefresh={() => void feed.refetch()}
+          onRefresh={() => {
+            void feed.refetch();
+            // Rows that arrived while the socket was down moved no count.
+            void queryClient.invalidateQueries({
+              queryKey: getNotificationsControllerUnreadCountV1QueryKey(),
+            });
+          }}
         />
       }
     >
@@ -180,15 +186,15 @@ export function NotificationFeed() {
             accessibilityLiveRegion="polite"
             className="text-sm text-muted-foreground"
           >
-            {unread !== null && `${unread} unread`}
+            {unread !== null && `${unread.count} unread`}
           </Text>
         </View>
         <View className="flex-row flex-wrap items-center gap-2">
-          {unreadIds.length > 0 && (
+          {unread !== null && unread.count > 0 && (
             <Button
               variant="outline"
               size="sm"
-              onPress={() => void actions.markManyRead(unreadIds)}
+              onPress={() => void actions.markAllRead(unread.countedAt)}
             >
               <Icon as={CheckCheckIcon} className="size-4" />
               <Text>Mark all as read</Text>

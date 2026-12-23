@@ -244,6 +244,22 @@ describe('useNotificationActions', () => {
     expect(count()).toBe(0);
   });
 
+  it('marks all read up to the time given, the badge taking the answer', async () => {
+    jest
+      .mocked(notificationsControllerMarkManyReadV1)
+      .mockResolvedValue(answer(1, '2026-12-08T10:00:01Z', 40) as never);
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const { result, count } = await inCache(useNotificationActions);
+
+    await act(() => result.current.markAllRead('2026-12-08T10:00:00.000001Z'));
+    expect(notificationsControllerMarkManyReadV1).toHaveBeenCalledWith({
+      all: true,
+      before: '2026-12-08T10:00:00.000001Z',
+    });
+    expect(count()).toBe(1);
+    expect(announce).toHaveBeenCalledWith('Marked as read');
+  });
+
   it('archives several one request each, the badge taking the last answer', async () => {
     jest
       .mocked(notificationsControllerArchiveV1)

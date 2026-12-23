@@ -1,5 +1,5 @@
 import { transcriptionsControllerTranscribeV1 } from '@synapsedesk/api-client';
-import { DOUBLE_PRESS_MS } from '@synapsedesk/client-logic';
+import { DOUBLE_PRESS_MS, WAVE_BAR_MS } from '@synapsedesk/client-logic';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Composer } from '@/components/ticket/composer';
@@ -19,10 +19,21 @@ jest.mock('@synapsedesk/api-client', () => ({
 const start = jest.mocked(startRecorder);
 const transcribe = jest.mocked(transcriptionsControllerTranscribeV1);
 
-const recorder = () => ({
-  stop: jest.fn(() => Promise.resolve(new Blob(['voice']))),
+const recorder = (audio = new Blob(['voice'])) => ({
+  stop: jest.fn(() => Promise.resolve(audio)),
   cancel: jest.fn(),
+  level: jest.fn(() => -Infinity),
 });
+
+/** The person's setting for motion; jsdom has none. */
+const motion = (reduced: boolean) => {
+  window.matchMedia = ((media: string) => ({
+    matches: reduced,
+    media,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+};
 
 const answer = (text: string) =>
   ({ data: { text, language: 'en', durationMs: 900 } }) as never;
@@ -39,7 +50,10 @@ const prompt = () => {
   return { opened, allow: () => act(() => Promise.resolve(allow())) };
 };
 
-const setup = (generateDraft?: () => Promise<never>) => {
+const setup = (
+  generateDraft?: () => Promise<never>,
+  presign?: () => Promise<never>,
+) => {
   const onTyping = jest.fn();
   const onSend = jest.fn();
   const view = render(
@@ -49,6 +63,7 @@ const setup = (generateDraft?: () => Promise<never>) => {
       onSend={onSend}
       onTyping={onTyping}
       generateDraft={generateDraft}
+      presign={presign}
     />,
   );
   return { ...view, onTyping, onSend, user: userEvent.setup() };
@@ -67,6 +82,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  motion(true);
   Object.defineProperty(globalThis, 'MediaRecorder', {
     configurable: true,
     value: class {},
@@ -196,6 +212,155 @@ describe('dictation', () => {
         false,
       );
       expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    }
+  });
+
+  describe('the wave', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const heights = (container: HTMLElement) =>
+      [...container.querySelectorAll<HTMLElement>('[data-wave] > span')].map(
+        (bar) => bar.style.height,
+      );
+    /** Presses the mic and lets the recording start. */
+    const record = () =>
+      act(async () => {
+        fireEvent.click(mic());
+        await jest.advanceTimersByTimeAsync(0);
+      });
+
+    it('**moves one bar every 100 ms, the newest at the right**', async () => {
+      motion(false);
+      const opened = recorder();
+      opened.level.mockReturnValueOnce(0).mockReturnValueOnce(-20);
+      start.mockResolvedValueOnce(opened);
+      jest.useFakeTimers();
+      const { container } = setup();
+      await record();
+      expect(heights(container)).toEqual(Array(40).fill('3px'));
+
+      await act(() => jest.advanceTimersByTimeAsync(2 * WAVE_BAR_MS));
+
+      expect(heights(container)).toEqual([
+        ...Array<string>(38).fill('3px'),
+        '24px',
+        '13.5px',
+      ]);
+    });
+
+    it('**is a still dot when the person asked for less motion**', async () => {
+      const opened = recorder();
+      start.mockResolvedValueOnce(opened);
+      jest.useFakeTimers();
+      const { container } = setup();
+      await record();
+      await act(() => jest.advanceTimersByTimeAsync(10 * WAVE_BAR_MS));
+
+      expect(container.querySelector('[data-wave="still"]')).toBeVisible();
+      expect(heights(container)).toEqual([]);
+      expect(opened.level).not.toHaveBeenCalled();
+    });
+  });
+
+  it('**the paperclip stays, off, until the bar goes**', async () => {
+    start.mockResolvedValueOnce(recorder());
+    const { user } = setup(undefined, () => new Promise<never>(() => {}));
+    const clip = () => screen.getByRole('button', { name: 'Attach files' });
+    expect(clip()).toBeEnabled();
+    await user.click(mic());
+    expect(clip()).toBeDisabled();
+    settle();
+    await user.click(screen.getByRole('button', { name: 'Cancel recording' }));
+    expect(clip()).toBeEnabled();
+  });
+
+  it('**leaving the page asks first only while recording or transcribing**', async () => {
+    const asked = () =>
+      !globalThis.dispatchEvent(
+        new Event('beforeunload', { cancelable: true }),
+      );
+    start.mockResolvedValueOnce(recorder());
+    let arrive: (value: never) => void = () => {};
+    transcribe.mockReturnValueOnce(
+      new Promise((resolve) => {
+        arrive = resolve;
+      }),
+    );
+    const { user } = setup();
+    expect(asked()).toBe(false);
+    await user.click(mic());
+    expect(asked()).toBe(true);
+    settle();
+    await user.click(screen.getByRole('button', { name: 'Stop recording' }));
+    expect(screen.getByText('Transcribing…')).toBeVisible();
+    expect(asked()).toBe(true);
+    await act(() => Promise.resolve(arrive(answer('Approved.'))));
+    expect(await screen.findByDisplayValue('Approved.')).toBeVisible();
+    expect(asked()).toBe(false);
+  });
+
+  describe('a microphone lost while recording', () => {
+    /** Loses it `after` ms of recording. */
+    const lose = (after: number) => {
+      const now = performance.now();
+      jest.spyOn(performance, 'now').mockReturnValue(now + after);
+      return act(() => Promise.resolve(start.mock.calls[0][0]()));
+    };
+    /** Records with the clock held, so `lose` is exact. */
+    const record = async (opened: ReturnType<typeof recorder>) => {
+      start.mockResolvedValueOnce(opened);
+      jest.spyOn(performance, 'now').mockReturnValue(5_000);
+      const { user } = setup();
+      await user.click(mic());
+    };
+
+    it('**after a second, has what was said transcribed**', async () => {
+      const opened = recorder();
+      transcribe.mockResolvedValueOnce(answer('Half a sentence'));
+      await record(opened);
+      await lose(1_000);
+      expect(
+        await screen.findByDisplayValue('Half a sentence'),
+      ).toBeInTheDocument();
+      expect(opened.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['sooner, whatever the browser recorded', 999, recorder()],
+      ['later, but with nothing recorded', 1_000, recorder(new Blob([]))],
+    ])(
+      '**%s: says it couldn’t start** and sends nothing',
+      async (_, after, opened) => {
+        await record(opened);
+        await lose(after);
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'Couldn’t start recording',
+        );
+        expect(transcribe).not.toHaveBeenCalled();
+        expect(screen.getByRole('textbox')).toHaveFocus();
+        expect(mic()).toBeInTheDocument();
+      },
+    );
+  });
+
+  it('**three dictations in a row**: each one’s words go after the last’s', async () => {
+    const { user } = setup();
+    let clock = Date.now();
+    const now = jest.spyOn(Date, 'now');
+    for (const [words, shown] of [
+      ['The desk', 'The desk'],
+      ['is approved,', 'The desk is approved,'],
+      ['order it.', 'The desk is approved, order it.'],
+    ]) {
+      start.mockResolvedValueOnce(recorder());
+      transcribe.mockResolvedValueOnce(answer(words));
+      now.mockReturnValue((clock += DOUBLE_PRESS_MS));
+      await user.click(mic());
+      now.mockReturnValue((clock += DOUBLE_PRESS_MS));
+      await user.click(screen.getByRole('button', { name: 'Stop recording' }));
+      expect(await screen.findByDisplayValue(shown)).toHaveFocus();
     }
   });
 

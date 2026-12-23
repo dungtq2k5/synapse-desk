@@ -269,7 +269,7 @@ export interface NotificationIdRequest {
 }
 
 /**
- * Bulk read, two shapes.
+ * Bulk read, three forms, exactly one per request: `ids`, a resource, or `all`.
  *
  * `{ resourceType, resourceId }` is the one that makes the feature usable
  * rather than annoying: opening ticket #1042 clears all twelve of its
@@ -278,7 +278,19 @@ export interface NotificationIdRequest {
 export interface MarkReadRequest {
   ids: string[];
   resourceType?: NotificationResourceType | undefined;
-  resourceId?: string | undefined;
+  resourceId?:
+    | string
+    | undefined;
+  /** Every unread, non-archived notification that arrived up to `before`. */
+  all?:
+    | boolean
+    | undefined;
+  /**
+   * ISO 8601 with an offset, to the microsecond: the `counted_at` of the count
+   * the caller was looking at. A string because a millisecond clock would drop
+   * rows that count included. Required with `all`, refused without it.
+   */
+  before?: string | undefined;
 }
 
 export interface MarkReadResponse {

@@ -130,6 +130,17 @@ describe('RealtimeProvider', () => {
     },
   );
 
+  it('refreshes the count and the feed when it’s ready again after a drop, not the first time', async () => {
+    const { keys } = await renderProvider();
+
+    await fire(REALTIME_EVENTS.connectionReady);
+    expect(keys()).toEqual([]);
+
+    await fire('disconnect', 'transport close');
+    await fire(REALTIME_EVENTS.connectionReady);
+    expect(keys()).toEqual([COUNT, 'feed']);
+  });
+
   it('takes the count notification:read carries, and refreshes the feed', async () => {
     const { keys, count } = await renderProvider();
 

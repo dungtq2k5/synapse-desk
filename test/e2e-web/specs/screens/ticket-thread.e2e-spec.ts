@@ -1,7 +1,11 @@
 import { expect, test, type Page } from '../../utils/coverage';
 import { api } from '../../utils/support';
 import { look } from '../../utils/screens/look';
-import { fakeMicrophone } from '../../utils/screens/microphone';
+import {
+  fakeMicrophone,
+  recordToTwelveSeconds,
+  SPEAKING,
+} from '../../utils/screens/microphone';
 import {
   sessionAs,
   signInAs,
@@ -124,16 +128,67 @@ test.describe('the composer', () => {
     await look(page, 'composer-draft-failed');
   });
 
-  test('dictating: recording', async ({ page }) => {
+  for (const [state, levels] of [
+    ['quiet', undefined],
+    ['speaking', SPEAKING],
+  ] as const) {
+    test(`dictating: recording, ${state}`, async ({ page }) => {
+      const { maya, tickets } = await tenant('composer');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await fakeMicrophone(page, 'allowed', levels);
+      await page.clock.install();
+      await open(page, maya, tickets.desk);
+      await recordToTwelveSeconds(page);
+      await look(page, `composer-dictating-${state}`, { heldClock: true });
+    });
+  }
+
+  test('dictating: speaking, beside the ticket’s details at 1024', async ({
+    page,
+  }) => {
+    const { maya, tickets } = await tenant('composer');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await fakeMicrophone(page, 'allowed', SPEAKING);
+    await page.clock.install();
+    await open(page, maya, tickets.desk);
+    await recordToTwelveSeconds(page);
+    const wave = await page.locator('[data-wave="moving"]').boundingBox();
+    expect(wave?.width).toBeGreaterThan(90);
+    await look(page, 'composer-dictating-speaking', {
+      heldClock: true,
+      widths: ['laptop'],
+    });
+  });
+
+  test('dictating: recording, with less motion', async ({ page }) => {
     const { maya, tickets } = await tenant('composer');
     await fakeMicrophone(page);
     await page.clock.install();
     await open(page, maya, tickets.desk);
+    await recordToTwelveSeconds(page);
+    await look(page, 'composer-dictating-less-motion', { heldClock: true });
+  });
+
+  test('dictating: transcribing', async ({ page }) => {
+    const { maya, tickets } = await tenant('composer');
+    await fakeMicrophone(page);
+    await page.route('**/api/v1/transcriptions', () => undefined);
+    await open(page, maya, tickets.desk);
     await page.getByRole('button', { name: 'Dictate' }).click();
-    await expect(page.getByText('0:00 / 1:00')).toBeVisible();
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 12_000);
-    await expect(page.getByText('0:12 / 1:00')).toBeVisible();
-    await look(page, 'composer-dictating-recording', { heldClock: true });
+    // Recording first: a Stop too soon after it counts as the mic's double press.
+    await expect(
+      page.getByRole('button', { name: 'Stop recording' }),
+    ).toBeVisible();
+    // Held, so the client's own 50 s wait can't end it during the captures.
+    await page.clock.install();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 600);
+    await page.getByRole('button', { name: 'Stop recording' }).click();
+    await page.mouse.move(0, 0);
+    await expect(
+      page.locator('#main').getByText('Transcribing…'),
+    ).toBeVisible();
+    await look(page, 'composer-dictating-transcribing', { heldClock: true });
   });
 
   test('dictating: failed, with Try again', async ({ page }) => {
@@ -152,7 +207,9 @@ test.describe('the composer', () => {
     );
     await open(page, maya, tickets.desk);
     await page.getByRole('button', { name: 'Dictate' }).click();
-    await expect(page.getByText('Recording', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Stop recording' }),
+    ).toBeVisible();
     // Sooner, the press would still count as the mic's own double press.
     await page.waitForTimeout(600);
     await page.getByRole('button', { name: 'Stop recording' }).click();

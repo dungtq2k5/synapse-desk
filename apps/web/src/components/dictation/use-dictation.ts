@@ -15,6 +15,7 @@ import {
   type TranscriptionSurface,
 } from '@synapsedesk/contracts';
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -49,6 +50,12 @@ const NOT_STARTED: ShownAlert = {
   retry: false,
 };
 
+/**
+ * A microphone lost sooner than this after recording began gave nothing worth
+ * transcribing: Chromium still answers a recording then, its header alone.
+ */
+const LOST_AT_ONCE_MS = 1_000;
+
 /** Why recording didn't start: access refused, no microphone, or the rest. */
 function startAlert(error: unknown): ShownAlert {
   const name = error instanceof DOMException ? error.name : null;
@@ -73,8 +80,10 @@ export function useCanRecord(): boolean {
  * One dictation into a box: record (60 s at most), transcribe, and put the
  * words at the caret, unsent. The recording is kept in memory for Try again
  * until it succeeds, another starts, the message is sent (`reset`), or the
- * box goes away. Nothing is announced while recording, since a screen
- * reader's voice would be recorded.
+ * box goes away; reloading or closing the tab meanwhile asks first. A
+ * microphone lost while recording ends it, and what was said is transcribed.
+ * Nothing is announced while recording, since a screen reader's voice would be
+ * recorded.
  *
  * `locked` is something else writing in the box (an AI draft): until it ends,
  * nothing records or inserts, and a kept recording stays for Try again.
@@ -98,6 +107,8 @@ export function useDictation({
   const [elapsed, setElapsed] = useState(0);
   const [alert, setAlert] = useState<ShownAlert | null>(null);
   const recorder = useRef<Recorder | null>(null);
+  // When it began, on the clock nobody can set.
+  const began = useRef(0);
   const request = useRef<AbortController | null>(null);
   const held = useRef<Blob | null>(null);
   const unplaced = useRef<string | null>(null);
@@ -129,6 +140,14 @@ export function useDictation({
   useEffect(() => {
     if (locked) run.current += 1;
   }, [locked]);
+
+  // Reloading or closing the tab would lose the words.
+  useEffect(() => {
+    if (phase === 'idle') return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    globalThis.addEventListener('beforeunload', ask);
+    return () => globalThis.removeEventListener('beforeunload', ask);
+  }, [phase]);
 
   // Recording: the clock, and the stop at the limit.
   useEffect(() => {
@@ -246,9 +265,10 @@ export function useDictation({
     unplaced.current = null;
     try {
       const { startRecorder } = await import('@/lib/recorder');
-      const started = await startRecorder();
+      const started = await startRecorder(lost);
       if (run.current !== mine) return started.cancel();
       recorder.current = started;
+      began.current = performance.now();
     } catch (error) {
       if (run.current !== mine) return;
       setAlert(startAlert(error));
@@ -257,6 +277,22 @@ export function useDictation({
     setElapsed(0);
     setPhase('recording');
   };
+
+  const notStarted = () => {
+    setPhase('idle');
+    setAlert(NOT_STARTED);
+    focusBox();
+  };
+
+  /** The microphone went while recording. */
+  function lost() {
+    if (performance.now() - began.current >= LOST_AT_ONCE_MS)
+      return void stop();
+    run.current += 1;
+    recorder.current?.cancel();
+    recorder.current = null;
+    notStarted();
+  }
 
   async function stop() {
     const current = recorder.current;
@@ -267,6 +303,8 @@ export function useDictation({
     setPhase('transcribing');
     const audio = await current.stop();
     if (run.current !== mine) return;
+    // The microphone was lost before it gave anything.
+    if (audio.size === 0) return notStarted();
     held.current = audio;
     await transcribe(audio);
   }
@@ -289,11 +327,15 @@ export function useDictation({
     if (held.current) void transcribe(held.current);
   };
 
+  const level = useCallback(() => recorder.current?.level() ?? -Infinity, []);
+
   return {
     phase,
     /** Recording or transcribing: the box is locked and the voice bar shows. */
     active: phase !== 'idle',
     elapsed,
+    /** The voice's level now, in dBFS, for the wave. */
+    level,
     alert,
     locked,
     /** The buttons just changed places, so a press isn't meant for the new ones. */
