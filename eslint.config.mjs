@@ -82,9 +82,13 @@ export default defineConfig(
   {
     // The process ends once its shutdown hooks return, so work nobody waits for
     // is cut off: `inBackground` holds the shutdown for it, a bare `void`
-    // doesn't. `src/` is each service's: its own config spreads this one, and
-    // resolves these patterns from its own folder.
-    files: ['src/**/*.ts', 'packages/nest-common/src/**/*.ts'],
+    // doesn't. `src/` too: a service with a config of its own spreads this one,
+    // and resolves these patterns from its own folder.
+    files: [
+      'src/**/*.ts',
+      'services/*/src/**/*.ts',
+      'packages/nest-common/src/**/*.ts',
+    ],
     ignores: ['**/*.spec.ts'],
     rules: {
       '@typescript-eslint/no-floating-promises': [
