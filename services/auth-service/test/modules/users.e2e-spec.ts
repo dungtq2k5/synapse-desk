@@ -1,3 +1,4 @@
+import { OrganizationsService } from '../../src/modules/organizations/organizations.service';
 import { randomUUID } from 'node:crypto';
 import { BATCH_ID_LIMIT, SystemRoleName } from '@synapsedesk/contracts';
 import { compareAlphabetically, withHttpStatus } from '@synapsedesk/core';
@@ -344,6 +345,22 @@ describe('Users (e2e)', () => {
         users.lockUser({ id: leaver.id, reason: 'x' }, superuser(t)),
         status.NOT_FOUND,
       );
+    });
+
+    it('**17f. restoring fires the seat alarm**, as creating does', async () => {
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { maxAgentSeats: 2 },
+      });
+      const leaver = await addMember(fx.prisma, t.org.id);
+      await users.deleteUser({ id: leaver.id }, superuser(t));
+      const alarm = jest
+        .spyOn(fx.moduleRef.get(OrganizationsService), 'alertOnSeats')
+        .mockResolvedValue(undefined);
+
+      await users.restoreUser({ id: leaver.id }, superuser(t));
+
+      expect(alarm.mock.calls).toEqual([[t.org.id, 2]]);
+      alarm.mockRestore();
     });
 
     it('17b. restoring when the address is free succeeds, with no sessions back', async () => {

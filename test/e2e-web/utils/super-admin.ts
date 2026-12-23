@@ -1,3 +1,4 @@
+import { parseEnv } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -39,9 +40,7 @@ function authEnv(name: string): string {
     join(REPO_ROOT, 'services/auth-service/.env'),
     'utf8',
   );
-  const value = new RegExp(`^${name}\\s*=\\s*(.*)$`, 'm')
-    .exec(env)?.[1]
-    ?.trim();
+  const value = parseEnv(env)[name];
   if (!value) throw new Error(`No ${name} in auth-service/.env`);
   return value;
 }

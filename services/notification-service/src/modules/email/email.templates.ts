@@ -1,4 +1,5 @@
 import {
+  dateText,
   EmailTemplateName,
   NotificationOrigin,
   EmailContent,
@@ -425,12 +426,13 @@ function paymentFailed(
   data: Data<EmailTemplateName.PAYMENT_FAILED>,
   branding: TemplateBranding,
 ): RenderedEmail {
-  const headline = data.nextAttempt
-    ? `Payment failed — we will retry on ${data.nextAttempt}`
+  const retryOn = data.nextAttempt && dateText(data.nextAttempt, 'UTC');
+  const headline = retryOn
+    ? `Payment failed — we will retry on ${retryOn}`
     : 'Payment failed — this was the final attempt';
 
-  const detail = data.nextAttempt
-    ? `We could not take payment for your ${branding.appName} subscription. Stripe will try again on ${data.nextAttempt}. Updating your payment method before then avoids any interruption.`
+  const detail = retryOn
+    ? `We could not take payment for your ${branding.appName} subscription. Stripe will try again on ${retryOn}. Updating your payment method before then avoids any interruption.`
     : `We could not take payment for your ${branding.appName} subscription, and this was the final attempt. Your workspace may be suspended until a working payment method is added.`;
 
   return {

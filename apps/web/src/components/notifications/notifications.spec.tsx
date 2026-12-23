@@ -563,6 +563,29 @@ describe('all notifications', () => {
       );
     });
 
+    it('says the list couldn’t be loaded when that reload fails too', async () => {
+      let firstPages = 0;
+      const { user } = show(<NotificationFeed />, {
+        'GET /api/v1/notifications/unread-count': ok({ count: 0 }),
+        'GET /api/v1/notifications': (_, url) => {
+          if (url.includes('cursor=')) {
+            return fail(400, 'The cursor is not one this feed issued!');
+          }
+          firstPages += 1;
+          return firstPages === 1
+            ? page([notification({ id: 'n1', title: 'First page' })], 'c2')
+            : fail(503, 'Down');
+        },
+      });
+      await screen.findByText('First page');
+      await user.click(screen.getByRole('button', { name: 'Load more' }));
+
+      expect(
+        await screen.findByText('Couldn’t load more notifications'),
+      ).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent('reloaded from the top');
+    });
+
     it('**a cursor the feed refuses (400) reloads from the top and replaces the list**, without duplicates', async () => {
       const said = regions();
       let firstPages = 0;

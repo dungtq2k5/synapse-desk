@@ -1,13 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { faker } from '@faker-js/faker';
-import { OrgStatus } from '@synapsedesk/contracts';
+import {
+  FREE_TIER_ENTITLEMENTS,
+  OrgStatus,
+  PLAN_GRANT_FIELDS,
+} from '@synapsedesk/contracts';
 import { DEFAULT_SEED, applyRefusal, parseArgs, rerunRefusal } from './args';
 import { SEED_EDGES, STEPS } from './registry';
 import { PROFILES, bytesFor, countFor, type Profile } from './profiles';
 import {
   DEMO_PASSWORD,
   catalogPlans,
+  grantsOf,
   planTenant,
   seedPassword,
 } from './steps/auth.step';
@@ -64,6 +69,20 @@ describe('the demo seeder', () => {
     text.replace(/^\s*\/\/.*$/gm, '');
 
   beforeEach(() => faker.seed(1));
+
+  it('**a tenant gets every grant of its plan**, the AI tier and budget included', () => {
+    const plan = {
+      ...FREE_TIER_ENTITLEMENTS,
+      aiModelTier: 'QUALITY',
+      id: 'plan-1',
+      name: 'Enterprise',
+    };
+
+    const grants = grantsOf(plan);
+
+    expect(Object.keys(grants).sort()).toEqual([...PLAN_GRANT_FIELDS].sort());
+    expect(grants.aiModelTier).toBe('QUALITY');
+  });
 
   it('1. **The step order satisfies every declared EDGE**', () => {
     // Asserted on the edges rather than on "auth is first", which is the

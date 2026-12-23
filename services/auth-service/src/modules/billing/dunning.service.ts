@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import Stripe from 'stripe';
 import {
   CreateInAppNotificationCommand,
+  dateText,
   NOTIFICATION_PATTERNS,
   NOTIFICATION_TYPES,
   NotificationPriority,
@@ -102,7 +103,7 @@ export class DunningService {
         eventId,
         title: 'A payment did not go through',
         body: nextAttempt
-          ? `We could not take payment for your subscription. Stripe will try again on ${nextAttempt}. Updating your payment method before then avoids any interruption.`
+          ? `We could not take payment for your subscription. Stripe will try again on ${dateText(nextAttempt, 'UTC')}. Updating your payment method before then avoids any interruption.`
           : 'We could not take payment for your subscription, and this was the final attempt. Your workspace may be suspended until a working payment method is added.',
         // **Always CRITICAL**, unlike the threshold alerts where only 100% is.
         // Every one of these has a deadline attached, and a dunning notice

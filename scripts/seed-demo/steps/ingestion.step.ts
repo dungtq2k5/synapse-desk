@@ -1,3 +1,4 @@
+import { parseEnv } from 'node:util';
 /**
  * @file Documents, their chunks, and the AI ledger behind AI usage.
  *
@@ -90,10 +91,10 @@ function storageEmulator(): { host: string; bucket: string } | null {
   } catch {
     return null;
   }
-  const read = (key: string) =>
-    new RegExp(`^${key}\\s*=\\s*(.+)$`, 'm').exec(text)?.[1]?.trim();
-  const host = read('FIREBASE_STORAGE_EMULATOR_HOST');
-  const bucket = read('FIREBASE_STORAGE_BUCKET');
+  const {
+    FIREBASE_STORAGE_EMULATOR_HOST: host,
+    FIREBASE_STORAGE_BUCKET: bucket,
+  } = parseEnv(text);
   return host && bucket ? { host, bucket } : null;
 }
 

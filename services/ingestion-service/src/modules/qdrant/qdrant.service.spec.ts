@@ -74,6 +74,14 @@ describe('QdrantService.ensureCollection (unit)', () => {
     );
     expect(client.getCollection).not.toHaveBeenCalled();
     expect(client.createPayloadIndex).toHaveBeenCalledTimes(6);
+    // As rag-service creates it: Qdrant keeps whichever came last.
+    expect(client.createPayloadIndex).toHaveBeenCalledWith(
+      `${GEMINI_ALIAS}_1`,
+      expect.objectContaining({
+        field_name: 'organization_id',
+        field_schema: { type: 'keyword', is_tenant: true },
+      }),
+    );
     expect(client.updateCollectionAliases).toHaveBeenCalledWith({
       actions: [
         {

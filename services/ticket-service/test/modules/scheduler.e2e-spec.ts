@@ -186,6 +186,26 @@ describe('The scheduler (e2e)', () => {
       expect(row.consecutiveFailures).toBe(0);
     });
 
+    it('**7c. a step that fails doesn’t stop the ones after it**, and the run is a failure naming it', async () => {
+      const retries = fx.moduleRef.get(OutageRetries);
+      jest
+        .spyOn(retries, 'retryExtractions')
+        .mockRejectedValue(new Error('ingestion is down'));
+      const outcomes = jest
+        .spyOn(retries, 'retryOutcomes')
+        .mockResolvedValue(0);
+      const sweep = jest
+        .spyOn(fx.moduleRef.get(StorageReferenceService), 'sweepPendingUploads')
+        .mockResolvedValue(0);
+
+      await expect(runJob(SCHEDULED_JOBS.TICKET_HOURLY)).rejects.toThrow(
+        'Failed: attachment-extraction',
+      );
+
+      expect(outcomes).toHaveBeenCalledTimes(1);
+      expect(sweep).toHaveBeenCalledTimes(1);
+    });
+
     it('8. **a failure records the error and KEEPS the previous success**', async () => {
       // The previous success is what the staleness alert reads. Clearing it
       // here would turn "broken since Tuesday" into "never ran" and lose the

@@ -329,9 +329,11 @@ export class AnalyticsService {
     query: DocumentAnalyticsQueryDto,
     context: RequestContext,
   ): Promise<DocumentAnalyticsResponseDto> {
+    const to = toIsoDay(new Date());
     return this.cached(
       'documents',
-      { limit: query.limit },
+      // Up to today, so it is kept as an open range is.
+      { limit: query.limit, to },
       context,
       async () => {
         const unavailable: UnavailableBlockResponseDto[] = [];
@@ -339,19 +341,8 @@ export class AnalyticsService {
         const [documentsLeg, satisfactionLeg] = await Promise.all([
           this.client.documentAnalytics(query.limit, context),
           // Citation accuracy is a ticket-side metric — it comes from feedback on
-          // messages. A wide range so the figure means something: accuracy over
-          // three days of ratings is a number nobody should act on.
-          //
-          // The range is ours, so a plan with a shorter window than a year is
-          // no fault of the caller's: this block is unavailable, the rest isn't.
-          this.client.tryLeg(
-            'ticket-service',
-            () =>
-              this.client
-                .satisfaction(toAnalyticsRangeRequest(lastYear()), context)
-                .then(toSatisfactionResponseDto),
-            { callersRange: false },
-          ),
+          // messages.
+          this.ratingsLeg(to, context),
         ]);
 
         const documents = unwrap(documentsLeg, unavailable);
@@ -407,6 +398,34 @@ export class AnalyticsService {
     context: RequestContext,
   ): Promise<ExportResponseDto> {
     return toExportResponseDto(await this.client.getExport(id, context));
+  }
+
+  /**
+   * The ratings behind citation accuracy: the year up to `to`, or the plan's
+   * window when shorter. As wide as the tenant may read, because accuracy over
+   * a few days of ratings is a number nobody should act on.
+   */
+  private async ratingsLeg(to: string, context: RequestContext) {
+    const window = await this.client.tryLeg('auth-service', () =>
+      this.client.rangeDays(context),
+    );
+    if ('failure' in window) return window;
+
+    const from = new Date(to);
+    // Both ends counted, as the range's limit counts them.
+    from.setUTCDate(from.getUTCDate() + 1 - Math.min(365, window.value));
+    return this.client.tryLeg(
+      'ticket-service',
+      () =>
+        this.client
+          .satisfaction(
+            toAnalyticsRangeRequest({ from: toIsoDay(from), to }),
+            context,
+          )
+          .then(toSatisfactionResponseDto),
+      // The range is ours, so refusing it is no fault of the caller's.
+      { callersRange: false },
+    );
   }
 
   /**
@@ -495,16 +514,4 @@ function stalest(...days: (string | null | undefined)[]): string | null {
     (oldest, day) => (day < oldest ? day : oldest),
     present[0],
   );
-}
-
-/** The trailing year, for a rate that needs volume to mean anything. */
-function lastYear(): AnalyticsRangeQueryDto {
-  const to = new Date();
-  const from = new Date(to);
-  from.setUTCFullYear(from.getUTCFullYear() - 1);
-
-  return {
-    from: toIsoDay(from),
-    to: toIsoDay(to),
-  };
 }

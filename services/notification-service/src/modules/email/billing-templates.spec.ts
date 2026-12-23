@@ -36,8 +36,9 @@ describe('The billing email templates', () => {
       // people archive; a date is one they act on today.
       const rendered = failure('2026-03-14');
 
-      expect(rendered.subject).toContain('2026-03-14');
-      expect(rendered.text).toContain('2026-03-14');
+      expect(rendered.subject).toContain('Mar 14, 2026');
+      expect(rendered.text).toContain('Mar 14, 2026');
+      expect(rendered.html).not.toContain('2026-03-14');
     });
 
     it('**2. says FINAL ATTEMPT when there is no retry — a different email**', () => {

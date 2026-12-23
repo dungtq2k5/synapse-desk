@@ -136,7 +136,9 @@ describe('jobs', () => {
       ([job, steps]) => [job, ...steps],
     );
 
-    expect(names.filter((name) => jobWords(name) === name)).toEqual([]);
+    expect(
+      names.filter((name) => !jobWords(name) || jobWords(name) === name),
+    ).toEqual([]);
   });
 });
 

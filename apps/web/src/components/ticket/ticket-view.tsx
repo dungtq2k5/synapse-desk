@@ -26,12 +26,12 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
 import {
-  ANSWER_REFETCH_MS,
   awaitsAnswer,
   BEFORE_ESCALATION,
   buildThread,
   type Entry,
   lastNonAnswerId,
+  readUntilAnswered,
   PRIORITY_LABEL,
   STATUS_LABEL,
   THREAD_PAGE,
@@ -150,12 +150,9 @@ function Loaded({
           now: Date.now(),
         }),
       );
-    if (!waits()) return;
-    const timer = globalThis.setInterval(() => {
-      if (waits()) refetch({ messages: true, ticket: true });
-      else globalThis.clearInterval(timer);
-    }, ANSWER_REFETCH_MS);
-    return () => globalThis.clearInterval(timer);
+    return readUntilAnswered(waits, () =>
+      refetch({ messages: true, ticket: true }),
+    );
   }, [pending, items, ticket.status, refetch]);
 
   const entries = useMemo(

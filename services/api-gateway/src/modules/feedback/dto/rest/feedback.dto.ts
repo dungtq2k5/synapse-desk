@@ -1,3 +1,4 @@
+import { QueryDate } from '../../../../common/decorators/query-date.decorator';
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -94,10 +95,10 @@ export class ListFeedbackQueryDto extends OmitType(SearchPaginationDto, [
   readonly citationAccurate?: boolean;
 
   @OptionalNonNull()
-  @Type(() => Date)
+  @QueryDate()
   readonly from?: Date;
 
   @OptionalNonNull()
-  @Type(() => Date)
+  @QueryDate()
   readonly to?: Date;
 }

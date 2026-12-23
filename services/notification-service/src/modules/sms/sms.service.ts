@@ -1,3 +1,4 @@
+import { maskPhoneNumber } from '@synapsedesk/core';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import twilio, { type Twilio } from 'twilio';
@@ -48,7 +49,9 @@ export class SmsService {
       body: this.render(command),
     });
 
-    this.logger.log(`Sent ${command.template} SMS to ${command.to}`);
+    this.logger.log(
+      `Sent ${command.template} SMS to ${maskPhoneNumber(command.to)}`,
+    );
   }
 
   private render(command: SendSmsCommand): string {

@@ -141,17 +141,21 @@ export class InboundRejectionConsumer {
       // keeps the table proportional to active correspondents instead of to
       // every address that has ever been refused.
       //
-      // Fire-and-forget: a failed prune costs disk, and blocking a courtesy
+      // In the background: a failed prune costs disk, and blocking a courtesy
       // reply on housekeeping would be the wrong trade.
       // Every tenant's expired rows, which is housekeeping, not a read.
-      void this.prisma
-        .unscoped('cross-tenant job')
-        .inboundAutoReply.deleteMany({ where: { lastSentAt: { lt: cutoff } } })
-        .catch((error: unknown) =>
-          this.logger.warn(
-            `Could not prune expired auto-reply rows: ${formatErrorMsg(error)}`,
+      inBackground(
+        this.prisma
+          .unscoped('cross-tenant job')
+          .inboundAutoReply.deleteMany({
+            where: { lastSentAt: { lt: cutoff } },
+          })
+          .catch((error: unknown) =>
+            this.logger.warn(
+              `Could not prune expired auto-reply rows: ${formatErrorMsg(error)}`,
+            ),
           ),
-        );
+      );
 
       return true;
     } catch (error) {

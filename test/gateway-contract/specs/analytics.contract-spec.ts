@@ -262,6 +262,10 @@ describe('analytics', () => {
         dataThrough: '2024-01-01',
       });
 
+      peers.auth
+        .on('OrganizationService/GetCurrentOrganization')
+        .reply({ maxAnalyticsRangeDays: 90 });
+
       const response = await new Session(gateway.baseUrl).get(
         `${API}/analytics/documents`,
         cookie(),
