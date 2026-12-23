@@ -237,6 +237,12 @@ class RagServicer(rag_pb2_grpc.RagServiceServicer):
             self._retrieval,
         )
 
+    async def drain(self) -> None:
+        """Waits, at shutdown, for the spend of the answers it cut off or finished."""
+        # In this order: a canceled answer hands its row to the ledger.
+        await self._corag.drain(limit_s=2)
+        await self._deps.ledger.drain()
+
     # -----------------------------------------------------------------
     # Retrieval
     # -----------------------------------------------------------------
@@ -867,7 +873,9 @@ class KnowledgeBaseInterceptor(grpc.aio.ServerInterceptor):
 
     async def intercept_service(self, continuation, handler_call_details):
         handler = await continuation(handler_call_details)
-        if handler is None:
+        # The health service raises neither, and its Watch writes to the stream
+        # itself rather than yielding, which `stream` below can't wrap.
+        if handler is None or handler_call_details.method.startswith("/grpc.health."):
             return handler
 
         if handler.unary_unary is not None:

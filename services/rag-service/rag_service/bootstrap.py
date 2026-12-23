@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import signal
+import time
 
 import asyncpg
 import grpc
@@ -152,6 +154,31 @@ async def build_dependencies(config: Config) -> Dependencies:  # pragma: no cove
     )
 
 
+#: How long a streaming answer may take to finish at shutdown. Whatever stops
+#: the container must wait longer, by the 10 s the spend may take to be sent.
+SHUTDOWN_GRACE_SECONDS = 30
+
+
+async def until_stopped() -> None:  # pragma: no cover
+    """Returns at the first SIGTERM or SIGINT; a second one ends the process.
+
+    Python leaves SIGTERM to the system, which kills the process outright, or in
+    a container, where this is the first process, ignores the signal.
+    """
+    loop = asyncio.get_running_loop()
+    asked = asyncio.Event()
+
+    def stop(number: int) -> None:
+        if asked.is_set():
+            logger.warning("Stopped by a second signal, before the work was done")
+            os._exit(128 + number)
+        asked.set()
+
+    for number in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(number, stop, number)
+    await asked.wait()
+
+
 # The process's boot: runs only when the service starts.
 async def serve() -> None:  # pragma: no cover
     logging.basicConfig(level=log_level(os.environ.get("LOG_LEVEL", "INFO")))
@@ -171,7 +198,8 @@ async def serve() -> None:  # pragma: no cover
     server = grpc.aio.server(
         options=GRPC_SERVER_OPTIONS, interceptors=[KnowledgeBaseInterceptor()]
     )
-    rag_pb2_grpc.add_RagServiceServicer_to_server(RagServicer(deps), server)
+    servicer = RagServicer(deps)
+    rag_pb2_grpc.add_RagServiceServicer_to_server(servicer, server)
 
     # The ops surface, on the SAME port No HTTP listener and no
     # second port: the kubelet probes `grpc.health.v1.Health` natively.
@@ -214,22 +242,26 @@ async def serve() -> None:  # pragma: no cover
         config.grpc_port,
     )
 
-    try:
-        await server.wait_for_termination()
-    finally:
-        readiness_task.cancel()
-        drainer_task.cancel()
-        # Readiness goes red BEFORE the port closes, so the load balancer stops
-        # sending work this process will not finish. Without it every rolling
-        # deploy is a small burst of failed requests.
-        await health_servicer.set(
-            READINESS_SERVICE, health_pb2.HealthCheckResponse.NOT_SERVING
-        )
-        # Drains in-flight ledger writes before the process goes. Without it a
-        # graceful shutdown drops exactly the rows recording the last requests
-        # before it — the ones most likely to be under investigation.
-        await deps.ledger.drain()
-        await server.stop(grace=5)
+    await until_stopped()
+    logger.info("Stopping: finishing the answers already streaming")
+    # Red first, so nothing new is routed here, and with nothing left to turn
+    # it green again.
+    readiness_task.cancel()
+    await health_servicer.set(
+        READINESS_SERVICE, health_pb2.HealthCheckResponse.NOT_SERVING
+    )
+    began = time.monotonic()
+    await server.stop(SHUTDOWN_GRACE_SECONDS)
+    if time.monotonic() - began >= SHUTDOWN_GRACE_SECONDS:
+        logger.warning("Cut off answers after %g s", SHUTDOWN_GRACE_SECONDS)
+
+    # After the last answer, whose spend this waits for. What it leaves is in
+    # the outbox, in Redis, for the next process.
+    drainer_task.cancel()
+    await servicer.drain()
+    await deps.redis.aclose()
+    await deps.pool.close()
+    await deps.qdrant.close()
 
 
 # Last, after every definition: run as `python -m rag_service.bootstrap`, this

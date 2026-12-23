@@ -253,6 +253,9 @@ services:
     env_file: env/rag-service.env
     restart: unless-stopped
     logging: *logging
+    # Above the 30 s an answer may take to finish at shutdown, and the 10 s for
+    # its spend to reach the ledger.
+    stop_grace_period: 45s
     healthcheck:
       test:
         - CMD

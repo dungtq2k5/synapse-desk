@@ -12,18 +12,20 @@ from __future__ import annotations
 
 from typing import Any, cast
 
+import grpc
 import pytest
 import pytest_asyncio
 from grpc_health.v1 import (
     # The stubs have no `_async.pyi` (see rag_service/server.py).
     _async as health_aio,  # pyright: ignore[reportAttributeAccessIssue]
 )
-from grpc_health.v1 import health_pb2
+from grpc_health.v1 import health_pb2, health_pb2_grpc
 
 from rag_service.assembly import log_level
 from rag_service.generated.synapsedesk.ops import ops_pb2
 from rag_service.server import (
     READINESS_SERVICE,
+    KnowledgeBaseInterceptor,
     OpsServicer,
     _readiness_status,
     _refresh_readiness,
@@ -198,3 +200,25 @@ def test_log_level_takes_either_case(name):
 def test_an_unknown_log_level_fails_naming_the_value():
     with pytest.raises(ValueError, match="LOG_LEVEL 'loud'"):
         log_level("loud")
+
+
+async def test_a_readiness_watch_streams_through_the_interceptor():
+    health = health_aio.HealthServicer()
+    await health.set(READINESS_SERVICE, SERVING)
+    server = grpc.aio.server(interceptors=[KnowledgeBaseInterceptor()])
+    health_pb2_grpc.add_HealthServicer_to_server(health, server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            # The stubs' client class declares no methods.
+            stub: Any = health_pb2_grpc.HealthStub(channel)
+            watch = stub.Watch(
+                health_pb2.HealthCheckRequest(service=READINESS_SERVICE), timeout=5
+            )
+            assert (await watch.read()).status == (SERVING)
+            await health.set(READINESS_SERVICE, NOT_SERVING)
+            assert (await watch.read()).status == (NOT_SERVING)
+            watch.cancel()
+    finally:
+        await server.stop(None)
