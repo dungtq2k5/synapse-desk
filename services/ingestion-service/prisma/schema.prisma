@@ -424,6 +424,37 @@ model AiGeneration {
   @@map("ai_generations")
 }
 
+/// One voice recording transcribed by speech-service, written by the gateway
+/// once the text is back (through `AiLedgerService.RecordTranscription`).
+///
+/// **Recorded, not charged.** Transcription runs on our own CPU, so a row has
+/// no model and no cost: it is the count and the seconds the AI usage tile
+/// shows for the billing cycle. The transcript itself is never stored.
+model AiTranscription {
+  /// Minted by the caller, so a retried write is the same row.
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  organizationId String @map("organization_id") @db.Uuid
+
+  /// The person who dictated. Always a person: nothing transcribes on its own.
+  userId String @map("user_id") @db.Uuid
+
+  /// TranscriptionSurface: ASK or TICKET_REPLY.
+  surface String @db.VarChar(20)
+
+  /// The decoded audio's length, as speech-service measured it. Milliseconds,
+  /// so a cycle's total is exact rather than a sum of rounded seconds.
+  durationMs Int @map("duration_ms")
+
+  /// The language Whisper detected, as an ISO 639 code ("en", "vi", "haw").
+  language String @db.VarChar(16)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("ai_transcriptions")
+}
+
 /// The daily AI-generation rollup.
 ///
 /// **This one is not an optimization, it is the only durable record.**

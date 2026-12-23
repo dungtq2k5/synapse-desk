@@ -465,6 +465,147 @@ describe('The notification feed (e2e)', () => {
       await expect(feed.unreadCount(me())).resolves.toMatchObject({ count: 3 });
     });
 
+    describe('mark ALL, up to a count', () => {
+      const at = (time: string) => ({ ids: [], all: true, before: time });
+
+      it('18b. Clears the badge past the first page, and leaves archived rows alone', async () => {
+        await seed(25);
+        await seed(1, { archivedAt: new Date(), title: 'Dismissed' });
+        const seen = await feed.unreadCount(me());
+
+        const result = await feed.markManyRead(at(seen.countedAt), me());
+
+        expect(result).toMatchObject({ updated: 25, unreadCount: 0 });
+        const dismissed = await fx.prisma.notification.findFirstOrThrow({
+          where: { title: 'Dismissed' },
+        });
+        expect(dismissed.readAt).toBeNull();
+      });
+
+      it('18c. The bound is exact to the MICROSECOND, and includes its own instant', async () => {
+        await seed(3);
+        const rows = await fx.prisma.notification.findMany({
+          orderBy: { title: 'asc' },
+        });
+        const times = ['.123455', '.123456', '.123457'];
+        for (const [index, fraction] of times.entries()) {
+          await fx.prisma.$executeRaw`
+            UPDATE notifications
+            SET created_at = ${`2026-08-06T12:00:00${fraction}Z`}::timestamptz
+            WHERE id = ${rows[index].id}::uuid`;
+        }
+
+        const result = await feed.markManyRead(
+          at('2026-08-06T12:00:00.123456Z'),
+          me(),
+        );
+
+        expect(result).toMatchObject({ updated: 2, unreadCount: 1 });
+        const left = await fx.prisma.notification.findMany({
+          where: { readAt: null },
+        });
+        expect(left.map((row) => row.id)).toEqual([rows[2].id]);
+      });
+
+      it('18d. Touches only the caller’s rows, in the caller’s tenant', async () => {
+        await seed(2);
+        await seed(1, { recipientId: COLLEAGUE });
+        const elsewhere = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+        await seed(1, { organizationId: elsewhere });
+        const seen = await feed.unreadCount(me());
+
+        await expect(
+          feed.markManyRead(at(seen.countedAt), me()),
+        ).resolves.toMatchObject({ updated: 2 });
+        await expect(feed.unreadCount(colleague())).resolves.toMatchObject({
+          count: 1,
+        });
+        await expect(
+          feed.unreadCount(
+            memberContext({ id: ME, organizationId: elsewhere }),
+          ),
+        ).resolves.toMatchObject({ count: 1 });
+      });
+
+      it('18e. The push names no ids and carries the answer’s count', async () => {
+        await seed(2);
+        const seen = await feed.unreadCount(me());
+        fx.emitted.length = 0;
+
+        const answer = await feed.markManyRead(at(seen.countedAt), me());
+
+        const reads = fx.emitted.filter(
+          (entry) => entry.pattern === NOTIFICATION_REALTIME_PATTERNS.read,
+        );
+        expect(reads.map((entry) => entry.payload)).toEqual([
+          {
+            recipientId: ME,
+            notificationIds: [],
+            change: 'read',
+            unreadCount: 0,
+            countedAt: answer.countedAt,
+          },
+        ]);
+      });
+
+      const ONE_FORM =
+        'Provide exactly one of: ids, resourceType with resourceId, or all with before';
+      const NOT_FUTURE = 'before must be a date-time that is not in the future';
+      const PAST = '2026-08-06T13:00:00.000000Z';
+      const ticket = {
+        resourceType:
+          ProtoNotificationResourceType.NOTIFICATION_RESOURCE_TYPE_TICKET,
+        resourceId: TICKET_ID,
+      };
+
+      it.each([
+        ['ids and a resource', { ids: [TICKET_ID], ...ticket }, ONE_FORM],
+        ['ids and all', { ...at(PAST), ids: [TICKET_ID] }, ONE_FORM],
+        ['a resource and all', { ...at(PAST), ...ticket }, ONE_FORM],
+        ['a resourceId alone', { ids: [], resourceId: TICKET_ID }, ONE_FORM],
+        [
+          'a resourceType alone',
+          { ids: [], resourceType: ticket.resourceType },
+          ONE_FORM,
+        ],
+        ['all without before', { ids: [], all: true }, ONE_FORM],
+        ['before without all', { ids: [], before: PAST }, ONE_FORM],
+        ['ids with before', { ids: [TICKET_ID], before: PAST }, ONE_FORM],
+        ['a before that is no date', at('soon'), NOT_FUTURE],
+        [
+          'a before two minutes ahead',
+          () => at(new Date(Date.now() + 120_000).toISOString()),
+          NOT_FUTURE,
+        ],
+      ])('18f. Refuses %s, marking nothing', async (_, request, message) => {
+        await seed(3);
+
+        const refused = feed.markManyRead(
+          typeof request === 'function' ? request() : request,
+          me(),
+        );
+
+        await expectRpc(refused, status.INVALID_ARGUMENT);
+        await expect(refused).rejects.toMatchObject({
+          error: expect.objectContaining({ message }),
+        });
+        await expect(feed.unreadCount(me())).resolves.toMatchObject({
+          count: 3,
+        });
+      });
+
+      it('18g. Allows a before a few seconds ahead: two clocks never agree', async () => {
+        await seed(1);
+
+        await expect(
+          feed.markManyRead(
+            at(new Date(Date.now() + 5_000).toISOString()),
+            me(),
+          ),
+        ).resolves.toMatchObject({ updated: 1 });
+      });
+    });
+
     it('19. Publishes `notification.read` so a second tab catches up', async () => {
       // `read_at` is per-row rather than per-connection, so without this two
       // open tabs disagree until one refreshes — and dismissing on mobile

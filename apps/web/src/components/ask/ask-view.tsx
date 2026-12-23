@@ -55,7 +55,17 @@ import { cn } from '@/lib/utils';
 import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
   MAX_MESSAGE_CONTENT_LENGTH,
+  TranscriptionSurface,
 } from '@synapsedesk/contracts';
+import {
+  DictationAlertView,
+  MicButton,
+  VoiceBar,
+} from '@/components/dictation/dictation';
+import {
+  useCanRecord,
+  useDictation,
+} from '@/components/dictation/use-dictation';
 import { PageColumn } from '@/components/shell/page-column';
 import { useTicketsCrumb } from '@/components/shell/app-header';
 
@@ -118,6 +128,16 @@ export function AskView() {
   const errorId = useId();
   const title = titleFrom(question);
   const mac = useMac();
+  const canRecord = useCanRecord();
+  const dictation = useDictation({
+    surface: TranscriptionSurface.ASK,
+    box,
+    value: question,
+    setValue: (value) => {
+      setQuestion(value);
+      if (titleFrom(value)) setTooShort(false);
+    },
+  });
 
   useEffect(() => {
     try {
@@ -138,6 +158,7 @@ export function AskView() {
   const submit = async (event?: SubmitEvent<HTMLFormElement>) => {
     event?.preventDefault();
     if (busy || files.uploading) return;
+    if (dictation.active || dictation.settling()) return;
     if (!title) {
       setTooShort(true);
       box.current?.focus();
@@ -145,6 +166,7 @@ export function AskView() {
     }
     setBusy(true);
     setFailure(null);
+    dictation.reset();
     const body = {
       title,
       message: question.trim(),
@@ -182,6 +204,22 @@ export function AskView() {
       next.kind === 'pending' ? 'polite' : 'assertive',
     );
   };
+
+  // Off while dictating, in its place in the voice bar.
+  const attach = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      aria-label="Attach files"
+      aria-describedby={files.full && !dictation.active ? limitId : undefined}
+      disabled={files.full || busy || dictation.active}
+      onClick={() => fileInput.current?.click()}
+    >
+      <PaperclipIcon aria-hidden />
+      <span className="max-sm:hidden">Attach</span>
+    </Button>
+  );
 
   return (
     <PageColumn className="gap-6">
@@ -233,6 +271,8 @@ export function AskView() {
         </Alert>
       )}
 
+      <DictationAlertView dictation={dictation} />
+
       <form
         noValidate
         aria-busy={busy || undefined}
@@ -258,7 +298,8 @@ export function AskView() {
             maxLength={MAX_MESSAGE_CONTENT_LENGTH}
             rows={4}
             value={question}
-            readOnly={busy}
+            readOnly={busy || dictation.active}
+            onFocus={dictation.onFocus}
             onChange={(event) => {
               setQuestion(event.target.value);
               if (titleFrom(event.target.value)) setTooShort(false);
@@ -269,57 +310,63 @@ export function AskView() {
                 void submit();
               }
             }}
-            className="min-h-24 resize-none border-0 p-0 text-base shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+            className={cn(
+              'min-h-24 resize-none border-0 p-0 text-base shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent',
+              dictation.active && 'text-muted-foreground',
+            )}
           />
           <AttachmentList
             items={files.items}
             onRetry={files.retry}
             onRemove={files.remove}
           />
-          <div className="flex items-center gap-3">
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              accept={ALLOWED_ATTACHMENT_MIME_TYPES.join(',')}
-              onChange={(event) => {
-                files.add([...(event.target.files ?? [])]);
-                event.target.value = '';
-              }}
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label="Attach files"
-              aria-describedby={files.full ? limitId : undefined}
-              disabled={files.full || busy}
-              onClick={() => fileInput.current?.click()}
-            >
-              <PaperclipIcon aria-hidden />
-              Attach
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              {files.full ? (
-                <span id={limitId}>
-                  5 of 5 files. Remove one to attach another.
-                </span>
-              ) : mac ? (
-                '⌘+Enter to send'
-              ) : (
-                'Ctrl+Enter to send'
-              )}
-            </span>
-            <Button
-              type="submit"
-              className="ml-auto"
-              disabled={busy || !question.trim() || files.uploading}
-            >
-              <SendIcon aria-hidden />
-              {busy ? 'Sending…' : 'Ask'}
-            </Button>
-          </div>
+          {dictation.active ? (
+            <VoiceBar dictation={dictation} start={attach} />
+          ) : (
+            <div className="flex items-center gap-3">
+              <input
+                ref={fileInput}
+                type="file"
+                multiple
+                hidden
+                accept={ALLOWED_ATTACHMENT_MIME_TYPES.join(',')}
+                onChange={(event) => {
+                  files.add([...(event.target.files ?? [])]);
+                  event.target.value = '';
+                }}
+              />
+              {attach}
+              {/* A phone has no room for the shortcut beside the mic. */}
+              <span
+                className={cn(
+                  'text-xs text-muted-foreground',
+                  !files.full && 'max-sm:hidden',
+                )}
+              >
+                {files.full ? (
+                  <span id={limitId}>
+                    5 of 5 files. Remove one to attach another.
+                  </span>
+                ) : mac ? (
+                  '⌘+Enter to send'
+                ) : (
+                  'Ctrl+Enter to send'
+                )}
+              </span>
+              <div className="ml-auto flex items-center gap-2">
+                {canRecord && (
+                  <MicButton dictation={dictation} disabled={busy} />
+                )}
+                <Button
+                  type="submit"
+                  disabled={busy || !question.trim() || files.uploading}
+                >
+                  <SendIcon aria-hidden />
+                  {busy ? 'Sending…' : 'Ask'}
+                </Button>
+              </div>
+            </div>
+          )}
           {drop.dragging && <DropOverlay />}
         </div>
         {tooShort && (

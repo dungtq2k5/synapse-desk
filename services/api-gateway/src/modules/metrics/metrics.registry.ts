@@ -155,6 +155,13 @@ export class MetricsRegistry {
   readonly clientErrors: Counter<'kind'>;
 
   /**
+   * Transcriptions whose `ai_transcriptions` row the gateway could not write.
+   * The person kept their text; the usage tile undercounts by this much.
+   * `TranscriptionLedgerFailures` alerts on any increase.
+   */
+  readonly transcriptionLedgerFailures: Counter<never>;
+
+  /**
    * **The one worth building first**.
    *
    * Specifies a staleness alert over the `job_runs` heartbeat, and
@@ -230,6 +237,12 @@ export class MetricsRegistry {
       help: 'Browser errors reported by the web, by kind.',
       // Bounded: `CLIENT_ERROR_KINDS`, validated before the increment.
       labelNames: ['kind'],
+    });
+
+    this.transcriptionLedgerFailures = this.counter({
+      name: 'transcription_ledger_failures_total',
+      help: 'Transcriptions whose ledger row could not be written.',
+      labelNames: [],
     });
 
     this.inboundEmailWebhook = this.counter({

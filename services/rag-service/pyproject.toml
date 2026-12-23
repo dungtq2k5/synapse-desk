@@ -123,7 +123,8 @@ source_paths = ["rag_service/"]
 do_not_mutate = [
   "rag_service/generated/*",
   "rag_service/generated/**/*",
-  # The boot: only a running server reaches it. `npm run test:system` holds it
+  # The boot: only a running server reaches it. `tests/test_boot.py` starts one
+  # and holds how it stops; `npm run test:system` holds the rest
   # (the stack must come up and report ready; a provider or store it can't
   # reach stops the boot), each flipped by hand. The ledger channel's wiring is
   # held there too: the AI rows read the allowance and send the spend through
@@ -139,6 +140,8 @@ pytest_add_cli_args = [
   "--ignore=tests/test_enums.py",
   "--ignore=tests/test_env_contract.py",
   "--ignore=tests/test_entrypoint.py",
+  # Starts the real process, which mutmut's copy can't boot.
+  "--ignore=tests/test_boot.py",
 ]
 # What the suite reads beside the package: its own config, its env file and
 # the eval harness three tests import, and the reranker's pinned model.

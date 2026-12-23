@@ -46,6 +46,21 @@ describe('AI-spend outbox alerts', () => {
     }
   });
 
+  it('1a. **the transcription-record counter is registered, and alerted on**', () => {
+    const registry = read(
+      'services/api-gateway/src/modules/metrics/metrics.registry.ts',
+    );
+
+    expect(registry).toContain(`name: 'transcription_ledger_failures_total'`);
+    expect(
+      rules()
+        .filter((rule) =>
+          /\btranscription_ledger_failures_total\b/u.test(rule.expr),
+        )
+        .map((rule) => rule.alert),
+    ).toEqual(['TranscriptionLedgerFailures']);
+  });
+
   it('2. **Prometheus loads the file**', () => {
     expect(read('docker/prometheus/prometheus.yml')).toContain(
       '- /etc/prometheus/ai-spend-alerts.yml',

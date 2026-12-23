@@ -108,6 +108,10 @@ export function NavBar({
             className="min-w-0 flex-1 items-center gap-1 pb-4 pt-3"
           >
             <View
+              testID={`tab-${route.name}-highlight`}
+              // Without a color, Android keeps no view for it. One made again
+              // after the theme changed is square: the radius isn't applied.
+              collapsable={false}
               className={cn(
                 'h-8 w-14 items-center justify-center rounded-full',
                 current && 'bg-accent',

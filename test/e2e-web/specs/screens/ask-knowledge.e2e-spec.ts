@@ -2,6 +2,11 @@ import { expect, test, type Page, type Route } from '../../utils/coverage';
 import { api } from '../../utils/support';
 import { look } from '../../utils/screens/look';
 import {
+  fakeMicrophone,
+  recordToTwelveSeconds,
+  SPEAKING,
+} from '../../utils/screens/microphone';
+import {
   sessionAs,
   signInAs,
   startedAs,
@@ -23,6 +28,7 @@ const ARTICLE = '**/api/v1/knowledge/articles/d1?*';
 const SEARCH = '**/api/v1/knowledge/search';
 const ASK = '**/api/v1/knowledge/ask';
 const START = '**/api/v1/chat/conversations';
+const TRANSCRIPTIONS = '**/api/v1/transcriptions';
 const TICKETS = '**/api/v1/tickets?*';
 
 /** The gateway's envelope around `data`, or its error. */
@@ -160,6 +166,37 @@ const alert = (page: Page) => page.getByRole('main').getByRole('alert');
 const QUESTION =
   'Does the allowance reset in January or on my start date? I started in March and haven’t claimed anything yet.';
 
+/** Storage's side of an attachment: signed, uploaded and confirmed, as a real bucket answers. */
+async function mockUploads(page: Page) {
+  let count = 0;
+  await page.route('**/api/v1/tickets/attachments/upload-url', (route) =>
+    route.fulfill(
+      ok({
+        uploadUrl: `/screens-storage/upload/${++count}`,
+        uploadMethod: 'PUT',
+        // As a real bucket answers: the screens' uploads go to a mock.
+        uploadHeaders: signedUploadHeaders('image/png', 2048),
+        objectPath: `ticket-openings/screens/${count}`,
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      }),
+    ),
+  );
+  await page.route('**/screens-storage/upload/*', (route) =>
+    route.fulfill({ status: 200 }),
+  );
+  // The confirm at upload's end answers the file as storage would.
+  await page.route('**/api/v1/tickets/attachments/confirm', (route) =>
+    route.fulfill(
+      ok({
+        objectPath: (route.request().postDataJSON() as { objectPath: string })
+          .objectPath,
+        sizeBytes: 2048,
+        contentType: 'image/png',
+      }),
+    ),
+  );
+}
+
 test.describe('Ask, as an end user', () => {
   test.beforeEach(async ({ page }) => {
     const { priya } = await tenant('ask');
@@ -201,33 +238,7 @@ test.describe('Ask, as an end user', () => {
 
   test('typed, with two files attached', async ({ page }) => {
     await knowledge(page);
-    let count = 0;
-    await page.route('**/api/v1/tickets/attachments/upload-url', (route) =>
-      route.fulfill(
-        ok({
-          uploadUrl: `/screens-storage/upload/${++count}`,
-          uploadMethod: 'PUT',
-          // As a real bucket answers: the screens' uploads go to a mock.
-          uploadHeaders: signedUploadHeaders('image/png', 2048),
-          objectPath: `ticket-openings/screens/${count}`,
-          expiresAt: '2099-01-01T00:00:00.000Z',
-        }),
-      ),
-    );
-    await page.route('**/screens-storage/upload/*', (route) =>
-      route.fulfill({ status: 200 }),
-    );
-    // The confirm at upload's end answers the file as storage would.
-    await page.route('**/api/v1/tickets/attachments/confirm', (route) =>
-      route.fulfill(
-        ok({
-          objectPath: (route.request().postDataJSON() as { objectPath: string })
-            .objectPath,
-          sizeBytes: 2048,
-          contentType: 'image/png',
-        }),
-      ),
-    );
+    await mockUploads(page);
     await open(page);
     await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
     await page.locator('form input[type="file"]').setInputFiles([
@@ -291,6 +302,48 @@ test.describe('Ask, as an end user', () => {
     await look(page, 'ask-sending');
   });
 
+  test('**on a phone, the buttons stay inside the box while sending**, five files attached or none', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await knowledge(page);
+    await page.route(START, hang);
+    await mockUploads(page);
+    for (const files of [0, 5]) {
+      await open(page);
+      const box = page.getByRole('textbox', { name: 'Your question' });
+      await box.fill(QUESTION);
+      if (files > 0) {
+        await page.locator('form input[type="file"]').setInputFiles(
+          Array.from({ length: files }, (_, index) => ({
+            name: `receipt-${index + 1}.pdf`,
+            mimeType: 'application/pdf',
+            buffer: Buffer.alloc(2048, 1),
+          })),
+        );
+        await expect(
+          page.getByText('5 of 5 files. Remove one to attach another.'),
+        ).toBeVisible();
+      }
+      await page.getByRole('button', { name: 'Ask', exact: true }).click();
+      const send = page.getByRole('button', { name: 'Sending…' });
+      await expect(send).toBeVisible();
+      // Beside the mic there is no room for the word or the shortcut hint.
+      await expect(
+        page.getByRole('button', { name: 'Attach files' }),
+      ).toBeVisible();
+      await expect(page.getByText('Attach', { exact: true })).toBeHidden();
+      await expect(page.getByText(/Enter to send$/)).toBeHidden();
+
+      // The text field fills the card up to its padding: Send ends with it.
+      const right = (rect: { x: number; width: number } | null) =>
+        rect!.x + rect!.width;
+      expect(right(await send.boundingBox()), `${files} files`).toBeLessThan(
+        right(await box.boundingBox()) + 1,
+      );
+    }
+  });
+
   test('failed', async ({ page }) => {
     await knowledge(page);
     // A refusal it can't retry: no answer at all (a 5xx) is retried instead.
@@ -300,6 +353,89 @@ test.describe('Ask, as an end user', () => {
     await page.getByRole('button', { name: 'Ask', exact: true }).click();
     await expect(alert(page)).toContainText('Couldn’t send your question');
     await look(page, 'ask-failed');
+  });
+
+  for (const [state, levels] of [
+    ['quiet', undefined],
+    ['speaking', SPEAKING],
+  ] as const) {
+    test(`dictating: recording, ${state}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await knowledge(page);
+      await fakeMicrophone(page, 'allowed', levels);
+      await page.clock.install();
+      await open(page);
+      await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
+      await recordToTwelveSeconds(page);
+      await look(page, `ask-dictating-${state}`, { heldClock: true });
+    });
+  }
+
+  test('dictating: recording, with less motion', async ({ page }) => {
+    await knowledge(page);
+    await fakeMicrophone(page);
+    await page.clock.install();
+    await open(page);
+    await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
+    await recordToTwelveSeconds(page);
+    await look(page, 'ask-dictating-less-motion', { heldClock: true });
+  });
+
+  test('dictating: transcribing', async ({ page }) => {
+    await knowledge(page);
+    await fakeMicrophone(page);
+    await page.route(TRANSCRIPTIONS, hang);
+    await open(page);
+    await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    // Recording first: a Stop too soon after it counts as the mic's double press.
+    await expect(
+      page.getByRole('button', { name: 'Stop recording' }),
+    ).toBeVisible();
+    // Held, so the client's own 50 s wait can't end it during the captures.
+    await page.clock.install();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 600);
+    await page.getByRole('button', { name: 'Stop recording' }).click();
+    await page.mouse.move(0, 0);
+    await expect(page.getByText('This takes a few seconds.')).toBeVisible();
+    await look(page, 'ask-dictating-transcribing', { heldClock: true });
+  });
+
+  test('dictating: microphone access is off', async ({ page }) => {
+    await knowledge(page);
+    await fakeMicrophone(page, 'refused');
+    await open(page);
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(alert(page)).toContainText('Microphone access is off');
+    await look(page, 'ask-dictating-mic-off');
+  });
+
+  test('dictating: failed, with Try again', async ({ page }) => {
+    await knowledge(page);
+    await fakeMicrophone(page);
+    await page.route(TRANSCRIPTIONS, (route) =>
+      route.fulfill({
+        status: 502,
+        json: {
+          success: false,
+          statusCode: 502,
+          error: "The recording couldn't be transcribed!",
+          details: { code: 'TRANSCRIPTION_FAILED' },
+        },
+      }),
+    );
+    await open(page);
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Stop recording' }),
+    ).toBeVisible();
+    // Sooner, the press would still count as the mic's own double press.
+    await page.waitForTimeout(600);
+    await page.getByRole('button', { name: 'Stop recording' }).click();
+    await expect(
+      alert(page).getByRole('button', { name: 'Try again' }),
+    ).toBeVisible();
+    await look(page, 'ask-dictating-failed');
   });
 
   test('still being sent', async ({ page }) => {

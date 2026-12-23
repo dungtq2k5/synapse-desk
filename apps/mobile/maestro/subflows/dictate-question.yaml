@@ -1,0 +1,25 @@
+# On Ask, signed in, a question already in the box: Dictate records what the
+# runner says into the emulator's microphone, and Stop puts the words after
+# the question, unsent, with Ask back in the footer.
+# A subflow of ask-and-reply, so a run signs in no more often.
+appId: com.synapsedesk.mobile
+---
+- tapOn:
+    id: dictate
+- extendedWaitUntil:
+    visible:
+      id: stop-recording
+    timeout: 10000
+- assertNotVisible:
+    id: ask
+- runScript: ../scripts/speak.js
+- tapOn:
+    id: stop-recording
+- extendedWaitUntil:
+    visible:
+      id: question
+      text: 'Where is the expenses policy\? Asked from the app at \d+ .*mountain of a man.*'
+    timeout: 60000
+- assertVisible:
+    id: ask
+    enabled: true

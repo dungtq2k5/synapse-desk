@@ -1,0 +1,80 @@
+[project]
+name = "speech-service"
+version = "2.0.0"
+requires-python = ">=3.12"
+# The SPDX identifier every package.json carries. Nothing installs this
+# package (no `[build-system]`); it is read by tools that walk the repository.
+license = "AGPL-3.0-only"
+
+[tool.ruff]
+target-version = "py312"
+src = ["."]
+# protoc's output, rewritten by `npm run proto:generate`.
+extend-exclude = ["speech_service/generated", "**/__pycache__"]
+
+[tool.ruff.lint]
+# rag-service's rule set, so the two Python services read alike.
+select = [
+  "E",
+  "F",
+  "I",
+  "B",
+  "ASYNC",
+  "PT",
+  "TRY400",
+  "FURB",
+  "UP035",
+  "UP037",
+  "RUF012",
+  "RUF100",
+]
+# Line length is `ruff format`'s job.
+ignore = ["E501"]
+
+[tool.pyright]
+# Points pyright and Pylance at this service's venv, not the workspace's.
+venvPath = "."
+venv = ".venv"
+extraPaths = ["."]
+typeCheckingMode = "standard"
+exclude = ["speech_service/generated"]
+
+[tool.pytest.ini_options]
+# Flat layout: tests import `speech_service.*` exactly as the service does.
+pythonpath = ["."]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Every skip reported with its reason.
+addopts = "-rs"
+
+[tool.mutmut]
+# Mutation testing: `npm run mutation:speech-service`, on Whisper `tiny` like
+# every test run.
+source_paths = ["speech_service/"]
+do_not_mutate = [
+  # protoc's output, rewritten on every generation: not code written here.
+  "speech_service/generated/*",
+  "speech_service/generated/**/*",
+]
+pytest_add_cli_args_test_selection = ["tests/"]
+# In the copy, the first would read mutmut's rewrite as source text, and the
+# process the second starts wouldn't boot. Both run in the normal suite.
+pytest_add_cli_args = [
+  "--ignore=tests/test_env_contract.py",
+  "--ignore=tests/test_boot.py",
+]
+# What the suite reads beside the package: its env file and `tiny`'s files.
+also_copy = ["tests/", ".env.test", "pyproject.toml", ".models/tiny/"]
+# A sibling of this directory, as rag-service's is: ignored by git and Docker.
+mutants_dir = "../speech-service-mutants"
+# grpc is not fork-safe; workers fork from a process that never imported it.
+process_isolation = "forkserver"
+
+[tool.pyrefly]
+search-path = ["."]
+infer-with-first-use = false
+# The editor's pyrefly runs from outside the venv; this points it inside.
+python-interpreter = ".venv/bin/python"
+project-excludes = ["speech_service/generated/**", ".venv/**"]

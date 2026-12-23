@@ -97,11 +97,11 @@ const settled = () =>
   act(() => new Promise<void>((done) => notifyManager.schedule(done)));
 
 /** The feed in a fresh cache, its count already known. */
-async function renderFeed() {
+async function renderFeed(count = 3) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { gcTime: Infinity, retry: false } },
   });
-  setCount(queryClient, 3, '2026-12-08T10:00:00.000001Z');
+  setCount(queryClient, count, '2026-12-08T10:00:00.000001Z');
   await render(
     <QueryClientProvider client={queryClient}>
       <NotificationFeed />
@@ -178,10 +178,9 @@ describe('NotificationFeed', () => {
     expect(router.push).toHaveBeenCalledWith('/notification-settings');
   });
 
-  it('marks every unread one shown as read', async () => {
-    const [a, b] = [note(), note()];
+  it('marks everything read up to the count, even when the loaded page is read', async () => {
     const read = note({ readAt: NOW.toISOString() });
-    list.mockResolvedValue(page([a, read, b]) as never);
+    list.mockResolvedValue(page([read], { nextCursor: 'c2' }) as never);
     jest
       .mocked(notificationsControllerMarkManyReadV1)
       .mockResolvedValue(written(0) as never);
@@ -189,16 +188,49 @@ describe('NotificationFeed', () => {
 
     await fireEvent.press(await screen.findByText('Mark all as read'));
     expect(notificationsControllerMarkManyReadV1).toHaveBeenCalledWith({
-      ids: [a.id, b.id],
+      all: true,
+      before: '2026-12-08T10:00:00.000001Z',
     });
+    await settled();
+    expect(screen.queryByText('Mark all as read')).toBeNull();
   });
 
-  it('offers no "Mark all as read" with nothing unread', async () => {
-    const read = note({ readAt: NOW.toISOString() });
+  it('reads the count again on a pull, so new rows bring the button', async () => {
+    const [read, arrived] = [note({ readAt: NOW.toISOString() }), note()];
     list.mockResolvedValue(page([read]) as never);
-    await renderFeed();
-
+    // The count's hook calls its fetch inside the module, past any mock of it.
+    const fetched = jest.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: { count: 1, countedAt: '2026-12-08T10:00:00.000002Z' },
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    await renderFeed(0);
     await screen.findByText(read.title);
+    expect(screen.queryByText('Mark all as read')).toBeNull();
+
+    list.mockResolvedValue(page([arrived, read]) as never);
+    const { refreshControl } = screen.root!.props as {
+      refreshControl: { props: { onRefresh: () => void } };
+    };
+    await act(() => refreshControl.props.onRefresh());
+
+    expect(await screen.findByText('Mark all as read')).toBeTruthy();
+    expect(screen.getByText('1 unread')).toBeTruthy();
+    fetched.mockRestore();
+  });
+
+  it('offers no "Mark all as read" with a count of 0', async () => {
+    const unread = note();
+    list.mockResolvedValue(page([unread]) as never);
+    await renderFeed(0);
+
+    await screen.findByText(unread.title);
     expect(screen.queryByText('Mark all as read')).toBeNull();
   });
 

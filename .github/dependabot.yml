@@ -8,7 +8,8 @@
 #   the default branch (`main`) whatever `target-branch` says, and none of this
 #   file's options (groups, ignores, cooldown) apply to them. A merged security
 #   update means merging `main` back into `dev/fullstack`.
-# - **Python (rag-service) is not here:** `requirements.lock` is a
+# - **Python (rag-service, speech-service) is not here:** each
+#   `requirements.lock` is a
 #   `uv pip compile --generate-hashes` lock, which Dependabot doesn't document
 #   supporting, and `image-contract.spec.ts` holds every requirement equal to
 #   it. It moves by hand, through `npm run lock:py`.

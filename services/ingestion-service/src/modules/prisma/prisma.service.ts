@@ -27,6 +27,7 @@ export const TENANT_RULES = {
   ConflictVerdict: { kind: 'tenant' },
   AiGeneration: { kind: 'tenant' },
   AiGenerationDailyStat: { kind: 'tenant' },
+  AiTranscription: { kind: 'tenant' },
   LimitAlertGeneration: { kind: 'tenant' },
   JobRun: { kind: 'none' },
   ProjectionCursor: { kind: 'none' },

@@ -10,7 +10,11 @@ import {
   quotaThresholdEventId,
   WEB_ROUTES,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg, JetStreamPublisher } from '@synapsedesk/nest-common';
+import {
+  formatErrorMsg,
+  JetStreamPublisher,
+  inBackground,
+} from '@synapsedesk/nest-common';
 import { QUOTA_REDIS } from './quota-counter.service';
 
 /** 70 days — long enough to outlive any cycle, short enough not to accumulate. */
@@ -52,14 +56,16 @@ export class QuotaAlertService {
     totalMicros: bigint,
     limitMicros: bigint,
   ): void {
-    void this.alert(
-      organizationId,
-      billingCycleStart,
-      totalMicros,
-      limitMicros,
-    ).catch((error: unknown) =>
-      this.logger.error(
-        `Quota alert failed for ${organizationId}: ${formatErrorMsg(error)}`,
+    inBackground(
+      this.alert(
+        organizationId,
+        billingCycleStart,
+        totalMicros,
+        limitMicros,
+      ).catch((error: unknown) =>
+        this.logger.error(
+          `Quota alert failed for ${organizationId}: ${formatErrorMsg(error)}`,
+        ),
       ),
     );
   }

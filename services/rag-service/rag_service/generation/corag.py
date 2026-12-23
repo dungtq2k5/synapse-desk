@@ -516,6 +516,8 @@ class CoRagGenerator:
         self._ledger = ledger
         self._quota = quota
         self._canceled_writes: set[asyncio.Task] = set()
+        #: One per answer being generated, resolved when its stream ends.
+        self._answering: set[asyncio.Future[None]] = set()
         self._last_generation_id: str = ""
 
     async def stream_answer(
@@ -605,6 +607,8 @@ class CoRagGenerator:
         completion_tokens = 0
         started_at = time.monotonic()
         status = "DOC_ANSWER"
+        ended: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._answering.add(ended)
 
         try:
             async for delta in self._generator.stream(
@@ -661,6 +665,9 @@ class CoRagGenerator:
                 latency_ms=int((time.monotonic() - started_at) * 1000),
             )
             raise
+        finally:
+            self._answering.discard(ended)
+            ended.set_result(None)
 
         content = scrub_boundary("".join(parts))
         if is_decline(content):
@@ -986,6 +993,16 @@ class CoRagGenerator:
 
         self._canceled_writes.add(task)
         task.add_done_callback(self._canceled_writes.discard)
+
+    async def drain(self, limit_s: float) -> None:
+        """Waits until every answer has ended and the canceled ones' spend is
+        charged and handed to the ledger, for up to `limit_s` each.
+        """
+        # The answers first: a stream nobody reads any more is closed a few loop
+        # turns after its request ended, and only then schedules its write.
+        for waiting in (self._answering, self._canceled_writes):
+            if waiting:
+                await asyncio.wait(set(waiting), timeout=limit_s)
 
     async def _record(
         self,

@@ -32,6 +32,7 @@ export const RELATIONS = {
     relatedChunk: { model: 'DocumentChunk', list: false },
   },
   AiGeneration: {},
+  AiTranscription: {},
   AiGenerationDailyStat: {},
   JobRun: {},
   LimitAlertGeneration: {},

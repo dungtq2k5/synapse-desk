@@ -66,7 +66,9 @@ beforeEach(() => {
 describe('NewTicketForm', () => {
   it('counts each field against its limit from contracts', async () => {
     await renderForm();
-    expect(screen.getByText('0/255')).toBeOnTheScreen();
+    expect(screen.getByText('0/255')).toHaveStyle({
+      fontVariant: ['tabular-nums'],
+    });
     expect(screen.getByText('0/20,000')).toBeOnTheScreen();
     expect(screen.getByTestId('new-title')).toHaveProp('maxLength', 255);
     expect(screen.getByTestId('new-description')).toHaveProp(

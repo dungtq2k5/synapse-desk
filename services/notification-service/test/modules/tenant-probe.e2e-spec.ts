@@ -123,11 +123,7 @@ describe('Cross-tenant probe: notification-service (e2e)', () => {
     'NotificationService/MarkRead': { build: (a) => ({ id: a.notification }) },
     'NotificationService/Archive': { build: (a) => ({ id: a.notification }) },
     'NotificationService/MarkManyRead': {
-      build: (a) => ({
-        ids: [a.notification],
-        resourceId: a.ticket,
-        resourceType: 1,
-      }),
+      build: (a) => ({ ids: [a.notification] }),
     },
     'NotificationService/ForgetDevice': { build: (a) => ({ id: a.device }) },
     'NotificationService/GetWebhookEndpoint': {
@@ -154,6 +150,16 @@ describe('Cross-tenant probe: notification-service (e2e)', () => {
     },
   };
 
+  /**
+   * `MarkManyRead`'s other forms: it takes one per request, and `PROBE` holds
+   * one request per RPC.
+   */
+  const MARK_MANY = 'NotificationService/MarkManyRead';
+  const OTHER_FORMS: [string, (a: A) => Record<string, unknown>][] = [
+    ['a resource', (a) => ({ resourceId: a.ticket, resourceType: 1 })],
+    ['all', () => ({ all: true, before: new Date().toISOString() })],
+  ];
+
   const methods = idTakingMethods('notification');
 
   beforeAll(async () => {
@@ -166,7 +172,11 @@ describe('Cross-tenant probe: notification-service (e2e)', () => {
   beforeEach(async () => fx.reset());
 
   /** A's world for one row: A seeded, A's identifiers, and the request on A's ids. */
-  const setUp = async (name: string, method: IdTakingMethod) => {
+  const setUp = async (
+    name: string,
+    method: IdTakingMethod,
+    build = (PROBE[name] as { build: (a: A) => Record<string, unknown> }).build,
+  ) => {
     const a = await seedA();
     // A's rows here, plus values that are A's data without being ids.
     const local = new Set([
@@ -174,9 +184,8 @@ describe('Cross-tenant probe: notification-service (e2e)', () => {
       a.providerMessageId,
     ]);
     const foreign = new Set([a.user, a.ticket]);
-    const row = PROBE[name] as { build: (a: A) => Record<string, unknown> };
 
-    return { local, foreign, request: wireRequest(method, row.build(a)) };
+    return { local, foreign, request: wireRequest(method, build(a)) };
   };
 
   it('**no row is a known failure**: every cross-tenant reach found here is closed', () => {
@@ -215,6 +224,36 @@ describe('Cross-tenant probe: notification-service (e2e)', () => {
       });
     },
   );
+
+  it.each(OTHER_FORMS)(
+    `**${MARK_MANY}** by %s: tenant B changes nothing of A’s, and a Super Admin is refused`,
+    async (_, build) => {
+      const method = methods.find(({ name }) => name === MARK_MANY)!;
+      const { request, local, foreign } = await setUp(MARK_MANY, method, build);
+      const as = (caller: ReturnType<typeof superAdminContext>) => ({
+        request,
+        call: controllerCall(
+          { NotificationService: controller },
+          MARK_MANY,
+          caller,
+        ),
+        local,
+        foreign,
+        prisma: fx.prisma,
+      });
+
+      const report = await probeCall(as(asB));
+      expect(report).toEqual({
+        ...CLEAN,
+        onA: report.onA,
+        onMissing: report.onMissing,
+      });
+      expect(await superAdminReach(as(superAdminContext()))).toBe(
+        'refused FAILED_PRECONDITION',
+      );
+    },
+  );
+
   /**
    * **What a Super Admin gets** on each id-taking RPC, called through the
    * tenant route with no tenant, as the gateway lets a Super Admin do. The

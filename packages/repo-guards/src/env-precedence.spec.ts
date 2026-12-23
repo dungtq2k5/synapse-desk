@@ -37,12 +37,14 @@ describe('a caller-set variable wins over a .env', () => {
     expect(replacing).toEqual([]);
   });
 
-  it('the scan sees rag-service’s launch lines — control', () => {
+  it('the scan sees the Python services’ launch lines — control', () => {
     // A scan that matched nothing would pass on a repo that still overrides.
     expect(dotenvRuns().map(({ where }) => where)).toEqual(
       expect.arrayContaining([
         'services/rag-service/package.json dev',
         'services/rag-service/package.json start:prod',
+        'services/speech-service/package.json dev',
+        'services/speech-service/package.json start:prod',
       ]),
     );
   });

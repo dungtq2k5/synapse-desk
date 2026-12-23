@@ -4,6 +4,7 @@ from the pinned file, and refused when it is missing or not the pinned bytes."""
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 from pathlib import Path
 
@@ -93,3 +94,24 @@ def test_a_file_already_there_is_not_fetched(tmp_path, monkeypatch):
     monkeypatch.setattr("urllib.request.urlopen", refuse)
 
     assert fetch(tmp_path) == tmp_path / ENCODING_FILE
+
+
+def test_a_missing_file_is_downloaded_once_and_other_bytes_not_again(
+    tmp_path, monkeypatch
+):
+    fetched: list[str] = []
+
+    def urlopen(url, timeout):
+        fetched.append(url)
+        return io.BytesIO(b"ranks")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+
+    with pytest.raises(TokenEncodingMissing):
+        fetch(tmp_path)
+    assert fetched == [token_encoding.ENCODING_URL]
+
+    monkeypatch.setattr(
+        token_encoding, "ENCODING_SHA256", hashlib.sha256(b"ranks").hexdigest()
+    )
+    assert fetch(tmp_path).read_bytes() == b"ranks"

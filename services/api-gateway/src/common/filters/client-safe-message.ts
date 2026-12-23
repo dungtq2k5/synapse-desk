@@ -5,6 +5,7 @@ import {
   readErrorDetails,
   readHttpStatusHint,
 } from '@synapsedesk/core';
+import { PeerContractError } from '@synapsedesk/grpc-proto';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 
 /**
@@ -47,6 +48,12 @@ export const TRANSPORT_MESSAGES: Readonly<Partial<Record<number, string>>> = {
     'The request was canceled before a service answered. Try again',
 };
 
+/**
+ * What a client is told when a peer's answer broke its contract (a
+ * `PeerContractError`): which field, and which peer, are the log's to say.
+ */
+export const PEER_CONTRACT_MESSAGE = 'A service sent an incomplete answer';
+
 type GrpcError = { code: number; details?: string; message?: string };
 
 /** A gRPC `ServiceError`, or anything carrying a known gRPC status code. */
@@ -81,6 +88,7 @@ export type ClientSafeOptions = {
  * | Error | Status | Message |
  * | :--- | :--- | :--- |
  * | `HttpException` | its own | its own |
+ * | `PeerContractError` | 502 | a generic sentence — the field is logged, never sent |
  * | gRPC, marked `[http:NNN]` | the marked one | the marked text |
  * | gRPC `UNAVAILABLE` / `DEADLINE_EXCEEDED` / `CANCELLED`, unmarked | from the table | a fixed message — the details are logged, never sent |
  * | any other mapped gRPC code | from the table | the service's text |
@@ -107,6 +115,16 @@ export function clientSafeError(
       statusCode: error.getStatus(),
       message: formatErrorMsg(error),
       ...detailsOf(error),
+    };
+  }
+
+  if (error instanceof PeerContractError) {
+    logger?.error(
+      `A peer broke its contract on ${context} (field ${error.field}): ${error.message}`,
+    );
+    return {
+      statusCode: HttpStatus.BAD_GATEWAY,
+      message: formatErrorMsg(PEER_CONTRACT_MESSAGE),
     };
   }
 

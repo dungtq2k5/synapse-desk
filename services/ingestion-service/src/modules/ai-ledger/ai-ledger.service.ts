@@ -10,6 +10,8 @@ import {
   AT_CAP_POLICY,
   AtCapAction,
   BudgetDecision,
+  type TranscriptionLanguage,
+  type TranscriptionSurface,
   estimateCostMicros,
   QUOTA_ALERT_THRESHOLDS,
   systemContext,
@@ -61,17 +63,33 @@ export type AiGenerationEntry = {
   billingKey?: string;
 };
 
+/** One voice recording transcribed, as it is written to the ledger. */
+export type AiTranscriptionEntry = {
+  /** Minted by the caller (the gateway), so a retried write is the same row. */
+  id: string;
+  /** When the transcription happened: the row's `created_at`. */
+  occurredAt: Date;
+  organizationId: string;
+  userId: string;
+  surface: TranscriptionSurface;
+  durationMs: number;
+  language: TranscriptionLanguage;
+};
+
 /** A caller-minted id another tenant already recorded: never a match. */
 export class GenerationIdTakenError extends Error {
-  constructor(id: string, organizationId: string) {
+  constructor(id: string, organizationId: string, kind = 'Generation') {
     super(
-      `Generation id ${id} is already recorded for another tenant, not ${organizationId}`,
+      `${kind} id ${id} is already recorded for another tenant, not ${organizationId}`,
     );
   }
 }
 
 /** The primary key's index: a second write of a caller-minted id meets it. */
 export const PRIMARY_KEY_INDEX = 'ai_generations_pkey';
+
+/** `ai_transcriptions`' primary key, met the same way. */
+export const TRANSCRIPTION_PRIMARY_KEY_INDEX = 'ai_transcriptions_pkey';
 
 /**
  * The partial unique index that allows one BILLED row per billing key. Lives
@@ -329,6 +347,53 @@ export class AiLedgerService {
     }
 
     return id;
+  }
+
+  /**
+   * Writes one transcription's row and resolves once it is committed; a
+   * failure is logged and rethrown, for the caller to retry with the same id.
+   * The same tenant's id again writes nothing; another tenant's is
+   * `GenerationIdTakenError`.
+   *
+   * No charge and no counter: transcription runs on our own CPU, so the row
+   * is a count and a duration, never money.
+   *
+   * @example await ledger.recordTranscription({ id, occurredAt, organizationId, userId, surface: TranscriptionSurface.ASK, durationMs: 3120, language: 'en' })
+   */
+  async recordTranscription(entry: AiTranscriptionEntry): Promise<string> {
+    const db = this.prisma.scoped(systemContext(entry.organizationId));
+    try {
+      await db.aiTranscription.create({
+        data: {
+          id: entry.id,
+          createdAt: entry.occurredAt,
+          organizationId: entry.organizationId,
+          userId: entry.userId,
+          surface: entry.surface,
+          durationMs: entry.durationMs,
+          language: entry.language,
+        },
+      });
+    } catch (error) {
+      if (isUniqueConstraintViolation(error, TRANSCRIPTION_PRIMARY_KEY_INDEX)) {
+        const own = await db.aiTranscription.findFirst({
+          where: { id: entry.id },
+          select: { id: true },
+        });
+        if (own) return entry.id;
+        throw new GenerationIdTakenError(
+          entry.id,
+          entry.organizationId,
+          'Transcription',
+        );
+      }
+      this.logger.error(
+        `Transcription write failed for ${entry.organizationId}: ${formatErrorMsg(error)}`,
+      );
+      throw error;
+    }
+
+    return entry.id;
   }
 
   /**

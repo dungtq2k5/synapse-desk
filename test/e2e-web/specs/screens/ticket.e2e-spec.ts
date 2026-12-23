@@ -63,7 +63,7 @@ test.describe('the thread', () => {
       /^Reply to Priya$/,
     ]);
     await page.keyboard.type('On it.');
-    await tabsThrough(page, [/^Attach files$/, /^Send reply$/]);
+    await tabsThrough(page, [/^Attach files$/, /^Dictate$/, /^Send reply$/]);
   });
 
   test('as the assignee, writing an internal note', async ({ page }) => {

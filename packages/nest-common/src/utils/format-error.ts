@@ -87,3 +87,15 @@ export function grpcStatusCodeOf(error: unknown): number | undefined {
 
   return typeof code === 'number' ? code : undefined;
 }
+
+/**
+ * A gRPC error's details, the peer's own sentence, or undefined when it
+ * carries none (or an empty one). Read off the wire object like the code.
+ *
+ * @example grpcDetailsOf({ code: 3, details: 'The audio is longer than 61 seconds.' }) // 'The audio is longer than 61 seconds.'
+ */
+export function grpcDetailsOf(error: unknown): string | undefined {
+  const details = (error as { details?: unknown } | null)?.details;
+
+  return typeof details === 'string' && details !== '' ? details : undefined;
+}

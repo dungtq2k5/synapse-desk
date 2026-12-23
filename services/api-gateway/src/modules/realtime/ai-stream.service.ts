@@ -25,6 +25,7 @@ import {
   UNSPECIFIED_FRAME_STATUS,
   type FrameAnswerStatus,
 } from '@synapsedesk/contracts';
+import { inBackground } from '@synapsedesk/nest-common';
 import type { ErrorResponse } from '../../common/interfaces/http-response.interface';
 import { wsRefusal } from '../../common/filters/ws-refusal';
 import { WsResponse } from '../../common/interfaces/ws-response.interface';
@@ -189,27 +190,29 @@ export class AiStreamService implements OnModuleInit {
             // rejected promise here would surface as an unhandled rejection
             // rather than as an `ai:stream:error`. `settle` owns its own
             // failure path.
-            void this.settle(
-              client,
-              streamId,
-              ticketId,
-              context,
-              {
-                status: chunk.completion.status,
-                // The whole answer as the service assembled it. Authoritative,
-                // and NOT the tokens re-joined here — reassembling client-side
-                // would make a dropped frame silently shorten the stored message.
-                //
-                // The join is the fallback for one real case: a completion frame
-                // that carries a status but no content, where the tokens are all
-                // that was ever produced. Persisting `''` there would fail the
-                // content check and lose an answer the user already watched
-                // arrive.
-                content: chunk.completion.content || tokens.join(''),
-                citations: chunk.completion.citations,
-                generationId: chunk.completion.generationId || undefined,
-              },
-              messageId,
+            inBackground(
+              this.settle(
+                client,
+                streamId,
+                ticketId,
+                context,
+                {
+                  status: chunk.completion.status,
+                  // The whole answer as the service assembled it. Authoritative,
+                  // and NOT the tokens re-joined here — reassembling client-side
+                  // would make a dropped frame silently shorten the stored message.
+                  //
+                  // The join is the fallback for one real case: a completion frame
+                  // that carries a status but no content, where the tokens are all
+                  // that was ever produced. Persisting `''` there would fail the
+                  // content check and lose an answer the user already watched
+                  // arrive.
+                  content: chunk.completion.content || tokens.join(''),
+                  citations: chunk.completion.citations,
+                  generationId: chunk.completion.generationId || undefined,
+                },
+                messageId,
+              ),
             );
           }
         },

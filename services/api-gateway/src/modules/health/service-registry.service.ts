@@ -76,6 +76,7 @@ export class ServiceRegistry implements OnModuleInit, OnApplicationShutdown {
         'NOTIFICATION_SERVICE_URL',
       ),
       rag: this.configService.getOrThrow<string>('RAG_SERVICE_URL'),
+      speech: this.configService.getOrThrow<string>('SPEECH_SERVICE_URL'),
     };
 
     for (const [name, url] of Object.entries(peers)) {

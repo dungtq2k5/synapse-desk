@@ -146,8 +146,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-node-deps
-      # Python 3.12, the reranker's cached model, then `npm run setup:py`.
-      - uses: ./.github/actions/setup-rag-python
+      # Python 3.12, both services' cached models, then `npm run setup:py`.
+      - uses: ./.github/actions/setup-python-services
 
       # The stores the suite reads, and the ingestion test database with its
       # schema, as the python job in ci.yml starts them. No key and no
@@ -190,4 +190,38 @@ jobs:
         with:
           name: mutation-rag-service-${{ matrix.part }}
           path: reports/mutation/rag-service-${{ matrix.part }}/
+          if-no-files-found: error
+
+  # speech-service, the same way (`[tool.mutmut]` in its pyproject.toml): one
+  # part, on Whisper `tiny`, with no store to start. Measured at 1.2 to 3
+  # minutes at 2 children.
+  mutation-speech-service:
+    name: mutation (speech-service)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node-deps
+      - uses: ./.github/actions/setup-python-services
+
+      - run: npm run mutation:speech-service
+
+      - name: report
+        if: always()
+        working-directory: services/speech-service
+        run: |
+          out=../../reports/mutation/speech-service
+          mkdir -p "$out"
+          .venv/bin/mutmut export-cicd-stats
+          cp ../speech-service-mutants/mutmut-cicd-stats.json "$out/"
+          .venv/bin/mutmut results > "$out/results.txt"
+      # 3 points under the score measured when it was set (96.02).
+      - name: floor
+        run: node scripts/check-mutmut-floor.mjs reports/mutation/speech-service/mutmut-cicd-stats.json 93
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mutation-speech-service
+          path: reports/mutation/speech-service/
           if-no-files-found: error

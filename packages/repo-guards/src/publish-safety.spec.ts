@@ -104,7 +104,12 @@ describe('nothing here can be published, and the license is one string', () => {
     const pyprojects = repoFiles('*pyproject.toml');
 
     // The floor: a glob that matched nothing would report a compliant tree.
-    expect(pyprojects).toContain('services/rag-service/pyproject.toml');
+    expect(pyprojects).toEqual(
+      expect.arrayContaining([
+        'services/rag-service/pyproject.toml',
+        'services/speech-service/pyproject.toml',
+      ]),
+    );
 
     const wrong = readListed(pyprojects)
       .map(({ path: file, text }) => ({

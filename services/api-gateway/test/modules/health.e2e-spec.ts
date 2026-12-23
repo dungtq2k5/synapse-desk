@@ -218,7 +218,7 @@ describe('Health probes (e2e)', () => {
     expect(
       Object.keys(response.body.data.peers).sort(compareAlphabetically),
     ).toEqual(
-      ['auth', 'ingestion', 'notification', 'rag', 'ticket'].sort(
+      ['auth', 'ingestion', 'notification', 'rag', 'speech', 'ticket'].sort(
         compareAlphabetically,
       ),
     );

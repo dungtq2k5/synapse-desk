@@ -20,6 +20,7 @@ import {
   quotaPendingKey,
   quotaThresholdEventId,
   systemContext,
+  TranscriptionSurface,
 } from '@synapsedesk/contracts';
 import { readHttpStatusHint } from '@synapsedesk/core';
 import { JetStreamPublisher } from '@synapsedesk/nest-common';
@@ -50,6 +51,7 @@ import {
   packRequestContext,
   toProtoTimestamp,
   type RecordGenerationRequest,
+  type RecordTranscriptionRequest,
 } from '@synapsedesk/grpc-proto';
 import { AiLedgerGrpcController } from '../../src/modules/ai-ledger/ai-ledger-grpc.controller';
 
@@ -639,6 +641,148 @@ describe('The AI ledger and quota gate (e2e)', () => {
     });
   });
 
+  describe('recordTranscription, as the gateway sends it', () => {
+    const OCCURRED_AT = new Date('2026-08-12T09:30:00.000Z');
+
+    const request = (
+      overrides: Partial<RecordTranscriptionRequest> = {},
+    ): RecordTranscriptionRequest => ({
+      organizationId: tenant.organizationId,
+      userId: tenant.userId,
+      surface: TranscriptionSurface.ASK,
+      durationMs: 3_120,
+      language: 'en',
+      transcriptionId: randomUUID(),
+      occurredAt: toProtoTimestamp(OCCURRED_AT),
+      ...overrides,
+    });
+
+    const send = (
+      overrides: Partial<RecordTranscriptionRequest> = {},
+      context = systemContext(
+        overrides.organizationId ?? tenant.organizationId,
+      ),
+    ) =>
+      Promise.resolve().then(() =>
+        fx.moduleRef
+          .get(AiLedgerGrpcController)
+          .recordTranscription(request(overrides), packRequestContext(context)),
+      );
+
+    it('1. **writes one row with every field, and never a transcript**', async () => {
+      const transcriptionId = randomUUID();
+
+      await expect(
+        send({
+          transcriptionId,
+          surface: TranscriptionSurface.TICKET_REPLY,
+          durationMs: 59_850,
+          language: 'vi',
+        }),
+      ).resolves.toEqual({ transcriptionId });
+
+      expect(await fx.prisma.aiTranscription.findMany()).toEqual([
+        {
+          id: transcriptionId,
+          organizationId: tenant.organizationId,
+          userId: tenant.userId,
+          surface: 'TICKET_REPLY',
+          durationMs: 59_850,
+          language: 'vi',
+          createdAt: OCCURRED_AT,
+        },
+      ]);
+    });
+
+    it('2. **a retried write is one row**: the same id twice answers that id and writes once', async () => {
+      const transcriptionId = randomUUID();
+
+      await expect(send({ transcriptionId })).resolves.toEqual({
+        transcriptionId,
+      });
+      await expect(send({ transcriptionId })).resolves.toEqual({
+        transcriptionId,
+      });
+
+      expect(await fx.prisma.aiTranscription.count()).toBe(1);
+    });
+
+    it("3. **another tenant's id is ALREADY_EXISTS**, never a match", async () => {
+      const transcriptionId = randomUUID();
+      const other = buildTenant();
+      await send({ transcriptionId, organizationId: other.organizationId });
+
+      const refused = send({ transcriptionId });
+
+      await expectRpc(refused, status.ALREADY_EXISTS);
+      await expect(refused).rejects.toThrow(
+        `Transcription id ${transcriptionId} is already recorded for another tenant`,
+      );
+      expect(await fx.prisma.aiTranscription.count()).toBe(1);
+    });
+
+    it('4. **a person is refused**: only a system caller records', async () => {
+      await expectRpc(send({}, context()), status.PERMISSION_DENIED);
+      expect(await fx.prisma.aiTranscription.count()).toBe(0);
+    });
+
+    it.each([
+      [
+        { surface: 'DICTATION' },
+        "Unknown surface 'DICTATION' in field 'surface'",
+      ],
+      [{ surface: '' }, "in field 'surface'"],
+      [
+        { transcriptionId: 'nope' },
+        "'nope' in field 'transcription_id' is not a UUID",
+      ],
+      [{ userId: '' }, "in field 'user_id' is not a UUID"],
+      [
+        { organizationId: 'org-1' },
+        "'org-1' in field 'organization_id' is not a UUID",
+      ],
+      [{ durationMs: 0 }, "Field 'duration_ms' is 0; it must be 1 to 61000"],
+      [
+        { durationMs: 61_001 },
+        "Field 'duration_ms' is 61001; it must be 1 to 61000",
+      ],
+      [
+        { language: '' },
+        "in field 'language' is not a language Whisper detects",
+      ],
+      [
+        { language: 'English' },
+        "'English' in field 'language' is not a language Whisper detects",
+      ],
+      // Shaped like a code, and no pinned model detects it.
+      [
+        { language: 'yue' },
+        "'yue' in field 'language' is not a language Whisper detects",
+      ],
+      [{ occurredAt: undefined }, "Field 'occurred_at' is required"],
+      [
+        { occurredAt: toProtoTimestamp(new Date(Date.now() + 10 * 60_000)) },
+        "is more than 5 minutes ahead of the ledger's clock",
+      ],
+    ] as [Partial<RecordTranscriptionRequest>, string][])(
+      '5. **refuses %j as INVALID_ARGUMENT**, naming the field, and writes nothing',
+      async (overrides, message) => {
+        const refused = send(overrides);
+
+        await expectRpc(refused, status.INVALID_ARGUMENT);
+        await expect(refused).rejects.toThrow(message);
+        expect(await fx.prisma.aiTranscription.count()).toBe(0);
+      },
+    );
+
+    it('6. **the edges of the duration are accepted**: 1 ms and 61 s', async () => {
+      await send({ durationMs: 1 });
+      await send({ durationMs: 61_000 });
+
+      expect(await fx.prisma.aiTranscription.count()).toBe(2);
+    });
+  });
+
   describe('recordGeneration, as rag-service sends it', () => {
     const send = (overrides: Partial<RecordGenerationRequest> = {}) =>
       fx.moduleRef.get(AiLedgerGrpcController).recordGeneration(
@@ -772,6 +916,48 @@ describe('The AI ledger and quota gate (e2e)', () => {
         `The ledger could not record generation ${generationId}; retry it`,
       );
       expect(await fx.prisma.aiGeneration.count()).toBe(0);
+    });
+
+    it.each([
+      [{ organizationId: 'org-1' }, "'org-1' in field 'organization_id'"],
+      [{ userId: 'u-1' }, "'u-1' in field 'user_id'"],
+      [{ ticketId: 't-1' }, "'t-1' in field 'ticket_id'"],
+      // Every element is checked, not the first alone.
+      [
+        { retrievedChunkIds: [randomUUID(), 'c-1'] },
+        "'c-1' in field 'retrieved_chunk_ids'",
+      ],
+      [
+        { citedChunkIds: [randomUUID(), 'c-1'] },
+        "'c-1' in field 'cited_chunk_ids'",
+      ],
+    ] as [Partial<RecordGenerationRequest>, string][])(
+      '9. **refuses %j as INVALID_ARGUMENT**, writing nothing: a retry can never record it',
+      async (overrides, message) => {
+        const refused = Promise.resolve().then(() => send(overrides));
+
+        await expectRpc(refused, status.INVALID_ARGUMENT);
+        await expect(refused).rejects.toThrow(`${message} is not a UUID`);
+        expect(await fx.prisma.aiGeneration.count()).toBe(0);
+      },
+    );
+
+    it('10. **a generation with no user, no ticket and no chunks is recorded**', async () => {
+      await send({
+        userId: undefined,
+        ticketId: undefined,
+        retrievedChunkIds: [],
+        citedChunkIds: [],
+      });
+
+      await expect(
+        fx.prisma.aiGeneration.findFirstOrThrow(),
+      ).resolves.toMatchObject({
+        userId: null,
+        ticketId: null,
+        retrievedChunkIds: [],
+        citedChunkIds: [],
+      });
     });
   });
 

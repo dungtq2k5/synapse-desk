@@ -157,7 +157,7 @@ message UnreadCountResponse {
 
 message NotificationIdRequest { string id = 1; }
 
-// Bulk read, two shapes.
+// Bulk read, three forms, exactly one per request: `ids`, a resource, or `all`.
 //
 // `{ resourceType, resourceId }` is the one that makes the feature usable
 // rather than annoying: opening ticket #1042 clears all twelve of its
@@ -166,6 +166,12 @@ message MarkReadRequest {
   repeated string ids = 1;
   optional NotificationResourceType resource_type = 2;
   optional string resource_id = 3;
+  // Every unread, non-archived notification that arrived up to `before`.
+  optional bool all = 4;
+  // ISO 8601 with an offset, to the microsecond: the `counted_at` of the count
+  // the caller was looking at. A string because a millisecond clock would drop
+  // rows that count included. Required with `all`, refused without it.
+  optional string before = 5;
 }
 
 message MarkReadResponse {

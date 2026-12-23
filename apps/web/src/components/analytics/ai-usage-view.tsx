@@ -38,6 +38,10 @@ import { cn } from '@/lib/utils';
 import { BarList, ChartCard, TimeChart } from './charts';
 import { AnalyticsFrame, DataThrough, useAnalyticsFilters } from './frame';
 import { StatTiles } from './tiles';
+import {
+  voiceRecordingsHelp,
+  voiceRecordingsTile,
+} from '@synapsedesk/client-logic';
 
 const UNIT: Record<Granularity, string> = {
   DAY: 'day',
@@ -115,7 +119,7 @@ export function AiUsageView() {
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,3fr)]">
           <Allowance data={data} over={over} resets={resets} />
           <StatTiles
-            className="lg:grid-cols-3"
+            className="lg:grid-cols-2 xl:grid-cols-4"
             tiles={[
               {
                 label: 'Spend',
@@ -149,6 +153,7 @@ export function AiUsageView() {
                     counts: `${count(data.emptyRetrievalRate.numerator)} of ${count(data.emptyRetrievalRate.denominator)} answers`,
                     help: 'Answers where search found nothing to cite.',
                   },
+              voiceTile(data),
             ]}
           />
         </div>
@@ -457,4 +462,21 @@ function FullTable({
       )}
     </section>
   );
+}
+
+/**
+ * Voice recordings this billing cycle, whatever the page's range: they don't
+ * use the AI allowance, so the tile has no budget and no bar.
+ */
+function voiceTile(data: AiUsageResponseDto) {
+  const { figure, line } = voiceRecordingsTile(
+    data.totalTranscriptions,
+    data.totalTranscriptionMs,
+  );
+  return {
+    label: 'Voice recordings',
+    value: data.totalTranscriptions === 0 ? null : figure,
+    counts: line,
+    help: voiceRecordingsHelp(data.billingCycleStart, 'UTC'),
+  };
 }

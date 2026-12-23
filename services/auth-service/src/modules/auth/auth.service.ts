@@ -55,6 +55,7 @@ import {
   AuditPublisher,
   formatErrorMsg,
   requireActor,
+  inBackground,
 } from '@synapsedesk/nest-common';
 import { JwtService, JwtSignOptions } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -391,24 +392,23 @@ export class AuthService {
    * the first member of a free-tier tenant, and evaluating there is a query to
    * learn that one is fewer than the cap.
    *
-   * **`.catch()` and not a bare `void`.** The helper queries `seatsInUse`
-   * before it reaches `evaluate`'s internal guard, so the promise can reject —
-   * a pool timeout is enough — and an unhandled rejection terminates the
-   * process. An alarm must never fail a registration; without the catch it
-   * takes the service down instead.
+   * In the background: an alarm must never fail a registration, and a failure
+   * names the organization.
    */
   private fireSeatAlarm(
     seatAlarm: { organizationId: string; maxAgentSeats: number } | null,
   ): void {
     if (!seatAlarm) return;
 
-    void this.organizationsService
-      .alertOnSeats(seatAlarm.organizationId, seatAlarm.maxAgentSeats)
-      .catch((error: unknown) =>
-        this.logger.warn(
-          `Could not evaluate the seat alarm for ${seatAlarm.organizationId}: ${formatErrorMsg(error)}`,
+    inBackground(
+      this.organizationsService
+        .alertOnSeats(seatAlarm.organizationId, seatAlarm.maxAgentSeats)
+        .catch((error: unknown) =>
+          this.logger.warn(
+            `Could not evaluate the seat alarm for ${seatAlarm.organizationId}: ${formatErrorMsg(error)}`,
+          ),
         ),
-      );
+    );
   }
 
   /**

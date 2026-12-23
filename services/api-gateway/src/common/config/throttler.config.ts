@@ -141,6 +141,8 @@ export const ROUTE_THROTTLE = {
   knowledgeSearch: { ttl: 60_000, limit: 30 },
   /** Ask GENERATES, so it costs an order of magnitude more than search. */
   knowledgeAsk: { ttl: 60_000, limit: 10 },
+  /** A recording is up to a minute of speech, and each holds speech-service's one slot. */
+  transcribe: { ttl: 60_000, limit: 6 },
   /**
    * An export writes a FILE, and nothing sweeps them.
    *

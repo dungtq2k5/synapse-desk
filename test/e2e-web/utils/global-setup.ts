@@ -24,6 +24,8 @@ const WEB: ServiceSpec = {
   port: WEB_PORT,
   probe: { kind: 'http', path: '/login' },
   command: ['node', ['server.js']],
+  // Next's own, once its cleanup is done: 128 + SIGTERM.
+  cleanExit: 143,
 };
 
 /**

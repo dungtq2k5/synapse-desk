@@ -39,6 +39,11 @@ class AiLedgerServiceStub:
                 request_serializer=synapsedesk_dot_ingestion_dot_ledger__pb2.RecordGenerationRequest.SerializeToString,
                 response_deserializer=synapsedesk_dot_ingestion_dot_ledger__pb2.RecordGenerationResponse.FromString,
                 _registered_method=True)
+        self.RecordTranscription = channel.unary_unary(
+                '/synapsedesk.ingestion.AiLedgerService/RecordTranscription',
+                request_serializer=synapsedesk_dot_ingestion_dot_ledger__pb2.RecordTranscriptionRequest.SerializeToString,
+                response_deserializer=synapsedesk_dot_ingestion_dot_ledger__pb2.RecordTranscriptionResponse.FromString,
+                _registered_method=True)
         self.GetAiEntitlement = channel.unary_unary(
                 '/synapsedesk.ingestion.AiLedgerService/GetAiEntitlement',
                 request_serializer=synapsedesk_dot_ingestion_dot_ledger__pb2.AiEntitlementRequest.SerializeToString,
@@ -80,6 +85,12 @@ class AiLedgerServiceServicer:
     """Missing associated documentation comment in .proto file."""
 
     def RecordGeneration(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RecordTranscription(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -135,6 +146,11 @@ def add_AiLedgerServiceServicer_to_server(servicer, server):
                     servicer.RecordGeneration,
                     request_deserializer=synapsedesk_dot_ingestion_dot_ledger__pb2.RecordGenerationRequest.FromString,
                     response_serializer=synapsedesk_dot_ingestion_dot_ledger__pb2.RecordGenerationResponse.SerializeToString,
+            ),
+            'RecordTranscription': grpc.unary_unary_rpc_method_handler(
+                    servicer.RecordTranscription,
+                    request_deserializer=synapsedesk_dot_ingestion_dot_ledger__pb2.RecordTranscriptionRequest.FromString,
+                    response_serializer=synapsedesk_dot_ingestion_dot_ledger__pb2.RecordTranscriptionResponse.SerializeToString,
             ),
             'GetAiEntitlement': grpc.unary_unary_rpc_method_handler(
                     servicer.GetAiEntitlement,
@@ -199,6 +215,33 @@ class AiLedgerService:
             '/synapsedesk.ingestion.AiLedgerService/RecordGeneration',
             synapsedesk_dot_ingestion_dot_ledger__pb2.RecordGenerationRequest.SerializeToString,
             synapsedesk_dot_ingestion_dot_ledger__pb2.RecordGenerationResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RecordTranscription(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/synapsedesk.ingestion.AiLedgerService/RecordTranscription',
+            synapsedesk_dot_ingestion_dot_ledger__pb2.RecordTranscriptionRequest.SerializeToString,
+            synapsedesk_dot_ingestion_dot_ledger__pb2.RecordTranscriptionResponse.FromString,
             options,
             channel_credentials,
             insecure,

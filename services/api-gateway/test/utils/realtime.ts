@@ -18,6 +18,7 @@ import { createNatsTransport } from '@synapsedesk/nest-common';
 import {
   AUTH_GRPC_CLIENT,
   RAG_GRPC_CLIENT,
+  SPEECH_GRPC_CLIENT,
   TICKET_GRPC_CLIENT,
   toProtoOrgStatus,
 } from '@synapsedesk/grpc-proto';
@@ -128,6 +129,8 @@ export async function bootstrapRealtimeTest(
     // canceled generation writes its ledger row is rag-service's half, and is
     // tested there (`tests/test_generation.py`).
     .overrideProvider(RAG_GRPC_CLIENT)
+    .useValue(clientGrpc)
+    .overrideProvider(SPEECH_GRPC_CLIENT)
     .useValue(clientGrpc);
 
   configure?.(builder);

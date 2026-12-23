@@ -1,6 +1,7 @@
 import {
   ApiError,
   chatControllerStartV1,
+  customFetch,
   ticketsControllerPresignOpeningAttachmentV1,
   useKnowledgeControllerListArticlesV1,
   useTicketsControllerListV1,
@@ -31,6 +32,7 @@ jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
   chatControllerStartV1: jest.fn(),
   ticketsControllerPresignOpeningAttachmentV1: jest.fn(),
+  customFetch: jest.fn(),
   // Confirmed at upload: the path it answers is what the send carries.
   ticketsControllerConfirmAttachmentUploadV1: jest.fn(
     ({ objectPath }: { objectPath: string }) =>
@@ -43,7 +45,14 @@ jest.mock('@synapsedesk/api-client', () => ({
   useTicketsControllerListV1: jest.fn(),
 }));
 let mockParams: { question?: string } = {};
+const mockNavigation = { getState: () => ({ type: 'tab' }) };
 jest.mock('expo-router', () => ({
+  useNavigation: () => mockNavigation,
+  // On screen until it unmounts.
+  useFocusEffect: (effect: () => () => void) =>
+    jest
+      .requireActual<typeof import('react')>('react')
+      .useEffect(effect, [effect]),
   router: { push: jest.fn(), navigate: jest.fn(), setParams: jest.fn() },
   useLocalSearchParams: () => mockParams,
 }));
@@ -448,5 +457,108 @@ describe('AskView', () => {
       'Parking spaces',
     );
     expect(router.setParams).toHaveBeenCalledWith({ question: undefined });
+  });
+});
+
+describe('AskView dictation', () => {
+  let time = Date.now();
+  /** Presses `after` ms past the last press: by default no double tap. */
+  const press = async (id: string, after = 1_000) => {
+    time += after;
+    const now = jest.spyOn(Date, 'now').mockReturnValue(time);
+    await fireEvent.press(screen.getByTestId(id));
+    await flush();
+    now.mockRestore();
+  };
+
+  it('puts what was said in the box, unsent, titled as if it were typed', async () => {
+    jest.mocked(customFetch).mockResolvedValue({
+      data: { text: 'Where is the expenses policy?' },
+    });
+    await renderAsk();
+    // An empty box is where it's needed most.
+    expect(screen.getByTestId('dictate')).toBeEnabled();
+    await press('dictate');
+
+    // The bar takes the footer's place, and the box is locked.
+    expect(screen.getByTestId('stop-recording')).toBeOnTheScreen();
+    expect(screen.getByTestId('attach')).toBeDisabled();
+    for (const id of ['ask', 'dictate']) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    expect(screen.getByTestId('question')).toHaveProp('editable', false);
+
+    await press('stop-recording');
+    expect(screen.getByTestId('question')).toHaveProp(
+      'value',
+      'Where is the expenses policy?',
+    );
+    expect(screen.getByTestId('question')).toHaveProp('editable', true);
+    expect(
+      screen.getByText(/saved as “Where is the expenses policy\?”/),
+    ).toBeOnTheScreen();
+    expect(screen.getByTestId('ask')).toBeEnabled();
+    expect(start).not.toHaveBeenCalled();
+    const [, init] = jest.mocked(customFetch).mock.calls[0] ?? [];
+    expect((init?.body as FormData).get('surface')).toBe('ASK');
+  });
+
+  it('is off while the question is sending', async () => {
+    start.mockReturnValue(new Promise(() => undefined));
+    await renderAsk();
+    await fireEvent.changeText(
+      screen.getByTestId('question'),
+      'Where is the expenses policy?',
+    );
+    await press('ask');
+    expect(screen.getByTestId('dictate')).toBeDisabled();
+  });
+
+  it('sending the question takes a dictation’s alert with it', async () => {
+    jest
+      .mocked(customFetch)
+      .mockRejectedValue(
+        new ApiError(503, { error: 'Voice transcription is busy!' }),
+      );
+    start.mockResolvedValue({
+      data: { id: 't1', skippedAttachments: [] },
+    } as never);
+    await renderAsk();
+    await press('dictate');
+    await press('stop-recording');
+    expect(screen.getByText('Voice transcription is busy!')).toBeOnTheScreen();
+    await fireEvent.changeText(
+      screen.getByTestId('question'),
+      'Where is the expenses policy?',
+    );
+    await press('ask');
+    expect(screen.queryByText('Voice transcription is busy!')).toBeNull();
+  });
+
+  it.each([
+    ['a double tap on Cancel', false],
+    ['Cancel tapped as the words arrive', true],
+  ])('%s asks nothing, and Ask works after', async (_, arrives) => {
+    let answer: (value: unknown) => void = () => undefined;
+    jest
+      .mocked(customFetch)
+      .mockReturnValue(new Promise((done) => (answer = done)));
+    start.mockReturnValue(new Promise(() => undefined));
+    await renderAsk();
+    await fireEvent.changeText(
+      screen.getByTestId('question'),
+      'Where is the expenses policy?',
+    );
+    await press('dictate');
+    await press('stop-recording');
+    if (arrives) {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(time);
+      await act(() => Promise.resolve(answer({ data: { text: 'words' } })));
+      now.mockRestore();
+    } else await press('cancel-dictation');
+    await press('ask', 499);
+    expect(start).not.toHaveBeenCalled();
+    await press('ask', 1);
+    expect(start).toHaveBeenCalledTimes(1);
   });
 });

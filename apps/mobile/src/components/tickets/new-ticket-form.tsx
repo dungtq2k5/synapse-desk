@@ -62,9 +62,11 @@ export function CharacterCount({
   return (
     <Text
       className={cn(
-        'text-xs tabular-nums text-muted-foreground',
+        'text-xs text-muted-foreground',
         length > max && 'text-destructive',
       )}
+      // NativeWind drops the `tabular-nums` class.
+      style={{ fontVariant: ['tabular-nums'] }}
     >
       {text}
     </Text>

@@ -53,9 +53,12 @@ describe('the environment contract', () => {
    * `services/rag-service/tests/test_env_contract.py`, because a TypeScript test
    * parsing Python source would be the only thing crossing the toolchain
    * line this repository keeps everywhere else (`lint:py`, `test:py`).
+   * speech-service is guarded the same way, by its own `test_env_contract.py`.
    */
   const GUARDED_ELSEWHERE: Readonly<Record<string, string>> = {
     'rag-service': 'pytest: services/rag-service/tests/test_env_contract.py',
+    'speech-service':
+      'pytest: services/speech-service/tests/test_env_contract.py',
   };
 
   /** services/<service> for every workspace under services/. */

@@ -200,6 +200,7 @@
   "GET /api/v1/tickets/{ticketId}/messages/{messageId}/attachments": [],
   "POST /api/v1/tickets/{ticketId}/messages/{messageId}/attachments/confirm": [],
   "POST /api/v1/tickets/{ticketId}/messages/{messageId}/attachments/upload-url": [],
+  "POST /api/v1/transcriptions": [],
   "GET /api/v1/users": ["user.read"],
   "POST /api/v1/users": ["user.create"],
   "GET /api/v1/users/invitations": ["user.read"],

@@ -1,0 +1,87 @@
+# speech-service — the Python image (`docker/speech-service.Dockerfile`): local
+# Whisper on the CPU, no database, no NATS, no Secret values. The gateway is its
+# one caller.
+#
+# Its `GRPC_PORT` and the model settings are documented on commented lines in
+# `.env.example`, so the generated ConfigMap carries them.
+#
+# **The limits are the measured ones** (2026-12-23, `small`, int8): real 60 s
+# recordings peak below 1 GB RSS, and one whose passage Whisper retries (a
+# noisy or repetitive one can) at 1,349 MB, level over many in a row, so
+# 1.75 GiB leaves a quarter spare. The process rests at up to 1,247 MB, which
+# the request covers. Six threads transcribe 60 s in 6 to 10 s under this CPU limit,
+# which holds transcription to them so it never starves rag-service's streaming.
+#
+# **One transcription at a time per pod**, two queued (`QUEUE_LIMIT`), so a
+# replica is the unit of throughput.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: speech-service
+  labels:
+    app.kubernetes.io/name: speech-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: speech-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: speech-service
+    spec:
+      # Past the server's own 30 s grace, so a running transcription and the
+      # queue behind it finish before the kill.
+      terminationGracePeriodSeconds: 45
+      # Nothing in this pod talks to the Kubernetes API.
+      automountServiceAccountToken: false
+      containers:
+        - name: speech-service
+          image: us-central1-docker.pkg.dev/synapsedesk/services/speech-service:0c1c9e9270ec82b834a0b4914990c41a28f15d16
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: grpc
+              containerPort: 50256
+          envFrom:
+            - configMapRef:
+                name: speech-service-config
+            - secretRef:
+                name: speech-service-secret
+          livenessProbe:
+            grpc:
+              port: 50256
+              service: ''
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            grpc:
+              port: 50256
+              service: 'readiness'
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: '1'
+              memory: 1280Mi
+              ephemeral-storage: 256Mi
+            limits:
+              cpu: '6'
+              memory: 1792Mi
+              ephemeral-storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: speech-service
+  labels:
+    app.kubernetes.io/name: speech-service
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: speech-service
+  ports:
+    - name: grpc
+      port: 50256
+      targetPort: grpc

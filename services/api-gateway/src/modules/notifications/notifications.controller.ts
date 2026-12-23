@@ -183,8 +183,9 @@ export class NotificationsController {
    *
    * `{ resourceType, resourceId }` is the form that makes the feature usable:
    * opening ticket #1042 clears all twelve of its notifications in one call.
+   * `{ all, before }` clears the badge the person was looking at.
    */
-  @ApiOperation({ summary: 'Mark many read' })
+  @ApiOperation({ summary: 'Mark many read: by ids, by resource, or all' })
   @ApiWrappedResponse(MarkReadResponseDto)
   @ApiFilterErrors(['400', '401'])
   @Post('read')

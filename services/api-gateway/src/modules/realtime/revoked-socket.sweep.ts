@@ -42,6 +42,7 @@ export class RevokedSocketSweep implements OnApplicationBootstrap {
   onApplicationBootstrap(): void {
     // `unref`: a pending sweep never holds the process open on shutdown.
     this.timer = setInterval(
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises -- the next instance sweeps again.
       () => void this.sweep(),
       RevokedSocketSweep.INTERVAL_MS,
     ).unref();

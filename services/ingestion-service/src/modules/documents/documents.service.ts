@@ -69,6 +69,7 @@ import {
   softDeleteData,
   LimitAlertPublisher,
   sha256Hex,
+  inBackground,
 } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
@@ -230,18 +231,22 @@ export class DocumentsService {
     // path that can be skipped entirely by a client that walks away, so it
     // trades a warning that is early for one that never arrives. Over-counting
     // on a limit is the safe direction.
-    void this.limitAlerts.evaluate(
-      organizationId,
-      'storage',
-      usedBytes + request.sizeBytes,
-      limitBytes,
+    inBackground(
+      this.limitAlerts.evaluate(
+        organizationId,
+        'storage',
+        usedBytes + request.sizeBytes,
+        limitBytes,
+      ),
     );
     if (!replacing) {
-      void this.limitAlerts.evaluate(
-        organizationId,
-        'documents',
-        documentCount + 1,
-        countLimit,
+      inBackground(
+        this.limitAlerts.evaluate(
+          organizationId,
+          'documents',
+          documentCount + 1,
+          countLimit,
+        ),
       );
     }
 

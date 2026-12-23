@@ -32,6 +32,7 @@ import {
   type PreferenceType,
 } from '@synapsedesk/contracts';
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
+import { PublishedDateTime } from '../../../../common/decorators/published-validators.decorator';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
 
 /**
@@ -74,11 +75,12 @@ export class ListNotificationsQueryDto {
 }
 
 /**
- * Bulk read — `{ ids }` OR `{ resourceType, resourceId }`.
+ * Bulk read — `{ ids }`, `{ resourceType, resourceId }` OR `{ all, before }`.
  *
- * Both optional at this layer and required as a pair by the service, because
- * "one of these two shapes" is not something class-validator expresses without
- * a custom validator that would be harder to read than the check it replaces.
+ * All optional at this layer; the service refuses anything but exactly one
+ * form, because "one of these shapes" is not something class-validator
+ * expresses without a custom validator that would be harder to read than the
+ * check it replaces.
  */
 export class MarkManyReadDto {
   @OptionalNonNull()
@@ -95,6 +97,19 @@ export class MarkManyReadDto {
   @OptionalNonNull()
   @IsUUID('4')
   readonly resourceId?: string;
+
+  /** Every unread, non-archived notification that arrived up to `before`. */
+  @OptionalNonNull()
+  @IsBoolean()
+  readonly all?: boolean;
+
+  /**
+   * The `countedAt` of the unread count the person saw, sent back unchanged.
+   * Required with `all`; one that arrived later stays unread.
+   */
+  @OptionalNonNull()
+  @PublishedDateTime()
+  readonly before?: string;
 }
 
 export class UpdatePreferenceDto {

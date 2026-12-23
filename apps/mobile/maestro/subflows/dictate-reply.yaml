@@ -1,0 +1,41 @@
+# On the request, signed in, the reply box empty: a dictation canceled leaves
+# it empty; a second one puts what the runner says into the emulator's
+# microphone in the box, unsent; Send posts it.
+# A subflow of ask-and-reply, so a run signs in no more often.
+appId: com.synapsedesk.mobile
+---
+- tapOn:
+    id: dictate
+- extendedWaitUntil:
+    visible:
+      id: stop-recording
+    timeout: 10000
+- tapOn:
+    id: cancel-dictation
+- extendedWaitUntil:
+    visible:
+      id: send
+      enabled: false
+    timeout: 10000
+- tapOn:
+    id: dictate
+- extendedWaitUntil:
+    visible:
+      id: stop-recording
+    timeout: 10000
+- runScript: ../scripts/speak.js
+- tapOn:
+    id: stop-recording
+- extendedWaitUntil:
+    visible:
+      id: reply
+      text: '.*mountain of a man.*'
+    timeout: 60000
+- tapOn:
+    id: send
+- extendedWaitUntil:
+    visible:
+      id: reply
+      text: Write a message…
+    timeout: 15000
+- assertVisible: '.*mountain of a man.*'

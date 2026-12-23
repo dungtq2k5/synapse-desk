@@ -543,6 +543,69 @@ class TestCancellation:
         assert quota.charges[0] > 0
 
 
+class TestDrain:
+    async def test_waits_for_a_just_canceled_answers_charge_and_record(
+        self, ledger, quota, settings, budget
+    ):
+        scripted = ScriptedGenerator(answer="a" * 200, pieces=20)
+        scripted.block = asyncio.Event()
+        corag = CoRagGenerator(scripted, ledger, quota)
+
+        async def consume():
+            async for _item in corag.stream_answer(
+                "q",
+                [chunk(1)],
+                settings,
+                budget=budget,
+                purpose="CHAT_ANSWER",
+                retrieved_chunk_ids=["chunk-1"],
+            ):
+                pass
+
+        task = asyncio.create_task(consume())
+        await asyncio.sleep(0.05)
+        # As at shutdown: canceled, and drained before the request saw it.
+        task.cancel()
+        # Well inside the limit: it ends when the answer does.
+        async with asyncio.timeout(1):
+            await corag.drain(limit_s=5)
+
+        assert [entry.status for entry in ledger.entries] == ["CANCELLED"]
+        assert len(quota.charges) == 1
+        assert corag._answering == set()
+
+    async def test_returns_at_once_with_nothing_under_way(self, ledger, quota):
+        corag = CoRagGenerator(ScriptedGenerator(), ledger, quota)
+
+        async with asyncio.timeout(0.5):
+            await corag.drain(limit_s=2)
+
+    async def test_gives_up_on_an_answer_that_will_not_end(
+        self, ledger, quota, settings, budget
+    ):
+        scripted = ScriptedGenerator(answer="a" * 200, pieces=20)
+        scripted.block = asyncio.Event()
+        corag = CoRagGenerator(scripted, ledger, quota)
+        task = asyncio.create_task(
+            corag.generate(
+                "q",
+                [chunk(1)],
+                settings,
+                budget=budget,
+                purpose="CHAT_ANSWER",
+                retrieved_chunk_ids=["chunk-1"],
+            )
+        )
+        await asyncio.sleep(0.05)
+
+        async with asyncio.timeout(1):
+            await corag.drain(limit_s=0.1)
+
+        assert not task.done()
+        task.cancel()
+        await corag.drain(limit_s=2)
+
+
 class TestTruncationIsDiagnosable:
     """`MAX_TOKENS` must leave a trace.
 

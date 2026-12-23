@@ -7,9 +7,10 @@
 # `main`, where it would compare a branch to itself. A local run needs
 # `git fetch origin main` first, or it compares against a stale `origin/main`.
 #
-# `proto:check` regenerates the Python stubs too, through rag-service's venv,
-# so the job sets that up as `ci.yml`'s jobs do: the full lock, because the
-# generated `_pb2.py` depends on the pinned protobuf version.
+# `proto:check` regenerates the Python stubs too, through rag-service's and
+# speech-service's venvs, so the job sets both up as `ci.yml`'s jobs do: the
+# full locks, because the generated `_pb2.py` depends on the pinned protobuf
+# version.
 #
 # `buf.yaml` states why this matters more here than it usually would: the
 # module excepts `PACKAGE_VERSION_SUFFIX`, so there is no `v2` escape hatch for
@@ -29,8 +30,8 @@ jobs:
           # Full history: `--against` resolves `origin/main` out of the local .git.
           fetch-depth: 0
       - uses: ./.github/actions/setup-node-deps
-      # Python 3.12, the reranker's cached model, then `npm run setup:py`.
-      - uses: ./.github/actions/setup-rag-python
+      # Python 3.12, both services' cached models, then `npm run setup:py`.
+      - uses: ./.github/actions/setup-python-services
 
       # Regenerates and diffs — a proto edited without regenerating leaves the
       # TypeScript describing the previous wire shape, which typechecks

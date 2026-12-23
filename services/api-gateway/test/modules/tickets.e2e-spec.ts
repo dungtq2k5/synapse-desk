@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { of, throwError } from 'rxjs';
 import { faker } from '@faker-js/faker';
 import { status as GrpcStatus } from '@grpc/grpc-js';
@@ -372,6 +373,26 @@ describe('Tickets at the HTTP boundary (e2e)', () => {
 
       const [request] = fx.stubs.ticket.createTicket.mock.calls[0];
       expect(request.priority).toBe(ProtoTicketPriority.TICKET_PRIORITY_HIGH);
+    });
+
+    it('**an answer without its ticket is a 502 with the generic sentence**; the field is only in the log', async () => {
+      const logged = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
+      fx.stubs.ticket.createTicket.mockReturnValue(
+        of({ ticket: undefined, skippedAttachments: [] }),
+      );
+
+      const res = await authenticatedAgent(fx.app, {
+        permissionCodes: ['ticket.create'],
+      })
+        .post(`${API}/tickets`)
+        .send({ title: 'Printer on fire', description: 'It really is' });
+
+      expect(res.status).toBe(502);
+      expect(res.body.error).toBe('A service sent an incomplete answer!');
+      expect(logged.mock.calls.flat().join('\n')).toContain('(field ticket)');
+      logged.mockRestore();
     });
 
     it('**binds the opening’s files**, answers the skipped by name, and keeps the ticket’s fields at the top level', async () => {

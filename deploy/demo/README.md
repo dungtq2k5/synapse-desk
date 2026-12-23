@@ -105,6 +105,19 @@ Logs rotate at 5 × 20 MB per service.
 
 The demo runs `main`. After a pull request merges, rebuild and start as above with `main`'s new commit. `up -d` replaces what changed, and the migrate services run before their services start again.
 
+**If the new commit adds a service or a required setting, add it to `env/` first:** Compose stops at a missing env file, and a service stops at a missing key. Compare each `env/*.env` with its example.
+
+### Once, on a demo from before voice input: speech-service
+
+Voice input adds a service and one gateway setting. In `deploy/demo`, before the first `up -d` with it:
+
+```sh
+cp env/speech-service.env.example env/speech-service.env
+echo 'SPEECH_SERVICE_URL = speech-service:50256' >> env/api-gateway.env
+```
+
+The new file has no secrets to fill in, and the gateway doesn't start without the new setting. The image is about 1.7 GB, mostly the Whisper model, and it runs with up to 6 CPUs and 1.75 GB of memory. The gateway doesn't wait for it: while it's down, only dictation fails.
+
 ### Once, on a demo with AI history: the chunk-usage cursor
 
 The nightly chunk-usage projection reads from a cursor and refuses to run without one. A fresh database gets the cursor from its schema step, but a demo database that already held AI generations does not, and its log then shows `chunk-usage-projection FAILED … No 'chunk-usage-projection' row in projection_cursors` every night. Write the cursor once, with Postgres running and outside the 02:00 nightly run:

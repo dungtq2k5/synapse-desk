@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { of, throwError } from 'rxjs';
 import { faker } from '@faker-js/faker';
 import { status as GrpcStatus } from '@grpc/grpc-js';
@@ -442,9 +443,12 @@ describe('Webhook endpoints at the HTTP boundary (e2e)', () => {
       ).not.toHaveBeenCalled();
     });
 
-    it('5. an unmappable delivery status is a 502 naming the field', async () => {
+    it('5. an unmappable delivery status is a 502 with the generic sentence; the field is only in the log', async () => {
       // notification-service writes every delivery status from its enum, so
-      // the zero value is its bug: refused naming the field, never a null.
+      // the zero value is its bug: refused, never a null.
+      const logged = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
       fx.stubs.notification.listWebhookDeliveries.mockReturnValue(
         of({
           items: [
@@ -460,7 +464,9 @@ describe('Webhook endpoints at the HTTP boundary (e2e)', () => {
       );
 
       expect(res.status).toBe(502);
-      expect(res.body.error).toContain(' for status,');
+      expect(res.body.error).toBe('A service sent an incomplete answer!');
+      expect(logged.mock.calls.flat().join('\n')).toContain('(field status)');
+      logged.mockRestore();
     });
   });
 

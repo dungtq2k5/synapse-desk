@@ -143,8 +143,13 @@ const PACKAGES = {
     // touch: use-live-ticket (AppState, expo-crypto), use-google-sign-in and
     // lib/google-sign-in (native Google sign-in), and lib/use-push
     // (expo-notifications' listeners and permission prompt). Components are
-    // the screen specs' and the Maestro flows'.
-    only: ['lib/**/*.{ts,tsx}', 'components/account/use-code-challenge.ts'],
+    // the screen specs' and the Maestro flows', but dictation's, which hold
+    // each of its states on their own.
+    only: [
+      'lib/**/*.{ts,tsx}',
+      'components/account/use-code-challenge.ts',
+      'components/dictation.tsx',
+    ],
     // Only the pure modules' own specs, as the web's entry: a component spec
     // that renders through `src/lib` doesn't hold its logic.
     skip: [
@@ -171,6 +176,7 @@ const PACKAGES = {
     testMatch: [
       '<rootDir>/src/lib/**/*.spec.{ts,tsx}',
       '<rootDir>/src/components/account/use-code-challenge.spec.{ts,tsx}',
+      '<rootDir>/src/components/dictation.spec.tsx',
     ],
   },
   contracts: { reads: [], floor: 85 },
@@ -383,6 +389,8 @@ const PACKAGES = {
       'modules/metrics/http-metrics.middleware.ts',
       // test/gateway-contract/specs/job-gauge.contract-spec.
       'modules/metrics/job-metrics.collector.ts',
+      // test/gateway-contract/specs/ledger-outbox-gauge.contract-spec.
+      'modules/metrics/ledger-outbox.client.ts',
       // test/gateway-contract/specs/org-lifecycle.contract-spec.
       'common/interceptors/organization-status.interceptor.ts',
       // test/gateway-contract/specs/origin-check.contract-spec.
@@ -409,6 +417,8 @@ const PACKAGES = {
       // test/gateway-contract/specs/socket-refusals.contract-spec.
       'common/decorators/secure-gateway.decorator.ts',
       'modules/realtime/dto/**',
+      // test/gateway-contract/specs/transcriptions.contract-spec.
+      'modules/transcriptions/**/*.{controller,resolver,client,mapper}.ts',
       // test/gateway-contract/specs/user-admin.contract-spec.
       'modules/users/**/*.{controller,resolver,client,mapper}.ts',
       // test/gateway-contract/specs/webhook-throttle.contract-spec.

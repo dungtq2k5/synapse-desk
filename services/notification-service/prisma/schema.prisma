@@ -115,7 +115,11 @@ model Notification {
   /// This table grows faster than any other in the system.
   expiresAt DateTime? @map("expires_at") @db.Timestamptz
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  /// Postgres's clock, not this service's: marking all read compares it with
+  /// the time Postgres counted the unread ones. The column's default is
+  /// `CURRENT_TIMESTAMP`; written inside `dbgenerated()`, `migrate diff` reads
+  /// it as a change.
+  createdAt DateTime @default(dbgenerated()) @map("created_at") @db.Timestamptz
 
   deliveries NotificationDelivery[]
 

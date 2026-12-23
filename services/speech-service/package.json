@@ -1,0 +1,12 @@
+{
+  "name": "@synapsedesk/speech-service",
+  "version": "2.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "//": "A Python service with an npm manifest so `turbo run dev` sees it, like rag-service. No build, lint, clean or test script: those run through the root `*:py` scripts, which need the venv.",
+  "scripts": {
+    "dev": ".venv/bin/dotenv -f .env run --no-override -- .venv/bin/python -m speech_service.bootstrap",
+    "//start:prod": "The same launch line as `dev`, under the name the Nest services use. `--no-override`: a variable the caller set wins over `.env`.",
+    "start:prod": ".venv/bin/dotenv -f .env run --no-override -- .venv/bin/python -m speech_service.bootstrap"
+  }
+}

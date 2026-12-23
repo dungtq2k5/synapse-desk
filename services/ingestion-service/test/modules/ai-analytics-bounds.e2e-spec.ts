@@ -2,7 +2,9 @@ import {
   ANALYTICS_TOP_N,
   AiGenerationPurpose,
   MAX_ANALYTICS_RANGE_DAYS,
+  TranscriptionSurface,
 } from '@synapsedesk/contracts';
+import { toProtoTimestamp } from '@synapsedesk/grpc-proto';
 import { E2eFixture, bootstrapE2eTest, memberContext } from '../utils';
 import {
   buildTenant,
@@ -360,6 +362,59 @@ describe('The AI analytics top-N bound (e2e)', () => {
       const usage = await analytics.getAiUsage({ ...RANGE }, caller());
 
       expect(usage.totalGenerations).toBe(11);
+    });
+  });
+
+  describe('voice recordings this cycle', () => {
+    const CYCLE_START = new Date('2026-01-01T00:00:00.000Z');
+
+    const transcribed = (
+      t: TenantFixture,
+      createdAt: Date,
+      durationMs: number,
+    ) =>
+      fx.prisma.aiTranscription.create({
+        data: {
+          organizationId: t.organizationId,
+          userId: t.userId,
+          surface: TranscriptionSurface.ASK,
+          durationMs,
+          language: 'en',
+          createdAt,
+        },
+      });
+
+    it('**11. counts the billing cycle’s recordings and their milliseconds, and none from the cycle before**', async () => {
+      // The last moment of the previous cycle carries a duration no sum of
+      // this cycle's could reach, so a filter that lets it in shows.
+      await transcribed(tenant, new Date(CYCLE_START.getTime() - 1), 1_000_000);
+      await transcribed(tenant, CYCLE_START, 15_020);
+      await transcribed(tenant, new Date('2026-02-14T10:00:00.000Z'), 59_850);
+
+      const usage = await analytics.getAiUsage({ ...RANGE }, caller());
+
+      expect(usage.totalTranscriptions).toBe(2);
+      expect(usage.totalTranscriptionMs).toBe(74_870);
+      expect(usage.billingCycleStart).toEqual(toProtoTimestamp(CYCLE_START));
+    });
+
+    it('**12. the cycle, not the page’s range**: a recording outside the range still counts', async () => {
+      await transcribed(tenant, new Date('2026-05-02T10:00:00.000Z'), 4_000);
+
+      const usage = await analytics.getAiUsage({ ...RANGE }, caller());
+
+      expect(usage.totalTranscriptions).toBe(1);
+      expect(usage.totalTranscriptionMs).toBe(4_000);
+    });
+
+    it('**13. another tenant’s recordings never count, and none is zero**', async () => {
+      await transcribed(buildTenant(), CYCLE_START, 9_000);
+
+      const usage = await analytics.getAiUsage({ ...RANGE }, caller());
+
+      expect([usage.totalTranscriptions, usage.totalTranscriptionMs]).toEqual([
+        0, 0,
+      ]);
     });
   });
 });

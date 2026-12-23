@@ -3,6 +3,13 @@ import { RpcException } from '@nestjs/microservices';
 import { CallerContext, hasIdentity } from '@synapsedesk/contracts';
 
 /**
+ * The refusal a tenant route gives a caller with no organization: a Super
+ * Admin, who reaches tenant data through `/platform/*`.
+ */
+export const NO_TENANT_MESSAGE =
+  'This operation is scoped to a tenant; use the platform API';
+
+/**
  * The caller's own tenant, as a value or as a check.
  *
  * A create needs a concrete `organizationId`, and a Super Admin has none: a
@@ -22,7 +29,7 @@ export function requireTenant(context: CallerContext): string {
   if (!context.organizationId) {
     throw new RpcException({
       code: status.FAILED_PRECONDITION,
-      message: 'This operation is scoped to a tenant; use the platform API',
+      message: NO_TENANT_MESSAGE,
     });
   }
 

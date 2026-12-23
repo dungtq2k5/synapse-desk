@@ -91,6 +91,10 @@ export class AiAnalyticsService {
     ]);
 
     const totals = sumAll(rows);
+    const transcriptions = await this.cycleTranscriptions(
+      organizationId,
+      entitlement.billingCycleStart,
+    );
 
     return {
       points: [...bucketByDay(rows, granularityOf(request.granularity))].map(
@@ -129,7 +133,31 @@ export class AiAnalyticsService {
       ),
       computedAt: latestComputedAt(rows),
       dataThrough,
+      totalTranscriptions: transcriptions.count,
+      totalTranscriptionMs: transcriptions.durationMs,
+      billingCycleStart: toProtoTimestamp(entitlement.billingCycleStart),
     };
+  }
+
+  /**
+   * The voice recordings transcribed since `cycleStart`, and their audio in
+   * milliseconds. The billing cycle's, whatever range the page asks for: the
+   * tile reads "this cycle". From `ai_transcriptions` itself, which is not
+   * retention-rolled, so there is no rollup to read instead.
+   */
+  private async cycleTranscriptions(
+    organizationId: string,
+    cycleStart: Date,
+  ): Promise<{ count: number; durationMs: number }> {
+    const totals = await this.prisma
+      .scoped(systemContext(organizationId))
+      .aiTranscription.aggregate({
+        where: { createdAt: { gte: cycleStart } },
+        _count: true,
+        _sum: { durationMs: true },
+      });
+
+    return { count: totals._count, durationMs: totals._sum.durationMs ?? 0 };
   }
 
   /**

@@ -1,5 +1,9 @@
 import { BadRequestException, HttpException } from '@nestjs/common';
-import { formatErrorMsg, grpcStatusCodeOf } from './format-error';
+import {
+  formatErrorMsg,
+  grpcDetailsOf,
+  grpcStatusCodeOf,
+} from './format-error';
 
 /**
  * The contract 77 call sites depend on and nothing asserted.
@@ -83,5 +87,15 @@ describe('grpcStatusCodeOf', () => {
     expect(grpcStatusCodeOf({ code: 5, details: 'gone' })).toBe(5);
     expect(grpcStatusCodeOf({ code: 'ECONNREFUSED' })).toBeUndefined();
     expect(grpcStatusCodeOf(null)).toBeUndefined();
+  });
+});
+
+describe('grpcDetailsOf', () => {
+  it('reads a non-empty string of details off a wire error, and nothing else', () => {
+    expect(grpcDetailsOf({ code: 3, details: 'too long' })).toBe('too long');
+    expect(grpcDetailsOf({ code: 3, details: '' })).toBeUndefined();
+    expect(grpcDetailsOf({ code: 3, details: 42 })).toBeUndefined();
+    expect(grpcDetailsOf(new Error('no details'))).toBeUndefined();
+    expect(grpcDetailsOf(null)).toBeUndefined();
   });
 });

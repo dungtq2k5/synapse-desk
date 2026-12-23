@@ -108,6 +108,11 @@ export const envValidationSchema = Joi.object({
   // without it answers `/knowledge/*` with a 500 that names no cause.
   RAG_SERVICE_URL: Joi.string().required(),
 
+  // speech-service, local Whisper: `POST /transcriptions`. Required like the
+  // rest, so a gateway without it fails at boot rather than on the first
+  // recording.
+  SPEECH_SERVICE_URL: Joi.string().required(),
+
   // ------------------------------------------------------- 6 AUTH & SECRETS
 
   JWT_ACCESS_NAME: validCookieName,

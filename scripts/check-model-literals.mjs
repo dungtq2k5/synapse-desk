@@ -33,8 +33,9 @@ const SKIP_DIRECTORIES = new Set([
   '__pycache__',
   '.turbo',
   'generated',
-  // mutmut's copy of rag-service (`[tool.mutmut]` mutants_dir), gitignored.
+  // mutmut's copies of the Python services (`[tool.mutmut]` mutants_dir), gitignored.
   'rag-service-mutants',
+  'speech-service-mutants',
 ]);
 
 /**

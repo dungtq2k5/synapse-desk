@@ -69,6 +69,7 @@ import {
   softDeleteData,
   formatErrorMsg,
   storageClientError,
+  inBackground,
 } from '@synapsedesk/nest-common';
 import { type AnyTransaction, PrismaService } from '../prisma/prisma.service';
 import { NotificationPublisher } from '../notifications/notification-publisher.service';
@@ -533,17 +534,17 @@ export class UsersService {
       // Fired after the transaction commits, so the count includes the user
       // just created: the crossing is what the tenant needs told.
       //
-      // `.catch()` and not a bare `void` — the helper queries before reaching
-      // `evaluate`'s internal guard, and an unhandled rejection terminates the
-      // process. An alarm must never fail the create; without the catch it
-      // takes the service down instead.
-      void this.organizationsService
-        .alertOnSeats(organizationId, organization.maxAgentSeats)
-        .catch((error: unknown) =>
-          this.logger.warn(
-            `Could not evaluate the seat alarm for ${organizationId}: ${formatErrorMsg(error)}`,
+      // In the background: an alarm must never fail the create, and a failure
+      // names the organization.
+      inBackground(
+        this.organizationsService
+          .alertOnSeats(organizationId, organization.maxAgentSeats)
+          .catch((error: unknown) =>
+            this.logger.warn(
+              `Could not evaluate the seat alarm for ${organizationId}: ${formatErrorMsg(error)}`,
+            ),
           ),
-        );
+      );
 
       this.audit.record(context, {
         action: AuditAction.USER_CREATED,

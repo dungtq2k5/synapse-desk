@@ -18,8 +18,9 @@ const SECURITY_HEADERS = [
 ];
 
 /**
- * Every powerful feature denied, except the one the app uses: writing to the
- * clipboard (the copy buttons, two-step setup's key). No
+ * Every powerful feature denied, except the two the app uses: writing to the
+ * clipboard (the copy buttons, two-step setup's key) and the microphone
+ * (dictation in a chat box). No
  * `Strict-Transport-Security` here: it belongs to whatever terminates TLS (the
  * Ingress), because only that knows the request came over HTTPS.
  */
@@ -36,7 +37,6 @@ function permissionsPolicy(): string {
     'hid',
     'idle-detection',
     'magnetometer',
-    'microphone',
     'midi',
     'payment',
     'publickey-credentials-get',
@@ -48,6 +48,7 @@ function permissionsPolicy(): string {
   return [
     ...denied.map((feature) => `${feature}=()`),
     'clipboard-write=(self)',
+    'microphone=(self)',
   ].join(', ');
 }
 

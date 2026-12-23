@@ -95,7 +95,7 @@ function readsABody(target: object, key: string | symbol): boolean {
 
 /** What a route may declare. `500` is always added; `429` unless opted out. */
 export type ApiErrorStatus =
-  '400' | '401' | '402' | '403' | '404' | '409' | '422' | '503';
+  '400' | '401' | '402' | '403' | '404' | '409' | '413' | '422' | '502' | '503';
 
 const ERROR_DESCRIPTIONS: Record<
   ApiErrorStatus | '415' | '429' | '500',
@@ -117,11 +117,17 @@ const ERROR_DESCRIPTIONS: Record<
     'deliberately indistinguishable, so a by-id route cannot be used as an ' +
     'existence oracle across tenants.',
   '409': 'The request conflicts with the current state of the resource.',
+  '413':
+    'The upload is over the route’s size cap. Carried only by the routes ' +
+    'that take a file in the request itself (`POST /transcriptions`).',
   '422': 'Well-formed, but semantically rejected by a business rule.',
   '429':
     'Rate limited. Nearly every route is throttled — see the tier on the ' +
     'route. The exceptions are the webhook intakes, which carry no 429 at all.',
   '500': 'Unexpected server error. The response body carries no internals.',
+  '502':
+    'A peer service failed or did not answer in time, on a route that ' +
+    'names that outcome for its client (`details.code`).',
   '503':
     'A dependency this route REFUSES without could not be reached. Carried ' +
     'only by routes whose check may not degrade — a plan change verifies ' +

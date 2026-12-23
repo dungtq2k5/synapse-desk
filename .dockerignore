@@ -72,6 +72,9 @@ __pycache__
 **/__pycache__
 .pytest_cache
 .ruff_cache
+# Each Python service's fetched models (speech-service's run to 540 MB). The
+# images fetch their own, pinned, in a build stage.
+**/.models
 
 .git
 .github
@@ -119,6 +122,7 @@ deploy
 ci-artifacts
 reports
 services/rag-service-mutants
+services/speech-service-mutants
 coverage-e2e
 pytest.xml
 **/.swc

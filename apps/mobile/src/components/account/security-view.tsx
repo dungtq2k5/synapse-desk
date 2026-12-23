@@ -1,10 +1,11 @@
 import { useOrganizationsControllerGetV1 } from '@synapsedesk/api-client';
 import { useRef, type ComponentRef } from 'react';
-import { AccessibilityInfo, View } from 'react-native';
+import { View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { PageTitle } from '@/components/shell/page-title';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/lib/auth';
+import { focusReader } from '@/lib/reader-focus';
 import { PasswordSection } from './password-section';
 import { SessionsSection } from './sessions-section';
 import { TwoStepSection } from './two-step-section';
@@ -57,12 +58,7 @@ export function SecurityView() {
         onSetPassword={() => {
           // To the button itself, as the web's link does.
           scroll.current?.scrollTo({ y: 0, animated: true });
-          if (setPassword.current) {
-            AccessibilityInfo.sendAccessibilityEvent(
-              setPassword.current,
-              'focus',
-            );
-          }
+          focusReader(setPassword.current);
         }}
       />
       <SessionsSection />

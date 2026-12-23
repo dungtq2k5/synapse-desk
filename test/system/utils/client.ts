@@ -104,6 +104,24 @@ export class Session {
     this.cookies.set(name, value);
   }
 
+  /** A multipart form, as a browser's `fetch(…, { body: formData })` sends it. */
+  async upload<T>(path: string, form: FormData): Promise<Response<T>> {
+    const response = await fetch(`${GATEWAY_URL}${API}${path}`, {
+      method: 'POST',
+      headers: { ...this.header(), 'x-requested-with': 'XMLHttpRequest' },
+      body: form,
+    });
+
+    this.absorb(response);
+
+    const text = await response.text();
+
+    return {
+      status: response.status,
+      body: text ? (JSON.parse(text) as Envelope<T>) : ({} as Envelope<T>),
+    };
+  }
+
   get<T>(path: string) {
     return this.request<T>('GET', path);
   }

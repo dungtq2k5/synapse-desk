@@ -13,7 +13,7 @@ import {
   normalizeEmail,
   stripTrailingSlashes,
 } from '@synapsedesk/core';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, inBackground } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 
@@ -44,9 +44,11 @@ export class InboundRejectionConsumer {
 
   @EventPattern(EMAIL_INBOUND_PATTERNS.rejected)
   rejected(@Payload() event: InboundEmailRejectedEvent): void {
-    void this.reply(event).catch((error: unknown) =>
-      this.logger.error(
-        `Could not answer a refused inbound email: ${formatErrorMsg(error)}`,
+    inBackground(
+      this.reply(event).catch((error: unknown) =>
+        this.logger.error(
+          `Could not answer a refused inbound email: ${formatErrorMsg(error)}`,
+        ),
       ),
     );
   }

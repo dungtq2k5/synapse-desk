@@ -26,6 +26,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text, TextClassContext } from '@/components/ui/text';
+import { focusReader } from '@/lib/reader-focus';
 
 /** Blocks per page: the reader's paging, not the document's. */
 const BLOCKS = 20;
@@ -85,9 +86,7 @@ export function ArticleReader({
       y: Math.max(0, at.list + at.block - ABOVE_CITED),
       animated: false,
     });
-    if (cited.current) {
-      AccessibilityInfo.sendAccessibilityEvent(cited.current, 'focus');
-    }
+    focusReader(cited.current);
   };
 
   const pages = article.data?.pages;

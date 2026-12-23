@@ -156,7 +156,7 @@ export function AttachButton({
       disabled={full || disabled}
       onPress={onPress}
     >
-      <Icon as={PaperclipIcon} className="size-4 text-muted-foreground" />
+      <Icon as={PaperclipIcon} className="size-4" />
     </Button>
   );
 }

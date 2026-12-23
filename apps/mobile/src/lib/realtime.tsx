@@ -83,7 +83,8 @@ export function useRealtimeEvent<T>(
  *   event refetches the ticket lists. A new or updated notification refetches
  *   them, the notifications and the unread count; one read elsewhere sets the
  *   count it carries and refetches the notifications; a recount sets the
- *   count. A ticket's screen handles its own room.
+ *   count. Ready again after a drop, the notifications and the count are
+ *   refetched. A ticket's screen handles its own room.
  */
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -103,6 +104,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     let refusedFor: ConnectionRefusedCode | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
+    let wasReady = false;
 
     const reconnectLater = () => {
       clearTimeout(retry);
@@ -141,6 +143,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     socket.on(REALTIME_EVENTS.connectionReady, () => {
       attempt = 0;
       refreshed = false;
+      // Back after a drop: what arrived meanwhile was never announced.
+      if (wasReady) {
+        unread();
+        refetchLists(queryClient);
+      }
+      wasReady = true;
       setEverReady(true);
       setReady(true);
     });

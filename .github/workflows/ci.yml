@@ -95,8 +95,10 @@ jobs:
           python-version: '3.12'
       - name: ruff
         run: |
-          python -m venv services/rag-service/.venv
-          services/rag-service/.venv/bin/pip install -q "$(grep -E '^ruff==' services/rag-service/requirements-dev.txt)"
+          for service in rag-service speech-service; do
+            python -m venv "services/$service/.venv"
+            "services/$service/.venv/bin/pip" install -q "$(grep -E '^ruff==' "services/$service/requirements-dev.txt")"
+          done
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run proto:lint
@@ -248,8 +250,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-node-deps
-      # Python 3.12, the reranker's cached model, then `npm run setup:py`.
-      - uses: ./.github/actions/setup-rag-python
+      # Python 3.12, both services' cached models, then `npm run setup:py`.
+      - uses: ./.github/actions/setup-python-services
 
       # Every service reads its own `.env`, and docker-compose.yml the root's;
       # all gitignored, so the examples stand in.
@@ -373,8 +375,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-node-deps
-      # Python 3.12, the reranker's cached model, then `npm run setup:py`.
-      - uses: ./.github/actions/setup-rag-python
+      # Python 3.12, both services' cached models, then `npm run setup:py`.
+      - uses: ./.github/actions/setup-python-services
 
       # Every service reads its own `.env`, and docker-compose.yml the root's;
       # all gitignored, so the examples stand in.
@@ -670,7 +672,7 @@ jobs:
 
   # ---------------------------------------------------------------- python
   python:
-    name: python (rag-service)
+    name: python (rag-service, speech-service)
     runs-on: ubuntu-latest
     # The one opt-in for a live model call, for the whole job: the tests read
     # it (without it the suite stays offline whatever key is set,
@@ -693,8 +695,9 @@ jobs:
       - name: poppler
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
 
-      # Python 3.12, the reranker's cached model, then `npm run setup:py`.
-      - uses: ./.github/actions/setup-rag-python
+      # Python 3.12, both services' cached models, then `npm run setup:py`.
+      # `lint:py` and `typecheck:py` cover both services.
+      - uses: ./.github/actions/setup-python-services
       - run: npm run lint:py
       - run: npm run typecheck:py
 
@@ -745,10 +748,17 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/check-pytest-skips.mjs services/rag-service/pytest.xml
 
+      # speech-service's suite: Whisper `tiny` (`.env.test`), no stores, no
+      # key, and no skip marks.
+      - name: speech tests
+        run: npm run test:py:speech -- -rs --cov=speech_service --cov-report=xml:coverage.xml
+
       - uses: actions/upload-artifact@v7
         with:
           name: coverage-python
-          path: services/rag-service/coverage.xml
+          path: |
+            services/rag-service/coverage.xml
+            services/speech-service/coverage.xml
           if-no-files-found: error
 
   # ----------------------------------------------------------------- sonar
@@ -799,7 +809,7 @@ jobs:
         if: env.SONAR_TOKEN != ''
         with:
           name: coverage-python
-          path: services/rag-service
+          path: services
       - uses: actions/download-artifact@v8
         if: env.SONAR_TOKEN != ''
         with:
