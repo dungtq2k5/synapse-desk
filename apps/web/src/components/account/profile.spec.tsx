@@ -58,6 +58,18 @@ describe('the profile form', () => {
     });
   });
 
+  it('a name longer than the server takes is said here, not sent', async () => {
+    const { calls, user } = wrap(<ProfileForm user={USER} />);
+    await user.clear(screen.getByLabelText('Full name'));
+    await user.type(screen.getByLabelText('Full name'), 'a'.repeat(151));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(
+      screen.getByText('Use 150 characters or fewer.'),
+    ).toBeInTheDocument();
+    expect(calls).toEqual([]);
+  });
+
   it('keeps the changes when saving fails', async () => {
     const { user } = wrap(<ProfileForm user={USER} />, {
       [PATCH]: fail(500, 'Internal server error!'),

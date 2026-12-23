@@ -1,6 +1,5 @@
 'use client';
 
-import { MIN_FULL_NAME_LENGTH } from '@synapsedesk/contracts';
 import {
   usersControllerUpdateOwnProfileV1,
   UpdateOwnProfileDtoGender,
@@ -44,7 +43,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { isoDate, typedDate, usDate } from '@synapsedesk/client-logic';
+import {
+  isoDate,
+  typedDate,
+  usDate,
+  fullNameNeeds,
+} from '@synapsedesk/client-logic';
 import { PhoneDialog } from './phone-dialog';
 import { ProfilePhoto } from './profile-photo';
 import { useLeaveGuard } from './use-leave-guard';
@@ -102,10 +106,7 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
     if (!dirty) return;
     const dob = draft.dob.trim() ? isoDate(draft.dob) : null;
     const found = {
-      fullName:
-        draft.fullName.trim().length >= MIN_FULL_NAME_LENGTH
-          ? undefined
-          : `Enter your full name (at least ${MIN_FULL_NAME_LENGTH} characters).`,
+      fullName: fullNameNeeds(draft.fullName) ?? undefined,
       dob:
         draft.dob.trim() && !dob ? 'Enter a date like 03/14/1990.' : undefined,
     };
