@@ -30,6 +30,8 @@ import {
   signTwoFactorToken,
   waitForEvent,
   waitForMatchingEvent,
+  authenticatedAgent,
+  API,
 } from '../utils';
 import {
   grpcError,
@@ -48,6 +50,7 @@ import {
 import type { WsResponse } from '../../src/common/interfaces/ws-response.interface';
 import type { ErrorResponse } from '../../src/common/interfaces/http-response.interface';
 import { RealtimeGateway } from '../../src/modules/realtime/realtime.gateway';
+import { WRITING_SECONDS } from '../../src/modules/tickets/answer-claims.service';
 import { PresenceService } from '../../src/modules/realtime/presence.service';
 import { WS_EVENT_LIMITS } from '../../src/modules/realtime/realtime.config';
 import { assertRealtimeAttached } from '../../src/modules/realtime/realtime-attached';
@@ -1021,11 +1024,12 @@ describe('the real-time relay (e2e)', () => {
 
     const askFrom = async (
       socket: Awaited<ReturnType<typeof fx.connectClient>>,
+      clientMessageId: string = faker.string.uuid(),
     ) =>
       (await socket.emitWithAck(CLIENT_EVENTS.messageSend, {
         ticketId,
         content: 'How much carry-over do I get?',
-        clientMessageId: faker.string.uuid(),
+        clientMessageId,
         invokeAi: true,
       })) as {
         success: boolean;
@@ -1060,6 +1064,127 @@ describe('the real-time relay (e2e)', () => {
           }),
         ),
       );
+    });
+
+    /**
+     * A reply sent again with its own id: the first ack was lost or late. The
+     * stub answers both with one stored message, as ticket-service does.
+     */
+    describe('a question sent twice', () => {
+      const clientMessageId = faker.string.uuid();
+      const claimKey = (ack: Awaited<ReturnType<typeof askFrom>>) =>
+        `answer-claim:${ack.data!.messageId}`;
+      const claimSeconds = (ack: Awaited<ReturnType<typeof askFrom>>) =>
+        fx.redis.ttl(claimKey(ack));
+
+      it('**while its answer streams: is asked once**, and both acks carry the stored message', async () => {
+        const author = await fx.connectClient({
+          sub: authorId,
+          organizationId,
+        });
+        controllable();
+
+        const first = await askFrom(author, clientMessageId);
+        expect(await claimSeconds(first)).toBeLessThanOrEqual(WRITING_SECONDS);
+        const second = await askFrom(author, clientMessageId);
+
+        expect(fx.stubs.rag.chat).toHaveBeenCalledTimes(1);
+        expect(first.data?.streamId).toEqual(expect.any(String));
+        expect(second).toMatchObject({
+          success: true,
+          data: { messageId: first.data?.messageId },
+        });
+        expect(second.data?.streamId).toBeUndefined();
+      });
+
+      it('**after the claim ran out, as when a pod died mid-answer: is asked again**', async () => {
+        const author = await fx.connectClient({
+          sub: authorId,
+          organizationId,
+        });
+        controllable();
+        const first = await askFrom(author, clientMessageId);
+        await fx.redis.pexpire(claimKey(first), 1);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        await askFrom(author, clientMessageId);
+
+        expect(fx.stubs.rag.chat).toHaveBeenCalledTimes(2);
+      });
+
+      it('**after its answer is stored: is not asked again**', async () => {
+        const author = await fx.connectClient({
+          sub: authorId,
+          organizationId,
+        });
+        const { subject } = controllable();
+        const done = waitForEvent(author, REALTIME_EVENTS.aiStreamDone);
+        const first = await askFrom(author, clientMessageId);
+        subject.next(completion());
+        subject.complete();
+        await done;
+        // Kept far longer than it was held for while it was written.
+        expect(await claimSeconds(first)).toBeGreaterThan(WRITING_SECONDS);
+
+        await askFrom(author, clientMessageId);
+
+        expect(fx.stubs.rag.chat).toHaveBeenCalledTimes(1);
+      });
+
+      it('**after the connection that asked dropped: is asked again**, since that answer was cut off', async () => {
+        const dropped = await fx.connectClient({
+          sub: authorId,
+          organizationId,
+        });
+        const { wasUnsubscribed } = controllable();
+        await askFrom(dropped, clientMessageId);
+        dropped.disconnect();
+        await waitUntil(wasUnsubscribed);
+
+        const back = await fx.connectClient({ sub: authorId, organizationId });
+        const again = await askFrom(back, clientMessageId);
+
+        expect(fx.stubs.rag.chat).toHaveBeenCalledTimes(2);
+        expect(again.data?.streamId).toEqual(expect.any(String));
+      });
+
+      it('**first over REST, whose reply was lost: is not asked again** over the socket', async () => {
+        const author = await fx.connectClient({
+          sub: authorId,
+          organizationId,
+        });
+        controllable();
+        await authenticatedAgent(fx.app, { sub: authorId, organizationId })
+          .post(`${API}/tickets/${ticketId}/messages`)
+          .send({
+            content: 'How much carry-over do I get?',
+            invokeAi: true,
+            clientMessageId,
+          })
+          .expect(201);
+
+        const again = await askFrom(author, clientMessageId);
+
+        expect(again.success).toBe(true);
+        expect(fx.stubs.rag.chat).not.toHaveBeenCalled();
+      });
+
+      it('after its answer failed: is asked again', async () => {
+        const author = await fx.connectClient({
+          sub: authorId,
+          organizationId,
+        });
+        const { subject } = controllable();
+        const failed = waitForEvent(author, REALTIME_EVENTS.aiStreamError);
+        await askFrom(author, clientMessageId);
+        subject.error(grpcError(GrpcStatus.UNAVAILABLE, 'down'));
+        await failed;
+
+        const again = await askFrom(author, clientMessageId);
+
+        expect(fx.stubs.rag.chat).toHaveBeenCalledTimes(2);
+        expect(again.data?.streamId).toEqual(expect.any(String));
+      });
     });
 
     it('1. **tokens arrive as MULTIPLE frames before done**', async () => {

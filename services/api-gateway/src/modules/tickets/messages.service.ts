@@ -8,6 +8,7 @@ import {
   toProtoMessageAnswerStatus,
 } from '@synapsedesk/grpc-proto';
 import { PaginationResponseDto } from '../../common/dto/rest/pagination-response.dto';
+import { AnswerClaimsService } from './answer-claims.service';
 import { MessagesGrpcClient } from './messages-grpc.client';
 import {
   attachmentMimeType,
@@ -39,7 +40,10 @@ import { DownloadDocumentResponseDto } from '../documents/dto/rest/document-resp
 /** The gateway's message surface. Returns REST DTOs; the wire stays in the client. */
 @Injectable()
 export class MessagesService {
-  constructor(private readonly messagesGrpcClient: MessagesGrpcClient) {}
+  constructor(
+    private readonly messagesGrpcClient: MessagesGrpcClient,
+    private readonly answerClaims: AnswerClaimsService,
+  ) {}
 
   async list(
     ticketId: string,
@@ -59,7 +63,7 @@ export class MessagesService {
     dto: CreateMessageDto,
     context: RequestContext,
   ): Promise<CreateMessageResponseDto> {
-    return toCreateMessageResponseDto(
+    const created = toCreateMessageResponseDto(
       await this.messagesGrpcClient.create(
         {
           ticketId,
@@ -75,6 +79,11 @@ export class MessagesService {
         context,
       ),
     );
+    // ticket-service is answering it: the same reply sent again over the
+    // socket must not open a second answer.
+    if (dto.invokeAi) await this.answerClaims.keep(created.message.id);
+
+    return created;
   }
 
   /**

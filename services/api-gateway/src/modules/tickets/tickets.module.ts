@@ -16,6 +16,8 @@ import { AiController } from './ai.controller';
 import { TicketsResolver } from './tickets.resolver';
 import { TicketMessagesResolver } from './ticket-messages.resolver';
 import { IngestionGrpcModule } from '../../common/grpc/ingestion-grpc.module';
+import { RedisModule } from '../../common/redis/redis.module';
+import { AnswerClaimsService } from './answer-claims.service';
 import { CacheModule } from '../../common/cache/cache.module';
 import { TicketReferences } from './ticket-references.service';
 
@@ -31,7 +33,13 @@ import { TicketReferences } from './ticket-references.service';
 @Module({
   // For `AnalyticsService`: the export lifecycle is shared across all three
   // export routes, and this module owns one of them.
-  imports: [AuthModule, AnalyticsModule, IngestionGrpcModule, CacheModule],
+  imports: [
+    AuthModule,
+    AnalyticsModule,
+    IngestionGrpcModule,
+    CacheModule,
+    RedisModule,
+  ],
   controllers: [
     TicketsController,
     MessagesController,
@@ -45,6 +53,7 @@ import { TicketReferences } from './ticket-references.service';
     AssignmentsService,
     MessagesGrpcClient,
     MessagesService,
+    AnswerClaimsService,
     AiGrpcClient,
     AiService,
     TicketsResolver,
@@ -58,6 +67,7 @@ import { TicketReferences } from './ticket-references.service';
     TicketsService,
     AssignmentsService,
     MessagesService,
+    AnswerClaimsService,
     AiService,
     TicketReferences,
   ],
