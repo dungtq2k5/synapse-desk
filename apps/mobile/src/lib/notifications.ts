@@ -6,6 +6,7 @@ import {
   useNotificationsControllerUnreadCountV1,
   type ApiResponseMarkReadResponseDto,
   type ApiResponseUnreadCountResponseDto,
+  type UnreadCountResponseDto,
   type NotificationResponseDto,
 } from '@synapsedesk/api-client';
 import {
@@ -63,8 +64,11 @@ export function notificationRoute(
     : null;
 }
 
-/** The server's unread count, or `null` before it's known. Never counted here. */
-export function useUnreadCount(): number | null {
+/**
+ * The server's unread count and when it was counted, or `null` before it's
+ * known. Never counted here.
+ */
+export function useUnread(): UnreadCountResponseDto | null {
   const query = useNotificationsControllerUnreadCountV1({
     query: {
       staleTime: Infinity,
@@ -81,7 +85,12 @@ export function useUnreadCount(): number | null {
           : held,
     },
   });
-  return query.data?.data?.count ?? null;
+  return query.data?.data ?? null;
+}
+
+/** {@link useUnread}'s number alone. */
+export function useUnreadCount(): number | null {
+  return useUnread()?.count ?? null;
 }
 
 /**
@@ -173,6 +182,19 @@ export function useNotificationActions() {
               () => notificationsControllerMarkManyReadV1({ ids }),
               'Marked as read',
             ),
+      [run],
+    ),
+    /** Everything the count `countedAt` belongs to; a newer one stays unread. */
+    markAllRead: useCallback(
+      (countedAt: string) =>
+        run(
+          () =>
+            notificationsControllerMarkManyReadV1({
+              all: true,
+              before: countedAt,
+            }),
+          'Marked as read',
+        ),
       [run],
     ),
     /** Several at once; there's no bulk archive, so each is archived. */

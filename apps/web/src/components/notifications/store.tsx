@@ -8,6 +8,7 @@ import {
   useNotificationsControllerUnreadCountV1,
   type ApiResponseMarkReadResponseDto,
   type ApiResponseUnreadCountResponseDto,
+  type UnreadCountResponseDto,
 } from '@synapsedesk/api-client';
 import {
   NotificationPriority,
@@ -20,7 +21,10 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
-import { useRealtimeEvent } from '@/components/realtime/realtime-provider';
+import {
+  useRealtime,
+  useRealtimeEvent,
+} from '@/components/realtime/realtime-provider';
 import { announce, toastError } from '@/lib/toast';
 import { NotificationToast } from './notification-toast';
 import { newer } from '@synapsedesk/client-logic';
@@ -33,8 +37,11 @@ const TOAST_MS = 6_000;
 /** How long the count must hold still before it's announced. */
 const ANNOUNCE_AFTER_MS = 2_000;
 
-/** The server's unread count, or `null` before it's known. Never counted here. */
-export function useUnreadCount(): number | null {
+/**
+ * The server's unread count and when it was counted, or `null` before it's
+ * known. Never counted here.
+ */
+export function useUnread(): UnreadCountResponseDto | null {
   const query = useNotificationsControllerUnreadCountV1({
     query: {
       staleTime: Infinity,
@@ -51,7 +58,12 @@ export function useUnreadCount(): number | null {
           : held,
     },
   });
-  return query.data?.data?.count ?? null;
+  return query.data?.data ?? null;
+}
+
+/** {@link useUnread}'s number alone. */
+export function useUnreadCount(): number | null {
+  return useUnread()?.count ?? null;
 }
 
 /**
@@ -135,6 +147,23 @@ export function useNotificationActions() {
       },
       [settle, failed],
     ),
+    /** Everything the count `countedAt` belongs to; a newer one stays unread. */
+    markAllRead: useCallback(
+      async (countedAt: string) => {
+        try {
+          settle(
+            await notificationsControllerMarkManyReadV1({
+              all: true,
+              before: countedAt,
+            }),
+          );
+          announce('Marked as read');
+        } catch {
+          failed();
+        }
+      },
+      [settle, failed],
+    ),
     archiveMany: useCallback(
       async (ids: string[]) => {
         try {
@@ -182,7 +211,9 @@ function openTicketId(pathname: string): string | null {
  *   lists again (neither carries the count), and toast it, one toast per
  *   group, updated in place; none for the ticket on screen;
  * - `notification:read` (read or archived elsewhere) refetches the lists,
- *   silently.
+ *   silently;
+ * - ready again after a drop, the count and the lists are fetched again: what
+ *   arrived meanwhile was never announced to this page.
  *
  * The count is announced politely once it has held still for 2 seconds, so a
  * burst is read once.
@@ -198,12 +229,24 @@ export function useNotificationsLive(): void {
   }, [pathname]);
   const { markRead } = useNotificationActions();
 
+  const refetchAll = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: getNotificationsControllerUnreadCountV1QueryKey(),
+    });
+    refetchLists(queryClient);
+  }, [queryClient]);
+
+  const { ready } = useRealtime();
+  const wasReady = useRef(false);
+  useEffect(() => {
+    if (!ready) return;
+    if (wasReady.current) refetchAll();
+    wasReady.current = true;
+  }, [ready, refetchAll]);
+
   const arrived = useCallback(
     (payload: NotificationRealtimePayload, grown: boolean) => {
-      void queryClient.invalidateQueries({
-        queryKey: getNotificationsControllerUnreadCountV1QueryKey(),
-      });
-      refetchLists(queryClient);
+      refetchAll();
 
       const ticketId = payload.data.ticketId;
       if (typeof ticketId === 'string' && ticketId === onScreen.current) {
@@ -234,7 +277,7 @@ export function useNotificationsLive(): void {
         { id, duration: lasting ? Infinity : TOAST_MS },
       );
     },
-    [queryClient, markRead],
+    [refetchAll, markRead],
   );
 
   useRealtimeEvent(

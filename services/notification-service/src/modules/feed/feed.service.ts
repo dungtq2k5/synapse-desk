@@ -37,6 +37,9 @@ const DEFAULT_PAGE_SIZE = 20;
  */
 const MAX_PAGE_SIZE = 100;
 
+/** How far ahead of this process's clock a mark-all `before` may be. */
+const MAX_BEFORE_SKEW_MS = 60_000;
+
 /**
  * The personal inbox.
  *
@@ -164,7 +167,8 @@ export class FeedService {
   }
 
   /**
-   * Bulk read, by ids or by RESOURCE.
+   * Bulk read: by ids, by RESOURCE, or ALL of them up to a time. Exactly one
+   * form per request; anything else is refused.
    *
    * The resource form is what makes this feature usable rather than annoying:
    * opening ticket #1042 clears all twelve of its notifications in one call
@@ -192,13 +196,23 @@ export class FeedService {
       });
     }
 
-    const byResource = Boolean(resourceType && request.resourceId);
+    const byResource = Boolean(request.resourceType || request.resourceId);
+    const forms = [ids.length > 0, byResource, Boolean(request.all)];
 
-    if (ids.length === 0 && !byResource) {
+    if (
+      forms.filter(Boolean).length !== 1 ||
+      (byResource && !(resourceType && request.resourceId)) ||
+      Boolean(request.all) !== Boolean(request.before)
+    ) {
       throw new RpcException({
         code: status.INVALID_ARGUMENT,
-        message: 'Provide either ids or a resourceType and resourceId',
+        message:
+          'Provide exactly one of: ids, resourceType with resourceId, or all with before',
       });
+    }
+
+    if (request.before) {
+      return this.markAllRead(recipientId, request.before, context);
     }
 
     const where: Prisma.NotificationWhereInput = {
@@ -234,6 +248,40 @@ export class FeedService {
       affected.map((row) => row.id),
       'read',
     );
+  }
+
+  /**
+   * Everything {@link countUnread} counts that arrived up to `before`, so a
+   * notification newer than the count the person saw stays unread.
+   *
+   * The event names no ids: a client refetches its lists on it.
+   */
+  private async markAllRead(
+    recipientId: string,
+    before: string,
+    context: CallerContext,
+  ): Promise<MarkReadResponse> {
+    const at = Date.parse(before);
+    if (Number.isNaN(at) || at > Date.now() + MAX_BEFORE_SKEW_MS) {
+      throw new RpcException({
+        code: status.INVALID_ARGUMENT,
+        message: 'before must be a date-time that is not in the future',
+      });
+    }
+
+    // Raw, so Postgres reads `before` itself: a `Date` would cut it to the
+    // millisecond and miss a row the count included.
+    const updated = await this.prisma.scoped(context).$executeRaw`
+      UPDATE "notifications"
+      SET "read_at" = now()
+      WHERE "organization_id" = ${requireTenant(context)}::uuid
+        AND "recipient_id" = ${recipientId}::uuid
+        AND "read_at" IS NULL
+        AND "archived_at" IS NULL
+        AND "created_at" <= ${before}::timestamptz
+    `;
+
+    return this.respond(context, recipientId, updated, [], 'read');
   }
 
   private async applyState(

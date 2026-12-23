@@ -48,7 +48,7 @@ import type { NotificationType } from '@synapsedesk/contracts';
 import { announce, toastError } from '@/lib/toast';
 import { actorName } from './bell';
 import { NotificationItem } from './notification-item';
-import { NOTIFICATIONS, useNotificationActions, useUnreadCount } from './store';
+import { NOTIFICATIONS, useNotificationActions, useUnread } from './store';
 import { isNotificationType } from '@synapsedesk/contracts';
 
 const PAGE = 20;
@@ -73,7 +73,7 @@ type Filters = {
  */
 export function NotificationFeed() {
   const { can } = useViewer();
-  const unread = useUnreadCount();
+  const unread = useUnread();
   const actions = useNotificationActions();
   const { names } = usePeople();
   const [filters, setFilters] = useState<Filters>({});
@@ -135,7 +135,6 @@ export function NotificationFeed() {
     });
   };
   const filtered = Object.keys(filters).length > 0;
-  const unreadIds = (items ?? []).filter((n) => !n.readAt).map((n) => n.id);
 
   const change = (next: Filters) => {
     setFilters(next);
@@ -157,15 +156,15 @@ export function NotificationFeed() {
             Notifications
           </h1>
           <p className="text-sm text-muted-foreground" aria-live="polite">
-            {unread !== null && `${unread} unread`}
+            {unread !== null && `${unread.count} unread`}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {unreadIds.length > 0 && (
+          {unread !== null && unread.count > 0 && (
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void actions.markManyRead(unreadIds)}
+              onClick={() => void actions.markAllRead(unread.countedAt)}
             >
               <CheckCheckIcon aria-hidden />
               Mark all as read

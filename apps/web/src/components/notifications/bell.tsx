@@ -16,7 +16,7 @@ import { usePeople } from '@/components/ticket/use-directory';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 import { NotificationItem } from './notification-item';
-import { useNotificationActions, useUnreadCount } from './store';
+import { useNotificationActions, useUnread, useUnreadCount } from './store';
 
 /** The bell panel's list: the latest few; the rest are a click away. */
 const LATEST = 10;
@@ -119,7 +119,7 @@ function Panel({
     { query: { staleTime: 30_000 } },
   );
   const items = list.data?.data?.items;
-  const unreadIds = (items ?? []).filter((n) => !n.readAt).map((n) => n.id);
+  const unread = useUnread();
   const actions = useNotificationActions();
   const { names } = usePeople();
 
@@ -207,12 +207,12 @@ function Panel({
           >
             Notifications
           </h2>
-          {unreadIds.length > 0 && (
+          {unread !== null && unread.count > 0 && (
             <Button
               variant="link"
               size="sm"
               className="h-auto p-0"
-              onClick={() => void actions.markManyRead(unreadIds)}
+              onClick={() => void actions.markAllRead(unread.countedAt)}
             >
               <CheckCheckIcon aria-hidden />
               Mark all as read

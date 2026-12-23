@@ -174,6 +174,8 @@ export function toMarkReadRequest(dto: MarkManyReadDto): MarkReadRequest {
     ids: dto.ids,
     resourceType: toProtoNotificationResourceType(dto.resourceType),
     resourceId: dto.resourceId,
+    all: dto.all,
+    before: dto.before,
   };
 }
 
