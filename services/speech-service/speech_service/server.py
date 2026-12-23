@@ -23,9 +23,10 @@ logger = logging.getLogger("speech_service")
 READINESS_SERVICE = "readiness"
 
 #: Calls that may wait while one transcription runs. Past them a call is
-#: refused at once with RESOURCE_EXHAUSTED. A 60 s recording takes 9 to 10 s in
-#: the container, so the last one waiting answers in about 30 s, inside the
-#: gateway's 45 s (repo-guards' `speech-queue.spec.ts` holds the two together).
+#: refused at once with RESOURCE_EXHAUSTED. A 60 s recording takes 6 to 7 s in
+#: English and up to 10 s in Vietnamese, or when Whisper retries a passage, so
+#: the last one waiting answers in about 30 s at worst, inside the gateway's 45 s
+#: (repo-guards' `speech-queue.spec.ts` holds the two together).
 QUEUE_LIMIT = 2
 
 #: A gRPC message may carry at most this much. The gateway caps an upload at

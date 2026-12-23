@@ -12,8 +12,8 @@ import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
 
 /**
  * Long enough for a recording that waits its turn: speech-service runs one
- * transcription at a time with two queued, and a 60 s recording takes 9 to
- * 10 s, so the last in the queue answers after about 30 s.
+ * transcription at a time with two queued, and a 60 s recording takes up
+ * to about 10 s, so the last in the queue answers after about 30 s.
  */
 const TRANSCRIBE_DEADLINE_MS = 45_000;
 

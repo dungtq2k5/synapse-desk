@@ -13,8 +13,8 @@ describe('the transcription queue and the gateway’s deadline', () => {
   const read = (path: string) =>
     readFileSync(join(__dirname, '../../..', path), 'utf8');
 
-  /** A 60 s recording's usual time on a quiet machine, in the demo's container (2026-12-23). */
-  const USUAL_MS = 10_000;
+  /** A slow 60 s recording's time on a quiet machine: Vietnamese, or one Whisper retries (2026-12-23). */
+  const SLOW_MS = 10_000;
 
   it('1. **the last recording admitted is answered within the deadline**', () => {
     const queue = /^QUEUE_LIMIT = (\d+)$/m.exec(
@@ -29,7 +29,7 @@ describe('the transcription queue and the gateway’s deadline', () => {
     expect(queue).not.toBeNull();
     expect(deadline).not.toBeNull();
     // The one that runs, then each one waiting.
-    const lastAnswered = (1 + Number(queue![1])) * USUAL_MS;
+    const lastAnswered = (1 + Number(queue![1])) * SLOW_MS;
     expect(lastAnswered).toBeLessThan(Number(deadline![1].replaceAll('_', '')));
   });
 });

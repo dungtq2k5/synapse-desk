@@ -46,7 +46,11 @@ def decode(data: bytes, max_seconds: float = MAX_SECONDS) -> np.ndarray:
             if not container.streams.audio:
                 raise AudioRejected("The file holds no audio stream.")
 
-            resampler = av.AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
+            # One thread: by default it starts one per CPU, and they outlive the
+            # call until Python's garbage collector next runs.
+            resampler = av.AudioResampler(
+                format="s16", layout="mono", rate=SAMPLE_RATE, threads=1
+            )
             for frame in container.decode(container.streams.audio[0]):
                 # A recorder's timestamps can jump; the samples are what count.
                 frame.pts = None

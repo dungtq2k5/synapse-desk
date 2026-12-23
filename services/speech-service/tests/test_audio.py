@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import gc
 import io
+from pathlib import Path
 
 import av
 import numpy as np
@@ -118,3 +120,20 @@ def test_stereo_is_mixed_to_one_channel_at_its_own_level() -> None:
     assert samples.size == SAMPLE_RATE // 2
     # The middle: the resampler ramps at both ends.
     assert np.median(samples) == pytest.approx(0.5, abs=0.01)
+
+
+def test_decoding_leaves_no_threads_behind() -> None:
+    def threads() -> int:
+        return len(list(Path("/proc/self/task").iterdir()))
+
+    data = clip("en15.webm")
+    decode(data)
+    gc.collect()
+    before = threads()
+    gc.disable()
+    try:
+        for _ in range(3):
+            decode(data)
+        assert threads() == before
+    finally:
+        gc.enable()

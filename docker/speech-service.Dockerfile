@@ -56,6 +56,11 @@ ENV BUILD_SHA=$GIT_SHA \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
+# glibc keeps a heap per thread, and freed audio and decoder buffers stay in
+# each: two heaps hold the process's peak about 100 MB lower (measured
+# 2026-12-23: 1,349 MB against 1,420 to 1,486 MB).
+ENV MALLOC_ARENA_MAX=2
+
 # Sound because the service starts with `python -m`: no console script carries
 # a `#!/install/bin/python` shebang.
 COPY --from=deps /install /usr/local
