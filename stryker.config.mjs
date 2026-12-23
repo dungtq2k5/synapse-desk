@@ -389,6 +389,8 @@ const PACKAGES = {
       'modules/metrics/http-metrics.middleware.ts',
       // test/gateway-contract/specs/job-gauge.contract-spec.
       'modules/metrics/job-metrics.collector.ts',
+      // test/gateway-contract/specs/ledger-outbox-gauge.contract-spec.
+      'modules/metrics/ledger-outbox.client.ts',
       // test/gateway-contract/specs/org-lifecycle.contract-spec.
       'common/interceptors/organization-status.interceptor.ts',
       // test/gateway-contract/specs/origin-check.contract-spec.

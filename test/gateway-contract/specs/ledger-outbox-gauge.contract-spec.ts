@@ -76,6 +76,22 @@ describe('the AI-spend outbox gauges on /metrics', () => {
   );
 
   rowFor('Ops')(
+    'the read is timed under rag-service’s name on /metrics',
+    async () => {
+      peers.rag
+        .on('LedgerOutboxService/GetLedgerOutbox')
+        .always({ entries: 0, oldestAgeSeconds: 0, deadEntries: 0 });
+      // Once to make the read, once to see it counted.
+      await scrape();
+
+      const response = await fetch(`${gateway.metricsUrl}/metrics`);
+      expect(await response.text()).toMatch(
+        /^grpc_client_duration_seconds_count\{peer="rag-service",code="OK"\} /mu,
+      );
+    },
+  );
+
+  rowFor('Ops')(
     '**an outbox rag-service can no longer report is absent, not its last value**',
     async () => {
       peers.rag
