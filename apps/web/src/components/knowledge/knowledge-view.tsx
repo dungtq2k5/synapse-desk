@@ -1,5 +1,6 @@
 'use client';
 
+import { MAX_KNOWLEDGE_QUERY_LENGTH } from '@synapsedesk/contracts';
 import {
   ApiError,
   knowledgeControllerAskV1,
@@ -136,7 +137,7 @@ export function KnowledgeView() {
             aria-label="Search the knowledge base"
             aria-describedby={query && !showsAnswer ? hintId : undefined}
             placeholder="Search the knowledge base"
-            maxLength={1000}
+            maxLength={MAX_KNOWLEDGE_QUERY_LENGTH}
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
             onKeyDown={(event) => {

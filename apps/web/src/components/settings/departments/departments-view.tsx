@@ -1,6 +1,10 @@
 'use client';
 
 import {
+  MAX_DEPARTMENT_DESCRIPTION_LENGTH,
+  MAX_DEPARTMENT_NAME_LENGTH,
+} from '@synapsedesk/contracts';
+import {
   ApiError,
   departmentsControllerCreateV1,
   departmentsControllerRemoveV1,
@@ -60,9 +64,6 @@ import { ConfirmDialog, type Refusal, useMenuHandoff } from '../confirm-dialog';
 import { refusalText, serverRefusal } from '../people/person-dialogs';
 import { LoadError, PageHeading, SettingsFrame } from '../settings-frame';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
-
-const NAME_MAX = 100;
-const DESCRIPTION_MAX = 2000;
 
 /** Refetches every department and people view after a change. */
 export function useDepartmentCache() {
@@ -477,13 +478,13 @@ export function DepartmentDialog({
             label="Name"
             error={nameError}
             announce
-            count={{ length: name.length, max: NAME_MAX }}
+            count={{ length: name.length, max: MAX_DEPARTMENT_NAME_LENGTH }}
           >
             {(aria) => (
               <Input
                 id="department-name"
                 value={name}
-                maxLength={NAME_MAX}
+                maxLength={MAX_DEPARTMENT_NAME_LENGTH}
                 onChange={(event) => setName(event.target.value)}
                 {...aria}
               />
@@ -493,13 +494,16 @@ export function DepartmentDialog({
             id="department-description"
             label="Description (optional)"
             description="What it covers, in a sentence."
-            count={{ length: description.length, max: DESCRIPTION_MAX }}
+            count={{
+              length: description.length,
+              max: MAX_DEPARTMENT_DESCRIPTION_LENGTH,
+            }}
           >
             {(aria) => (
               <Textarea
                 id="department-description"
                 value={description}
-                maxLength={DESCRIPTION_MAX}
+                maxLength={MAX_DEPARTMENT_DESCRIPTION_LENGTH}
                 onChange={(event) => setDescription(event.target.value)}
                 {...aria}
               />

@@ -1,3 +1,4 @@
+import { TOTP_CODE_LENGTH } from '@synapsedesk/contracts';
 import {
   ApiError,
   twoFactorAuthControllerActivateV1,
@@ -180,7 +181,7 @@ export function ScanAndConfirm({
 
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (code.length !== 6 || busy) return;
+    if (code.length !== TOTP_CODE_LENGTH || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -256,11 +257,11 @@ export function ScanAndConfirm({
       >
         <div className="flex flex-col gap-2">
           <Label htmlFor="setup-code">
-            Enter the 6-digit code from the app
+            Enter the {TOTP_CODE_LENGTH}-digit code from the app
           </Label>
           <CodeSlots
             id="setup-code"
-            label="Enter the 6-digit code from the app"
+            label={`Enter the ${TOTP_CODE_LENGTH}-digit code from the app`}
             inputRef={codeRef}
             value={code}
             onChange={setCode}

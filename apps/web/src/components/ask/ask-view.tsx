@@ -49,6 +49,7 @@ import {
   sendQuestion,
   titleFrom,
   minutesFrom,
+  FILES_FULL_HINT,
 } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -344,9 +345,7 @@ export function AskView() {
                 )}
               >
                 {files.full ? (
-                  <span id={limitId}>
-                    5 of 5 files. Remove one to attach another.
-                  </span>
+                  <span id={limitId}>{FILES_FULL_HINT}</span>
                 ) : mac ? (
                   '⌘+Enter to send'
                 ) : (

@@ -1,10 +1,13 @@
 import type {
-  OverLimit,
   SubscriptionResponseDto,
   TenantPlanPriceResponseDto,
   TenantPlanResponseDto,
 } from '@synapsedesk/api-client';
-import { type AiModelTier } from '@synapsedesk/contracts';
+import {
+  type AiModelTier,
+  type PlanBillingInterval,
+  type OverLimitItem,
+} from '@synapsedesk/contracts';
 import { TIER_WORDS, tierOf, tierWords } from './tier';
 import { GIB, gb, mb } from './bytes';
 
@@ -14,7 +17,7 @@ import { GIB, gb, mb } from './bytes';
  * plan card offers. Pure, so each rule has its own row.
  */
 
-export type Interval = 'month' | 'year';
+export type Interval = PlanBillingInterval;
 
 /** A plan's grants, as Free has them too (four) or a sold plan does (seven). */
 export type Grants = {
@@ -275,8 +278,8 @@ export type InUse = {
  * The limits a plan is too small for, from what the page knows; the server's
  * refusal has the last word.
  */
-export function tooSmall(plan: Grants, inUse: InUse): OverLimit[] {
-  const items: OverLimit[] = [];
+export function tooSmall(plan: Grants, inUse: InUse): OverLimitItem[] {
+  const items: OverLimitItem[] = [];
   if (inUse.people !== null && inUse.people > plan.maxAgentSeats) {
     items.push({
       dimension: 'SEATS',
@@ -316,7 +319,7 @@ export function tooSmall(plan: Grants, inUse: InUse): OverLimit[] {
  * // 'You have 18 people; Starter allows 5. Remove 13, or choose another plan.'
  */
 export function overLimitSentence(
-  item: OverLimit,
+  item: OverLimitItem,
   plan: string,
   withFix = false,
   locale?: string,
@@ -338,7 +341,7 @@ function gbNumber(bytes: number): string {
 }
 
 /** Where an over-limit item is fixed. */
-export function fixFor(item: OverLimit): { label: string; href: string } {
+export function fixFor(item: OverLimitItem): { label: string; href: string } {
   return item.dimension === 'SEATS'
     ? { label: 'Go to People', href: '/settings/people' }
     : { label: 'Go to Documents', href: '/knowledge/documents' };

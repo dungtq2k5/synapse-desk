@@ -23,6 +23,9 @@ import { dayDate, serverMessage } from '@synapsedesk/client-logic';
 import {
   ORGANIZATION_SLUG_PATTERN,
   ORGANIZATION_DOMAIN_PATTERN,
+  MAX_ORGANIZATION_NAME_LENGTH,
+  MAX_ORGANIZATION_SLUG_LENGTH,
+  MAX_ORGANIZATION_DOMAIN_LENGTH,
 } from '@synapsedesk/contracts';
 import { toast } from 'sonner';
 import { toastError } from '@/lib/toast';
@@ -182,7 +185,7 @@ function ProfileCard({
               value={name}
               onChange={(event) => setName(event.target.value)}
               readOnly={!editable}
-              maxLength={255}
+              maxLength={MAX_ORGANIZATION_NAME_LENGTH}
               {...aria}
             />
           )}
@@ -200,7 +203,7 @@ function ProfileCard({
               value={slug}
               onChange={(event) => setSlug(event.target.value)}
               readOnly={!editable}
-              maxLength={100}
+              maxLength={MAX_ORGANIZATION_SLUG_LENGTH}
               {...aria}
             />
           )}
@@ -218,7 +221,7 @@ function ProfileCard({
               value={domain}
               onChange={(event) => setDomain(event.target.value)}
               readOnly={!editable}
-              maxLength={255}
+              maxLength={MAX_ORGANIZATION_DOMAIN_LENGTH}
               {...aria}
             />
           )}

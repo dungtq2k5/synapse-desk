@@ -462,6 +462,35 @@ describe('the ticket page', () => {
       expect(within(log).queryByText('Writing an answer…')).toBeNull();
     });
 
+    it('**without a socket, the first answer is shown once it is stored**, though the tab slept through the wait', async () => {
+      jest.useFakeTimers();
+      const { state } = setup({
+        connected: false,
+        ticket: ticketOf({
+          source: 'CHAT',
+          createdAt: new Date().toISOString(),
+        }),
+      });
+      await loaded();
+      await screen.findByText('Writing an answer…');
+      const answer = messageOf({
+        isAiGenerated: true,
+        senderId: null,
+        sender: null,
+        content: 'It resets in January.',
+        answerStatus: 'DOC_ANSWER',
+      });
+
+      state.messages = [answer];
+      jest.setSystemTime(Date.now() + OPENING_ANSWER_MS);
+      await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS));
+
+      expect(
+        await screen.findByText('It resets in January.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Writing an answer…')).toBeNull();
+    });
+
     it('once the wait is over with no answer, it says the assistant couldn’t be reached and offers a person', async () => {
       // Created long ago: the 90-second wait is already over, and no answer
       // ever started, so nothing "stopped".

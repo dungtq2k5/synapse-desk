@@ -19,16 +19,14 @@ import {
   PermissionCode,
   ROLE_SORTABLE_FIELDS,
   type RoleSortableField,
-} from '@synapsedesk/contracts';
-import { trimIfString } from '@synapsedesk/core';
-import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
-import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
-import {
   MAX_ROLE_ASSIGNMENT_USERS,
   MAX_ROLE_DESCRIPTION_LENGTH,
   MAX_ROLE_NAME_LENGTH,
   MIN_ROLE_NAME_LENGTH,
-} from '../../../../common/config/dto.config';
+} from '@synapsedesk/contracts';
+import { trimIfString } from '@synapsedesk/core';
+import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
+import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
 import {
   OptionalNonNull,
   OptionalNullable,

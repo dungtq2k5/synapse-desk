@@ -16,8 +16,9 @@ import {
   DEFAULT_SEARCH,
   USER_SORTABLE_FIELDS,
   type UserSortableField,
+  MAX_LOCK_REASON_LENGTH,
+  MAX_ROLES_PER_USER,
 } from '@synapsedesk/contracts';
-import { MAX_LOCK_REASON_LENGTH } from '../../../../common/config/dto.config';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
 import { IsFutureDate } from '../../../../common/decorators/is-future-date.decorator';
@@ -134,7 +135,7 @@ export class LockUserDto {
 
 export class SetUserRolesDto {
   @IsArray()
-  @ArrayMaxSize(50)
+  @ArrayMaxSize(MAX_ROLES_PER_USER)
   @IsUUID('all', { each: true })
   // Required, and NOT defaulted to `[]`: this route SETS the role list, so an
   // omitted body would read as "strip every role" rather than "change nothing".

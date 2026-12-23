@@ -52,9 +52,11 @@ const ROOT = join(HERE, '..');
  * `stripe-api-version.spec.ts` reads this file as text and keeps the literal
  * equal to `STRIPE_API_VERSION`. An import would be invisible to that regex.
  */
-const { STRIPE_ENTITLEMENT_EVENTS, STRIPE_DUNNING_EVENTS } = await import(
-  join(ROOT, 'packages/contracts/dist/index.js')
-);
+const {
+  STRIPE_ENTITLEMENT_EVENTS,
+  STRIPE_DUNNING_EVENTS,
+  STRIPE_PORTAL_MARKER,
+} = await import(join(ROOT, 'packages/contracts/dist/index.js'));
 
 // --------------------------------- REVIEW THESE BEFORE `--apply`. Amounts are in the currency's smallest unit.
 
@@ -73,8 +75,7 @@ const PLANS = [
  */
 const MARKER = 'synapsedesk_plan';
 
-/** The same idea for the portal configuration and the webhook endpoint. */
-const PORTAL_MARKER = 'synapsedesk_portal';
+/** The same idea for the webhook endpoint; the portal's is contracts'. */
 const WEBHOOK_MARKER = 'synapsedesk_webhook';
 
 const apply = process.argv.includes('--apply');
@@ -213,8 +214,12 @@ async function main() {
   const configs = await stripe.billingPortal.configurations.list({
     limit: 100,
   });
-  const ourConfig = configs.data.find((c) => c.metadata?.[PORTAL_MARKER]);
-  const unmarked = configs.data.filter((c) => !c.metadata?.[PORTAL_MARKER]);
+  const ourConfig = configs.data.find(
+    (c) => c.metadata?.[STRIPE_PORTAL_MARKER],
+  );
+  const unmarked = configs.data.filter(
+    (c) => !c.metadata?.[STRIPE_PORTAL_MARKER],
+  );
 
   if (unmarked.length > 0) {
     // Reported, never adopted — the same rule the Products block follows. A
@@ -248,7 +253,7 @@ async function main() {
       // configuration `BillingService.createPortalSession` resolves and passes
       // explicitly, so it has to be findable by something a Dashboard edit
       // cannot silently change.
-      metadata: { [PORTAL_MARKER]: 'v1' },
+      metadata: { [STRIPE_PORTAL_MARKER]: 'v1' },
       features: {
         // FALSE on purpose. A plan change made in Stripe's portal reaches us as
         // `customer.subscription.updated` AFTER Stripe applied it, and the
@@ -266,7 +271,7 @@ async function main() {
       },
     });
     say(
-      `portal: created ${config.id} with subscription_update DISABLED and marker ${PORTAL_MARKER}`,
+      `portal: created ${config.id} with subscription_update DISABLED and marker ${STRIPE_PORTAL_MARKER}`,
     );
   } else {
     say('portal: WOULD create one with subscription_update DISABLED');

@@ -18,6 +18,8 @@ import {
   type AiModelTier,
   DEFAULT_AI_MODEL_TIER,
   isAiModelTier,
+  MAX_PLAN_PRICES,
+  type PlanBillingInterval,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -65,7 +67,6 @@ import { bytesOf, gbOf, microsOf, UnitInput, usdOf, wholeOf } from './fields';
 import { priceLine } from './plans-view';
 
 const MIB = 1024 ** 2;
-const MAX_PRICES = 12;
 const REQUIRED = 'Required.';
 
 type Grant =
@@ -84,7 +85,11 @@ type Form = {
   tier: '' | AiModelTier;
 } & Record<Grant, string>;
 
-type Price = { key: number; stripePriceId: string; interval: 'month' | 'year' };
+type Price = {
+  key: number;
+  stripePriceId: string;
+  interval: PlanBillingInterval;
+};
 type Errors = Partial<Record<keyof Form, string>>;
 
 /** Each grant's box: its label, unit and what it says under it. */
@@ -586,7 +591,7 @@ function PlanForm({ plan }: { plan: SubscriptionPlanResponseDto | null }) {
         </ConsoleCard>
         <ConsoleCard
           title="Prices"
-          lead={`Stripe’s prices for the product, by id and interval. Amounts come from Stripe. Up to ${MAX_PRICES}.`}
+          lead={`Stripe’s prices for the product, by id and interval. Amounts come from Stripe. Up to ${MAX_PLAN_PRICES}.`}
         >
           {plan && plan.prices.length > 0 && (
             <div className="overflow-hidden rounded-lg border">
@@ -643,7 +648,7 @@ function PlanForm({ plan }: { plan: SubscriptionPlanResponseDto | null }) {
                 <NewPrices
                   prices={prices}
                   errors={priceErrors}
-                  room={MAX_PRICES - (plan?.prices.length ?? 0)}
+                  room={MAX_PLAN_PRICES - (plan?.prices.length ?? 0)}
                   saved={(plan?.prices.length ?? 0) > 0}
                   onChange={setPrices}
                 />

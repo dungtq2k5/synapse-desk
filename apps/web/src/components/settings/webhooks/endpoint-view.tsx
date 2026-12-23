@@ -1,5 +1,6 @@
 'use client';
 
+import { WEBHOOK_ROTATION_OVERLAP_HOURS } from '@synapsedesk/contracts';
 import {
   webhookEndpointsControllerDeleteV1,
   webhookEndpointsControllerRotateSecretV1,
@@ -65,7 +66,7 @@ import { PageUnavailable } from '@/components/shell/page-unavailable';
 
 const DELIVERIES_SHOWN = 50;
 /** How long the old secret keeps signing after a rotation (the server's rule). */
-const ROTATION_OVERLAP_MS = 24 * 60 * 60 * 1000;
+const ROTATION_OVERLAP_MS = WEBHOOK_ROTATION_OVERLAP_HOURS * 60 * 60 * 1000;
 
 /** A delivery's time: relative today, then the log's day and time. */
 function deliveredWhen(at: string): string {
@@ -345,7 +346,7 @@ function Endpoint({ endpoint }: { endpoint: WebhookEndpointResponseDto }) {
         open={dialog === 'rotate'}
         onOpenChange={(open) => setDialog(open ? 'rotate' : null)}
         title="Rotate the signing secret?"
-        description="You get a new secret now. The old one keeps working for 24 hours, so update the receiver before then."
+        description={`You get a new secret now. The old one keeps working for ${WEBHOOK_ROTATION_OVERLAP_HOURS} hours, so update the receiver before then.`}
         confirmLabel="Rotate secret"
         icon={KeyRoundIcon}
         destructive={false}

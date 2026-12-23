@@ -11,14 +11,14 @@ import {
   type NotificationType,
   type NodeEnv,
   isNotificationType,
+  MAX_WEBHOOK_URL_LENGTH,
+  WEBHOOK_DELIVERY_LIMIT,
+  WEBHOOK_ROTATION_OVERLAP_HOURS,
 } from '@synapsedesk/contracts';
 import {
   auditChanges,
   AuditPublisher,
   MAX_WEBHOOK_ENDPOINTS,
-  MAX_WEBHOOK_URL_LENGTH,
-  WEBHOOK_DELIVERY_LIMIT,
-  WEBHOOK_ROTATION_OVERLAP_HOURS,
   deniedLiteral,
   privateTargetsAllowed,
   requireTenant,

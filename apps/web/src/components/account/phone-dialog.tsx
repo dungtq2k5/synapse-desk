@@ -165,6 +165,8 @@ function CodeStep({
         <DialogDescription>
           {state.challenge ? (
             <SentTo challenge={state.challenge} digits={false} />
+          ) : state.phase === 'ready' ? (
+            number
           ) : (
             'Sending…'
           )}

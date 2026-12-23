@@ -1,3 +1,4 @@
+import { TOTP_CODE_LENGTH } from '@synapsedesk/contracts';
 import {
   ApiError,
   twoFactorAuthControllerAuthenticateV1,
@@ -32,7 +33,7 @@ export function CodeSlots({
   invalid,
   inputRef,
   describedBy,
-  length = 6,
+  length = TOTP_CODE_LENGTH,
   disabled,
   spaced = false,
   autoFocus = true,
@@ -174,7 +175,8 @@ export function TwoStepCode({
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (mode === 'code' && code.length === 6) void verify({ code });
+    if (mode === 'code' && code.length === TOTP_CODE_LENGTH)
+      void verify({ code });
     if (mode === 'backup' && backupCode.trim()) {
       void verify({ backupCode: backupCode.trim() });
     }
@@ -190,7 +192,7 @@ export function TwoStepCode({
       title="Two-step verification"
       lead={
         mode === 'code'
-          ? 'Enter the 6-digit code from your authenticator app.'
+          ? `Enter the ${TOTP_CODE_LENGTH}-digit code from your authenticator app.`
           : 'Enter one of the backup codes you saved when you set up two-step verification.'
       }
     >

@@ -1,7 +1,7 @@
+import { MAX_ROLE_ASSIGNMENT_USERS } from '@synapsedesk/contracts';
 import { of, throwError } from 'rxjs';
 import { faker } from '@faker-js/faker';
 import { status as GrpcStatus } from '@grpc/grpc-js';
-import { MAX_ROLE_ASSIGNMENT_USERS } from '../../src/common/config/dto.config';
 import {
   API,
   E2eFixture,

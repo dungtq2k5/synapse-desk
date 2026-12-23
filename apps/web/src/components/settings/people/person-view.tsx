@@ -1,5 +1,6 @@
 'use client';
 
+import { MAX_FULL_NAME_LENGTH } from '@synapsedesk/contracts';
 import {
   ApiError,
   userAdminControllerRemoveV1,
@@ -339,7 +340,7 @@ function Details({ summary }: { summary: UserSummaryResponseDto }) {
             <Input
               id="person-name"
               value={draft.fullName}
-              maxLength={150}
+              maxLength={MAX_FULL_NAME_LENGTH}
               onChange={(event) =>
                 setDraft({ ...draft, fullName: event.target.value })
               }
