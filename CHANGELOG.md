@@ -18,6 +18,12 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 - An AI spend row with a malformed organization, user, ticket or chunk id is refused, set aside and alerted (`AiSpendOutboxDead`). It was retried forever and never recorded.
 - The web app's `Permissions-Policy` allows the microphone for its own pages.
 
+### Fixed
+
+- speech-service and rag-service finish the work they have when they're stopped, and refuse new work at once. In a container both ignored the stop signal, stayed ready, and were killed after the wait.
+- An AI answer cut off by rag-service shutting down is still charged and recorded. Its spend could be lost.
+- In the Android app, the reply box and two list headers on Ask have the height they were drawn with, and the active tab's highlight stays round after the theme changes.
+
 ### Upgrading
 
 - `npm run db:apply` applies ingestion-service's `ai_transcriptions` migration.
