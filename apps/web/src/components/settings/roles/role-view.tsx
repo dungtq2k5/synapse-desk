@@ -74,12 +74,12 @@ import {
   isPermissionCode,
   asMember,
   PERMISSION_CODES,
+  MAX_ROLE_ASSIGNMENT_USERS,
+  MAX_ROLE_DESCRIPTION_LENGTH,
+  MAX_ROLE_NAME_LENGTH,
 } from '@synapsedesk/contracts';
 
-const NAME_MAX = 100;
-const DESCRIPTION_MAX = 2000;
 const HOLDERS_SHOWN = 20;
-const ADD_MAX = 50;
 
 /** Settings › Roles › {name}: what it lets people do, and who holds it. */
 export function RoleView({ roleId }: { roleId: string }) {
@@ -249,13 +249,13 @@ function NameCard({ role }: { role: RoleResponseDto }) {
           label="Name"
           error={nameError}
           announce
-          count={{ length: name.length, max: NAME_MAX }}
+          count={{ length: name.length, max: MAX_ROLE_NAME_LENGTH }}
         >
           {(aria) => (
             <Input
               id="role-edit-name"
               value={name}
-              maxLength={NAME_MAX}
+              maxLength={MAX_ROLE_NAME_LENGTH}
               onChange={(event) => setName(event.target.value)}
               {...aria}
             />
@@ -266,7 +266,7 @@ function NameCard({ role }: { role: RoleResponseDto }) {
             <Textarea
               id="role-edit-description"
               value={description}
-              maxLength={DESCRIPTION_MAX}
+              maxLength={MAX_ROLE_DESCRIPTION_LENGTH}
               onChange={(event) => setDescription(event.target.value)}
               {...aria}
             />
@@ -653,7 +653,7 @@ function GiveRoleDialog({
             value={picked}
             onChange={setPicked}
             exclude={exclude}
-            max={ADD_MAX}
+            max={MAX_ROLE_ASSIGNMENT_USERS}
           />
           <DialogFooter>
             <DialogClose asChild>

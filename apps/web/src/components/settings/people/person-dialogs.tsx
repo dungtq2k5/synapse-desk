@@ -1,6 +1,10 @@
 'use client';
 
 import {
+  MAX_LOCK_REASON_LENGTH,
+  MAX_ROLES_PER_USER,
+} from '@synapsedesk/contracts';
+import {
   ApiError,
   userAdminControllerLockV1,
   userAdminControllerSetDepartmentsV1,
@@ -35,9 +39,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { asSentence } from '@/lib/documents';
 import { ConfirmDialog, RefusalAlert, type Refusal } from '../confirm-dialog';
 import { useRoles } from './shared';
-
-const REASON_MAX = 500;
-const ROLES_MAX = 50;
 
 /** Whether the server refused because this is the last active Org Admin. */
 export function isLastAdmin(error: unknown): boolean {
@@ -136,13 +137,13 @@ export function LockDialog({
         label="Reason"
         description="Sent to them by email."
         error={errors.reason}
-        count={{ length: reason.length, max: REASON_MAX }}
+        count={{ length: reason.length, max: MAX_LOCK_REASON_LENGTH }}
       >
         {(aria) => (
           <Textarea
             id="lock-reason"
             value={reason}
-            maxLength={REASON_MAX}
+            maxLength={MAX_LOCK_REASON_LENGTH}
             onChange={(event) => setReason(event.target.value)}
             {...aria}
           />
@@ -263,7 +264,7 @@ export function EditRolesDialog({
             }))}
             value={chosen}
             onChange={setChosen}
-            max={ROLES_MAX}
+            max={MAX_ROLES_PER_USER}
           />
         </div>
         {refusal && <RefusalAlert refusal={refusal} />}

@@ -118,6 +118,11 @@ export function fileSize(bytes: number): string {
   return `${Number((bytes / 1024 ** 3).toFixed(1))} GB`;
 }
 
+/** A size limit in words, whole megabytes as written. @example limitSize(10 * 1024 ** 2) // '10 MB' */
+export function limitSize(bytes: number): string {
+  return `${bytes / 1024 ** 2} MB`;
+}
+
 /**
  * A name's initials, for an avatar with no picture.
  *

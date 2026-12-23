@@ -4,7 +4,12 @@ import {
   ticketsControllerCreateV1,
   useUserAdminControllerListV1,
 } from '@synapsedesk/api-client';
-import { questionIds, sendQuestion } from '@synapsedesk/client-logic';
+import {
+  questionIds,
+  sendQuestion,
+  FILES_FULL_HINT,
+  FILE_HINT,
+} from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ChevronsUpDownIcon,
@@ -22,7 +27,6 @@ import { Field } from '@/components/auth/field';
 import {
   AttachmentList,
   DropOverlay,
-  FILE_HINT,
   useFileDrop,
 } from '@/components/ticket/attachment-list';
 import {
@@ -90,7 +94,7 @@ export function NewTicketForm() {
     const next = {
       title:
         title.trim().length < MIN_TICKET_TITLE_LENGTH
-          ? 'Enter a title of at least 3 characters.'
+          ? `Enter a title of at least ${MIN_TICKET_TITLE_LENGTH} characters.`
           : undefined,
       description: !description.trim() ? 'Describe what you need.' : undefined,
     };
@@ -320,9 +324,7 @@ function AttachmentsField({
           </Button>
         </p>
         <p id={hintId} className="text-xs">
-          {files.full
-            ? '5 of 5 files. Remove one to attach another.'
-            : FILE_HINT}
+          {files.full ? FILES_FULL_HINT : FILE_HINT}
         </p>
         {drop.dragging && <DropOverlay />}
       </div>

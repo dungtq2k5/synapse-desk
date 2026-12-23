@@ -9,13 +9,9 @@ import { Spinner } from '@/components/ui/spinner';
 import { useState, type DragEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { fileSize } from '@synapsedesk/client-logic';
+import { fileSize, FILE_HINT, overSizeText } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import type { Attachment } from './use-attachments';
-
-/** What a file may be, said where files are dropped or chosen. */
-export const FILE_HINT =
-  'PDF, Word, Excel, images, CSV or text. Up to 5 files, 10 MB each.';
 
 /**
  * A drop zone's handlers, and whether files are over it now. Only a drag
@@ -153,7 +149,7 @@ function Meta({ item }: { item: Attachment }) {
     case 'too-large':
       return (
         <span className="text-xs text-destructive">
-          {fileSize(item.file.size)} is over the 10 MB limit.
+          {overSizeText(item.file.size)}
         </span>
       );
     case 'unsupported':

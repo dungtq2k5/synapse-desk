@@ -1,5 +1,6 @@
 'use client';
 
+import { MAX_ADMIN_REASON_LENGTH } from '@synapsedesk/contracts';
 import {
   organizationsControllerRequestOffboardV1,
   type OrganizationResponseDto,
@@ -24,8 +25,6 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { leaveFor } from '@/lib/leave';
 import { toastError } from '@/lib/toast';
-
-const REASON_MAX = 500;
 
 /** Where the admin lands once everyone, them included, is signed out. */
 export function afterDeleting(name: string): string {
@@ -152,13 +151,13 @@ function DeleteOrganizationDialog({
         <Field
           id="delete-reason"
           label="Why are you deleting it?"
-          count={{ length: reason.length, max: REASON_MAX }}
+          count={{ length: reason.length, max: MAX_ADMIN_REASON_LENGTH }}
         >
           {(aria) => (
             <Textarea
               id="delete-reason"
               value={reason}
-              maxLength={REASON_MAX}
+              maxLength={MAX_ADMIN_REASON_LENGTH}
               onChange={(event) => setReason(event.target.value)}
               {...aria}
             />

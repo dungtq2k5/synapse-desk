@@ -1,5 +1,6 @@
 'use client';
 
+import type { OverLimitItem } from '@synapsedesk/contracts';
 import {
   getBillingControllerGetSubscriptionV1QueryKey,
   useBillingControllerGetSubscriptionV1,
@@ -9,7 +10,6 @@ import {
   useOrganizationsControllerGetUsageV1,
   useOrganizationsControllerGetV1,
   type InvoiceResponseDto,
-  type OverLimit,
   type PlanChangeResponseDto,
   type SubscriptionResponseDto,
   type TenantPlanResponseDto,
@@ -217,7 +217,7 @@ function Billing({ subscription }: { subscription: SubscriptionResponseDto }) {
   const [start, setStart] = useState<StartIntent | null>(null);
   const [refused, setRefused] = useState<{
     planName: string;
-    items: OverLimit[];
+    items: OverLimitItem[];
   } | null>(null);
 
   // The Checkout return's query goes without a navigation: `router.replace`
@@ -769,7 +769,7 @@ function PlanCard({
   current: Grants;
   isCurrent: boolean;
   action: PlanAction | null;
-  tooSmall: OverLimit[];
+  tooSmall: OverLimitItem[];
   disabled: boolean;
   onChoose: (action: PlanAction) => void;
   /** Named by `?choose=`: brought into view with focus on its button, once. */

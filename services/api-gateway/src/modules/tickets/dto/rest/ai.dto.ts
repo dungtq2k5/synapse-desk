@@ -1,4 +1,4 @@
-import { MAX_DRAFT_INSTRUCTION_LENGTH } from '../../../../common/config/dto.config';
+import { MAX_DRAFT_INSTRUCTION_LENGTH } from '@synapsedesk/contracts';
 import { Transform } from 'class-transformer';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import { trimIfString } from '@synapsedesk/core';

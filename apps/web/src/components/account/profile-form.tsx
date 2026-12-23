@@ -1,5 +1,6 @@
 'use client';
 
+import { MIN_FULL_NAME_LENGTH } from '@synapsedesk/contracts';
 import {
   usersControllerUpdateOwnProfileV1,
   UpdateOwnProfileDtoGender,
@@ -102,9 +103,9 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
     const dob = draft.dob.trim() ? isoDate(draft.dob) : null;
     const found = {
       fullName:
-        draft.fullName.trim().length >= 2
+        draft.fullName.trim().length >= MIN_FULL_NAME_LENGTH
           ? undefined
-          : 'Enter your full name (at least 2 characters).',
+          : `Enter your full name (at least ${MIN_FULL_NAME_LENGTH} characters).`,
       dob:
         draft.dob.trim() && !dob ? 'Enter a date like 03/14/1990.' : undefined,
     };

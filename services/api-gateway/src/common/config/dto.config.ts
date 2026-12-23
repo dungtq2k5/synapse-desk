@@ -11,9 +11,6 @@ import { type ApiPropertyOptions } from '@nestjs/swagger';
  * services for exactly that reason.
  */
 
-export const MIN_FULL_NAME_LENGTH = 2;
-export const MAX_FULL_NAME_LENGTH = 150;
-
 export const MAX_DEVICE_NAME_LENGTH = 100;
 
 /**
@@ -34,12 +31,6 @@ export const MAX_DEVICE_TOKEN_LENGTH = 512;
  */
 export const MAX_INVITATIONS_PER_BATCH = 200;
 
-export const MIN_DEPARTMENT_NAME_LENGTH = 2;
-
-/** Matches `departments.name` — `@db.VarChar(100)`. A longer value would pass
- * validation and then fail as a Postgres error, which reads as a 500. */
-export const MAX_DEPARTMENT_NAME_LENGTH = 100;
-
 /**
  * How many attachments ONE inbound mail may carry into the webhook's DTO.
  *
@@ -58,39 +49,8 @@ export const MAX_PRESENTED_ATTACHMENTS = 20;
  */
 export const MAX_DEPARTMENT_MEMBERS_PER_BATCH = 500;
 
-export const MIN_ROLE_NAME_LENGTH = 2;
-/** Matches `roles.name` — `@db.VarChar(100)`. */
-export const MAX_ROLE_NAME_LENGTH = 100;
-
 /** A document belongs to a handful of departments, not hundreds. */
 export const MAX_DOCUMENT_DEPARTMENTS = 50;
-
-/**
- * Users per bulk role assignment.
- *
- * **The bound and the transaction budget are one decision**, so the arithmetic
- * lives here. The service applies the change through `setUserRoles` PER USER,
- * inside a single interactive transaction: a role load, a current-set read, a
- * `user.update`, up to two counter updates, and a `user.count` when `ORG_ADMIN`
- * is leaving — five to six serialized round trips each.
- *
- * ```
- *  | Users | Round trips | @2ms (local) | @10ms (managed Postgres) |
- *  | :---- | :---- | :---- | :---- |
- *  | 100 | 500–600 | ~1.1 s | **5–6 s** |
- *  | 50 | 250–300 | ~0.6 s | ~3 s |
- * ```
- *
- * Prisma's default interactive-transaction timeout is **5 seconds**, so 100 is
- * at or over it the moment the database is a network hop away — which is
- * exactly the shape that passes in testing and fails on the one tenant with 100
- * people to add. 50 halves the worst case and is still 2.5× the plan's
- * motivating "add 20 people to this role".
- *
- * The service also passes an explicit `timeout`; this cap is the other half of
- * that pair, not a substitute for it.
- */
-export const MAX_ROLE_ASSIGNMENT_USERS = 50;
 
 // ------------------------------------------------------------ uploads
 
@@ -99,9 +59,6 @@ export const MAX_UPLOAD_FILE_NAME_LENGTH = 255;
 
 // ------------------------------------------------------------- free text
 
-/** Longest instruction accepted when steering an AI draft. */
-export const MAX_DRAFT_INSTRUCTION_LENGTH = 500;
-
 // ---------------------------------------------------- notification feed
 
 /** Most notification ids one bulk-read may carry. */
@@ -109,12 +66,6 @@ export const MAX_BULK_NOTIFICATION_IDS = 200;
 
 /** Longest notification feed cursor accepted. */
 export const MAX_FEED_CURSOR_LENGTH = 500;
-
-/** Page size for the cursor-paginated notification feed. */
-export const NOTIFICATION_FEED_LIMIT = {
-  DEFAULT: 20,
-  MAX: 100,
-} as const;
 
 // ------------------------------------------------------- inbound email
 //
@@ -212,23 +163,12 @@ export const DEFAULT_KNOWLEDGE_SEARCH_LIMIT = 0;
 // `/organizations/*` (the tenant editing itself). The bounds are the same on
 // both, which is the reason they are here rather than beside either DTO.
 
-/** Matches `organizations.name` — `@db.VarChar(255)`. */
-export const MAX_ORGANIZATION_NAME_LENGTH = 255;
-export const MIN_ORGANIZATION_NAME_LENGTH = 2;
-
-/** Matches `organizations.slug` — `@db.VarChar(100)`, and `@unique`. */
-export const MAX_ORGANIZATION_SLUG_LENGTH = 100;
-export const MIN_ORGANIZATION_SLUG_LENGTH = 2;
-
 // The slug format moved to `@synapsedesk/contracts` (organization.config.ts):
 // it is a contract between auth-service's generator and this gateway's
 // validators, and a gateway spec asserting the producer's conformance had to
 // reach across workspaces to do it — an import a pruned image build refuses.
 // Re-exported so the gateway's DTO imports stay local.
 export { ORGANIZATION_SLUG_PATTERN } from '@synapsedesk/contracts';
-
-/** Matches `organizations.allowed_email_domains` — `@db.VarChar(255)`. */
-export const MAX_ORGANIZATION_DOMAIN_LENGTH = 255;
 
 // The domain rule is shared with auth-service, which checks it on writes no
 // DTO reaches. Re-exported so the gateway's DTO imports stay local.
@@ -247,18 +187,6 @@ export const ORGANIZATION_DOMAIN_OR_EMPTY = new RegExp(
  * `organizations.allowed_email_domains`.
  */
 export const MAX_ALLOWED_EMAIL_DOMAINS = 50;
-
-/**
- * The free-text reason a privileged action carries into `audit_logs`.
- *
- * Shared by every "why did you do that" field — suspend, reset billing cycle,
- * offboard, delete. One bound because they are one kind of thing: the answer to
- * "why is Acme frozen?", read six months later by somebody else.
- */
-export const MAX_ADMIN_REASON_LENGTH = 500;
-
-/** `roles.description` is `@db.Text`; this bounds the REQUEST, not the column. */
-export const MAX_ROLE_DESCRIPTION_LENGTH = 2000;
 
 /**
  * Floors for the tenant quotas a Super Admin sets.
@@ -284,22 +212,10 @@ export const MIN_AI_TOKEN_BUDGET = 0;
 export const MIN_OTP_CODE_LENGTH = 4;
 export const MAX_OTP_CODE_LENGTH = 10;
 
-/** TOTP is six digits — RFC 6238's default, and what the authenticator shows. */
-export const TOTP_CODE_LENGTH = 6;
-
 /** Bounds an id accepted for PREVIEW, where the point is to take bad data and report on it. */
 export const MAX_PREVIEW_ID_LENGTH = 64;
 
 // ------------------------------------------------------------- free text
-
-/** `departments.description` is `@db.Text`; this bounds the REQUEST. */
-export const MAX_DEPARTMENT_DESCRIPTION_LENGTH = 2000;
-
-/** Longest reason accepted when locking an account. */
-export const MAX_LOCK_REASON_LENGTH = 500;
-
-/** One knowledge query. A 50,000-character "query" is one embedding call charged to the tenant. */
-export const MAX_KNOWLEDGE_QUERY_LENGTH = 1_000;
 
 /**
  * One `/knowledge/ask` question.
@@ -363,18 +279,6 @@ export const MAX_PLAN_NAME_LENGTH = 100;
  * turn a typo into a Prisma error at write time instead of a 400 at the edge.
  */
 export const MAX_STRIPE_ID_LENGTH = 255;
-
-/**
- * Stripe's own vocabulary, not ours.
- *
- * Kept as strings rather than an enum for the reason the column is a `VarChar`:
- * a new interval Stripe supports must not need a proto change to express.
- */
-export const PLAN_BILLING_INTERVALS = ['month', 'year'] as const;
-export type PlanBillingInterval = (typeof PLAN_BILLING_INTERVALS)[number];
-
-/** Billing variants of ONE plan. Two is the real case; the cap is a sanity bound. */
-export const MAX_PLAN_PRICES = 12;
 
 /**
  * The character class a Stripe object id may use.

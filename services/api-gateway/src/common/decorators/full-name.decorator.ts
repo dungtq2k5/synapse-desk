@@ -1,12 +1,12 @@
+import {
+  MAX_FULL_NAME_LENGTH,
+  MIN_FULL_NAME_LENGTH,
+} from '@synapsedesk/contracts';
 import { applyDecorators } from '@nestjs/common';
 import { ApiProperty } from '@nestjs/swagger';
 import { trimIfString } from '@synapsedesk/core';
 import { Transform } from 'class-transformer';
 import { IsString, MaxLength, MinLength } from 'class-validator';
-import {
-  MAX_FULL_NAME_LENGTH,
-  MIN_FULL_NAME_LENGTH,
-} from '../config/dto.config';
 import { NoEmoji } from './no-emoji.decorator';
 
 /**

@@ -1,5 +1,6 @@
 'use client';
 
+import { TOTP_CODE_LENGTH } from '@synapsedesk/contracts';
 import {
   ApiError,
   getSessionsControllerListV1QueryKey,
@@ -471,7 +472,10 @@ function TurnOffDialog({
     event.preventDefault();
     const found = {
       password: password ? undefined : 'Enter your password.',
-      code: code.length === 6 ? undefined : 'Enter the 6-digit code.',
+      code:
+        code.length === TOTP_CODE_LENGTH
+          ? undefined
+          : `Enter the ${TOTP_CODE_LENGTH}-digit code.`,
     };
     setError(found);
     if (found.password) return passwordRef.current?.focus();

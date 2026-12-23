@@ -1,3 +1,4 @@
+import { fileSize, limitSize } from './format';
 import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
   MAX_ATTACHMENT_BYTES,
@@ -107,4 +108,15 @@ export function uploadRefusalReason(error: unknown): string | null {
   };
   const reason = typeof words === 'string' ? words : message;
   return typeof reason === 'string' && reason.trim() ? reason : null;
+}
+
+/** What a file may be, said where files are dropped or chosen. */
+export const FILE_HINT = `PDF, Word, Excel, images, CSV or text. Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files, ${limitSize(MAX_ATTACHMENT_BYTES)} each.`;
+
+/** Said in its place once a message holds as many files as it may. */
+export const FILES_FULL_HINT = `${MAX_ATTACHMENTS_PER_MESSAGE} of ${MAX_ATTACHMENTS_PER_MESSAGE} files. Remove one to attach another.`;
+
+/** @example overSizeText(12_582_912) // '12.0 MB is over the 10 MB limit.' */
+export function overSizeText(bytes: number): string {
+  return `${fileSize(bytes)} is over the ${limitSize(MAX_ATTACHMENT_BYTES)} limit.`;
 }

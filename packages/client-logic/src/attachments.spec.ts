@@ -12,6 +12,9 @@ import {
   refusal,
   storedName,
   uploadRefusalReason,
+  FILE_HINT,
+  FILES_FULL_HINT,
+  overSizeText,
 } from './attachments';
 import { ApiError } from '@synapsedesk/api-client';
 
@@ -119,5 +122,17 @@ describe('uploadRefusalReason', () => {
     ['a 400 whose body says nothing', new ApiError(400, { success: false })],
   ])('**%s says nothing about the file**: null', (_, error) => {
     expect(uploadRefusalReason(error)).toBeNull();
+  });
+});
+
+describe('what a file may be, in words', () => {
+  it('names the limits as they are', () => {
+    expect(FILE_HINT).toBe(
+      'PDF, Word, Excel, images, CSV or text. Up to 5 files, 10 MB each.',
+    );
+    expect(FILES_FULL_HINT).toBe('5 of 5 files. Remove one to attach another.');
+    expect(overSizeText(12 * 1024 * 1024)).toBe(
+      '12.0 MB is over the 10 MB limit.',
+    );
   });
 });

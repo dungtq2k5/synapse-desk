@@ -1,5 +1,5 @@
+import { MAX_ADMIN_REASON_LENGTH } from '@synapsedesk/contracts';
 import { ApiProperty } from '@nestjs/swagger';
-import { MAX_ADMIN_REASON_LENGTH } from '../../../common/config/dto.config';
 import { IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
 import { OptionalNonNull } from '../../../common/decorators/optional.decorator';
 import { PublishedIsoDay } from '../../../common/decorators/published-validators.decorator';

@@ -16,12 +16,10 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   NOTIFICATION_TYPE_VALUES,
   type NotificationType,
-} from '@synapsedesk/contracts';
-import {
   MAX_WEBHOOK_DESCRIPTION_LENGTH,
   MAX_WEBHOOK_URL_LENGTH,
   WEBHOOK_DELIVERY_LIMIT,
-} from '@synapsedesk/nest-common';
+} from '@synapsedesk/contracts';
 import {
   OptionalNonNull,
   OptionalNullable,

@@ -1,11 +1,11 @@
 'use client';
 
+import { type OverLimitItem } from '@synapsedesk/contracts';
 import {
   ApiError,
   billingControllerChangePlanV1,
   billingControllerCreateCheckoutSessionV1,
   billingControllerGetSubscriptionV1,
-  type OverLimit,
   type PlanChangeResponseDto,
 } from '@synapsedesk/api-client';
 import {
@@ -161,7 +161,7 @@ export function ChangeDialog({
   intent: ChangeIntent | null;
   onClose: () => void;
   onChanged: (answer: PlanChangeResponseDto, intent: ChangeIntent) => void;
-  onDoesntFit: (planName: string, items: OverLimit[]) => void;
+  onDoesntFit: (planName: string, items: OverLimitItem[]) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -311,7 +311,7 @@ export function StartDialog({
 }: {
   intent: StartIntent | null;
   onClose: () => void;
-  onDoesntFit: (planName: string, items: OverLimit[]) => void;
+  onDoesntFit: (planName: string, items: OverLimitItem[]) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -406,7 +406,7 @@ export function DoesntFitDialog({
   organization,
   onClose,
 }: {
-  refused: { planName: string; items: OverLimit[] } | null;
+  refused: { planName: string; items: OverLimitItem[] } | null;
   organization: string;
   onClose: () => void;
 }) {
