@@ -16,11 +16,7 @@ import {
   FULL_HINT,
   useAttachPicker,
 } from '@/components/attachments';
-import {
-  DictationAlertView,
-  MicButton,
-  VoiceBar,
-} from '@/components/dictation';
+import { DictationAlertView, DictationFooter } from '@/components/dictation';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -114,33 +110,33 @@ export function Composer({
           {...dictation.input}
           textAlignVertical="top"
           className={cn(
-            'min-h-18 rounded-md border border-input bg-background px-3 py-2 font-sans text-base text-foreground placeholder:text-muted-foreground dark:bg-input/30',
+            'min-h-[72px] rounded-md border border-input bg-background px-3 py-2 font-sans text-base text-foreground placeholder:text-muted-foreground dark:bg-input/30',
             dictation.active && 'text-muted-foreground',
           )}
         />
-        {dictation.active ? (
-          <VoiceBar dictation={dictation} />
-        ) : (
-          <View className="flex-row items-center gap-3">
-            <AttachButton full={files.full} onPress={attach.open} />
-            {files.full && (
-              <Text className="flex-1 text-xs text-muted-foreground">
-                {FULL_HINT}
-              </Text>
-            )}
-            <View className="ml-auto flex-row gap-2">
-              <MicButton dictation={dictation} />
-              <Button
-                testID="send"
-                disabled={!content.trim() || files.uploading}
-                onPress={send}
-              >
-                <Icon as={SendIcon} className="size-4" />
-                <Text>Send</Text>
-              </Button>
-            </View>
-          </View>
-        )}
+        <DictationFooter
+          dictation={dictation}
+          start={
+            <>
+              <AttachButton full={files.full} onPress={attach.open} />
+              {files.full && (
+                <Text className="flex-1 text-xs text-muted-foreground">
+                  {FULL_HINT}
+                </Text>
+              )}
+            </>
+          }
+          send={
+            <Button
+              testID="send"
+              disabled={!content.trim() || files.uploading}
+              onPress={send}
+            >
+              <Icon as={SendIcon} className="size-4" />
+              <Text>Send</Text>
+            </Button>
+          }
+        />
         {attach.sheet}
       </View>
     </View>

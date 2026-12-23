@@ -24,6 +24,7 @@ import {
   type TextInput,
   type TextInputSelectionChangeEvent,
 } from 'react-native';
+import { focusReader } from '@/lib/reader-focus';
 import {
   discard,
   transcribe,
@@ -98,6 +99,8 @@ export function useDictation({
   // Whether the keyboard was up when the dictation began: locking the box
   // hides it.
   const keyboard = useRef(false);
+  // Whether the box was locked, so the screen reader returns to it.
+  const locking = useRef(false);
   // Bumped when a start no longer counts: its late answer shows nothing.
   const turn = useRef(0);
   const latest = useRef(value);
@@ -186,6 +189,7 @@ export function useDictation({
     useCallback(
       () => () => {
         keyboard.current = false;
+        locking.current = false;
         cancel();
       },
       [cancel],
@@ -231,9 +235,16 @@ export function useDictation({
         ? 'transcribing'
         : 'idle';
 
-  // Unlocked again: the keyboard comes back if it was up.
+  // Unlocked again: the screen reader goes to the box, and the keyboard comes
+  // back if it was up.
   useEffect(() => {
-    if (phase !== 'idle' || !keyboard.current) return;
+    if (phase !== 'idle') {
+      locking.current = true;
+      return;
+    }
+    if (locking.current) focusReader(box.current);
+    locking.current = false;
+    if (!keyboard.current) return;
     keyboard.current = false;
     box.current?.focus();
   }, [phase, box]);

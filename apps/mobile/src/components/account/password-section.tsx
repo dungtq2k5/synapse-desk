@@ -23,7 +23,7 @@ import { PasswordChecklist } from '@/components/auth/password-checklist';
 import { PasswordInput } from '@/components/auth/password-input';
 import { RetryAlert } from '@/components/auth/retry-alert';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button, type ButtonProps } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { SectionCard } from './section-card';
@@ -257,8 +257,7 @@ function SetPassword({
         </Alert>
       )}
       <Button
-        // Button types its ref as Pressable's component, not the view it renders.
-        ref={buttonRef as ButtonProps['ref']}
+        ref={buttonRef}
         testID="set-password"
         variant="outline"
         className="self-start"

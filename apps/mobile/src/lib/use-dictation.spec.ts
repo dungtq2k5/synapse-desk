@@ -62,6 +62,7 @@ const FAILED = 'Couldn’t turn your recording into text';
 let appState: (state: AppStateStatus) => void = () => undefined;
 let announce: jest.SpyInstance;
 let keyboardUp: jest.SpyInstance;
+let reader: jest.SpyInstance;
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -69,6 +70,9 @@ beforeEach(() => {
   mockFetch.mockReset();
   announce = jest
     .spyOn(AccessibilityInfo, 'announceForAccessibility')
+    .mockImplementation(() => undefined);
+  reader = jest
+    .spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
     .mockImplementation(() => undefined);
   keyboardUp = jest.spyOn(Keyboard, 'isVisible').mockReturnValue(false);
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
@@ -196,6 +200,26 @@ describe('useDictation', () => {
     expect(box.focus).not.toHaveBeenCalled();
     await tap('cancel');
     expect(box.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('the screen reader goes back to the box when it unlocks, without the keyboard', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    mockFetch.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    const { tap, settle, box } = await renderBox();
+    await tap('start');
+    await tap('stop');
+    expect(reader).not.toHaveBeenCalled();
+    answer({ data: { text: 'Hello.' } });
+    await settle();
+    expect(reader.mock.calls).toEqual([[box, 'focus']]);
+    expect(box.focus).not.toHaveBeenCalled();
+  });
+
+  it('the screen reader stays on the mic when recording can’t start', async () => {
+    ask.mockResolvedValueOnce(refused as never);
+    const { tap } = await renderBox();
+    await tap('start');
+    expect(reader).not.toHaveBeenCalled();
   });
 
   it('stops at a minute and transcribes', async () => {
@@ -398,6 +422,7 @@ describe('useDictation', () => {
     expect(now().dictation).toMatchObject({ phase: 'idle', alert: null });
     // Not over the screen they went to.
     expect(box.focus).not.toHaveBeenCalled();
+    expect(reader).not.toHaveBeenCalled();
   });
 
   /** Android's prompt, answered when the test says so. */

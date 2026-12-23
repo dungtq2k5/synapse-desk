@@ -61,7 +61,6 @@ const buttonTextVariants = cva('text-sm font-medium text-foreground', {
 });
 
 type ButtonProps = React.ComponentProps<typeof Pressable> &
-  React.RefAttributes<typeof Pressable> &
   VariantProps<typeof buttonVariants>;
 
 /**

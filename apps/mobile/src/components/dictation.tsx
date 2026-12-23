@@ -7,7 +7,13 @@ import {
   RotateCwIcon,
   SquareIcon,
 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import {
+  type ComponentRef,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -19,32 +25,110 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { focusReader } from '@/lib/reader-focus';
 import type { Dictation } from '@/lib/use-dictation';
 
-/** The mic, left of Send, named "Dictate". Off only while the box is sending. */
-export function MicButton({ dictation }: { dictation: Dictation }) {
+/** How long after recording starts a press still belongs to the mic's. */
+const DOUBLE_TAP_MS = 500;
+
+/** When a screen reader has settled after the box locked and the keyboard closed. */
+const SETTLED_MS = 1_000;
+
+/**
+ * A box's footer: what the box puts there (`start` at the left, `send` at the
+ * right) with the mic, named "Dictate", left of Send; and in their place while
+ * recording and transcribing, the voice bar, so nothing can be sent half-done.
+ * The mic is off only while the box is sending.
+ *
+ * @example <DictationFooter dictation={dictation} start={<AttachButton … />} send={<Button … />} />
+ */
+export function DictationFooter({
+  dictation,
+  start,
+  send,
+}: {
+  dictation: Dictation;
+  start: ReactNode;
+  send: ReactNode;
+}) {
+  const { phase, active } = dictation;
+  const recording = phase === 'recording';
+  const cancel = useRef<ComponentRef<typeof Button>>(null);
+  const stop = useRef<ComponentRef<typeof Button>>(null);
+  const began = useRef(0);
+  useEffect(() => {
+    // Stop is gone; Cancel is what's left.
+    if (phase === 'transcribing') focusReader(cancel.current);
+    if (phase !== 'recording') return;
+    began.current = Date.now();
+    // A reader on the mic is on Stop already, but a box that was being typed
+    // in takes it back as it locks.
+    const settled = setTimeout(() => focusReader(stop.current), SETTLED_MS);
+    return () => clearTimeout(settled);
+  }, [phase]);
+  // The mic's second tap in a double tap lands on Stop, which it became, or on
+  // Cancel, which moved under the finger: neither is meant.
+  const meant = (press: () => void) => () => {
+    if (recording && Date.now() - began.current < DOUBLE_TAP_MS) return;
+    press();
+  };
   return (
-    <Button
-      testID="dictate"
-      variant="ghost"
-      size="icon"
-      accessibilityLabel="Dictate"
-      disabled={dictation.locked}
-      onPress={dictation.start}
-    >
-      <Icon as={MicIcon} className="size-4" />
-    </Button>
+    <View className="flex-row items-center gap-3">
+      {active ? <Status recording={recording} /> : start}
+      <View className="ml-auto flex-row gap-2">
+        {active && (
+          <Button
+            key="cancel"
+            ref={cancel}
+            testID="cancel-dictation"
+            variant="outline"
+            accessibilityLabel={
+              recording ? 'Cancel recording' : 'Cancel transcribing'
+            }
+            onPress={meant(dictation.cancel)}
+          >
+            <Text>Cancel</Text>
+          </Button>
+        )}
+        {/* One button, by its key: the mic becomes Stop. As two, Android moves
+            focus off the mic it removes to Cancel, which takes its place, and
+            a screen reader's next double tap throws the recording away. */}
+        {recording ? (
+          <Button
+            key="mic"
+            ref={stop}
+            testID="stop-recording"
+            accessibilityLabel="Stop recording"
+            onPress={meant(dictation.stop)}
+          >
+            <Icon as={SquareIcon} className="size-4" />
+            <Text>Stop</Text>
+          </Button>
+        ) : (
+          !active && (
+            <Button
+              key="mic"
+              testID="dictate"
+              variant="ghost"
+              size="icon"
+              accessibilityLabel="Dictate"
+              disabled={dictation.locked}
+              onPress={dictation.start}
+            >
+              <Icon as={MicIcon} className="size-4" />
+            </Button>
+          )
+        )}
+        {!active && send}
+      </View>
+    </View>
   );
 }
 
-/**
- * Takes the footer's place while recording and transcribing, so nothing can
- * be sent half-done.
- */
-export function VoiceBar({ dictation }: { dictation: Dictation }) {
-  const recording = dictation.phase === 'recording';
+/** What the dictation is doing, in two lines beside a dot or a spinner. */
+function Status({ recording }: { recording: boolean }) {
   return (
-    <View className="flex-row items-center gap-3">
+    <View className="min-w-0 flex-1 flex-row items-center gap-3">
       {recording ? (
         <RecordingDot />
       ) : (
@@ -60,28 +144,6 @@ export function VoiceBar({ dictation }: { dictation: Dictation }) {
           <Text className="text-sm text-muted-foreground">
             This takes a few seconds.
           </Text>
-        )}
-      </View>
-      <View className="flex-row gap-2">
-        <Button
-          testID="cancel-dictation"
-          variant="outline"
-          accessibilityLabel={
-            recording ? 'Cancel recording' : 'Cancel transcribing'
-          }
-          onPress={dictation.cancel}
-        >
-          <Text>Cancel</Text>
-        </Button>
-        {recording && (
-          <Button
-            testID="stop-recording"
-            accessibilityLabel="Stop recording"
-            onPress={dictation.stop}
-          >
-            <Icon as={SquareIcon} className="size-4" />
-            <Text>Stop</Text>
-          </Button>
         )}
       </View>
     </View>

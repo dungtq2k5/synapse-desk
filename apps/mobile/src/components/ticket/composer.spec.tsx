@@ -105,8 +105,12 @@ describe('Composer', () => {
 
 describe('Composer dictation', () => {
   const press = async (id: string) => {
+    // Later than a double tap on the mic, which Stop ignores.
+    const later = Date.now() + (id === 'stop-recording' ? 1_000 : 0);
+    const now = jest.spyOn(Date, 'now').mockReturnValue(later);
     await fireEvent.press(screen.getByTestId(id));
     await act(() => new Promise((done) => setTimeout(done, 0)));
+    now.mockRestore();
   };
 
   it('puts what was said in the box, unsent and with no typing signal', async () => {
