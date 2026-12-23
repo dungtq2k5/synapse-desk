@@ -98,11 +98,12 @@ class TestJudgeConflict:
             "",
         )
 
+    @pytest.mark.parametrize("confidence", ["high", float("nan")])
     async def test_a_conflict_without_detail_or_a_number_reports_empty_and_zero(
-        self, settings, budget
+        self, settings, budget, confidence
     ):
         verdict, _ = await judge(
-            {"conflicting": True, "confidence": "high"}, settings, budget
+            {"conflicting": True, "confidence": confidence}, settings, budget
         )
 
         assert (verdict.conflicting, verdict.confidence, verdict.detail) == (
