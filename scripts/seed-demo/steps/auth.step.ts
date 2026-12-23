@@ -11,6 +11,8 @@ import {
   FREE_PLAN_SEED,
   OrgStatus,
   PASSWORD_POLICY,
+  PLAN_GRANT_FIELDS,
+  type PlanGrantField,
   SUPER_ADMIN_PASSWORD_MIN_LENGTH,
   SystemRoleName,
 } from '@synapsedesk/contracts';
@@ -21,6 +23,7 @@ import {
   findSystemRole,
   hashTestPassword,
 } from '../../../services/auth-service/test/factories';
+import type { SubscriptionPlan } from '../../../services/auth-service/src/generated/prisma/client';
 import type { PrismaService } from '../../../services/auth-service/src/modules/prisma/prisma.service';
 import type { ManifestTenant } from '../manifest';
 import type { SeedStep } from '../registry';
@@ -90,13 +93,30 @@ const LIFECYCLE: readonly OrgStatus[] = [
   OrgStatus.FROZEN,
 ];
 
-type PlanRow = {
+/** What sizes a tenant: how much its plan lets it hold. */
+type PlanSize = {
   id: string;
   name: string;
   maxAgentSeats: number;
   maxStorageBytes: bigint;
   maxDocumentUploads: number;
 };
+
+/** A plan as the seeder reads it: its size, and every grant a tenant gets. */
+type PlanRow = PlanSize & Pick<SubscriptionPlan, PlanGrantField>;
+
+/**
+ * Every grant of a plan, as an organization on it holds them.
+ *
+ * @example grantsOf(plan).aiModelTier // 'QUALITY'
+ */
+export function grantsOf<T extends Record<PlanGrantField, unknown>>(
+  plan: T,
+): Pick<T, PlanGrantField> {
+  return Object.fromEntries(
+    PLAN_GRANT_FIELDS.map((field) => [field, plan[field]]),
+  ) as Pick<T, PlanGrantField>;
+}
 
 /**
  * The plans a demo tenant may be on: the catalog, not every live row.
@@ -145,7 +165,7 @@ export type TenantPlan = {
  * surprise.
  */
 export function planTenant(
-  plan: PlanRow,
+  plan: PlanSize,
   profile: Profile,
   index: number,
   nearThreshold: boolean,
@@ -247,9 +267,9 @@ export async function seedAuth(
         id: true,
         name: true,
         stripeProductId: true,
-        maxAgentSeats: true,
-        maxStorageBytes: true,
-        maxDocumentUploads: true,
+        ...(Object.fromEntries(
+          PLAN_GRANT_FIELDS.map((field) => [field, true]),
+        ) as Record<PlanGrantField, true>),
       },
     })) as (PlanRow & { stripeProductId: string | null })[],
   );
@@ -382,9 +402,7 @@ async function writeTenant(
   const organization = await createOrganization(tx, {
     plan: { connect: { id: plan.id } },
     status: shape.status,
-    maxAgentSeats: plan.maxAgentSeats,
-    maxStorageBytes: plan.maxStorageBytes,
-    maxDocumentUploads: plan.maxDocumentUploads,
+    ...grantsOf(plan),
     entitlementsPinned: shape.entitlementsPinned,
     // Stripe ids stay NULL — the grandfathered state the code handles
     // everywhere. A fake `cus_…` would send `listInvoices` at the real API.
