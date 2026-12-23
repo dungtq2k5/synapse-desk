@@ -26,6 +26,7 @@ const mockRecorder = {
   }),
   record: jest.fn(),
   stop: jest.fn(() => Promise.resolve()),
+  getStatus: jest.fn<{ metering?: number }, []>(() => ({ metering: -23 })),
 };
 jest.mock('expo-audio', () => ({
   ...jest.requireActual<object>('expo-audio/build/RecordingConstants'),
@@ -465,6 +466,14 @@ describe('useRecorder', () => {
     await act(() => result.current.stop());
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the voice’s level, silent when the recorder has none', async () => {
+    expect(RECORDING_OPTIONS.isMeteringEnabled).toBe(true);
+    const { result } = await renderRecorder();
+    expect(result.current.level()).toBe(-23);
+    mockRecorder.getStatus.mockReturnValueOnce({});
+    expect(result.current.level()).toBe(-Infinity);
   });
 
   it('a tap while it records changes nothing', async () => {

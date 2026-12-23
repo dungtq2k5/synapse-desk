@@ -5,7 +5,9 @@ import { Composer } from './composer';
 
 jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 // On screen until it unmounts.
+const mockNavigation = { getState: () => ({ type: 'stack' }) };
 jest.mock('expo-router', () => ({
+  useNavigation: () => mockNavigation,
   useFocusEffect: (effect: () => () => void) =>
     jest
       .requireActual<typeof import('react')>('react')
@@ -122,8 +124,9 @@ describe('Composer dictation', () => {
       <Composer onSend={onSend} onTyping={onTyping} presign={jest.fn()} />,
     );
     await press('dictate');
-    expect(screen.getByText('Recording')).toBeOnTheScreen();
-    for (const id of ['send', 'attach', 'dictate']) {
+    expect(screen.getByTestId('stop-recording')).toBeOnTheScreen();
+    expect(screen.getByTestId('attach')).toBeDisabled();
+    for (const id of ['send', 'dictate']) {
       expect(screen.queryByTestId(id)).toBeNull();
     }
     expect(screen.getByTestId('reply')).toHaveProp('editable', false);

@@ -32,7 +32,9 @@ jest.mock('@synapsedesk/api-client', () => ({
   useTicketsControllerListStatusChangesV1: jest.fn(),
   useMessageFeedbackControllerOwnV1: jest.fn(() => ({ data: undefined })),
 }));
+const mockNavigation = { getState: () => ({ type: 'stack' }) };
 jest.mock('expo-router', () => ({
+  useNavigation: () => mockNavigation,
   // On screen until it unmounts.
   useFocusEffect: (effect: () => () => void) =>
     jest

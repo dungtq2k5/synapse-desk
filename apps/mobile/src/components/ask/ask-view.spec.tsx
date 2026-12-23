@@ -45,7 +45,9 @@ jest.mock('@synapsedesk/api-client', () => ({
   useTicketsControllerListV1: jest.fn(),
 }));
 let mockParams: { question?: string } = {};
+const mockNavigation = { getState: () => ({ type: 'tab' }) };
 jest.mock('expo-router', () => ({
+  useNavigation: () => mockNavigation,
   // On screen until it unmounts.
   useFocusEffect: (effect: () => () => void) =>
     jest
@@ -479,8 +481,9 @@ describe('AskView dictation', () => {
     await press('dictate');
 
     // The bar takes the footer's place, and the box is locked.
-    expect(screen.getByText('Recording')).toBeOnTheScreen();
-    for (const id of ['ask', 'attach', 'dictate']) {
+    expect(screen.getByTestId('stop-recording')).toBeOnTheScreen();
+    expect(screen.getByTestId('attach')).toBeDisabled();
+    for (const id of ['ask', 'dictate']) {
       expect(screen.queryByTestId(id)).toBeNull();
     }
     expect(screen.getByTestId('question')).toHaveProp('editable', false);

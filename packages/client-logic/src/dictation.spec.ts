@@ -3,11 +3,14 @@ import { TranscriptionErrorCode } from '@synapsedesk/contracts';
 import {
   DICTATION_LIMIT_MS,
   insertDictation,
+  nextWave,
   overLimitAlert,
   recordingClock,
+  SILENT_WAVE,
   transcriptionAlert,
   voiceRecordingsHelp,
   voiceRecordingsTile,
+  waveBarHeight,
 } from './dictation';
 
 describe('insertDictation', () => {
@@ -66,6 +69,28 @@ describe('recordingClock', () => {
     [61_000, '1:00 / 1:00'],
   ])('%d ms reads %s', (ms, text) => {
     expect(recordingClock(ms)).toBe(text);
+  });
+});
+
+describe('the recording wave', () => {
+  it.each([
+    ['no sound at all', -Infinity, 3],
+    ['Android’s silence', -160, 3],
+    ['quiet', -40, 3],
+    ['a quarter of the way up', -30, 8.25],
+    ['halfway', -20, 13.5],
+    ['the loudest there is', 0, 24],
+    ['past the loudest', 1, 24],
+  ])('**%s** (%d dBFS) is %d px', (_, level, height) => {
+    expect(waveBarHeight(level)).toBe(height);
+  });
+
+  it('**starts as 40 dots, and moves one bar on per level**, newest last', () => {
+    expect(SILENT_WAVE).toEqual(Array(40).fill(3));
+    const wave = nextWave(nextWave(SILENT_WAVE, -20), 0);
+    expect(wave).toHaveLength(40);
+    expect(wave.slice(-3)).toEqual([3, 13.5, 24]);
+    expect(SILENT_WAVE).toEqual(Array(40).fill(3));
   });
 });
 
