@@ -2,7 +2,7 @@
 
 import { recordingClock } from '@synapsedesk/client-logic';
 import { CircleAlertIcon, MicIcon, MicOffIcon, SquareIcon } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -27,6 +27,7 @@ export function MicButton({
       aria-label="Dictate"
       disabled={disabled}
       onClick={() => {
+        if (dictation.settling()) return;
         onPress?.();
         dictation.start();
       }}
@@ -35,6 +36,11 @@ export function MicButton({
     </Button>
   );
 }
+
+/** A held Enter keeps pressing whatever has the focus, which moved here. */
+const ignoreRepeats = (event: KeyboardEvent) => {
+  if (event.repeat) event.preventDefault();
+};
 
 /**
  * Takes the footer's place while recording and transcribing, so nothing can
@@ -49,6 +55,10 @@ export function VoiceBar({ dictation }: { dictation: Dictation }) {
   useEffect(() => {
     (recording ? stop : cancel).current?.focus();
   }, [recording]);
+
+  const meant = (press: () => void) => () => {
+    if (!dictation.settling()) press();
+  };
 
   return (
     <div className="flex items-center gap-3">
@@ -83,7 +93,8 @@ export function VoiceBar({ dictation }: { dictation: Dictation }) {
           type="button"
           variant="outline"
           aria-label={recording ? 'Cancel recording' : 'Cancel transcribing'}
-          onClick={dictation.cancel}
+          onKeyDown={ignoreRepeats}
+          onClick={meant(dictation.cancel)}
         >
           Cancel
         </Button>
@@ -92,7 +103,8 @@ export function VoiceBar({ dictation }: { dictation: Dictation }) {
             ref={stop}
             type="button"
             aria-label="Stop recording"
-            onClick={dictation.stop}
+            onKeyDown={ignoreRepeats}
+            onClick={meant(dictation.stop)}
           >
             <SquareIcon aria-hidden />
             Stop

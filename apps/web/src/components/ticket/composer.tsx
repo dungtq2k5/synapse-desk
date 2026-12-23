@@ -232,7 +232,8 @@ export function Composer({
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = content.trim();
-    if (!text || files.uploading || writing || dictation.active) return;
+    if (!text || files.uploading || writing) return;
+    if (dictation.active || dictation.settling()) return;
     stopTyping();
     dictation.reset();
     onSend(text, note, {

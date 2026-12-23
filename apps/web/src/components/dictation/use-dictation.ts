@@ -3,6 +3,7 @@
 import { transcriptionsControllerTranscribeV1 } from '@synapsedesk/api-client';
 import {
   DICTATION_LIMIT_MS,
+  DOUBLE_PRESS_MS,
   insertDictation,
   overLimitAlert,
   TRANSCRIBE_TIMEOUT_MS,
@@ -91,7 +92,8 @@ export function useDictation({
   setValue: (value: string) => void;
   locked?: boolean;
 }) {
-  const [phase, setPhase] = useState<DictationPhase>('idle');
+  const [phase, showPhase] = useState<DictationPhase>('idle');
+  const moved = useRef(-Infinity);
   const [elapsed, setElapsed] = useState(0);
   const [alert, setAlert] = useState<ShownAlert | null>(null);
   const recorder = useRef<Recorder | null>(null);
@@ -105,6 +107,11 @@ export function useDictation({
   const caretAfter = useRef<number | null>(null);
   const latest = useRef(value);
   latest.current = value;
+
+  const setPhase = (next: DictationPhase) => {
+    moved.current = Date.now();
+    showPhase(next);
+  };
 
   // Leaving discards the recording and releases the microphone.
   useEffect(
@@ -288,6 +295,8 @@ export function useDictation({
     elapsed,
     alert,
     locked,
+    /** The buttons just changed places, so a press isn't meant for the new ones. */
+    settling: () => Date.now() - moved.current < DOUBLE_PRESS_MS,
     start: () => void start(),
     stop: () => void stop(),
     cancel,

@@ -374,7 +374,7 @@ test.describe('Ask, as an end user', () => {
     await page.getByRole('button', { name: 'Dictate' }).click();
     // Held, so the client's own 50 s wait can't end it during the captures.
     await page.clock.install();
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 600);
     await page.getByRole('button', { name: 'Stop recording' }).click();
     await expect(page.getByText('This takes a few seconds.')).toBeVisible();
     await look(page, 'ask-dictating-transcribing', { heldClock: true });
@@ -405,6 +405,9 @@ test.describe('Ask, as an end user', () => {
     );
     await open(page);
     await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(page.getByText('Recording', { exact: true })).toBeVisible();
+    // Sooner, the press would still count as the mic's own double press.
+    await page.waitForTimeout(600);
     await page.getByRole('button', { name: 'Stop recording' }).click();
     await expect(
       alert(page).getByRole('button', { name: 'Try again' }),

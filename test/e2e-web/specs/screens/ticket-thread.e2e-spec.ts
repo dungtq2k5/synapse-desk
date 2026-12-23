@@ -152,6 +152,9 @@ test.describe('the composer', () => {
     );
     await open(page, maya, tickets.desk);
     await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(page.getByText('Recording', { exact: true })).toBeVisible();
+    // Sooner, the press would still count as the mic's own double press.
+    await page.waitForTimeout(600);
     await page.getByRole('button', { name: 'Stop recording' }).click();
     await expect(
       page.getByText("The recording couldn't be transcribed!"),

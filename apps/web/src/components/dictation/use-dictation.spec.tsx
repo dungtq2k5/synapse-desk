@@ -1,4 +1,5 @@
 import { transcriptionsControllerTranscribeV1 } from '@synapsedesk/api-client';
+import { DOUBLE_PRESS_MS } from '@synapsedesk/client-logic';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Composer } from '@/components/ticket/composer';
@@ -40,20 +41,30 @@ const prompt = () => {
 
 const setup = (generateDraft?: () => Promise<never>) => {
   const onTyping = jest.fn();
+  const onSend = jest.fn();
   const view = render(
     <Composer
       agent
       requesterName="Priya Shah"
-      onSend={jest.fn()}
+      onSend={onSend}
       onTyping={onTyping}
       generateDraft={generateDraft}
     />,
   );
-  return { ...view, onTyping, user: userEvent.setup() };
+  return { ...view, onTyping, onSend, user: userEvent.setup() };
 };
 const mic = () => screen.getByRole('button', { name: 'Dictate' });
 
-afterEach(() => jest.clearAllMocks());
+/** Moves the clock past the moment in which a press belongs to a double press. */
+const settle = () => {
+  const now = Date.now();
+  jest.spyOn(Date, 'now').mockReturnValue(now + DOUBLE_PRESS_MS);
+};
+
+afterEach(() => {
+  jest.clearAllMocks();
+  jest.restoreAllMocks();
+});
 
 beforeEach(() => {
   Object.defineProperty(globalThis, 'MediaRecorder', {
@@ -108,6 +119,75 @@ describe('dictation', () => {
     ).toHaveFocus();
   });
 
+  it('**a press within 500 ms on Stop or Cancel is the button’s they replaced**', async () => {
+    const opened = recorder();
+    start.mockResolvedValueOnce(opened);
+    transcribe.mockResolvedValueOnce(answer('Approved.'));
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+    const { user } = setup();
+    await user.click(mic());
+    const stop = screen.getByRole('button', { name: 'Stop recording' });
+
+    clock.mockReturnValue(1_000 + DOUBLE_PRESS_MS - 1);
+    await user.click(screen.getByRole('button', { name: 'Cancel recording' }));
+    await user.click(stop);
+    expect(opened.cancel).not.toHaveBeenCalled();
+    expect(opened.stop).not.toHaveBeenCalled();
+
+    clock.mockReturnValue(1_000 + DOUBLE_PRESS_MS);
+    let transcribed: (audio: Blob) => void = () => {};
+    opened.stop.mockReturnValueOnce(
+      new Promise((resolve) => {
+        transcribed = resolve;
+      }),
+    );
+    await user.click(stop);
+    await user.click(
+      screen.getByRole('button', { name: 'Cancel transcribing' }),
+    );
+    await act(() => Promise.resolve(transcribed(new Blob(['voice']))));
+    expect(await screen.findByDisplayValue('Approved.')).toBeInTheDocument();
+  });
+
+  it('**just after Cancel, Send and the mic ignore a press**: they are where Cancel was', async () => {
+    const second = recorder();
+    start.mockResolvedValueOnce(recorder()).mockResolvedValueOnce(second);
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+    const { user, onSend } = setup();
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'Unfinished' },
+    });
+    await user.click(mic());
+    clock.mockReturnValue(5_000);
+    await user.click(screen.getByRole('button', { name: 'Cancel recording' }));
+
+    clock.mockReturnValue(5_000 + DOUBLE_PRESS_MS - 1);
+    await user.click(screen.getByRole('button', { name: 'Send reply' }));
+    await user.click(mic());
+    expect(onSend).not.toHaveBeenCalled();
+    expect(start).toHaveBeenCalledTimes(1);
+
+    clock.mockReturnValue(5_000 + DOUBLE_PRESS_MS);
+    await user.click(screen.getByRole('button', { name: 'Send reply' }));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    await user.click(mic());
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it('**a held Enter presses neither Stop nor Cancel**', async () => {
+    start.mockResolvedValueOnce(recorder());
+    const { user } = setup();
+    await user.click(mic());
+    for (const name of ['Stop recording', 'Cancel recording']) {
+      const button = screen.getByRole('button', { name });
+      // False when the browser's own press was prevented.
+      expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(
+        false,
+      );
+      expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    }
+  });
+
   it('**says nothing while recording**, even when the message type changes', async () => {
     start.mockResolvedValueOnce(recorder());
     const { user } = setup();
@@ -122,6 +202,7 @@ describe('dictation', () => {
     transcribe.mockResolvedValueOnce(answer('Approved.'));
     const { user, onTyping } = setup();
     await user.click(mic());
+    settle();
     await user.click(screen.getByRole('button', { name: 'Stop recording' }));
     expect(
       await screen.findByText('Check your connection and try again.'),
@@ -173,6 +254,7 @@ describe('dictation', () => {
       target: { value: 'a'.repeat(19_990) },
     });
     await user.click(mic());
+    settle();
     await user.click(screen.getByRole('button', { name: 'Stop recording' }));
     expect(
       await screen.findByText('Couldn’t add your words'),
@@ -194,6 +276,7 @@ describe('dictation', () => {
       transcribe.mockResolvedValueOnce(answer('Approved.'));
       const { user } = setup(never);
       await user.click(mic());
+      settle();
       await user.click(screen.getByRole('button', { name: 'Stop recording' }));
       const retry = await screen.findByRole('button', { name: 'Try again' });
 

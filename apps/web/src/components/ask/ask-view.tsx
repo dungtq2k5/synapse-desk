@@ -157,7 +157,8 @@ export function AskView() {
 
   const submit = async (event?: SubmitEvent<HTMLFormElement>) => {
     event?.preventDefault();
-    if (busy || files.uploading || dictation.active) return;
+    if (busy || files.uploading) return;
+    if (dictation.active || dictation.settling()) return;
     if (!title) {
       setTooShort(true);
       box.current?.focus();

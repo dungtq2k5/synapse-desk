@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
+import { DOUBLE_PRESS_MS } from '@synapsedesk/client-logic';
 import { expect, test, type Page, type Route } from '../utils/coverage';
 import { REPO_ROOT } from '../../system/utils/services';
 import { signInAs, tenant, type Person } from '../utils/screens/tenant';
@@ -91,6 +92,9 @@ async function dictate(page: Page, ms = 1500) {
   await page.getByRole('button', { name: 'Stop recording' }).click();
 }
 
+/** Past the moment in which a press still belongs to a double press. */
+const settled = (page: Page) => page.waitForTimeout(DOUBLE_PRESS_MS + 100);
+
 async function openAsk(page: Page, person: Person) {
   await signInAs(page, person);
   await page.goto('/ask');
@@ -175,6 +179,8 @@ test.describe('Ask', () => {
     const box = await openAsk(page, priya);
 
     await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(page.getByText('Recording', { exact: true })).toBeVisible();
+    await settled(page);
     await page.getByRole('button', { name: 'Cancel recording' }).click();
 
     await expect(page.getByRole('button', { name: 'Dictate' })).toBeVisible();
@@ -184,6 +190,64 @@ test.describe('Ask', () => {
     expect(sent).toHaveLength(0);
   });
 
+  test('**a double click on the mic keeps recording**: its second click, now on Cancel, does nothing', async ({
+    page,
+  }) => {
+    const { priya } = await tenant('dictation-ask');
+    await openAsk(page, priya);
+    const cancel = page.getByRole('button', { name: 'Cancel recording' });
+
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await cancel.click();
+    await settled(page);
+    await expect(cancel).toBeVisible();
+
+    await cancel.click();
+    await expect(page.getByRole('button', { name: 'Dictate' })).toBeVisible();
+  });
+
+  test('**a double click on Stop still transcribes**: its second click, now on Cancel, does nothing', async ({
+    page,
+  }) => {
+    const { priya } = await tenant('dictation-ask');
+    await transcribeWith(page, () => answered('Maya'));
+    const box = await openAsk(page, priya);
+    const stop = page.getByRole('button', { name: 'Stop recording' });
+
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(stop).toBeFocused();
+    await settled(page);
+    await stop.dblclick();
+
+    await expect(box).toHaveValue('Maya');
+  });
+
+  for (const key of ['Enter', 'Space']) {
+    test(`**${key} held on the mic keeps recording**, and pressed again on Stop it stops`, async ({
+      page,
+    }) => {
+      const { priya } = await tenant('dictation-ask');
+      const sent = await transcribeWith(page, () => answered('Maya'));
+      const box = await openAsk(page, priya);
+      const stop = page.getByRole('button', { name: 'Stop recording' });
+
+      await page.getByRole('button', { name: 'Dictate' }).focus();
+      // Down again with no up between is the keyboard's own repeat.
+      for (let held = 0; held < 20; held += 1) {
+        await page.keyboard.down(key);
+        await page.waitForTimeout(50);
+      }
+      await page.keyboard.up(key);
+      await expect(stop).toBeFocused();
+      await settled(page);
+      await expect(stop).toBeVisible();
+      expect(sent).toHaveLength(0);
+
+      await page.keyboard.press(key);
+      await expect(box).toHaveValue('Maya');
+    });
+  }
+
   test('**Cancel while transcribing drops the answer**', async ({ page }) => {
     const { priya } = await tenant('dictation-ask');
     const sent = await transcribeWith(page, () => null);
@@ -191,6 +255,7 @@ test.describe('Ask', () => {
 
     await dictate(page);
     await expect(page.getByText('Transcribing…')).toBeVisible();
+    await settled(page);
     await page.getByRole('button', { name: 'Cancel transcribing' }).click();
 
     await expect(page.getByRole('button', { name: 'Dictate' })).toBeVisible();
@@ -305,6 +370,7 @@ test.describe('Ask', () => {
         // The alert goes when the mic is pressed again.
         await page.getByRole('button', { name: 'Dictate' }).click();
         await expect(alert).toBeHidden();
+        await settled(page);
         await page.getByRole('button', { name: 'Cancel recording' }).click();
       });
     }
@@ -514,4 +580,95 @@ test.describe('AI usage', () => {
     await expect(page.getByText('No recordings yet this cycle')).toBeVisible();
     await accessible(page);
   });
+});
+
+/**
+ * Send comes back where Cancel was, so a press meant for Cancel can land on it
+ * with the person's unfinished text in the box.
+ */
+test.describe('Send, just after the voice bar goes', () => {
+  const surfaces = [
+    {
+      name: 'Ask',
+      send: 'Ask',
+      open: async (page: Page) =>
+        openAsk(page, (await tenant('dictation-ask')).priya),
+    },
+    {
+      name: 'a reply',
+      send: 'Send reply',
+      open: async (page: Page) => {
+        const { maya, tickets } = await tenant('dictation-reply');
+        await openTicket(page, maya, tickets.desk);
+        return page.getByRole('textbox', { name: 'Reply to Priya' });
+      },
+    },
+  ];
+
+  /** Every question or message this page posts, answered by nobody. */
+  const catchSends = async (page: Page) => {
+    const sends: string[] = [];
+    await page.route(/\/(chat\/conversations|messages)$/u, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      sends.push(route.request().url());
+      await route.abort();
+    });
+    return sends;
+  };
+
+  for (const { name, send, open } of surfaces) {
+    test(`**${name}: a double click on Cancel sends nothing**, and Send works after`, async ({
+      page,
+    }) => {
+      await transcribeWith(page, () => null);
+      const box = await open(page);
+      const sends = await catchSends(page);
+      await box.fill('Unfinished words about my desk');
+
+      await dictate(page);
+      await settled(page);
+      await page
+        .getByRole('button', { name: 'Cancel transcribing' })
+        .dblclick();
+
+      await expect(page.getByRole('button', { name: 'Dictate' })).toBeVisible();
+      await settled(page);
+      await expect(box).toHaveValue('Unfinished words about my desk');
+      expect(sends).toEqual([]);
+
+      await page.getByRole('button', { name: send, exact: true }).click();
+      await expect.poll(() => sends.length).toBeGreaterThan(0);
+    });
+
+    test(`**${name}: Cancel pressed as the words arrive sends nothing**, and Ctrl+Enter works after`, async ({
+      page,
+    }) => {
+      let arrive = () => {};
+      const arrived = new Promise<void>((resolve) => {
+        arrive = resolve;
+      });
+      await page.route(TRANSCRIPTIONS, async (route) => {
+        await arrived;
+        await route.fulfill(answered('Maya'));
+      });
+      const box = await open(page);
+      const sends = await catchSends(page);
+      await box.fill('Unfinished words about');
+
+      await dictate(page);
+      const cancel = page.getByRole('button', { name: 'Cancel transcribing' });
+      const { x, y, width, height } = (await cancel.boundingBox())!;
+      await page.mouse.move(x + width / 2, y + height / 2);
+      arrive();
+      await expect(box).toHaveValue('Unfinished words about Maya');
+      await page.mouse.click(x + width / 2, y + height / 2);
+
+      await settled(page);
+      await expect(box).toHaveValue('Unfinished words about Maya');
+      expect(sends).toEqual([]);
+
+      await box.press('Control+Enter');
+      await expect.poll(() => sends.length).toBeGreaterThan(0);
+    });
+  }
 });

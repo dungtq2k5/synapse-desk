@@ -10,6 +10,13 @@ import { dayDate } from './format';
 /** A recording stops by itself at this length and is transcribed. */
 export const DICTATION_LIMIT_MS = 60_000;
 
+/**
+ * How long after a box's buttons change places (the mic and Send for Stop and
+ * Cancel, or back) a press still belongs to what was there before: the second of
+ * a double press, or a Cancel pressed just as the words arrive.
+ */
+export const DOUBLE_PRESS_MS = 500;
+
 /** The client's own wait for a transcription, above the gateway's 45 s. */
 export const TRANSCRIBE_TIMEOUT_MS = 50_000;
 
