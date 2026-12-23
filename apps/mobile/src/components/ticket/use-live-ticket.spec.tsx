@@ -108,6 +108,8 @@ describe('useLiveTicket', () => {
       expect(result.current.pending[0]?.messageId).toBe('m1'),
     );
     expect(create).not.toHaveBeenCalled();
+    // Its answer streams here, so nothing needs to look for it.
+    expect(result.current.pending[0]?.unstreamed).toBe(false);
     // Shown as being written before its first word.
     expect(result.current.answers).toEqual([
       expect.objectContaining({ streamId: 's1', text: '', state: 'streaming' }),

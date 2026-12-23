@@ -46,6 +46,8 @@ import { cn } from '@/lib/utils';
 import { Sheet } from '@/components/ui/sheet';
 import {
   absoluteTime,
+  ANSWER_REFETCH_MS,
+  awaitsAnswer,
   BEFORE_ESCALATION,
   buildThread,
   isAgent,
@@ -142,6 +144,30 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
   const messages = useMessagesControllerListV1(ticket.id, THREAD_PAGE);
   const history = useTicketsControllerListStatusChangesV1(ticket.id);
   const live = useLiveTicket(ticket.id, { invokeAi: requester && open });
+
+  // A reply that asked the assistant over REST: nothing streams here and no
+  // socket says the answer is stored, so the thread is read again until it is.
+  const { pending, refetch } = live;
+  const items = messages.data?.data?.items;
+  useEffect(() => {
+    const waits = () =>
+      pending.some((send) =>
+        awaitsAnswer({
+          send,
+          status: ticket.status,
+          messages: items ?? [],
+          now: Date.now(),
+        }),
+      );
+    if (!waits()) return;
+    const timer = setInterval(() => {
+      // Read even when the wait is over: it can run out while the app is in
+      // the background, where no timer runs, with the answer stored meanwhile.
+      refetch({ messages: true, ticket: true });
+      if (!waits()) clearInterval(timer);
+    }, ANSWER_REFETCH_MS);
+    return () => clearInterval(timer);
+  }, [pending, items, ticket.status, refetch]);
   const presignReply = useCallback<Presign>(
     async (file) =>
       (
