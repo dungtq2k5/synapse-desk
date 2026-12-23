@@ -7,14 +7,15 @@ import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
  * A conversion written by hand, `new Date(ts.seconds * 1000)`, drops the nanos
  * and usually papers over a missing field with `?? 0`, which reads as 1970.
  * `requireProtoTimestamp` keeps the milliseconds and throws naming the field;
- * `fromProtoTimestamp` keeps them and answers undefined.
+ * `fromProtoTimestamp` keeps them and answers undefined, which `?? new Date(0)`
+ * would turn into 1970 again.
  *
  * Scanned from the code toward the mapper: any `.seconds` multiplied by 1000
  * in a service's or package's source is a hand-rolled copy.
  */
 describe('proto timestamps convert through the grpc-proto mapper', () => {
-  /** `.seconds` and then `* 1000` on the same line. */
-  const HAND_ROLLED = /\.seconds\b[^;\n]*\*\s*1000\b/g;
+  /** `.seconds` and then `* 1000` on the same line, or a missing one as 1970. */
+  const HAND_ROLLED = /\.seconds\b[^;\n]*\*\s*1_?000\b|\?\?\s*new Date\(0\)/g;
 
   const MAPPER = 'packages/grpc-proto/src/mappers/timestamp.ts';
 
@@ -42,10 +43,12 @@ describe('proto timestamps convert through the grpc-proto mapper', () => {
     const source = [
       'expiresAt: new Date((response.expiresAt?.seconds ?? 0) * 1000),',
       'new Date(Number(cycleStart.seconds) * 1000)',
+      'new Date(ts.seconds * 1_000)',
+      'createdAt: fromProtoTimestamp(row.createdAt) ?? new Date(0),',
       'setResendAt(Date.now() + seconds * 1000);',
     ].join('\n');
 
-    expect([...source.matchAll(HAND_ROLLED)]).toHaveLength(2);
+    expect([...source.matchAll(HAND_ROLLED)]).toHaveLength(4);
   });
 
   it('**3. the scan reaches real files, and the mapper is the one exemption**', () => {

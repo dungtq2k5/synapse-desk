@@ -22,7 +22,7 @@ describe('the pagination meta', () => {
 
     expect(toPaginationMetaDataResponseDto(meta as never)).toEqual(meta);
     expect(() => toPaginationMetaDataResponseDto(undefined)).toThrow(
-      'Received a paginated response without meta',
+      PeerContractError,
     );
   });
 });

@@ -1,17 +1,18 @@
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
-  packRequestContext,
   USER_SERVICE_NAME,
   UserProjection,
   type UserServiceClient,
 } from '@synapsedesk/grpc-proto';
 import { BATCH_ID_LIMIT, type RequestContext } from '@synapsedesk/contracts';
-import { firstValueFrom } from 'rxjs';
+import { LoaderGrpcClient } from './loader-grpc.client';
 import { createCachedLoader } from './loaders.factory';
 import { toUserSummaryResponseGqlDto } from '../../../modules/users/user.mapper';
 import type { UserSummaryResponseGqlDto } from '../../../modules/users/dto/graphql/user-response.gql-dto';
 import type { CacheService } from '../../cache/cache.service';
 import { ENTITY_TTL_SECONDS, entityScope } from '../../config/cache.config';
+
+const peer = new LoaderGrpcClient('auth-service');
 
 /**
  * The users loader
@@ -50,23 +51,25 @@ export function createUserSummaryLoader(
     // round trips the cache just removed.
     maxBatchSize: BATCH_ID_LIMIT,
     fetch: async (ids) => {
-      const response = await firstValueFrom(
-        users.listUsersByIds(
-          {
-            organizationId: context().organizationId ?? '',
-            userIds: [...ids],
-            // **`true`**. The notification caller wants "who can act
-            // on this?"; a loader wants "who IS this?". A ticket assigned to
-            // somebody locked this morning must still render their name, and
-            // excluding them shows a blank where "Former employee" belongs.
-            includeInactive: true,
-            // No `email`, no quiet hours. Enforced at the WIRE rather than by a
-            // mapper here: data the gateway never receives is data it cannot
-            // leak.
-            projection: UserProjection.USER_PROJECTION_SUMMARY,
-          },
-          packRequestContext(context()),
-        ),
+      const response = await peer.ask(
+        (metadata) =>
+          users.listUsersByIds(
+            {
+              organizationId: context().organizationId ?? '',
+              userIds: [...ids],
+              // **`true`**. The notification caller wants "who can act
+              // on this?"; a loader wants "who IS this?". A ticket assigned to
+              // somebody locked this morning must still render their name, and
+              // excluding them shows a blank where "Former employee" belongs.
+              includeInactive: true,
+              // No `email`, no quiet hours. Enforced at the WIRE rather than by a
+              // mapper here: data the gateway never receives is data it cannot
+              // leak.
+              projection: UserProjection.USER_PROJECTION_SUMMARY,
+            },
+            metadata,
+          ),
+        context(),
       );
 
       // The alignment moved INTO `createCachedLoader`, where it now has to hold

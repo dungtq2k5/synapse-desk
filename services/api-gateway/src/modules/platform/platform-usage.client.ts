@@ -1,16 +1,14 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ClientGrpc } from '@nestjs/microservices';
-import { firstValueFrom, timeout } from 'rxjs';
 import { RequestContext } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import {
-  GRPC_DEADLINE_MS,
   INGESTION_GRPC_CLIENT,
   INGESTION_PLATFORM_SERVICE_NAME,
-  packRequestContext,
   type IngestionPlatformServiceClient,
   type TenantUsage,
 } from '@synapsedesk/grpc-proto';
+import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
 
 /** A leg that answered, or the reason it did not. */
 export type UsageLeg =
@@ -33,13 +31,20 @@ export type UsageLeg =
  * looked at.
  */
 @Injectable()
-export class PlatformUsageClient implements OnModuleInit {
+export class PlatformUsageClient
+  extends BaseGrpcClient
+  implements OnModuleInit
+{
+  protected readonly serviceName = 'ingestion-service';
+
   private readonly logger = new Logger(PlatformUsageClient.name);
   private usageService!: IngestionPlatformServiceClient;
 
   constructor(
     @Inject(INGESTION_GRPC_CLIENT) private readonly client: ClientGrpc,
-  ) {}
+  ) {
+    super();
+  }
 
   onModuleInit(): void {
     this.usageService = this.client.getService<IngestionPlatformServiceClient>(
@@ -62,10 +67,10 @@ export class PlatformUsageClient implements OnModuleInit {
     if (organizationIds.length === 0) return { value: new Map() };
 
     try {
-      const response = await firstValueFrom(
-        this.usageService
-          .getPlatformUsage({ organizationIds }, packRequestContext(context))
-          .pipe(timeout(GRPC_DEADLINE_MS)),
+      const response = await this.call(
+        (metadata) =>
+          this.usageService.getPlatformUsage({ organizationIds }, metadata),
+        context,
       );
 
       return {

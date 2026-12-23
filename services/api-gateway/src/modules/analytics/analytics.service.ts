@@ -341,10 +341,16 @@ export class AnalyticsService {
           // Citation accuracy is a ticket-side metric — it comes from feedback on
           // messages. A wide range so the figure means something: accuracy over
           // three days of ratings is a number nobody should act on.
-          this.client.tryLeg('ticket-service', () =>
-            this.client
-              .satisfaction(toAnalyticsRangeRequest(lastYear()), context)
-              .then(toSatisfactionResponseDto),
+          //
+          // The range is ours, so a plan with a shorter window than a year is
+          // no fault of the caller's: this block is unavailable, the rest isn't.
+          this.client.tryLeg(
+            'ticket-service',
+            () =>
+              this.client
+                .satisfaction(toAnalyticsRangeRequest(lastYear()), context)
+                .then(toSatisfactionResponseDto),
+            { callersRange: false },
           ),
         ]);
 
@@ -432,8 +438,19 @@ export class AnalyticsService {
       },
       this.cache.ttlSecondsFor(to),
       produce,
+      isComplete,
     );
   }
+}
+
+/**
+ * Whether every leg answered. An outage's answer is served once and never
+ * kept: a closed range's cache would repeat it for a day.
+ */
+function isComplete(answer: unknown): boolean {
+  const { unavailable } = answer as { unavailable?: unknown[] };
+
+  return !unavailable?.length;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { PageMeta } from '@synapsedesk/grpc-proto';
+import { PageMeta, requireField } from '@synapsedesk/grpc-proto';
 import { PaginationMetaDataResponseDto } from '../dto/rest/pagination-response.dto';
 
 /**
@@ -15,15 +15,8 @@ export function toPaginationMetaDataResponseDto(
   // convention for message fields, not permission for a list RPC to omit its
   // meta — so a missing one is a contract violation and should say so rather
   // than be papered over with zeroes that render as "0 results".
-  if (!meta) {
-    throw new Error('Received a paginated response without meta');
-  }
+  const { totalItems, itemCount, itemsPerPage, totalPages, currentPage } =
+    requireField(meta, 'meta');
 
-  return {
-    totalItems: meta.totalItems,
-    itemCount: meta.itemCount,
-    itemsPerPage: meta.itemsPerPage,
-    totalPages: meta.totalPages,
-    currentPage: meta.currentPage,
-  };
+  return { totalItems, itemCount, itemsPerPage, totalPages, currentPage };
 }

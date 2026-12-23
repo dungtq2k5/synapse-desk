@@ -456,6 +456,60 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
       ]);
     });
 
+    it('**15b. an answer with a service missing is never cached**: the next one is whole', async () => {
+      stubAgentStats();
+      stubNames();
+      fx.stubs.ledger.getAiUsage.mockReturnValue(
+        throwError(() => grpcError(GrpcStatus.UNAVAILABLE, 'down')),
+      );
+      const path = `${API}/analytics/agents?${CLOSED_RANGE}`;
+      const during = await agent().get(path);
+      stubLedgerUsage();
+
+      const after = await agent().get(path);
+
+      expect(during.body.data.unavailable).toHaveLength(1);
+      expect(after.body.data.unavailable).toEqual([]);
+    });
+
+    it.each(['agents', 'knowledge-gaps'])(
+      '**15c. a range the plan refuses is a 400 on `%s`**, not an empty page',
+      async (page) => {
+        const refused = () =>
+          throwError(() =>
+            grpcError(
+              GrpcStatus.INVALID_ARGUMENT,
+              'Range is 90 days; the maximum is 30',
+            ),
+          );
+        fx.stubs.analytics.getAgentStats.mockReturnValue(refused());
+        fx.stubs.ledger.getAiUsage.mockReturnValue(refused());
+        fx.stubs.ledger.getKnowledgeGaps.mockReturnValue(refused());
+
+        const res = await agent().get(
+          `${API}/analytics/${page}?${CLOSED_RANGE}`,
+        );
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toContain('the maximum is 30');
+      },
+    );
+
+    it('15d. `documents` keeps its lists when the plan refuses the year behind citation accuracy', async () => {
+      fx.stubs.ledger.getDocumentAnalytics.mockReturnValue(
+        of({ mostCited: [], neverRetrieved: [], retrievedNeverCited: [] }),
+      );
+      fx.stubs.analytics.getSatisfaction.mockReturnValue(
+        throwError(() => grpcError(GrpcStatus.INVALID_ARGUMENT, 'too wide')),
+      );
+
+      const res = await agent().get(`${API}/analytics/documents?limit=7`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.citationAccuracy).toBeNull();
+      expect(res.body.data.unavailable).toHaveLength(1);
+    });
+
     it('16. A failed NAME lookup costs the names, not the numbers', async () => {
       // A display name is decoration. Losing it must not empty the figures
       // somebody is actually reading.

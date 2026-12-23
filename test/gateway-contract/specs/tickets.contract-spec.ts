@@ -753,6 +753,7 @@ describe('tickets', () => {
         id: '66666666-6666-4666-8666-666666666666',
         status: 1,
         kind: 3,
+        createdAt: { seconds: 1_756_684_800, nanos: 0 },
       });
 
       const response = await new Session(gateway.baseUrl).post(
@@ -772,6 +773,7 @@ describe('tickets', () => {
         id: '66666666-6666-4666-8666-666666666666',
         status: 2,
         kind: 3,
+        createdAt: { seconds: 1_756_684_800, nanos: 0 },
       });
 
       const response = await new Session(gateway.baseUrl).get(

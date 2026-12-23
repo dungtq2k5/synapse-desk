@@ -1,19 +1,20 @@
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
-  packRequestContext,
   ROLE_SERVICE_NAME,
   type RoleServiceClient,
 } from '@synapsedesk/grpc-proto';
-import { firstValueFrom } from 'rxjs';
 import type { RequestContext } from '@synapsedesk/contracts';
 import type { CacheService } from '../../cache/cache.service';
 import {
   CACHE_SCOPES,
   PERMISSION_CATALOG_TTL_SECONDS,
 } from '../../config/cache.config';
+import { LoaderGrpcClient } from './loader-grpc.client';
 import { createLoader } from './loaders.factory';
 import { toPermissionResponseDtos } from '../../../modules/roles/role.mapper';
 import type { PermissionResponseGqlDto } from '../../../modules/roles/dto/graphql/role-response.gql-dto';
+
+const peer = new LoaderGrpcClient('auth-service');
 
 /**
  * The permission catalog loader
@@ -72,8 +73,9 @@ export function createPermissionCatalogLoader(
         PERMISSION_CATALOG_TTL_SECONDS,
         async () =>
           toPermissionResponseDtos(
-            await firstValueFrom(
-              roles.listPermissions({}, packRequestContext(caller)),
+            await peer.ask(
+              (metadata) => roles.listPermissions({}, metadata),
+              caller,
             ),
           ),
       );

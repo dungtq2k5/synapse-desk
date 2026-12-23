@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { RequestContext } from '@synapsedesk/contracts';
-import { toProtoNotificationType } from '@synapsedesk/grpc-proto';
+import { requireField, toProtoNotificationType } from '@synapsedesk/grpc-proto';
 import {
   toNotificationTypes,
   toTestWebhookResponseDto,
@@ -54,7 +54,7 @@ export class WebhookEndpointsService {
 
     return {
       endpoint: toWebhookEndpointResponseDto(
-        requireEndpoint(response.endpoint),
+        requireField(response.endpoint, 'endpoint'),
       ),
       secret: response.secret,
     };
@@ -103,7 +103,7 @@ export class WebhookEndpointsService {
 
     return {
       endpoint: toWebhookEndpointResponseDto(
-        requireEndpoint(response.endpoint),
+        requireField(response.endpoint, 'endpoint'),
       ),
       secret: response.secret,
     };
@@ -136,13 +136,4 @@ export class WebhookEndpointsService {
     // rather than restating the guarantee as a cast.
     return { types: toNotificationTypes(response.types) };
   }
-}
-
-/** The proto marks the nested message optional; a create without one is a bug. */
-function requireEndpoint<T>(endpoint: T | undefined): T {
-  if (!endpoint) {
-    throw new Error('notification-service answered without the endpoint');
-  }
-
-  return endpoint;
 }

@@ -121,7 +121,7 @@ export function toExportResponseDto(response: {
     rollupComputedAt: fromProtoTimestamp(response.rollupComputedAt) ?? null,
     downloadUrl: response.downloadUrl ?? null,
     error: response.error ?? null,
-    createdAt: fromProtoTimestamp(response.createdAt) ?? new Date(0),
+    createdAt: requireProtoTimestamp(response.createdAt, 'createdAt'),
     completedAt: fromProtoTimestamp(response.completedAt) ?? null,
   };
 }

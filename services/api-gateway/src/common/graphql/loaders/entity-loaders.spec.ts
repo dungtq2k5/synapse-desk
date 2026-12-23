@@ -1,5 +1,10 @@
-import { of } from 'rxjs';
-import { UserProjection, unpackCallerContext } from '@synapsedesk/grpc-proto';
+import { GatewayTimeoutException } from '@nestjs/common';
+import { NEVER, of } from 'rxjs';
+import {
+  GRPC_DEADLINE_MS,
+  UserProjection,
+  unpackCallerContext,
+} from '@synapsedesk/grpc-proto';
 import {
   CACHE_SCOPES,
   ENTITY_TTL_SECONDS,
@@ -7,6 +12,7 @@ import {
   PERMISSION_CATALOG_TTL_SECONDS,
 } from '../../config/cache.config';
 import { createDepartmentLoader } from './department.loader';
+import { createDocumentLoader } from './document.loader';
 import { createPermissionCatalogLoader } from './permission-catalog.loader';
 import { createUserSummaryLoader } from './user-summary.loader';
 
@@ -87,6 +93,61 @@ describe('the user summary loader', () => {
       )[0].organizationId,
     ).toBe('');
   });
+});
+
+describe('a peer that never answers', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const silent = () => NEVER;
+  it.each([
+    [
+      'users',
+      () =>
+        createUserSummaryLoader(
+          clientWith({ listUsersByIds: silent }),
+          () => caller(),
+          missingCache() as never,
+        ).load('u-9'),
+    ],
+    [
+      'departments',
+      () =>
+        createDepartmentLoader(
+          clientWith({ listDepartmentsByIds: silent }),
+          () => caller(),
+          missingCache() as never,
+        ).load('d-9'),
+    ],
+    [
+      'documents',
+      () =>
+        createDocumentLoader(clientWith({ listDocumentsByIds: silent }), () =>
+          caller(),
+        ).load('doc-9'),
+    ],
+    [
+      'the permission catalog',
+      () =>
+        createPermissionCatalogLoader(
+          clientWith({ listPermissions: silent }),
+          () => caller(),
+          missingCache() as never,
+        ).load('org-1'),
+    ],
+  ])(
+    '**%s: the edge fails at the deadline**, never holds the page',
+    async (_, load) => {
+      let outcome: unknown = 'waiting';
+      load().catch((error: unknown) => (outcome = error));
+
+      // The batch, then the cache read, come before the call is made.
+      await jest.advanceTimersByTimeAsync(10);
+      await jest.advanceTimersByTimeAsync(GRPC_DEADLINE_MS);
+
+      expect(outcome).toBeInstanceOf(GatewayTimeoutException);
+    },
+  );
 });
 
 describe('the department loader', () => {

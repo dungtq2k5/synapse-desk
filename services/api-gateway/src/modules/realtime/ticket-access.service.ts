@@ -1,10 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ClientGrpc } from '@nestjs/microservices';
 import { Socket } from 'socket.io';
-import { firstValueFrom, timeout } from 'rxjs';
 import {
-  GRPC_DEADLINE_MS,
-  packRequestContext,
   TICKET_GRPC_CLIENT,
   TICKET_SERVICE_NAME,
   TicketResponse,
@@ -12,6 +9,7 @@ import {
   TicketStatus,
 } from '@synapsedesk/grpc-proto';
 import { JwtPayload } from '@synapsedesk/contracts';
+import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
 import { socketIp } from '../../common/utils/client-ip';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 
@@ -30,13 +28,18 @@ import { formatErrorMsg } from '@synapsedesk/nest-common';
  * reassigned agent watching a ticket they no longer own.
  */
 @Injectable()
-export class TicketAccessService implements OnModuleInit {
+export class TicketAccessService
+  extends BaseGrpcClient
+  implements OnModuleInit
+{
+  protected readonly serviceName = 'ticket-service';
+
   private readonly logger = new Logger(TicketAccessService.name);
   private ticketService!: TicketServiceClient;
 
-  constructor(
-    @Inject(TICKET_GRPC_CLIENT) private readonly client: ClientGrpc,
-  ) {}
+  constructor(@Inject(TICKET_GRPC_CLIENT) private readonly client: ClientGrpc) {
+    super();
+  }
 
   onModuleInit(): void {
     this.ticketService =
@@ -148,21 +151,16 @@ export class TicketAccessService implements OnModuleInit {
     client: Socket,
   ): Promise<TicketResponse | null> {
     try {
-      return await firstValueFrom(
-        this.ticketService
-          .getTicket(
-            { id: ticketId },
-            // The caller's verified context, packed exactly as an HTTP route
-            // would pack it — which is what makes ticket-service apply the same
-            // tenant filter to this lookup as to `GET /tickets/:id`.
-            packRequestContext({
-              ...caller,
-              ip: socketIp(client),
-              userAgent:
-                (client.handshake.headers['user-agent'] as string) ?? '',
-            }),
-          )
-          .pipe(timeout(GRPC_DEADLINE_MS)),
+      return await this.call(
+        (metadata) => this.ticketService.getTicket({ id: ticketId }, metadata),
+        // The caller's verified context, packed exactly as an HTTP route
+        // would pack it — which is what makes ticket-service apply the same
+        // tenant filter to this lookup as to `GET /tickets/:id`.
+        {
+          ...caller,
+          ip: socketIp(client),
+          userAgent: (client.handshake.headers['user-agent'] as string) ?? '',
+        },
       );
     } catch (error) {
       // Logged at DEBUG, not WARN: a refused join is an ordinary outcome — a
