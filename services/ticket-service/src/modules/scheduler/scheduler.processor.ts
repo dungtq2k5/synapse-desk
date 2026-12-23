@@ -73,29 +73,36 @@ export class SchedulerProcessor extends WorkerHost {
 
   /**
    * Hourly: the two calls to ingestion-service an outage of it would lose,
-   * tried again (`OutageRetries`). Unordered relative to each other, and run
-   * in sequence so one slow step can't overlap the other.
+   * tried again (`OutageRetries`), then the sweeps. None needs another, so one
+   * that fails doesn't stop the rest; in sequence, so no two overlap.
+   *
+   * @throws when any step failed, naming each: the run is recorded as failed.
    */
   private async hourly(): Promise<void> {
-    await this.step('attachment-extraction', async () => {
+    const failed: string[] = [];
+    const step = async (name: string, run: () => Promise<string>) => {
+      if (!(await this.step(name, run))) failed.push(name);
+    };
+
+    await step('attachment-extraction', async () => {
       const extracted = await this.retries.retryExtractions();
       return `${extracted} attachment(s) extracted`;
     });
-    await this.step('draft-outcomes', async () => {
+    await step('draft-outcomes', async () => {
       const recorded = await this.retries.retryOutcomes();
       return `${recorded} outcome(s) recorded`;
     });
     // Uploads a confirm never claimed (an abandoned presign, a redelivered
     // mail's files, a cut-off ingest). Nothing older than the confirm window
     // can be confirmed; the grace is six times that.
-    await this.step('pending-sweep', async () => {
+    await step('pending-sweep', async () => {
       const deleted = await this.storage.sweepPendingUploads(
         this.config.getOrThrow<number>('PENDING_UPLOAD_GRACE_SECONDS'),
       );
       return `${deleted} abandoned upload(s) deleted`;
     });
     // Claims on questions a day old: a retry that late is a new question.
-    await this.step('create-claims-sweep', async () => {
+    await step('create-claims-sweep', async () => {
       const deleted = await sweepClaims(
         this.prisma.unscoped('cross-tenant job'),
       );
@@ -103,7 +110,7 @@ export class SchedulerProcessor extends WorkerHost {
     });
     // Files confirmed at upload and never sent within a day: each object
     // deleted, then its row; a failed delete waits for the next run.
-    await this.step('confirmed-attachments-sweep', async () => {
+    await step('confirmed-attachments-sweep', async () => {
       const { deleted, waiting } = await sweepConfirmed(
         this.prisma.unscoped('cross-tenant job'),
         this.storage,
@@ -111,19 +118,27 @@ export class SchedulerProcessor extends WorkerHost {
       );
       return `${deleted} unsent file(s) deleted, ${waiting} awaiting a retry`;
     });
+
+    if (failed.length > 0) {
+      throw new Error(`Failed: ${failed.join(', ')}`);
+    }
   }
 
-  /** One step: its result logged, a failure logged and rethrown. */
-  private async step(name: string, run: () => Promise<string>): Promise<void> {
+  /** One step: its result or its failure logged. @returns whether it succeeded. */
+  private async step(
+    name: string,
+    run: () => Promise<string>,
+  ): Promise<boolean> {
     const startedAt = Date.now();
     try {
       const summary = await run();
       this.logger.log(`${name}: ${summary} (${Date.now() - startedAt}ms)`);
+      return true;
     } catch (error) {
       this.logger.error(
         `${name} FAILED after ${Date.now() - startedAt}ms: ${formatErrorMsg(error)}`,
       );
-      throw error;
+      return false;
     }
   }
 
