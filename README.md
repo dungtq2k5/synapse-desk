@@ -5,7 +5,7 @@ An enterprise AI helpdesk: a knowledge base your users can ask questions of, and
 
 Documents are uploaded, parsed, chunked and embedded; questions are answered by a retrieval pipeline that cites the chunks it used, refuses when the corpus does not support an answer, and hands off to a human agent when it should. Everything is multi-tenant, every AI call is metered against a plan, and inbound email becomes a ticket in the same thread the web UI writes to.
 
-This repository holds the seven backend services, the web client (`apps/web`), the Android app (`apps/mobile`), and the manifests to run them.
+This repository holds the eight backend services, the web client (`apps/web`), the Android app (`apps/mobile`), and the manifests to run them.
 
 ## Contents
 
@@ -23,7 +23,7 @@ This repository holds the seven backend services, the web client (`apps/web`), t
 
 ## Screens
 
-Every screen is designed in Figma at 1440 and 390 px, in light and dark mode. Six of them:
+Every screen is designed in Figma at 1440 and 390 px, in light and dark mode. Eight of them:
 
 | Agent: the ticket list | Agent: a ticket, with the AI panel |
 | :---: | :---: |
@@ -32,6 +32,8 @@ Every screen is designed in Figma at 1440 and 390 px, in light and dark mode. Si
 | [![A conversation with the assistant](docs/assets/readme/ask.png)](docs/assets/readme/ask.png) | [![The knowledge documents list](docs/assets/readme/knowledge.png)](docs/assets/readme/knowledge.png) |
 | **Analytics** | **Platform console** |
 | [![The analytics overview](docs/assets/readme/analytics.png)](docs/assets/readme/analytics.png) | [![The platform console overview](docs/assets/readme/platform.png)](docs/assets/readme/platform.png) |
+| **Voice input: dictating a question** | **Voice input, in dark mode** |
+| [![Dictating a question, with the voice's wave and the time](docs/assets/readme/voice.png)](docs/assets/readme/voice.png) | [![Dictating a question in dark mode](docs/assets/readme/voice-dark.png)](docs/assets/readme/voice-dark.png) |
 
 ## What is in here
 
@@ -240,7 +242,7 @@ The nightly chunk-usage projection adds to counters from a cursor and refuses to
 npm run dev
 ```
 
-`turbo run dev` starts all seven services and the web client. It already depends on `^build` and `db:generate`, so a Prisma client or a stale lib is not something you have to remember — but `nest start --watch` only watches a service's own `src/`, so an edit inside `packages/` during a session needs a rebuild to propagate.
+`turbo run dev` starts all eight services and the web client. It already depends on `^build` and `db:generate`, so a Prisma client or a stale lib is not something you have to remember — but `nest start --watch` only watches a service's own `src/`, so an edit inside `packages/` during a session needs a rebuild to propagate.
 
 On first boot auth-service seeds itself (`SEED_ON_BOOTSTRAP = true`): permissions, the system user, and the super admin from `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD`. That account is how you log in. `SUPER_ADMIN_PASSWORD` is read only on the boot that creates it, so remove it from auth-service's environment afterwards; changing `SUPER_ADMIN_EMAIL`, or deleting that account, makes the next boot create one again and need the password again. **A Super Admin must use two-step.** In development and tests, `SUPER_ADMIN_TOTP_SECRET` (a base32 secret, refused under production) enrolls it at boot, new or existing, and replaces a stored secret that differs from it or that `TWO_FACTOR_MASTER_KEY` can't decrypt (with a warning in the log), so signing in by hand needs an authenticator holding that secret, and scripts compute the code with `otplib`. A code is accepted once per 30-second step. Without the setting, the Super Admin enrolls at their first sign-in.
 
@@ -351,7 +353,7 @@ The specs under `packages/repo-guards/src/` are contract guards rather than unit
 
 ## Docker images
 
-Three Dockerfiles, twelve images. The Node services build from one file with a `SERVICE` build arg; ingestion adds OCR, and the four schema-owning services also build a `migrate` target for their init container. The web client builds from `docker/web.Dockerfile`, from Next.js's standalone output, and `docker/check-images.sh` builds and boots it with the others.
+Four Dockerfiles, thirteen images. The Node services build from one file with a `SERVICE` build arg; ingestion adds OCR, and the four schema-owning services also build a `migrate` target for their init container. The web client builds from `docker/web.Dockerfile`, from Next.js's standalone output, and `docker/check-images.sh` builds and boots it with the others.
 
 ```sh
 docker build -f docker/node-service.Dockerfile \
@@ -379,7 +381,7 @@ docker run --network synapsedesk-network --env-file services/api-gateway/.env.do
 
 ## Kubernetes
 
-[**`k8s/README.md`**](k8s/README.md) owns this. Eight Deployments (the seven services and the web client), eight Services, one Ingress, two StatefulSets and three NetworkPolicies; the decisions are [ADR 0043](docs/decisions/0043-the-cluster-shape.md).
+[**`k8s/README.md`**](k8s/README.md) owns this. Nine Deployments (the eight services and the web client), nine Services, one Ingress, two StatefulSets and three NetworkPolicies; the decisions are [ADR 0043](docs/decisions/0043-the-cluster-shape.md).
 
 Four things it does **not** create and will not tell you about twice: a namespace, a CNI that actually enforces NetworkPolicy, a default `StorageClass`, and an `ingress-nginx` controller. Read _Before the first apply_ before the first apply — an existing database built by `db push` has no `_prisma_migrations` row and needs `prisma migrate resolve --applied 0_init`, or `migrate deploy` will try to create tables that are already there.
 

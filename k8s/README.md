@@ -1,6 +1,6 @@
 # `k8s/` — the manifests
 
-Eight Deployments, eight Services, one Ingress, two StatefulSets and three NetworkPolicies. The decisions behind them are [ADR 0043](../docs/decisions/0043-the-cluster-shape.md); this file is what you need to apply them.
+Nine Deployments, nine Services, one Ingress, two StatefulSets and three NetworkPolicies. The decisions behind them are [ADR 0043](../docs/decisions/0043-the-cluster-shape.md); this file is what you need to apply them.
 
 ## Layout
 
