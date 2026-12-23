@@ -31,12 +31,8 @@ const ROOT = join(HERE, '..');
 const { SCHEDULED_JOBS, SCHEDULE_CRON } = await import(
   join(ROOT, 'packages/contracts/dist/index.js')
 );
-const { expectedIntervalMs, compareAlphabetically } = await import(
-  join(ROOT, 'packages/core/dist/index.js')
-);
-
-/** Twice the interval, matching `STALENESS_FACTOR` in `job-staleness.ts`. */
-const STALENESS_FACTOR = 2;
+const { expectedIntervalMs, compareAlphabetically, STALENESS_FACTOR } =
+  await import(join(ROOT, 'packages/core/dist/index.js'));
 
 const rules = Object.values(SCHEDULED_JOBS)
   // Sorted so the generated file is a function of the job list alone: without
