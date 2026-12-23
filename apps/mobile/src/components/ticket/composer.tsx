@@ -82,7 +82,7 @@ export function Composer({
 
   const send = () => {
     const text = content.trim();
-    if (!text || files.uploading) return;
+    if (!text || files.uploading || dictation.settling()) return;
     stopTyping();
     onSend(text, files.ready);
     setContent('');

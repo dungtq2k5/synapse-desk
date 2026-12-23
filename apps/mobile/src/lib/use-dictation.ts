@@ -1,4 +1,5 @@
 import {
+  DOUBLE_PRESS_MS,
   insertDictation,
   overLimitAlert,
   transcriptionAlert,
@@ -101,6 +102,8 @@ export function useDictation({
   const keyboard = useRef(false);
   // Whether the box was locked, so the screen reader returns to it.
   const locking = useRef(false);
+  // When the buttons last changed places.
+  const moved = useRef(-Infinity);
   // Bumped when a start no longer counts: its late answer shows nothing.
   const turn = useRef(0);
   const latest = useRef(value);
@@ -238,6 +241,7 @@ export function useDictation({
   // Unlocked again: the screen reader goes to the box, and the keyboard comes
   // back if it was up.
   useEffect(() => {
+    if (phase !== 'idle' || locking.current) moved.current = Date.now();
     if (phase !== 'idle') {
       locking.current = true;
       return;
@@ -264,6 +268,9 @@ export function useDictation({
     /** "Microphone access is off" goes once it's allowed. */
     alert: alert?.kind === 'off' && mic.permission === 'granted' ? null : alert,
     locked,
+    /** The buttons just changed places, so a press isn't meant for the new ones. */
+    // `abs`: a clock set back meanwhile would otherwise hold every press.
+    settling: () => Math.abs(Date.now() - moved.current) < DOUBLE_PRESS_MS,
     start: () => void start(),
     stop: () => void mic.stop(),
     cancel,

@@ -28,9 +28,6 @@ import { Text } from '@/components/ui/text';
 import { focusReader } from '@/lib/reader-focus';
 import type { Dictation } from '@/lib/use-dictation';
 
-/** How long after recording starts a press still belongs to the mic's. */
-const DOUBLE_TAP_MS = 500;
-
 /** When a screen reader has settled after the box locked and the keyboard closed. */
 const SETTLED_MS = 1_000;
 
@@ -55,22 +52,18 @@ export function DictationFooter({
   const recording = phase === 'recording';
   const cancel = useRef<ComponentRef<typeof Button>>(null);
   const stop = useRef<ComponentRef<typeof Button>>(null);
-  const began = useRef(0);
   useEffect(() => {
     // Stop is gone; Cancel is what's left.
     if (phase === 'transcribing') focusReader(cancel.current);
     if (phase !== 'recording') return;
-    began.current = Date.now();
     // A reader on the mic is on Stop already, but a box that was being typed
     // in takes it back as it locks.
     const settled = setTimeout(() => focusReader(stop.current), SETTLED_MS);
     return () => clearTimeout(settled);
   }, [phase]);
-  // The mic's second tap in a double tap lands on Stop, which it became, or on
-  // Cancel, which moved under the finger: neither is meant.
+  // The second tap of a double tap lands on whatever took the button's place.
   const meant = (press: () => void) => () => {
-    if (recording && Date.now() - began.current < DOUBLE_TAP_MS) return;
-    press();
+    if (!dictation.settling()) press();
   };
   return (
     <View className="flex-row items-center gap-3">
@@ -113,7 +106,7 @@ export function DictationFooter({
               size="icon"
               accessibilityLabel="Dictate"
               disabled={dictation.locked}
-              onPress={dictation.start}
+              onPress={meant(dictation.start)}
             >
               <Icon as={MicIcon} className="size-4" />
             </Button>

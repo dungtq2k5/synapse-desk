@@ -124,7 +124,7 @@ export function AskView() {
   const noDocuments = articles.data?.data?.meta.totalItems === 0;
 
   const submit = async () => {
-    if (busy || files.uploading) return;
+    if (busy || files.uploading || dictation.settling()) return;
     if (!title) {
       setTooShort(true);
       box.current?.focus();

@@ -174,6 +174,17 @@ describe('dictation', () => {
     expect(start).toHaveBeenCalledTimes(2);
   });
 
+  it('**a clock set back holds no press**', async () => {
+    const opened = recorder();
+    start.mockResolvedValueOnce(opened);
+    const { user } = setup();
+    await user.click(mic());
+    const anHourBack = Date.now() - 3_600_000;
+    jest.spyOn(Date, 'now').mockReturnValue(anHourBack);
+    await user.click(screen.getByRole('button', { name: 'Cancel recording' }));
+    expect(opened.cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('**a held Enter presses neither Stop nor Cancel**', async () => {
     start.mockResolvedValueOnce(recorder());
     const { user } = setup();

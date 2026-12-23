@@ -8,6 +8,7 @@ const dictation = (over: Partial<Dictation> = {}): Dictation => ({
   active: false,
   alert: null,
   locked: false,
+  settling: () => false,
   start: jest.fn(),
   stop: jest.fn(),
   cancel: jest.fn(),
@@ -108,18 +109,19 @@ describe('DictationFooter, dictating', () => {
   });
 
   it.each([
-    ['Stop', 'stop-recording', 'stop'],
-    ['Cancel', 'cancel-dictation', 'cancel'],
+    ['Dictate', 'dictate', 'idle', 'start'],
+    ['Stop', 'stop-recording', 'recording', 'stop'],
+    ['Cancel', 'cancel-dictation', 'recording', 'cancel'],
+    ['Cancel', 'cancel-dictation', 'transcribing', 'cancel'],
   ] as const)(
-    'a DOUBLE tap on the mic doesn’t press %s, which is under the finger by then',
-    async (_, id, press) => {
-      const shown = dictation({ phase: 'recording', active: true });
-      const view = await render(<Footer dictation={dictation()} />);
-      await view.rerender(<Footer dictation={shown} />);
-      await act(() => jest.advanceTimersByTimeAsync(499));
+    'a tap on %s (%s, %s) isn’t meant while the buttons are changing places',
+    async (_, id, phase, press) => {
+      const settling = jest.fn(() => true);
+      const shown = dictation({ phase, active: phase !== 'idle', settling });
+      await render(<Footer dictation={shown} />);
       await fireEvent.press(screen.getByTestId(id));
       expect(shown[press]).not.toHaveBeenCalled();
-      await act(() => jest.advanceTimersByTimeAsync(1));
+      settling.mockReturnValue(false);
       await fireEvent.press(screen.getByTestId(id));
       expect(shown[press]).toHaveBeenCalledTimes(1);
     },

@@ -459,10 +459,11 @@ describe('AskView', () => {
 });
 
 describe('AskView dictation', () => {
-  const press = async (id: string) => {
-    // Later than a double tap on the mic, which Stop ignores.
-    const later = Date.now() + (id === 'stop-recording' ? 1_000 : 0);
-    const now = jest.spyOn(Date, 'now').mockReturnValue(later);
+  let time = Date.now();
+  /** Presses `after` ms past the last press: by default no double tap. */
+  const press = async (id: string, after = 1_000) => {
+    time += after;
+    const now = jest.spyOn(Date, 'now').mockReturnValue(time);
     await fireEvent.press(screen.getByTestId(id));
     await flush();
     now.mockRestore();
@@ -529,5 +530,32 @@ describe('AskView dictation', () => {
     );
     await press('ask');
     expect(screen.queryByText('Voice transcription is busy!')).toBeNull();
+  });
+
+  it.each([
+    ['a double tap on Cancel', false],
+    ['Cancel tapped as the words arrive', true],
+  ])('%s asks nothing, and Ask works after', async (_, arrives) => {
+    let answer: (value: unknown) => void = () => undefined;
+    jest
+      .mocked(customFetch)
+      .mockReturnValue(new Promise((done) => (answer = done)));
+    start.mockReturnValue(new Promise(() => undefined));
+    await renderAsk();
+    await fireEvent.changeText(
+      screen.getByTestId('question'),
+      'Where is the expenses policy?',
+    );
+    await press('dictate');
+    await press('stop-recording');
+    if (arrives) {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(time);
+      await act(() => Promise.resolve(answer({ data: { text: 'words' } })));
+      now.mockRestore();
+    } else await press('cancel-dictation');
+    await press('ask', 499);
+    expect(start).not.toHaveBeenCalled();
+    await press('ask', 1);
+    expect(start).toHaveBeenCalledTimes(1);
   });
 });

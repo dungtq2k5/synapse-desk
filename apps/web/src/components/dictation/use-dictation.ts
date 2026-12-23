@@ -93,6 +93,7 @@ export function useDictation({
   locked?: boolean;
 }) {
   const [phase, showPhase] = useState<DictationPhase>('idle');
+  // When the buttons last changed places.
   const moved = useRef(-Infinity);
   const [elapsed, setElapsed] = useState(0);
   const [alert, setAlert] = useState<ShownAlert | null>(null);
@@ -296,7 +297,8 @@ export function useDictation({
     alert,
     locked,
     /** The buttons just changed places, so a press isn't meant for the new ones. */
-    settling: () => Date.now() - moved.current < DOUBLE_PRESS_MS,
+    // `abs`: a clock set back meanwhile would otherwise hold every press.
+    settling: () => Math.abs(Date.now() - moved.current) < DOUBLE_PRESS_MS,
     start: () => void start(),
     stop: () => void stop(),
     cancel,

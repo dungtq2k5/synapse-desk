@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { ApiError, setDefaultFetcher } from '@synapsedesk/api-client';
-import { DICTATION_LIMIT_MS } from '@synapsedesk/client-logic';
+import { DICTATION_LIMIT_MS, DOUBLE_PRESS_MS } from '@synapsedesk/client-logic';
 import { TranscriptionSurface } from '@synapsedesk/contracts';
 import * as audio from 'expo-audio';
 import { useState } from 'react';
@@ -396,6 +396,34 @@ describe('useDictation', () => {
     answer({ data: { text: 'Late.' } });
     await settle();
     expect(now()).toMatchObject({ value: 'Typed', dictation: { alert: null } });
+  });
+
+  it('settles for 500 ms after EACH change of its buttons, and not before the first', async () => {
+    mockFetch.mockReturnValueOnce(new Promise(() => undefined));
+    const { now, tap } = await renderBox();
+    const settles = async () => {
+      expect(now().dictation.settling()).toBe(true);
+      await act(() => jest.advanceTimersByTimeAsync(DOUBLE_PRESS_MS - 1));
+      expect(now().dictation.settling()).toBe(true);
+      await act(() => jest.advanceTimersByTimeAsync(1));
+      expect(now().dictation.settling()).toBe(false);
+    };
+    expect(now().dictation.settling()).toBe(false);
+    await tap('start');
+    await settles();
+    await tap('stop');
+    expect(now().dictation.phase).toBe('transcribing');
+    await settles();
+    await tap('cancel');
+    expect(now().dictation.phase).toBe('idle');
+    await settles();
+  });
+
+  it('a phone clock set back holds no press', async () => {
+    const { now, tap } = await renderBox();
+    await tap('start');
+    jest.setSystemTime(Date.now() - 3_600_000);
+    expect(now().dictation.settling()).toBe(false);
   });
 
   it('a canceled transcription’s failure shows nothing', async () => {
