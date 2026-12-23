@@ -415,6 +415,8 @@ const PACKAGES = {
       // test/gateway-contract/specs/socket-refusals.contract-spec.
       'common/decorators/secure-gateway.decorator.ts',
       'modules/realtime/dto/**',
+      // test/gateway-contract/specs/transcriptions.contract-spec.
+      'modules/transcriptions/**/*.{controller,resolver,client,mapper}.ts',
       // test/gateway-contract/specs/user-admin.contract-spec.
       'modules/users/**/*.{controller,resolver,client,mapper}.ts',
       // test/gateway-contract/specs/webhook-throttle.contract-spec.
