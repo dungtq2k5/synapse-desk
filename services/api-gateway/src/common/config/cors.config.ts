@@ -18,10 +18,7 @@
  * ```
  */
 
-import {
-  AUTH_THROTTLER_TIER,
-  GENERAL_THROTTLER_TIERS,
-} from './throttler.config';
+import { THROTTLER_TIERS } from './throttler.config';
 
 /**
  * `*` means every origin; anything else is an exact allow-list.
@@ -104,7 +101,7 @@ export const CORS_ALLOWED_HEADERS = [
  */
 export const CORS_EXPOSED_HEADERS = [
   'Retry-After',
-  ...[...GENERAL_THROTTLER_TIERS, AUTH_THROTTLER_TIER].flatMap((tier) => [
+  ...THROTTLER_TIERS.flatMap((tier) => [
     `X-RateLimit-Limit-${tier}`,
     `X-RateLimit-Remaining-${tier}`,
     `X-RateLimit-Reset-${tier}`,

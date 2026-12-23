@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { QueryDate } from '../../../../common/decorators/query-date.decorator';
 import { IsIn, IsObject, IsUUID, IsString } from 'class-validator';
 import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
@@ -58,11 +58,11 @@ export class ListAuditLogsQueryDto extends OmitType(PaginationDto, [
   readonly resourceId?: string;
 
   @OptionalNonNull()
-  @Type(() => Date)
+  @QueryDate()
   readonly from?: Date;
 
   @OptionalNonNull()
-  @Type(() => Date)
+  @QueryDate()
   readonly to?: Date;
 }
 

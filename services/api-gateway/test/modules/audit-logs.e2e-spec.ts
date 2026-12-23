@@ -154,6 +154,16 @@ describe('Audit logs at the HTTP boundary (e2e)', () => {
       });
     });
 
+    it('**a `from` or `to` that isn’t a date is refused**, before any call', async () => {
+      for (const query of ['from=garbage', 'to=2026-13-45']) {
+        const res = await authenticatedAgent(fx.app, {
+          permissionCodes: ['audit.read'],
+        }).get(`${API}/audit-logs?${query}`);
+        expect(res.status).toBe(400);
+        expect(res.body.error).toMatch(/must be a date or a date-time/);
+      }
+    });
+
     it('3. REJECTS a platformScope query param outright', async () => {
       // The scope is part of the PATH, not a parameter, so `platformScope` is
       // simply not a field this DTO has — and `forbidNonWhitelisted` turns that

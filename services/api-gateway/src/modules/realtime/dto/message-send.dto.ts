@@ -1,5 +1,6 @@
+import { trimIfString } from '@synapsedesk/core';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -32,6 +33,7 @@ export class MessageSendDto {
   @IsString()
   @MinLength(1)
   @MaxLength(MAX_MESSAGE_CONTENT_LENGTH)
+  @Transform(trimIfString)
   readonly content!: string;
 
   /**

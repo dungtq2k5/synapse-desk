@@ -835,6 +835,20 @@ describe('the real-time relay (e2e)', () => {
       );
     });
 
+    it('**5b. the text is trimmed, and nothing but spaces is refused**, as over HTTP', async () => {
+      const author = await fx.connectClient({ sub: authorId, organizationId });
+
+      await sendFrom(author, { content: '  Still broken.\n' });
+      const blank = await sendFrom(author, { content: '   ' });
+
+      expect(blank).toMatchObject({ success: false });
+      expect(fx.stubs.message.createMessage).toHaveBeenCalledTimes(1);
+      expect(fx.stubs.message.createMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ content: 'Still broken.' }),
+        expect.anything(),
+      );
+    });
+
     it('6. the same `clientMessageId` is carried through for dedup', async () => {
       // The reconnect path, which is the NORMAL path. The gateway's half is
       // passing the id; ticket-service's half — one row, the original id — has
