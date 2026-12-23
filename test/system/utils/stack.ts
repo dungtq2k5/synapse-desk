@@ -13,8 +13,11 @@
  * - **Track PIDs.** Never `pkill -f node` — on a developer machine that kills
  *   their editor's language server, and the sabotage log already has two
  *   entries about a broad pattern killing the harness itself.
- * - **Kill the process GROUP.** `npm run` spawns a shell that spawns node;
- *   killing the parent orphans the child still holding the port.
+ * - **Kill the process GROUP.** A service may spawn others; killing the
+ *   parent alone orphans a child still holding the port.
+ * - **A service that doesn't stop cleanly fails the run**, by name. The only
+ *   clean end is exit 0 (or its spec's `cleanExit`) on `SIGTERM`, inside
+ *   {@link STOP_TIMEOUT_MS}.
  * - **Reap on failure, on interrupt and on timeout.** A `finally` only runs
  *   while this process survives, so the signal handlers below are the half that
  *   covers Ctrl-C and a killed runner.
@@ -69,7 +72,29 @@ const PID_FILE =
   process.env.SYNAPSEDESK_SYSTEM_PID_FILE ??
   join(tmpdir(), 'synapsedesk-system-pids.json');
 
-export type PidEntry = { pkg: string; pid: number };
+/**
+ * How each process that has ended did, a JSON line each: written by whoever
+ * started it, read by whoever stops it, on disk for {@link PID_FILE}'s reason.
+ */
+const EXIT_FILE = `${PID_FILE}.exits`;
+
+type ExitRecord = {
+  pid: number;
+  code: number | null;
+  signal: NodeJS.Signals | null;
+};
+
+function readExits(): ExitRecord[] {
+  if (!existsSync(EXIT_FILE)) return [];
+  return readFileSync(EXIT_FILE, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as ExitRecord);
+}
+
+export type PidEntry = Pick<ServiceSpec, 'pkg' | 'cleanExit'> & {
+  pid: number;
+};
 
 /** The services this harness started, each its own process group (the load tests' sampler reads them). */
 export function readPids(): PidEntry[] {
@@ -266,16 +291,24 @@ function isReady(spec: ServiceSpec): Promise<boolean> {
 
 // ---------------------------------------------------------------- Lifecycle
 
+/**
+ * The service's own `start:prod` line, run without npm: npm gets the group's
+ * signal too and reports itself killed, whatever the service exited with.
+ * `exec` leaves no shell in between either.
+ */
+function startLine(spec: ServiceSpec): [string, string[]] {
+  const { scripts } = JSON.parse(
+    readFileSync(join(REPO_ROOT, spec.dir, 'package.json'), 'utf8'),
+  ) as { scripts: Record<string, string> };
+  return ['/bin/sh', ['-c', `exec ${scripts['start:prod']}`]];
+}
+
 function start(spec: ServiceSpec): Running {
-  // `npm` through PATH on purpose: its location varies by installation method,
-  // nvm version and platform, so an absolute path is wrong on every machine but
-  // the author's. The PATH-injection concern the analyzer raises does not apply
-  // — whoever writes a developer's PATH already runs code as that developer.
-  const child = spawn(...(spec.command ?? ['npm', ['run', 'start:prod']]), {
+  const child = spawn(...(spec.command ?? startLine(spec)), {
     cwd: `${REPO_ROOT}/${spec.dir}`,
-    // **Its own process group**, which is what makes `kill(-pid)` reach the
-    // node process `npm run` spawns underneath itself. Killing the npm shell
-    // alone leaves the service holding its port.
+    // **Its own process group**, which is what makes `kill(-pid)` reach
+    // whatever the service spawns underneath itself, and the harness's own
+    // signals never reach the service.
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, ...spec.env },
@@ -322,7 +355,11 @@ function start(spec: ServiceSpec): Running {
     );
   }
 
-  writePids([...readPids(), { pkg: spec.pkg, pid: child.pid }]);
+  const { pid } = child;
+  child.once('exit', (code, signal) =>
+    appendFileSync(EXIT_FILE, `${JSON.stringify({ pid, code, signal })}\n`),
+  );
+  writePids([...readPids(), { pkg: spec.pkg, pid, cleanExit: spec.cleanExit }]);
 
   return entry;
 }
@@ -338,36 +375,90 @@ function tailOf(entry: Running): string {
     .join('\n');
 }
 
+/** How long a service has to end after `SIGTERM`, before it is killed. */
+const STOP_TIMEOUT_MS = 45_000;
+
+/** How a service ended, in words. */
+function endingOf({ code, signal }: ExitRecord): string {
+  return signal ? `was killed by ${signal}` : `exited ${code}`;
+}
+
 /**
- * Stops one named service — the arrangement check 1 uses — by killing its
- * whole process group.
+ * Sends `SIGTERM` to each service and waits for it to end, killing whatever
+ * is still running after `timeoutMs`.
  *
- * `SIGTERM` first so `enableShutdownHooks` runs — the services close their
- * Prisma pools, their Redis clients and their NATS connections on it, and a
- * `SIGKILL` here would leave exactly the connections this file exists to avoid
- * leaving.
+ * @returns One line per service that didn't stop cleanly: it ended by a
+ * signal or with another code than its clean one, had to be killed, or had
+ * already ended before it was asked to.
+ */
+async function endServices(
+  entries: PidEntry[],
+  timeoutMs: number,
+): Promise<string[]> {
+  const early = new Map(
+    readExits().map((record) => [record.pid, record] as const),
+  );
+  for (const { pid } of entries) signalPid(pid, 'SIGTERM');
+
+  const deadline = Date.now() + timeoutMs;
+  const alive = () => entries.filter(({ pid }) => groupAlive(pid));
+  while (alive().length > 0 && Date.now() < deadline) await pause();
+  const stuck = new Set(alive().map(({ pid }) => pid));
+  for (const pid of stuck) signalPid(pid, 'SIGKILL');
+
+  // The group is gone a moment before its parent hears how it ended.
+  const recorded = () => new Map(readExits().map((exit) => [exit.pid, exit]));
+  const settled = Date.now() + 5_000;
+  while (
+    entries.some(({ pid }) => !recorded().has(pid)) &&
+    Date.now() < settled
+  ) {
+    await pause();
+  }
+
+  const exits = recorded();
+  return entries.flatMap(({ pkg, pid, cleanExit = 0 }) => {
+    const before = early.get(pid);
+    if (before) {
+      return `${pkg} ended before anything stopped it: it ${endingOf(before)}`;
+    }
+    if (stuck.has(pid)) {
+      return `${pkg} was still running ${timeoutMs / 1000} s after SIGTERM and had to be killed`;
+    }
+    const exit = exits.get(pid);
+    if (!exit) return `${pkg} ended when stopped, but not how: no exit record`;
+    return exit.code === cleanExit
+      ? []
+      : `${pkg} ${endingOf(exit)} when stopped`;
+  });
+}
+
+/**
+ * Stops one named service, and waits until its process has EXITED, not until
+ * it says not ready: readiness turns red first, and the service keeps working
+ * through the grace period and its drain (`ShutdownCoordinator`).
  *
  * Reads the PID table rather than the in-memory list, because this runs in a
- * TEST WORKER and nothing in that registry ever started anything.
+ * test's own module registry, and nothing in that one started anything.
+ *
+ * @throws Error naming the service and how it ended, when it didn't stop
+ * cleanly.
  */
-export async function stopService(pkg: string): Promise<void> {
-  const spec = SERVICES.find((candidate) => candidate.pkg === pkg);
+export async function stopService(
+  pkg: string,
+  timeoutMs: number = STOP_TIMEOUT_MS,
+): Promise<void> {
   const entry = readPids().find((candidate) => candidate.pkg === pkg);
 
-  if (!spec || !entry) {
+  if (!entry) {
     throw new Error(`${pkg} is not in the PID table — was the stack started?`);
   }
 
-  signalPid(entry.pid, 'SIGTERM');
-
-  // Until the process has EXITED, not until it says not ready: readiness turns
-  // red first and the service keeps working through the grace period and its
-  // drain (`ShutdownCoordinator`), so "not ready" is not yet "stopped".
-  await waitFor(
-    () => Promise.resolve(!groupAlive(entry.pid)),
-    45_000,
-    () => `${pkg} is still running 45 s after SIGTERM`,
-  );
+  const faults = await endServices([entry], timeoutMs);
+  // Out of the table either way: teardown would report it a second time, as
+  // one that ended early.
+  writePids(readPids().filter(({ pid }) => pid !== entry.pid));
+  if (faults.length > 0) throw new Error(faults.join('\n'));
 }
 
 /**
@@ -391,6 +482,9 @@ export async function startService(pkg: string): Promise<void> {
   );
 }
 
+const pause = () =>
+  new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+
 /** Polls until `condition` holds, or throws what `onTimeout` says. */
 async function waitFor(
   condition: () => Promise<boolean>,
@@ -403,7 +497,7 @@ async function waitFor(
     if (await condition()) return;
     if (Date.now() > deadline) throw new Error(onTimeout());
 
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    await pause();
   }
 }
 
@@ -469,31 +563,28 @@ export async function startStack(
       throw new Error(`The stack did not come up:\n${detail}`);
     }
 
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    await pause();
   }
 }
 
 /**
- * Reaps everything this harness started, and nothing else.
+ * Reaps everything this harness started, and nothing else, and says which of
+ * them didn't stop cleanly ({@link endServices}): the caller decides whether
+ * that fails the run.
  *
  * Idempotent: `globalTeardown` calls it, and so do the signal handlers, and a
  * Ctrl-C during teardown must not leave half a fleet behind.
  */
-export async function stopStack(): Promise<void> {
-  const entries = readPids();
-
-  for (const entry of entries) signalPid(entry.pid, 'SIGTERM');
-
-  // A grace window for `SIGTERM` to be honored, then insist. Bounded rather
-  // than awaited per process: a service wedged in shutdown must not stop the
-  // others being reaped.
-  await new Promise((resolve) => setTimeout(resolve, 3_000));
-
-  for (const entry of entries) signalPid(entry.pid, 'SIGKILL');
+export async function stopStack(
+  timeoutMs: number = STOP_TIMEOUT_MS,
+): Promise<string[]> {
+  const faults = await endServices(readPids(), timeoutMs);
 
   running.length = 0;
   rmSync(PID_FILE, { force: true });
+  rmSync(EXIT_FILE, { force: true });
   await stopFakeResend();
+  return faults;
 }
 
 /**
@@ -507,6 +598,7 @@ export async function stopStack(): Promise<void> {
 export async function reapPreviousRun(): Promise<void> {
   if (readPids().length === 0) return;
 
+  // How they end says nothing about this run.
   await stopStack();
 }
 

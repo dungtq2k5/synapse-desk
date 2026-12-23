@@ -50,6 +50,8 @@ export type ServiceSpec = {
    * the service's `.env`.
    */
   env?: Readonly<Record<string, string>>;
+  /** The code it exits with after a clean stop, when that isn't 0. */
+  cleanExit?: number;
 };
 
 /**
