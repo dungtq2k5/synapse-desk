@@ -170,6 +170,7 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
       content: request.content ?? null,
       retrievedChunkIds: request.retrievedChunkIds,
       citedChunkIds: request.citedChunkIds,
+      attachmentCount: request.attachmentCount,
     };
 
     let generationId: string;

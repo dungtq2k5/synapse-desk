@@ -55,6 +55,8 @@ export type AiGenerationEntry = {
   content?: string | null;
   retrievedChunkIds?: string[];
   citedChunkIds?: string[];
+  /** Files the question carried, readable by the model or not. 0 when absent. */
+  attachmentCount?: number;
   /**
    * The unit of work this call pays for, when a retry can repeat it (see
    * {@link embeddingBillingKey}). A second call under a key already billed is
@@ -317,6 +319,7 @@ export class AiLedgerService {
           content: entry.content ?? null,
           retrievedChunkIds: chunks.retrieved,
           citedChunkIds: chunks.cited,
+          attachmentCount: entry.attachmentCount ?? 0,
           billingKey: entry.billingKey ?? null,
           billed,
         },

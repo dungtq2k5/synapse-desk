@@ -295,6 +295,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
       content: 'Reply',
       retrievedChunkIds: ['af3e4d5c-6b7a-4f8e-9d9c-2a3b4c5d6e7f'],
       citedChunkIds: ['af3e4d5c-6b7a-4f8e-9d9c-2a3b4c5d6e7f'],
+      attachmentCount: 2,
       generationId: GENERATION_ID,
       occurredAt: { seconds: 1_700_000_000, nanos: 5_000_000 },
     };
@@ -364,7 +365,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
               seconds: Math.floor(ahead.getTime() / 1000),
               nanos: 0,
             },
-          } as never,
+          },
           system,
         ),
       ).rejects.toThrow(
@@ -381,13 +382,13 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
         {
           ...generation,
           occurredAt: { seconds: slightlyAhead, nanos: 0 },
-        } as never,
+        },
         system,
       );
 
       // The fixture's own time is in 2023.
       expect(record).toHaveBeenCalledTimes(1);
-      await controller.recordGeneration(generation as never, system);
+      await controller.recordGeneration(generation, system);
       expect(record).toHaveBeenCalledTimes(2);
     });
 
@@ -396,7 +397,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
 
       await expect(
         controller.recordGeneration(
-          { ...generation, occurredAt: undefined } as never,
+          { ...generation, occurredAt: undefined },
           system,
         ),
       ).rejects.toThrow("Field 'occurred_at' is required");
@@ -412,7 +413,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
           userId: undefined,
           ticketId: undefined,
           content: undefined,
-        } as never,
+        },
         system,
       );
 
@@ -438,10 +439,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
       const { controller, record } = recording();
 
       await expect(
-        controller.recordGeneration(
-          { ...generation, status: 'DONE' } as never,
-          system,
-        ),
+        controller.recordGeneration({ ...generation, status: 'DONE' }, system),
       ).rejects.toThrow("Unknown generation status 'DONE' in field 'status'");
       expect(record).not.toHaveBeenCalled();
     });
@@ -453,7 +451,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
         .mockImplementation(() => {});
 
       await controller.recordGeneration(
-        { ...generation, purpose: 'POEM' } as never,
+        { ...generation, purpose: 'POEM' },
         system,
       );
 
@@ -464,7 +462,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
         `Unknown generation purpose 'POEM' for ${ORG_ID}; recorded as sent`,
       );
       error.mockClear();
-      await controller.recordGeneration(generation as never, system);
+      await controller.recordGeneration(generation, system);
       expect(error).not.toHaveBeenCalled();
     });
   });

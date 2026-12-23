@@ -830,6 +830,13 @@ describe('The AI ledger and quota gate (e2e)', () => {
       );
     });
 
+    it('2b. **records how many files the question carried**', async () => {
+      await send({ attachmentCount: 2 });
+
+      const row = await fx.prisma.aiGeneration.findFirstOrThrow();
+      expect(row.attachmentCount).toBe(2);
+    });
+
     it('3. **a retried write is one row**: the same id twice answers that id and writes once', async () => {
       const generationId = randomUUID();
       const error = faults.spy(Logger.prototype, 'error');
