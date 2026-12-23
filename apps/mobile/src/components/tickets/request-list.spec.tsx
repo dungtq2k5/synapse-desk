@@ -58,6 +58,8 @@ let stored: TicketResponseDto[] = [];
 const failing = new Set<number>();
 /** The query of each list request sent, in order. */
 let sent: Record<string, string>[] = [];
+/** How many list requests have no answer yet. */
+let onTheWay = 0;
 
 /** Answers a list request as the gateway does: one page of `stored`. */
 setDefaultFetcher(async <T,>(url: string): Promise<T> => {
@@ -66,7 +68,9 @@ setDefaultFetcher(async <T,>(url: string): Promise<T> => {
   );
   sent.push(query);
   // Long enough on its way for the list to draw that it's loading.
+  onTheWay += 1;
   await new Promise((done) => setTimeout(done, 5));
+  onTheWay -= 1;
   const [number, limit] = [Number(query.page), Number(query.limit)];
   if (limit > GATEWAY_MAX_LIMIT) throw new ApiError(400, null);
   if (failing.has(number)) throw new ApiError(500, null);
@@ -103,13 +107,16 @@ const listed = () =>
 
 /**
  * Lets the server's answers reach the list: one page's arrival can ask for the
- * next, so it waits until nothing more has been sent for a while.
+ * next, so it ends with a turn that began and ended with nothing on its way
+ * and sent nothing. However slow the machine, no answer is left behind.
  */
 const settled = async () => {
-  let before = -1;
-  while (before !== sent.length) {
-    before = sent.length;
-    await act(() => new Promise((done) => setTimeout(done, 30)));
+  let quiet = false;
+  while (!quiet) {
+    const before = sent.length;
+    const idle = onTheWay === 0;
+    await act(() => new Promise((done) => setTimeout(done, 10)));
+    quiet = idle && onTheWay === 0 && sent.length === before;
     if (sent.length > 50) throw new Error('The list never stops asking');
   }
 };
