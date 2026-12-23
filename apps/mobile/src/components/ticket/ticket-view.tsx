@@ -53,6 +53,7 @@ import {
   OPENING_ANSWER_MS,
   THREAD_PAGE,
   type Perspective,
+  type Skipped,
 } from '@synapsedesk/client-logic';
 import { Composer } from './composer';
 import {
@@ -62,7 +63,6 @@ import {
   NoticeEntry,
   PendingEntry,
   PersonEntry,
-  type Skipped,
 } from './entries';
 import {
   AiFeedback,
