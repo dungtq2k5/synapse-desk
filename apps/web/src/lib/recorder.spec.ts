@@ -3,12 +3,15 @@ import { startRecorder } from './recorder';
 /** The browser's recorder, driven by hand. */
 class FakeRecorder {
   static last: FakeRecorder;
-  static readonly isTypeSupported = () => true;
+  static readonly isTypeSupported: (type: string) => boolean = () => true;
   mimeType = 'audio/webm';
   state = 'inactive';
   ondataavailable: ((event: { data: Blob }) => void) | null = null;
   onstop: (() => void) | null = null;
-  constructor() {
+  constructor(
+    readonly stream: unknown,
+    readonly options: MediaRecorderOptions,
+  ) {
     FakeRecorder.last = this;
   }
   start() {
@@ -25,6 +28,9 @@ class FakeRecorder {
   }
 }
 
+const getUserMedia = jest.fn(() =>
+  Promise.resolve({ getTracks: () => [track] }),
+);
 const track = { stop: jest.fn(), onended: null as (() => void) | null };
 const close = jest.fn(() => Promise.resolve());
 /** What the audio node holds, oldest first. */
@@ -56,7 +62,7 @@ beforeEach(() => {
   define(globalThis, 'MediaRecorder', FakeRecorder);
   define(globalThis, 'AudioContext', FakeContext);
   define(navigator, 'mediaDevices', {
-    getUserMedia: () => Promise.resolve({ getTracks: () => [track] }),
+    getUserMedia,
   });
 });
 
@@ -70,6 +76,42 @@ const released = () => {
 };
 
 describe('startRecorder', () => {
+  it('**asks for one channel, cleaned of echo and noise**, and records it at 48 kb/s', async () => {
+    await startRecorder(jest.fn());
+    expect(getUserMedia).toHaveBeenCalledWith({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+      },
+    });
+    expect(FakeRecorder.last.options.audioBitsPerSecond).toBe(48_000);
+  });
+
+  it.each([
+    [
+      'Opus in WebM where the browser has it',
+      () => true,
+      'audio/webm;codecs=opus',
+    ],
+    [
+      'AAC in MP4 for Safari',
+      (type: string) => type === 'audio/mp4',
+      'audio/mp4',
+    ],
+    ['the browser’s own choice when it has neither', () => false, undefined],
+  ])('records %s', async (_, isTypeSupported, mimeType) => {
+    define(
+      globalThis,
+      'MediaRecorder',
+      class extends FakeRecorder {
+        static readonly isTypeSupported = isTypeSupported;
+      },
+    );
+    await startRecorder(jest.fn());
+    expect(FakeRecorder.last.options.mimeType).toBe(mimeType);
+  });
+
   describe('level', () => {
     /** At 48 kHz the audio node keeps 8,192 samples; 100 ms is the last 4,800. */
     const hold = (samples: [at: number, value: number][]) => {
@@ -146,7 +188,10 @@ describe('startRecorder', () => {
       expect((await stop()).size).toBe(5);
       expect(track.stop).toHaveBeenCalledTimes(1);
       expect(close).toHaveBeenCalledTimes(closed);
-      expect(warned).toHaveBeenCalledTimes(1);
+      expect(warned).toHaveBeenCalledWith(
+        'This recording has no wave',
+        expect.any(Error),
+      );
     });
 
     it('a suspended context is resumed, whether or not it can be', async () => {
