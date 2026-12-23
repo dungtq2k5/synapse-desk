@@ -97,7 +97,7 @@ describe('a code challenge', () => {
     ],
     [
       new TypeError('Failed to fetch'),
-      { kind: 'failed', message: 'Failed to fetch' },
+      { kind: 'failed', message: 'Check your connection and try again.' },
       false,
     ],
     [

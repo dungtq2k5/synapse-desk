@@ -6,12 +6,12 @@ import {
   userAdminControllerSetDepartmentsV1,
   userAdminControllerSetRolesV1,
 } from '@synapsedesk/api-client';
+import { serverMessage } from '@synapsedesk/client-logic';
 import { LockIcon, PlusIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Field } from '@/components/auth/field';
 import { MultiSelect } from '@/components/documents/multi-select';
 import { useDepartmentNames } from '@/components/documents/parts';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,

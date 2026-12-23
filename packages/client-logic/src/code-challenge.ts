@@ -1,4 +1,5 @@
 import { RESEND_WAIT_SECONDS } from './codes';
+import { retryAfterOf, serverMessage, statusOf } from './failure';
 
 /** A code that is out: where it went, how long it lasts, how many digits. */
 export type CodeChallenge = {
@@ -19,28 +20,6 @@ export type CodeProblem =
 export type SendRefusal =
   | { kind: 'limited'; seconds: number }
   | { kind: 'problem'; problem: CodeProblem };
-
-/**
- * An HTTP refusal, read by its shape: the API client's `ApiError` carries a
- * `status` and a `retryAfterSeconds`. Read this way, client-logic needs no
- * runtime import of the client it serves.
- */
-type Refusal = { status: number; retryAfterSeconds: number | null };
-
-function refusalOf(failure: unknown): Refusal | null {
-  if (!(failure instanceof Error)) return null;
-  const { status, retryAfterSeconds } = failure as Partial<Refusal>;
-  return typeof status === 'number'
-    ? { status, retryAfterSeconds: retryAfterSeconds ?? null }
-    : null;
-}
-
-/** A failure's words: an error's message, or what to check otherwise. */
-function failureMessage(failure: unknown): string {
-  return failure instanceof Error
-    ? failure.message
-    : 'Check your connection and try again.';
-}
 
 /**
  * The code still out, from the status check, as a challenge; null when none
@@ -78,16 +57,15 @@ export function pendingChallenge(
  * @example sendRefusal(new ApiError(429, null, 30)) // { kind: 'limited', seconds: 30 }
  */
 export function sendRefusal(failure: unknown): SendRefusal {
-  const refusal = refusalOf(failure);
-  if (refusal?.status === 429) {
+  if (statusOf(failure) === 429) {
     return {
       kind: 'limited',
-      seconds: refusal.retryAfterSeconds ?? RESEND_WAIT_SECONDS,
+      seconds: retryAfterOf(failure) ?? RESEND_WAIT_SECONDS,
     };
   }
   return {
     kind: 'problem',
-    problem: { kind: 'failed', message: failureMessage(failure) },
+    problem: { kind: 'failed', message: serverMessage(failure) },
   };
 }
 
@@ -100,14 +78,15 @@ export function sendRefusal(failure: unknown): SendRefusal {
  * @example checkRefusal(new ApiError(410, null)) // { kind: 'expired' }
  */
 export function checkRefusal(failure: unknown): CodeProblem {
-  const refusal = refusalOf(failure);
-  if (refusal?.status === 429) {
-    return refusal.retryAfterSeconds === null
+  const status = statusOf(failure);
+  if (status === 429) {
+    const seconds = retryAfterOf(failure);
+    return seconds === null
       ? { kind: 'out-of-attempts' }
-      : { kind: 'paused', seconds: refusal.retryAfterSeconds };
+      : { kind: 'paused', seconds };
   }
-  if (refusal && refusal.status < 500) return { kind: 'expired' };
-  return { kind: 'failed', message: failureMessage(failure) };
+  if (status !== null && status < 500) return { kind: 'expired' };
+  return { kind: 'failed', message: serverMessage(failure) };
 }
 
 /**

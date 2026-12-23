@@ -19,6 +19,7 @@ import {
   EMAIL,
   signInStep,
   type SignInStep,
+  serverMessage,
 } from '@synapsedesk/client-logic';
 
 type Failure =
@@ -211,10 +212,7 @@ function failureOf(error: unknown): Failure {
   }
   return {
     kind: 'other',
-    message:
-      error instanceof ApiError
-        ? error.message
-        : 'Check your connection and try again.',
+    message: serverMessage(error),
   };
 }
 

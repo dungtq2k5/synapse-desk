@@ -26,6 +26,8 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
 import {
+  ANSWER_REFETCH_MS,
+  awaitsAnswer,
   BEFORE_ESCALATION,
   buildThread,
   type Entry,
@@ -135,6 +137,26 @@ function Loaded({
   const messages = useMessagesControllerListV1(ticket.id, THREAD_PAGE);
   const history = useTicketsControllerListStatusChangesV1(ticket.id);
   const live = useLiveTicket(ticket.id, { invokeAi: requester && open });
+
+  const { pending, refetch } = live;
+  const items = messages.data?.data?.items;
+  useEffect(() => {
+    const waits = () =>
+      pending.some((send) =>
+        awaitsAnswer({
+          send,
+          status: ticket.status,
+          messages: items ?? [],
+          now: Date.now(),
+        }),
+      );
+    if (!waits()) return;
+    const timer = globalThis.setInterval(() => {
+      if (waits()) refetch({ messages: true, ticket: true });
+      else globalThis.clearInterval(timer);
+    }, ANSWER_REFETCH_MS);
+    return () => globalThis.clearInterval(timer);
+  }, [pending, items, ticket.status, refetch]);
 
   const entries = useMemo(
     () =>
@@ -544,9 +566,10 @@ export function TicketNotFound({
 }: {
   fromNotification?: boolean;
 }) {
+  const tickets = useTicketsCrumb();
   return (
     <>
-      <AppHeader crumbs={[useTicketsCrumb(), { label: 'Not found' }]} />
+      <AppHeader crumbs={[tickets, { label: 'Not found' }]} />
       <main id="main" tabIndex={-1} className="p-4 outline-none md:p-6">
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-16 text-center">
           <h1 className="text-lg font-semibold">We can’t find that ticket</h1>
@@ -563,10 +586,10 @@ export function TicketNotFound({
               </Link>
             )}
             <Link
-              href="/tickets"
+              href={tickets.href}
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
             >
-              Back to tickets
+              Back to {tickets.label.toLowerCase()}
             </Link>
           </div>
         </div>

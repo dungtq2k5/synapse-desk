@@ -91,7 +91,7 @@ function NumberStep({
         <DialogDescription>
           {current
             ? 'Your current number stays until the new one is verified.'
-            : 'We’ll text a 6-digit code to confirm it.'}
+            : 'We’ll text a code to confirm it.'}
         </DialogDescription>
       </DialogHeader>
       {current && (

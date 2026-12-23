@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { AuthCard } from './auth-card';
 import { Field } from './field';
 import { RetryAlert } from './retry-alert';
-import { EMAIL } from '@synapsedesk/client-logic';
+import { EMAIL, serverMessage } from '@synapsedesk/client-logic';
 
 /**
  * Request a reset link. The answer is the same for every address, so the
@@ -50,10 +50,7 @@ export function ForgotPasswordForm() {
           ? { kind: 'throttled', seconds: failed.retryAfterSeconds }
           : {
               kind: 'other',
-              message:
-                failed instanceof Error
-                  ? failed.message
-                  : 'Something went wrong.',
+              message: serverMessage(failed),
             },
       );
     } finally {

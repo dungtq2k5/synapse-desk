@@ -97,6 +97,8 @@ One instance, `noeviction`, and three connections that stay separate ([ADR 0033]
 
 The cache is therefore **not** the only tenant of this Redis, which is why `FLUSHALL` is a destructive operation on four subsystems rather than one — see `test:system`'s own warning.
 
+One gateway key there is neither cache nor counter: **`answer-claim:{messageId}`** says the assistant has been asked about that message, so a reply sent again under its own id, on another socket, another pod or over REST, gets one answer. It lasts 130 s while the answer is written and an hour once it is stored, and is removed when the answer fails or is cut off, so a retry can be answered. When Redis can't be reached the assistant is asked anyway, and an error is logged: a second answer is a smaller fault than none.
+
 ---
 
 ## When it misbehaves

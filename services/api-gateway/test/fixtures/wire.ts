@@ -306,7 +306,11 @@ export function wireCreatedMessage(
   overrides: Partial<MessageResponse> = {},
   skippedAttachments: string[] = [],
 ): CreateMessageResponse {
-  return { message: wireMessage(overrides), skippedAttachments };
+  return {
+    message: wireMessage(overrides),
+    skippedAttachments,
+    alreadyStored: false,
+  };
 }
 
 /**

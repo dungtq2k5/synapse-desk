@@ -100,13 +100,14 @@ export function NewTicketForm() {
     setFailure(null);
     const authorId =
       requester && requester.id !== user?.id ? requester.id : undefined;
+    // Trimmed first: the id must not change with a space the server never sees.
+    const text = { title: title.trim(), description: description.trim() };
     const body = {
-      title: title.trim(),
-      description: description.trim(),
+      ...text,
       authorId,
       attachments: files.ready,
       clientRequestId: ids.current.for(
-        JSON.stringify([title, description, authorId ?? null]),
+        JSON.stringify([text.title, text.description, authorId ?? null]),
         files.ready.map((file) => file.objectPath),
       ),
     };

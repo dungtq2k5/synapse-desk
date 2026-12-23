@@ -295,13 +295,16 @@ describe('a new ticket', () => {
 
       await user.click(screen.getByRole('button', { name: 'Create ticket' }));
       await waitFor(() => expect(ids(calls)).toHaveLength(2));
-      await user.type(screen.getByLabelText('Description'), ' Still.');
+      // A trailing space is the same request: it is never sent.
+      await user.type(screen.getByLabelText('Description'), ' ');
       await user.click(screen.getByRole('button', { name: 'Create ticket' }));
       await waitFor(() => expect(ids(calls)).toHaveLength(3));
+      expect(new Set(ids(calls)).size).toBe(1);
+      await user.type(screen.getByLabelText('Description'), 'Still.');
+      await user.click(screen.getByRole('button', { name: 'Create ticket' }));
+      await waitFor(() => expect(ids(calls)).toHaveLength(4));
 
-      const [first, again, edited] = ids(calls);
-      expect(again).toBe(first);
-      expect(edited).not.toBe(first);
+      expect(ids(calls)[3]).not.toBe(ids(calls)[0]);
     });
   });
 

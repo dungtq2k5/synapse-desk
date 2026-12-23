@@ -401,6 +401,35 @@ describe('a live ticket', () => {
     expect(result.current.skipped.m9).toEqual(result.current.skipped.s1);
   });
 
+  it('**files named after an answer was stopped belong to the next one**', async () => {
+    const { socket, result } = setup({ invokeAi: true });
+    socket.acks[CLIENT_EVENTS.aiStreamCancel] = () => frame({ canceled: true });
+    const chunk = (streamId: string) =>
+      act(() =>
+        socket.receive(
+          REALTIME_EVENTS.aiStreamChunk,
+          frame({ streamId, ticketId: 't1', token: 'Hi' }),
+        ),
+      );
+    chunk('s1');
+    act(() => result.current.stop('s1'));
+    await waitFor(() =>
+      expect(result.current.answers[0].state).toBe('stopped'),
+    );
+
+    act(() =>
+      socket.receive(
+        REALTIME_EVENTS.aiStreamAttachmentsSkipped,
+        frame({ ticketId: 't1', fileNames: ['b.heic'] }),
+      ),
+    );
+    chunk('s2');
+
+    expect(result.current.skipped).toEqual({
+      s2: { by: 'assistant', names: ['b.heic'] },
+    });
+  });
+
   it('holds skipped files named before the stream is known', () => {
     const { socket, result } = setup({ invokeAi: true });
     act(() =>

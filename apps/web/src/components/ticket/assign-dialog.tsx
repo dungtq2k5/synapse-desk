@@ -32,9 +32,10 @@ import { useViewer } from '@/hooks/use-viewer';
 import {
   ASSIGNMENT_REASON_LABEL,
   PRIORITY_LABEL,
+  serverMessage,
 } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
-import { serverMessage, useDepartments, usePeopleIn } from './use-directory';
+import { useDepartments, usePeopleIn } from './use-directory';
 
 type Reason = NonNullable<AssignTicketDtoReason>;
 type Priority = NonNullable<UpdateTicketDtoPriority>;

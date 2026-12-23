@@ -27,8 +27,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { PRIORITY_LABEL } from '@synapsedesk/client-logic';
-import { serverMessage } from './use-directory';
+import { PRIORITY_LABEL, serverMessage } from '@synapsedesk/client-logic';
 import {
   MIN_TICKET_TITLE_LENGTH,
   MAX_TICKET_TITLE_LENGTH,

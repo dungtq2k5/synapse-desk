@@ -4,11 +4,11 @@ import {
   organizationsControllerRequestOffboardV1,
   type OrganizationResponseDto,
 } from '@synapsedesk/api-client';
+import { serverMessage } from '@synapsedesk/client-logic';
 import { CircleAlertIcon, Trash2Icon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Field } from '@/components/auth/field';
 import { useRealtime } from '@/components/realtime/realtime-provider';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   AlertDialog,

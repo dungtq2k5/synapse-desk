@@ -43,6 +43,24 @@ const job = (status: string) =>
 afterEach(() => localStorage.clear());
 
 describe('the export', () => {
+  it('offers the two weeks up to today on the reader’s calendar, not UTC’s', async () => {
+    // A reader a whole day ahead of UTC, so the two differ at any hour.
+    const offset = jest
+      .spyOn(Date.prototype, 'getTimezoneOffset')
+      .mockReturnValue(-24 * 60);
+    const ahead = (days: number) =>
+      new Date(Date.now() + days * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
+    const { user } = show({});
+
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+
+    expect(screen.getByLabelText('To')).toHaveValue(ahead(1));
+    expect(screen.getByLabelText('From')).toHaveValue(ahead(-13));
+    offset.mockRestore();
+  });
+
   it('refuses a start after the end, before asking the server', async () => {
     const { calls, user } = show({});
     await user.click(screen.getByRole('button', { name: 'Export' }));

@@ -31,3 +31,6 @@ export const TYPING_REFRESH_MS = 2000;
 
 /** How long a new conversation waits for its first answer before giving up. */
 export const OPENING_ANSWER_MS = 90_000;
+
+/** How often a client without a socket looks for the answer it asked for. */
+export const ANSWER_REFETCH_MS = 4_000;

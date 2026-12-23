@@ -22,20 +22,21 @@ import {
   type AiStreamCancelAckPayload,
 } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
   useRealtime,
   useRealtimeEvent,
 } from '@/components/realtime/realtime-provider';
 import { useNotificationActions } from '@/components/notifications/store';
-import type {
-  LiveAnswer,
-  Notice,
-  PendingSend,
+import {
+  ACK_TIMEOUT_MS,
+  EMPTY_LIVE_TICKET,
+  liveTicket,
+  skippedText,
+  type PendingSend,
+  type Skipped,
 } from '@synapsedesk/client-logic';
-import { skippedText, type Skipped } from './entries';
 import { announce } from '@/lib/toast';
-import { ACK_TIMEOUT_MS } from '@synapsedesk/client-logic';
 
 /**
  * One ticket, live: its room joined while open, a reply that asks the AI sent
@@ -50,16 +51,9 @@ export function useLiveTicket(
 ) {
   const { socket, ready } = useRealtime();
   const queryClient = useQueryClient();
-  const [pending, setPending] = useState<PendingSend[]>([]);
-  const [answers, setAnswers] = useState<LiveAnswer[]>([]);
-  const [notices, setNotices] = useState<Notice[]>([]);
-  const [typing, setTyping] = useState<Record<string, number>>({});
+  const [live, dispatch] = useReducer(liveTicket, EMPTY_LIVE_TICKET);
+  const { pending, typing } = live;
   const [viewers, setViewers] = useState<TicketViewer[]>([]);
-  // Files a message went without, by the message's id (or a live answer's
-  // stream id until it's stored). Only this tab knows: nothing stores them.
-  const [skipped, setSkipped] = useState<Record<string, Skipped>>({});
-  const streamingNow = useRef<string | null>(null);
-  const skippedEarly = useRef<string[] | null>(null);
   // Whether the person is typing now, whether or not the signal could be sent.
   const typingNow = useRef(false);
 
@@ -149,11 +143,10 @@ export function useLiveTicket(
       (frame: RealtimeFrame<TypingPayload>) => {
         const data = frame.data;
         if (!data || data.ticketId !== ticketId) return;
-        setTyping((current) => {
-          const next = { ...current };
-          if (data.isTyping) next[data.userId] = Date.now() + data.ttlMs;
-          else delete next[data.userId];
-          return next;
+        dispatch({
+          type: 'typing',
+          userId: data.userId,
+          until: data.isTyping ? Date.now() + data.ttlMs : null,
         });
       },
       [ticketId],
@@ -192,49 +185,15 @@ export function useLiveTicket(
     const expiries = Object.values(typing);
     if (expiries.length === 0) return;
     const timer = globalThis.setTimeout(
-      () =>
-        setTyping((current) =>
-          Object.fromEntries(
-            Object.entries(current).filter(([, until]) => until > Date.now()),
-          ),
-        ),
+      () => dispatch({ type: 'typing-expired', now: Date.now() }),
       Math.max(0, Math.min(...expiries) - Date.now()) + 50,
     );
     return () => globalThis.clearTimeout(timer);
   }, [typing]);
 
-  const noteSkipped = useCallback((id: string, value: Skipped) => {
-    if (value.names.length === 0) return;
-    setSkipped((current) => ({ ...current, [id]: value }));
-    announce(skippedText(value));
+  const announceSkipped = useCallback((skipped: Skipped) => {
+    if (skipped.names.length > 0) announce(skippedText(skipped));
   }, []);
-
-  const upsertAnswer = useCallback(
-    (streamId: string, change: (answer: LiveAnswer) => LiveAnswer) => {
-      streamingNow.current = streamId;
-      // Skipped files named before this tab knew the stream's id.
-      if (skippedEarly.current) {
-        noteSkipped(streamId, { by: 'assistant', names: skippedEarly.current });
-        skippedEarly.current = null;
-      }
-      setAnswers((current) => {
-        const found = current.find((answer) => answer.streamId === streamId);
-        const base: LiveAnswer = found ?? {
-          streamId,
-          text: '',
-          startedAt: new Date().toISOString(),
-          state: 'streaming',
-        };
-        const next = change(base);
-        return found
-          ? current.map((answer) =>
-              answer.streamId === streamId ? next : answer,
-            )
-          : [...current, next];
-      });
-    },
-    [noteSkipped],
-  );
 
   // Attached files the assistant won't read: said before the answer streams.
   useRealtimeEvent(
@@ -243,16 +202,10 @@ export function useLiveTicket(
       (frame: RealtimeFrame<AiStreamAttachmentsSkippedPayload>) => {
         const data = frame.data;
         if (!data || data.ticketId !== ticketId) return;
-        if (streamingNow.current) {
-          noteSkipped(streamingNow.current, {
-            by: 'assistant',
-            names: data.fileNames,
-          });
-        } else {
-          skippedEarly.current = data.fileNames;
-        }
+        dispatch({ type: 'answer-skipped-files', fileNames: data.fileNames });
+        announceSkipped({ by: 'assistant', names: data.fileNames });
       },
-      [ticketId, noteSkipped],
+      [ticketId, announceSkipped],
     ),
   );
 
@@ -262,13 +215,14 @@ export function useLiveTicket(
       (frame: RealtimeFrame<AiStreamChunkPayload>) => {
         const data = frame.data;
         if (!data || data.ticketId !== ticketId) return;
-        upsertAnswer(data.streamId, (answer) =>
-          answer.state === 'streaming'
-            ? { ...answer, text: answer.text + data.token }
-            : answer,
-        );
+        dispatch({
+          type: 'answer-token',
+          streamId: data.streamId,
+          token: data.token,
+          at: new Date().toISOString(),
+        });
       },
-      [ticketId, upsertAnswer],
+      [ticketId],
     ),
   );
   useRealtimeEvent(
@@ -277,37 +231,20 @@ export function useLiveTicket(
       (frame: RealtimeFrame<AiStreamDonePayload>) => {
         const data = frame.data;
         if (!data || data.ticketId !== ticketId) return;
-        upsertAnswer(data.streamId, (answer) => ({
-          ...answer,
-          state: 'done',
-          messageId: data.messageId ?? undefined,
-        }));
-        streamingNow.current = null;
-        const messageId = data.messageId;
-        if (messageId) {
-          setSkipped((current) =>
-            current[data.streamId]
-              ? { ...current, [messageId]: current[data.streamId] }
-              : current,
-          );
-        }
-        if (data.status === AnswerStatus.AT_CAP) {
-          // Nothing is stored; the ticket escalated itself, and the history
-          // brings that notice.
-          setNotices((current) => [
-            ...current,
-            {
-              kind: 'ai-unavailable',
-              at: new Date().toISOString(),
-              id: data.streamId,
-            },
-          ]);
-        } else {
+        dispatch({
+          type: 'answer-done',
+          streamId: data.streamId,
+          messageId: data.messageId,
+          status: data.status,
+          at: new Date().toISOString(),
+        });
+        // At the cap there is no answer; the history brings that notice.
+        if (data.status !== AnswerStatus.AT_CAP) {
           announce('The assistant answered.');
         }
         refetch({ messages: true, ticket: true });
       },
-      [ticketId, upsertAnswer, refetch],
+      [ticketId, refetch],
     ),
   );
   useRealtimeEvent(
@@ -316,26 +253,32 @@ export function useLiveTicket(
       (frame: RealtimeFrame<AiStreamErrorPayload>) => {
         const data = frame.data;
         if (!data || data.ticketId !== ticketId) return;
-        upsertAnswer(data.streamId, (answer) => ({
-          ...answer,
-          state: 'failed',
-        }));
-        streamingNow.current = null;
+        dispatch({
+          type: 'answer-failed',
+          streamId: data.streamId,
+          at: new Date().toISOString(),
+        });
       },
-      [ticketId, upsertAnswer],
+      [ticketId],
     ),
   );
 
   const deliver = useCallback(
     async (send: PendingSend) => {
-      const settle = (change: Partial<PendingSend>) =>
-        setPending((current) =>
-          current.map((item) =>
-            item.clientMessageId === send.clientMessageId
-              ? { ...item, ...change }
-              : item,
-          ),
-        );
+      const stored = (answer: {
+        messageId: string | undefined;
+        skippedAttachments: string[];
+        unstreamed: boolean;
+        streamId?: string;
+      }) => {
+        dispatch({
+          type: 'stored',
+          clientMessageId: send.clientMessageId,
+          at: new Date().toISOString(),
+          ...answer,
+        });
+        announceSkipped({ by: 'send', names: answer.skippedAttachments });
+      };
       const askAi = invokeAi && !send.isInternalNote;
       try {
         // Over the socket only when the reply asks for an answer: the stream
@@ -357,13 +300,12 @@ export function useLiveTicket(
           // as not sent, whatever the gateway said.
           if (!ack.success || !ack.data)
             throw new Error('message:send refused');
-          settle({ state: 'sending', messageId: ack.data.messageId });
-          noteSkipped(ack.data.messageId, {
-            by: 'send',
-            names: ack.data.skippedAttachments,
+          stored({
+            messageId: ack.data.messageId,
+            skippedAttachments: ack.data.skippedAttachments,
+            unstreamed: false,
+            streamId: ack.data.streamId,
           });
-          if (ack.data.streamId)
-            upsertAnswer(ack.data.streamId, (answer) => answer);
         } else {
           const answer = await messagesControllerCreateV1(ticketId, {
             content: send.content,
@@ -373,21 +315,22 @@ export function useLiveTicket(
             generatedFromId: send.generatedFromId ?? undefined,
             clientMessageId: send.clientMessageId,
           });
-          settle({ state: 'sending', messageId: answer.data?.message.id });
-          if (answer.data) {
-            noteSkipped(answer.data.message.id, {
-              by: 'send',
-              names: answer.data.skippedAttachments,
-            });
-          }
+          stored({
+            messageId: answer.data?.message.id,
+            skippedAttachments: answer.data?.skippedAttachments ?? [],
+            unstreamed: askAi,
+          });
         }
         refetch({ messages: true });
       } catch {
-        settle({ state: 'failed' });
+        dispatch({
+          type: 'not-sent',
+          clientMessageId: send.clientMessageId,
+        });
         announce('Your reply wasn’t sent.', 'assertive');
       }
     },
-    [socket, ready, ticketId, invokeAi, upsertAnswer, refetch, noteSkipped],
+    [socket, ready, ticketId, invokeAi, refetch, announceSkipped],
   );
 
   const send = useCallback(
@@ -407,7 +350,7 @@ export function useLiveTicket(
           : undefined,
         generatedFromId: extras?.generatedFromId ?? undefined,
       };
-      setPending((current) => [...current, item]);
+      dispatch({ type: 'sent', send: item });
       void deliver(item);
     },
     [deliver],
@@ -420,13 +363,7 @@ export function useLiveTicket(
         (send) => send.clientMessageId === clientMessageId,
       );
       if (!item) return;
-      setPending((current) =>
-        current.map((send) =>
-          send.clientMessageId === clientMessageId
-            ? { ...send, state: 'sending' }
-            : send,
-        ),
-      );
+      dispatch({ type: 'retried', clientMessageId });
       void deliver({ ...item, state: 'sending' });
     },
     [pending, deliver],
@@ -440,15 +377,16 @@ export function useLiveTicket(
         .emitWithAck(CLIENT_EVENTS.aiStreamCancel, { streamId })
         .then((ack: RealtimeFrame<AiStreamCancelAckPayload>) => {
           if (ack.data?.canceled) {
-            upsertAnswer(streamId, (answer) => ({
-              ...answer,
-              state: 'stopped',
-            }));
+            dispatch({
+              type: 'answer-stopped',
+              streamId,
+              at: new Date().toISOString(),
+            });
           }
         })
         .catch(() => undefined);
     },
-    [socket, upsertAnswer],
+    [socket],
   );
 
   const signalTyping = useCallback(
@@ -465,9 +403,9 @@ export function useLiveTicket(
 
   return {
     pending,
-    answers,
-    notices,
-    skipped,
+    answers: live.answers,
+    notices: live.notices,
+    skipped: live.skipped,
     typingUserIds: Object.keys(typing),
     viewers,
     send,

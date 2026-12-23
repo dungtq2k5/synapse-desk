@@ -637,6 +637,56 @@ describe('Ticket messages & attachments (e2e)', () => {
       ).resolves.toBe(2);
     });
 
+    it('**23c. a stored question can be answered again**, and only a message its caller sent', async () => {
+      isAvailable.mockReturnValue(true);
+      generateReplyDraft.mockRejectedValueOnce(new Error('cut off'));
+      const ticket = await createTicket(fx.prisma, tenant);
+      const request = {
+        ticketId: ticket.id,
+        content: 'Please help',
+        isInternalNote: false,
+        invokeAi: true,
+        clientMessageId: faker.string.uuid(),
+        attachments: [],
+      };
+      const first = await messages.createMessage(request, author());
+      const again = await messages.createMessage(request, author());
+      await backgroundWorkDone();
+      expect([first.alreadyStored, again.alreadyStored]).toEqual([false, true]);
+      const messageId = again.message!.id;
+
+      generateReplyDraft.mockResolvedValue({
+        content: 'An answer',
+        modelName: 'test-model-v1',
+        promptTokens: 10,
+        completionTokens: 20,
+        generationId: 'gen-auto-reply',
+        citations: [],
+      });
+      await messages.answerMessage(
+        { ticketId: ticket.id, messageId },
+        author(),
+      );
+      await backgroundWorkDone();
+      const thread = await fx.prisma.ticketMessage.findMany({
+        where: { ticketId: ticket.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(thread.map(({ content }) => content)).toEqual([
+        'Please help',
+        'An answer',
+      ]);
+
+      // The assistant's own message is nobody's question.
+      await expectRpc(
+        messages.answerMessage(
+          { ticketId: ticket.id, messageId: thread[1].id },
+          author(),
+        ),
+        status.NOT_FOUND,
+      );
+    });
+
     it('24. an HTTP-style call with NO clientMessageId is never deduped', async () => {
       // The column is NULL for every HTTP message, and the partial index
       // excludes NULLs — otherwise two ordinary replies would collide.
