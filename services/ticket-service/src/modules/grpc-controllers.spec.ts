@@ -1,3 +1,4 @@
+import { status as GrpcStatus } from '@grpc/grpc-js';
 import type { Metadata } from '@grpc/grpc-js';
 import type { CallerContext } from '@synapsedesk/contracts';
 import { packRequestContext } from '@synapsedesk/grpc-proto';
@@ -183,6 +184,22 @@ describe('AnalyticsGrpcController: the rollup and job health', () => {
       tenants: 2,
       rows: 7,
     });
+  });
+
+  it('**a day the calendar lacks, or a timestamp, is INVALID_ARGUMENT naming the field**', async () => {
+    for (const from of ['2026-02-30', '2026-03-01T00:00:00Z']) {
+      const { controller, rollup } = fakes();
+
+      await expect(
+        controller.runRollup({ from, to: '2026-03-04' } as never, metadata),
+      ).rejects.toMatchObject({
+        error: {
+          code: GrpcStatus.INVALID_ARGUMENT,
+          message: expect.stringContaining('`from`'),
+        },
+      });
+      expect(rollup.backfill).not.toHaveBeenCalled();
+    }
   });
 
   it('**without a whole range, it runs the trailing window instead**', async () => {

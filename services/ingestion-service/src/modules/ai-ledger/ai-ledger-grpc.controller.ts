@@ -42,6 +42,7 @@ import {
   AuditPublisher,
   formatErrorMsg,
   JobHealthService,
+  parseDay,
   requireSystem,
   inBackground,
 } from '@synapsedesk/nest-common';
@@ -401,8 +402,8 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
       // A backfill is the rollup's alone: the projection ADDS and can't
       // recompute a range, and flags are a judgment on today's counters.
       const outcome = await this.rollup.backfill(
-        new Date(`${request.from}T00:00:00.000Z`),
-        new Date(`${request.to}T00:00:00.000Z`),
+        parseDay(request.from, 'from'),
+        parseDay(request.to, 'to'),
         request.organizationId,
       );
       return { tenants: outcome.tenants, rows: outcome.rows };

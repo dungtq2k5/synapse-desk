@@ -623,6 +623,22 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
     });
   });
 
+  it('**a day the calendar lacks, or a timestamp, is INVALID_ARGUMENT naming the field**', async () => {
+    for (const from of ['2026-02-30', '2026-03-01T00:00:00Z']) {
+      const { controller, rollup } = fakes();
+
+      await expect(
+        controller.runAiRollup({ from, to: '2026-03-04' } as never, metadata),
+      ).rejects.toMatchObject({
+        error: {
+          code: status.INVALID_ARGUMENT,
+          message: expect.stringContaining('`from`'),
+        },
+      });
+      expect(rollup.backfill).not.toHaveBeenCalled();
+    }
+  });
+
   it('**without a whole range, it runs the daily sequence with the cursor seeded**', async () => {
     for (const request of [{}, { from: '2026-03-01' }, { to: '2026-03-04' }]) {
       const { controller, rollup, sequence } = fakes();
