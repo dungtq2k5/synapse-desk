@@ -29,7 +29,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { StripeService } from './stripe.service';
 import { PlanChangeService } from './plan-change.service';
-import { isAssignedPlan } from './plan-assignment';
+import { isAssignedPlan, planLabel } from './plan-assignment';
 
 /** How many invoices a page shows. Stripe's own default is 10. */
 const DEFAULT_INVOICE_LIMIT = 12;
@@ -81,21 +81,6 @@ export class BillingService {
   async getSubscription(context: CallerContext): Promise<SubscriptionResponse> {
     const organization = await this.load(context);
 
-    // **The plan's OWN name, from the row it is on.**
-    //
-    // This used to reverse a label out of `aiModelTier` against the code
-    // catalog, which was approximate by construction: two plans sharing a
-    // tier collapsed into whichever the search found first, so tenants on
-    // different plans could read the same label. Now that a plan is a row, the
-    // exact answer costs nothing.
-    //
-    // Still a LABEL and never an authorization input — nothing decides on it,
-    // which is what keeps Stripe owning the price and this table owning the
-    // grant.
-    const planName = organization.stripeSubscriptionId
-      ? (organization.plan?.name ?? organization.aiModelTier)
-      : 'Free';
-
     // The interval is the catalog's, by the price the last event named.
     const price = organization.stripePriceId
       ? await this.prisma.scoped(context).subscriptionPlanPrice.findUnique({
@@ -107,7 +92,7 @@ export class BillingService {
     return {
       stripeCustomerId: organization.stripeCustomerId ?? undefined,
       stripeSubscriptionId: organization.stripeSubscriptionId ?? undefined,
-      planName,
+      planName: planLabel(organization),
       maxAgentSeats: organization.maxAgentSeats,
       maxStorageBytes: Number(organization.maxStorageBytes),
       monthlyAiTokenBudget: Number(organization.monthlyAiTokenBudget),

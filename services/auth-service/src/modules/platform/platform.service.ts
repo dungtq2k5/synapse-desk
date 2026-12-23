@@ -210,7 +210,7 @@ export class PlatformService {
       .unscoped('platform')
       .organization.findUnique({
         where: { id: request.organizationId },
-        include: { plan: { select: { name: true } } },
+        include: { plan: { select: { name: true, stripeProductId: true } } },
       });
     if (!organization) {
       throw new RpcException({
