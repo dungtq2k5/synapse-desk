@@ -1,8 +1,10 @@
 import {
+  ApiError,
+  setDefaultFetcher,
   useTicketsControllerGetByNumberV1,
-  useTicketsControllerListV1,
   type TicketResponseDto,
 } from '@synapsedesk/api-client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
   cleanup,
@@ -17,7 +19,6 @@ import { RequestList } from './request-list';
 
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
-  useTicketsControllerListV1: jest.fn(),
   useTicketsControllerGetByNumberV1: jest.fn(),
 }));
 jest.mock('expo-router', () => ({
@@ -46,28 +47,99 @@ const ticket = (over: Partial<TicketResponseDto> = {}) =>
     ...over,
   }) as TicketResponseDto;
 
-const list = jest.mocked(useTicketsControllerListV1);
 const byNumber = jest.mocked(useTicketsControllerGetByNumberV1);
-const refetch = jest.fn();
 
-/** The list's answer: `items` of `total`, or an error before any. */
-function answer(items: TicketResponseDto[] | null, total = items?.length ?? 0) {
-  list.mockReturnValue({
-    data: items ? { data: { items, meta: { totalItems: total } } } : undefined,
-    isError: !items,
-    isFetching: false,
-    isRefetching: false,
-    refetch,
-  } as never);
+/** The most the gateway takes as a page's `limit`; more is a 400. */
+const GATEWAY_MAX_LIMIT = 100;
+
+/** Every request the server holds, newest activity first. */
+let stored: TicketResponseDto[] = [];
+/** The pages the server fails on, until taken out. */
+const failing = new Set<number>();
+/** The query of each list request sent, in order. */
+let sent: Record<string, string>[] = [];
+
+/** Answers a list request as the gateway does: one page of `stored`. */
+setDefaultFetcher(async <T,>(url: string): Promise<T> => {
+  const query = Object.fromEntries(
+    new URL(url, 'http://gateway.test').searchParams,
+  );
+  sent.push(query);
+  // Long enough on its way for the list to draw that it's loading.
+  await new Promise((done) => setTimeout(done, 5));
+  const [number, limit] = [Number(query.page), Number(query.limit)];
+  if (limit > GATEWAY_MAX_LIMIT) throw new ApiError(400, null);
+  if (failing.has(number)) throw new ApiError(500, null);
+  const items = stored.slice((number - 1) * limit, number * limit);
+  return {
+    data: {
+      items,
+      meta: {
+        totalItems: stored.length,
+        itemCount: items.length,
+        itemsPerPage: limit,
+        totalPages: Math.ceil(stored.length / limit),
+        currentPage: number,
+      },
+    },
+  } as T;
+});
+
+/** `count` requests, #1 first. */
+const requests = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    ticket({ id: `t${index + 1}`, ticketNumber: index + 1 }),
+  );
+
+/** The query of the last list request. */
+const params = () => sent.at(-1);
+/** The pages asked for, in order. */
+const pages = () => sent.map((query) => Number(query.page));
+/** The numbers of the requests in the list, on screen or scrolled off. */
+const listed = () =>
+  (screen.getByTestId('request-list').props.data as TicketResponseDto[]).map(
+    (item) => item.ticketNumber,
+  );
+
+/**
+ * Lets the server's answers reach the list: one page's arrival can ask for the
+ * next, so it waits until nothing more has been sent for a while.
+ */
+const settled = async () => {
+  let before = -1;
+  while (before !== sent.length) {
+    before = sent.length;
+    await act(() => new Promise((done) => setTimeout(done, 30)));
+    if (sent.length > 50) throw new Error('The list never stops asking');
+  }
+};
+
+/** The list in a fresh cache, its first page answered. */
+async function renderList() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { gcTime: Infinity, retry: false } },
+  });
+  await render(
+    <QueryClientProvider client={queryClient}>
+      <RequestList />
+    </QueryClientProvider>,
+  );
+  await settled();
+  return queryClient;
 }
 
-/** The params of the list's last call. */
-const params = () => list.mock.calls.at(-1)?.[0];
+/** Scrolls to the end of the list. */
+async function scrollToEnd() {
+  await fireEvent(screen.getByTestId('request-list'), 'endReached');
+  await settled();
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockPermissions = [];
-  answer([ticket()]);
+  stored = [ticket()];
+  failing.clear();
+  sent = [];
   byNumber.mockReturnValue({ data: undefined, isError: false } as never);
 });
 
@@ -79,11 +151,11 @@ describe('RequestList', () => {
   afterEach(() => cleanup());
 
   it('lists the requests, newest activity first, a web one as "Web form"', async () => {
-    await render(<RequestList />);
+    await renderList();
 
     expect(params()).toEqual({
-      page: 1,
-      limit: 20,
+      page: '1',
+      limit: '20',
       sortBy: 'updatedAt',
       sortOrder: 'DESC',
     });
@@ -97,7 +169,7 @@ describe('RequestList', () => {
   });
 
   it('offers a question from New request, and a ticket with ticket.create', async () => {
-    await render(<RequestList />);
+    await renderList();
     await fireEvent.press(screen.getByTestId('new-request'));
     const sheet = screen.getByLabelText('New request');
     expect(within(sheet).queryByText('Open a ticket')).toBeNull();
@@ -107,7 +179,7 @@ describe('RequestList', () => {
 
   it('opens a ticket from New request when allowed', async () => {
     mockPermissions = ['ticket.create'];
-    await render(<RequestList />);
+    await renderList();
     await fireEvent.press(screen.getByTestId('new-request'));
     await fireEvent.press(
       within(screen.getByLabelText('New request')).getByText('Open a ticket'),
@@ -116,7 +188,7 @@ describe('RequestList', () => {
   });
 
   it('searches once typing pauses, saying how many match', async () => {
-    await render(<RequestList />);
+    await renderList();
 
     await fireEvent.changeText(
       screen.getByTestId('search-requests'),
@@ -125,6 +197,7 @@ describe('RequestList', () => {
     await waitFor(() =>
       expect(params()).toMatchObject({ searchTerm: 'allowance' }),
     );
+    await settled();
     expect(screen.getByText('1 request match')).toBeOnTheScreen();
   });
 
@@ -135,7 +208,7 @@ describe('RequestList', () => {
       },
       isError: false,
     } as never);
-    await render(<RequestList />);
+    await renderList();
 
     await fireEvent.changeText(screen.getByTestId('search-requests'), '#1051');
     expect(byNumber).toHaveBeenLastCalledWith(1051, expect.anything());
@@ -148,14 +221,14 @@ describe('RequestList', () => {
 
   it('says when no request has that number', async () => {
     byNumber.mockReturnValue({ data: undefined, isError: true } as never);
-    await render(<RequestList />);
+    await renderList();
 
     await fireEvent.changeText(screen.getByTestId('search-requests'), '99999');
     expect(screen.getByText('No ticket #99999')).toBeOnTheScreen();
   });
 
   it('filters by status in a sheet, and back to all', async () => {
-    await render(<RequestList />);
+    await renderList();
 
     await fireEvent.press(screen.getByTestId('status-filter'));
     const sheet = screen.getByLabelText('Status');
@@ -173,6 +246,7 @@ describe('RequestList', () => {
       'Closed',
     ]);
     await fireEvent.press(within(sheet).getByText('Resolved'));
+    await settled();
     expect(params()).toMatchObject({ status: 'RESOLVED' });
     expect(screen.getByTestId('status-filter')).toHaveProp(
       'accessibilityLabel',
@@ -183,11 +257,12 @@ describe('RequestList', () => {
     await fireEvent.press(
       within(screen.getByLabelText('Status')).getByText('All'),
     );
-    expect(params()).toMatchObject({ status: undefined });
+    await settled();
+    expect(params()).not.toHaveProperty('status');
   });
 
   it('sorts by design 02’s columns, in a sheet', async () => {
-    await render(<RequestList />);
+    await renderList();
     expect(screen.getByTestId('sort')).toHaveProp(
       'accessibilityLabel',
       'Sort: Last updated',
@@ -208,6 +283,7 @@ describe('RequestList', () => {
       'Ticket number',
     ]);
     await fireEvent.press(within(sheet).getByText('Created'));
+    await settled();
     expect(params()).toMatchObject({ sortBy: 'createdAt', sortOrder: 'DESC' });
     expect(screen.getByTestId('sort')).toHaveProp(
       'accessibilityLabel',
@@ -215,34 +291,128 @@ describe('RequestList', () => {
     );
   });
 
-  it('starts from the first page when the status or the sort changes', async () => {
-    answer([ticket()], 45);
-    await render(<RequestList />);
+  it('loads a page at each scroll to the end, past a hundred requests', async () => {
+    stored = requests(110);
+    await renderList();
+    expect(listed()).toHaveLength(20);
 
-    await fireEvent(screen.getByTestId('request-list'), 'endReached');
-    expect(params()).toMatchObject({ limit: 40 });
+    for (let scroll = 0; scroll < 5; scroll += 1) await scrollToEnd();
+    expect(listed()).toEqual(stored.map((item) => item.ticketNumber));
+    expect(pages()).toEqual([1, 2, 3, 4, 5, 6]);
+
+    // The end: nothing more to ask for.
+    await scrollToEnd();
+    expect(pages()).toHaveLength(6);
+  });
+
+  it('keeps what’s loaded when a page fails, and tries that page again', async () => {
+    stored = requests(45);
+    failing.add(2);
+    await renderList();
+    await scrollToEnd();
+
+    expect(
+      screen.getByText('Couldn’t load more requests. Try again in a moment.'),
+    ).toBeOnTheScreen();
+    expect(listed()).toHaveLength(20);
+    // Scrolling doesn't repeat it; the button does.
+    await scrollToEnd();
+    expect(pages()).toEqual([1, 2]);
+
+    failing.clear();
+    await fireEvent.press(screen.getByText('Try again'));
+    await settled();
+    expect(pages()).toEqual([1, 2, 2]);
+    expect(listed()).toHaveLength(40);
+    expect(screen.queryByText(/Couldn’t load more/)).toBeNull();
+  });
+
+  it('reads the first page again on a pull, and only that one', async () => {
+    stored = requests(45);
+    await renderList();
+    await scrollToEnd();
+    expect(listed()).toHaveLength(40);
+
+    stored = [ticket({ id: 'new', ticketNumber: 99 }), ...stored];
+    await act(() =>
+      screen.getByTestId('request-list').props.refreshControl.props.onRefresh(),
+    );
+    await settled();
+    expect(pages()).toEqual([1, 2, 1]);
+    expect(listed()).toHaveLength(20);
+    expect(listed()[0]).toBe(99);
+    await scrollToEnd();
+    expect(pages()).toEqual([1, 2, 1, 2]);
+  });
+
+  it('shows a request once when it moved to the next page between two loads', async () => {
+    stored = requests(30);
+    await renderList();
+    stored = [ticket({ id: 'new', ticketNumber: 99 }), ...stored];
+    await scrollToEnd();
+
+    expect(listed()).toEqual(requests(30).map((item) => item.ticketNumber));
+  });
+
+  it('still loads the next page when the list is read again meanwhile', async () => {
+    stored = requests(45);
+    const queryClient = await renderList();
+    // A change on the socket reads the list again, which drops a page on its way.
+    await act(() => {
+      void fireEvent(screen.getByTestId('request-list'), 'endReached');
+      void queryClient.invalidateQueries({ queryKey: ['/api/v1/tickets'] });
+    });
+    await settled();
+    expect(listed()).toHaveLength(40);
+    expect(pages().filter((page) => page === 1)).toHaveLength(2);
+    expect(pages().at(-1)).toBe(2);
+  });
+
+  it('asks only for the first page of a new status, though the old list’s end was reached', async () => {
+    stored = requests(110);
+    await renderList();
+    await scrollToEnd();
+    sent = [];
 
     await fireEvent.press(screen.getByTestId('status-filter'));
     await fireEvent.press(
       within(screen.getByLabelText('Status')).getByText('Open'),
     );
-    expect(params()).toMatchObject({ limit: 20 });
+    // The old list is still on screen while the new one is on its way.
+    await scrollToEnd();
+    expect(pages()).toEqual([1]);
+  });
 
-    await fireEvent(screen.getByTestId('request-list'), 'endReached');
+  it('starts from the first page when the status or the sort changes', async () => {
+    stored = requests(45);
+    await renderList();
+    await scrollToEnd();
+    expect(params()).toMatchObject({ page: '2' });
+
+    await fireEvent.press(screen.getByTestId('status-filter'));
+    await fireEvent.press(
+      within(screen.getByLabelText('Status')).getByText('Open'),
+    );
+    await settled();
+    expect(params()).toMatchObject({ page: '1', status: 'OPEN' });
+
+    await scrollToEnd();
     await fireEvent.press(screen.getByTestId('sort'));
     await fireEvent.press(
       within(screen.getByLabelText('Sort')).getByText('Priority'),
     );
-    expect(params()).toMatchObject({ limit: 20 });
+    await settled();
+    expect(params()).toMatchObject({ page: '1', sortBy: 'priority' });
   });
 
   it('says when nothing matches, and clears the search and the filters', async () => {
-    answer([]);
-    await render(<RequestList />);
+    stored = [];
+    await renderList();
     await fireEvent.press(screen.getByTestId('status-filter'));
     await fireEvent.press(
       within(screen.getByLabelText('Status')).getByText('Closed'),
     );
+    await settled();
     await fireEvent.changeText(screen.getByTestId('search-requests'), 'zzz');
 
     expect(screen.getByText('No requests match')).toBeOnTheScreen();
@@ -250,15 +420,16 @@ describe('RequestList', () => {
       screen.getByText('Try another search, or clear the filters.'),
     ).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('Clear filters'));
+    await settled();
     expect(params()).not.toHaveProperty('status');
     expect(params()).not.toHaveProperty('searchTerm');
     expect(screen.getByTestId('search-requests')).toHaveProp('value', '');
   });
 
   it('with no requests, offers a question, and a ticket when allowed', async () => {
-    answer([]);
+    stored = [];
     mockPermissions = ['ticket.create'];
-    await render(<RequestList />);
+    await renderList();
 
     expect(screen.getByText('No requests yet')).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('Open a ticket'));
@@ -266,11 +437,13 @@ describe('RequestList', () => {
   });
 
   it('says it couldn’t load, and tries again', async () => {
-    answer(null);
-    await render(<RequestList />);
+    failing.add(1);
+    await renderList();
 
     expect(screen.getByText('Couldn’t load your requests')).toBeOnTheScreen();
+    failing.clear();
     await fireEvent.press(screen.getByText('Try again'));
-    expect(refetch).toHaveBeenCalled();
+    await settled();
+    expect(screen.getByText('1 request')).toBeOnTheScreen();
   });
 });
