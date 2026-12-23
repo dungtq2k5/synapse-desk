@@ -72,10 +72,9 @@ class Config:
     #: stream an IDLE one between frames, because a long answer legitimately
     #: takes minutes and a stream that stops sending is the fault.
     gemini_embed_timeout_s: float = 30.0
-    gemini_idle_timeout_s: float = 60.0
-    #: The idle deadline for a model in `THINKING_MODELS`, which can be slow
-    #: to send its first frame.
-    gemini_thinking_idle_timeout_s: float = 120.0
+    #: Below ticket-service's 60 s on a whole generation call, so a model that
+    #: says nothing fails here, by name, before the caller gives up.
+    gemini_idle_timeout_s: float = 55.0
     ollama_embed_timeout_s: float = 120.0
     ollama_idle_timeout_s: float = 300.0
 
@@ -121,11 +120,7 @@ def load_config() -> Config:
         ollama_num_ctx=int(os.environ.get("OLLAMA_NUM_CTX", "8192")),
         gemini_embed_timeout_s=int(os.environ.get("GEMINI_EMBED_TIMEOUT_MS", "30000"))
         / 1000,
-        gemini_idle_timeout_s=int(os.environ.get("GEMINI_IDLE_TIMEOUT_MS", "60000"))
-        / 1000,
-        gemini_thinking_idle_timeout_s=int(
-            os.environ.get("GEMINI_THINKING_IDLE_TIMEOUT_MS", "120000")
-        )
+        gemini_idle_timeout_s=int(os.environ.get("GEMINI_IDLE_TIMEOUT_MS", "55000"))
         / 1000,
         ollama_embed_timeout_s=int(os.environ.get("OLLAMA_EMBED_TIMEOUT_MS", "120000"))
         / 1000,
