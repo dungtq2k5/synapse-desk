@@ -29,6 +29,22 @@ const fillIn = async (
 };
 
 describe('the sign-up form', () => {
+  it('a name longer than the server takes is said here, not sent', async () => {
+    const calls = stubApi({});
+    const user = setup();
+
+    await fillIn(user, {
+      name: 'a'.repeat(151),
+      email: 'maya@northwind.health',
+      password: 'Northwind-26',
+    });
+
+    expect(
+      screen.getByText('Use 150 characters or fewer.'),
+    ).toBeInTheDocument();
+    expect(calls).toEqual([]);
+  });
+
   it('says what each field needs before sending anything', async () => {
     const calls = stubApi({});
     const user = setup();

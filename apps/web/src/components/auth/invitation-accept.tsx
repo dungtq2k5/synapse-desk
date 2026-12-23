@@ -1,6 +1,5 @@
 'use client';
 
-import { MIN_FULL_NAME_LENGTH } from '@synapsedesk/contracts';
 import {
   ApiError,
   invitationsControllerAcceptV1,
@@ -20,6 +19,7 @@ import {
   signInStep,
   type SignInStep,
   serverMessage,
+  fullNameNeeds,
 } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { AuthCard } from './auth-card';
@@ -111,10 +111,7 @@ function JoinForm({
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const found = {
-      fullName:
-        fullName.trim().length >= MIN_FULL_NAME_LENGTH
-          ? undefined
-          : `Enter your full name (at least ${MIN_FULL_NAME_LENGTH} characters).`,
+      fullName: fullNameNeeds(fullName) ?? undefined,
       password: passwordNeeds(password) ?? undefined,
     };
     setErrors(found);

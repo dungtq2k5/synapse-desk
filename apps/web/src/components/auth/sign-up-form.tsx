@@ -1,4 +1,3 @@
-import { MIN_FULL_NAME_LENGTH } from '@synapsedesk/contracts';
 import { ApiError, authControllerRegisterV1 } from '@synapsedesk/api-client';
 import { CircleAlertIcon, CircleCheckIcon, UserPlusIcon } from 'lucide-react';
 import Link from 'next/link';
@@ -12,6 +11,7 @@ import {
   EMAIL,
   type SignInStep,
   serverMessage,
+  fullNameNeeds,
 } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { AuthCard } from './auth-card';
@@ -63,10 +63,7 @@ export function SignUpForm({
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const found: Errors = {
-      fullName:
-        fullName.trim().length >= MIN_FULL_NAME_LENGTH
-          ? undefined
-          : `Enter your full name (at least ${MIN_FULL_NAME_LENGTH} characters).`,
+      fullName: fullNameNeeds(fullName) ?? undefined,
       email: EMAIL.test(email.trim())
         ? undefined
         : 'Enter an email address like name@company.com.',

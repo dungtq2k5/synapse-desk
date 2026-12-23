@@ -1,9 +1,7 @@
+import { isLinkable } from '@synapsedesk/client-logic';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { cn } from '@/lib/utils';
-
-/** The only URLs that become links; anything else stays as its text. */
-const LINKABLE = /^(https?:|mailto:)/i;
 
 const heading: Components['h1'] = ({ children }) => (
   <p className="font-semibold">{children}</p>
@@ -22,7 +20,7 @@ const COMPONENTS: Components = {
     <strong className="font-semibold">{children}</strong>
   ),
   a: ({ href, children }) =>
-    href && LINKABLE.test(href) ? (
+    isLinkable(href) ? (
       <a
         href={href}
         target="_blank"
