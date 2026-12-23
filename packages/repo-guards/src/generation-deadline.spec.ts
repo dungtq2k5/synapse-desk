@@ -23,6 +23,19 @@ describe('how long a model may say nothing', () => {
     expect(Number(set![1])).toBeLessThan(GENERATION_DEADLINE_MS);
   });
 
+  it.each([
+    'services/api-gateway/src/modules/tickets/ai-grpc.client.ts',
+    'services/api-gateway/src/modules/knowledge/knowledge-grpc.client.ts',
+  ])(
+    '1b. **%s waits on the shared constant**, never its own number',
+    (client) => {
+      const source = read(client);
+
+      expect(source).toContain('GENERATION_CALL_DEADLINE_MS,');
+      expect(source).not.toMatch(/const GENERATION\w*_MS = [\d_]+;/);
+    },
+  );
+
   it('2. and it is the only one: no model has a limit of its own', () => {
     expect(read('services/rag-service/rag_service/config.py')).not.toMatch(
       /GEMINI_\w+_IDLE_TIMEOUT_MS/,

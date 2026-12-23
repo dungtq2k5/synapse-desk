@@ -11,11 +11,11 @@ import {
   GetSuggestionsResponse,
   ListSimilarTicketsResponse,
 } from '@synapsedesk/grpc-proto';
-import { GENERATION_DEADLINE_MS, RequestContext } from '@synapsedesk/contracts';
-import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
-
-/** Outlasts ticket-service's own wait, which it fits its lookups around. */
-export const GENERATION_CALL_DEADLINE_MS = GENERATION_DEADLINE_MS + 5_000;
+import { RequestContext } from '@synapsedesk/contracts';
+import {
+  BaseGrpcClient,
+  GENERATION_CALL_DEADLINE_MS,
+} from '../../common/grpc/base-grpc.client';
 
 @Injectable()
 export class AiGrpcClient extends BaseGrpcClient implements OnModuleInit {
