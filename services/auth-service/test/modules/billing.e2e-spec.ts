@@ -2,6 +2,7 @@ import Stripe from 'stripe';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import {
+  dateText,
   BillingEventStatus,
   OrgStatus,
   OrgStatusSource,
@@ -634,10 +635,14 @@ describe('Billing and entitlements (e2e)', () => {
           type: string;
           priority: string;
           eventId: string;
+          body: string;
           data: { nextAttempt: string | null };
         },
         string,
       ];
+      expect(command.body).toContain(
+        `try again on ${dateText(command.data.nextAttempt!, 'UTC')}.`,
+      );
       expect(command.organizationId).toBe(organization.id);
       expect(command.type).toBe(NOTIFICATION_TYPES.paymentFailed);
       // Always CRITICAL: every one of these has a deadline attached.
