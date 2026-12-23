@@ -491,9 +491,11 @@ Direct RAG surface, independent of a ticket thread.
 | GET | `/knowledge/articles` | The end-user help center. **An "article" is not a separate entity** — it is a document that is visible to the caller (org-wide ∪ their departments), `INDEXED`, and not soft-deleted. All three: `documentVisibility` is only the department clause, and a soft-deleted document keeps `status = INDEXED`. Filters `?searchTerm=` over titles; sorts by `updatedAt` or `title`. Returns four fields — id, title, `updatedAt`, `chunkCount` — through a NARROW RPC, never a filtered `ListDocuments`. | USER |
 | GET | `/knowledge/articles/:id` | One article plus a page of its extracted text, in `chunkIndex` order. Paginated by BLOCK range, since a 200-page handbook is hundreds of chunks; `meta` describes the blocks, not a page of articles. The original file stays available via `GET /documents/:id/download` for anyone entitled to it. With `?passage={chunkId}` (a citation's or search passage's chunk) the answer is the page of blocks holding it, with `passageIndex` marking it; a passage not in this article, or in one the caller can't see, is 404. | USER |
 
-### 3.4 Voice Input — `/transcriptions`
+---
 
-A recording in, its words out, for the person to edit and send themselves. Served by `speech-service` (Python, local Whisper on the CPU); the audio is held in memory for the call and never stored.
+## 3b. Voice Input — `/transcriptions` (`speech-service`)
+
+A recording in, its words out, for the person to edit and send themselves. Served by `speech-service` (Python, local Whisper on the CPU); the audio is held in memory for the call and never stored. The service owns no table, so it belongs to no domain: the record of each use is Domain D's, in RDM Table 51.
 
 | Method | Path | Description | Auth |
 | :--- | :--- | :--- | :--- |
