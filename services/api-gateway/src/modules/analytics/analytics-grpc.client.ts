@@ -32,7 +32,10 @@ import {
   VolumeResponse,
   type GrpcPeer,
 } from '@synapsedesk/grpc-proto';
-import { RequestContext } from '@synapsedesk/contracts';
+import {
+  RequestContext,
+  resolveAnalyticsRangeDays,
+} from '@synapsedesk/contracts';
 import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
 
@@ -168,6 +171,18 @@ export class AnalyticsGrpcClient
       undefined,
       'auth-service',
     );
+  }
+
+  /** The most days a range may span for this tenant: its plan's, or the platform's if shorter. */
+  async rangeDays(context: RequestContext): Promise<number> {
+    const organization = await this.call(
+      (metadata) =>
+        this.organizationService.getCurrentOrganization({}, metadata),
+      context,
+      undefined,
+      'auth-service',
+    );
+    return resolveAnalyticsRangeDays(organization.maxAnalyticsRangeDays);
   }
 
   createExport(

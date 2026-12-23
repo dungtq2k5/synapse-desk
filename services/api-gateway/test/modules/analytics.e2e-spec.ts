@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import {
+  type OrganizationResponse,
   AiModelTier as ProtoAiModelTier,
   ExportKind as ProtoExportKind,
   ExportStatus as ProtoExportStatus,
@@ -83,6 +84,12 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
       permissionCodes: ['analytics.read'],
     });
 
+  /** The tenant's plan: how many days a range may span. */
+  const stubRangeDays = (maxAnalyticsRangeDays: number) =>
+    fx.stubs.organization.getCurrentOrganization.mockReturnValue(
+      of({ maxAnalyticsRangeDays } as OrganizationResponse),
+    );
+
   beforeAll(async () => {
     fx = await bootstrapE2eTest();
   });
@@ -92,6 +99,7 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
     // flush between tests is what keeps one test's answer out of the next.
     await flushTestRedis();
     jest.clearAllMocks();
+    stubRangeDays(400);
   });
 
   afterAll(async () => {
@@ -495,7 +503,7 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
       },
     );
 
-    it('15d. `documents` keeps its lists when the plan refuses the year behind citation accuracy', async () => {
+    it('15d. `documents` keeps its lists when the range behind citation accuracy is refused', async () => {
       fx.stubs.ledger.getDocumentAnalytics.mockReturnValue(
         of({ mostCited: [], neverRetrieved: [], retrievedNeverCited: [] }),
       );
@@ -553,6 +561,34 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
       expect(res.body.data.flags).toEqual([]);
       expect(res.body.data.unavailable).toHaveLength(1);
     });
+
+    it.each([
+      ['a 30-day plan', 30, 30],
+      ['the widest plan', 400, 365],
+    ])(
+      '**15e. `documents` rates citations over what %s may read**, up to a year',
+      async (_, granted, days) => {
+        stubRangeDays(granted);
+        fx.stubs.ledger.getDocumentAnalytics.mockReturnValue(
+          of({ mostCited: [], neverRetrieved: [], retrievedNeverCited: [] }),
+        );
+        fx.stubs.analytics.getSatisfaction.mockReturnValue(
+          of({
+            points: [],
+            csatTotal: wireRate(0, 0),
+            citationAccuracyTotal: wireRate(8, 10),
+          }),
+        );
+
+        const res = await agent().get(`${API}/analytics/documents`);
+
+        expect(res.body.data.citationAccuracy.denominator).toBe(10);
+        const [{ from, to }] = fx.stubs.analytics.getSatisfaction.mock.calls[0];
+        expect(
+          (Date.parse(to) - Date.parse(from)) / (24 * 60 * 60 * 1000) + 1,
+        ).toBe(days);
+      },
+    );
 
     it('19. `documents` keeps UNRETRIEVED and UNCITED as separate lists', async () => {
       // **Two DIFFERENT findings** (RDM Table 27). A document nobody's question
