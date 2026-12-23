@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { formatErrorMsg } from '../utils/format-error';
+import { backgroundWorkDone } from './background-work';
 
 /**
  * The phases of a shutdown, in the order they run.
@@ -9,7 +10,7 @@ import { formatErrorMsg } from '../utils/format-error';
  * 3. `accepting`: the servers stop accepting (HTTP, gRPC, NATS, sockets),
  *    letting what's in flight finish.
  * 4. `work`: the work stops: JetStream consumers, BullMQ workers after their
- *    current job.
+ *    current job, then whatever `inBackground` started.
  * 5. `messaging`: the JetStream connection drains, after its consumers.
  * 6. `database`: Prisma.
  * 7. `stores`: the Redis clients, last.
@@ -73,6 +74,8 @@ export class ShutdownCoordinator {
   private running?: Promise<void>;
   /** `phase:name` of each step that ran, in order: what the lifecycle rows read. */
   readonly completed: string[] = [];
+  /** Called once, at the end of a run in which a step failed. */
+  onFailure?: () => void;
 
   /**
    * How long readiness stays red before the servers close, in ms: set at boot
@@ -96,17 +99,20 @@ export class ShutdownCoordinator {
   }
 
   private async runPhases(): Promise<void> {
+    let failed = false;
     for (const phase of SHUTDOWN_PHASES) {
       for (const step of this.steps.get(phase)!) {
         try {
           await step.run();
         } catch (error) {
+          failed = true;
           this.logger.error(
             `Shutdown step ${phase}:${step.name} failed: ${formatErrorMsg(error)}`,
           );
         }
         this.completed.push(`${phase}:${step.name}`);
       }
+      if (phase === 'work') await backgroundWorkDone();
       if (phase === 'readiness' && this.graceMs > 0) {
         this.logger.log(
           `Readiness is red; waiting ${this.graceMs} ms before closing the servers`,
@@ -114,5 +120,6 @@ export class ShutdownCoordinator {
         await new Promise((resolve) => setTimeout(resolve, this.graceMs));
       }
     }
+    if (failed) this.onFailure?.();
   }
 }

@@ -30,6 +30,9 @@ x-postgres: &postgres
 
 # A Node service: its image, its env file, its gRPC health.
 x-node-service: &node-service
+  # Above the 5 s readiness stays red, then what's in flight; Compose's own is
+  # 10 s.
+  stop_grace_period: 45s
   restart: unless-stopped
   logging: *logging
   volumes:
@@ -320,6 +323,8 @@ services:
     env_file: env/api-gateway.env
     restart: unless-stopped
     logging: *logging
+    # As the services it calls.
+    stop_grace_period: 45s
     volumes:
       - ./secrets:/run/secrets/synapsedesk:ro
     healthcheck:

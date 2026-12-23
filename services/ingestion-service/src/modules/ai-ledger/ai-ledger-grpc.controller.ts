@@ -42,6 +42,7 @@ import {
   formatErrorMsg,
   JobHealthService,
   requireSystem,
+  inBackground,
 } from '@synapsedesk/nest-common';
 import { AiLedgerService, GenerationIdTakenError } from './ai-ledger.service';
 import { AiAnalyticsService } from '../analytics/ai-analytics.service';
@@ -193,13 +194,15 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
     // rag-service charged the counter itself, so a threshold its spend crossed
     // is checked here, once the row is committed. Not awaited: the row is
     // written, and a failed check is logged, never the caller's to retry.
-    this.ledger
-      .alertOnCounter(request.organizationId)
-      .catch((error: unknown) =>
-        this.logger.error(
-          `Quota threshold check failed for ${request.organizationId}: ${formatErrorMsg(error)}`,
+    inBackground(
+      this.ledger
+        .alertOnCounter(request.organizationId)
+        .catch((error: unknown) =>
+          this.logger.error(
+            `Quota threshold check failed for ${request.organizationId}: ${formatErrorMsg(error)}`,
+          ),
         ),
-      );
+    );
 
     return { generationId };
   }

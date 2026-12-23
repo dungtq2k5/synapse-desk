@@ -7,6 +7,7 @@ import {
   JETSTREAM_CONNECTION,
   JETSTREAM_STREAMS,
   ShutdownCoordinator,
+  exitAfterShutdown,
 } from '@synapsedesk/nest-common';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import {
@@ -81,7 +82,7 @@ export async function createApp(): Promise<INestApplication> {
     );
 
   // SIGTERM runs `app.close()`, which runs the coordinator first.
-  app.enableShutdownHooks();
+  exitAfterShutdown(app);
 
   await app.startAllMicroservices();
   await app.init();

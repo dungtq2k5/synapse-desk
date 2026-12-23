@@ -52,6 +52,7 @@ import {
   formatErrorMsg,
   requireActor,
   storageClientError,
+  inBackground,
 } from '@synapsedesk/nest-common';
 import { editWindowEnd } from '../../common/utils/edit-window';
 import { PrismaService } from '../prisma/prisma.service';
@@ -209,10 +210,12 @@ export class MessagesService {
     // Not awaited: the caller has a conversation to open. The handler
     // catches everything it can throw, and leaves an outcome in the thread
     // whatever happens: the answer, the cap's escalation, or a hand-over.
-    void this.tryAppendAiReply(ticket, context, {
-      escalateAtCap: true,
-      handOverOnFailure: true,
-    });
+    inBackground(
+      this.tryAppendAiReply(ticket, context, {
+        escalateAtCap: true,
+        handOverOnFailure: true,
+      }),
+    );
     return {};
   }
 

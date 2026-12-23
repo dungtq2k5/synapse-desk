@@ -19,6 +19,7 @@ import {
   createNatsTransport,
   DRAINING_SERVER_OPTIONS,
   ShutdownCoordinator,
+  exitAfterShutdown,
 } from '@synapsedesk/nest-common';
 import type { NatsConnection } from '@nats-io/transport-node';
 import { AppModule } from './app.module';
@@ -139,7 +140,7 @@ export async function createApp(): Promise<INestApplication> {
   }
 
   // SIGTERM runs `app.close()`, which runs the coordinator first.
-  app.enableShutdownHooks();
+  exitAfterShutdown(app);
 
   await app.startAllMicroservices();
   await app.init();
