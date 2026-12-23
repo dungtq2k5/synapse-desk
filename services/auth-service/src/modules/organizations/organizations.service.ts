@@ -74,7 +74,10 @@ import { SessionsService } from '../sessions/sessions.service';
 import { NotificationPublisher } from '../notifications/notification-publisher.service';
 import { Organization, Prisma } from '../../generated/prisma/client';
 import { PUBLIC_EMAIL_DOMAINS } from '../../common/configs/app.config';
-import { parseOrganizationSlug } from '../../common/utils';
+import {
+  parseOrganizationDomain,
+  parseOrganizationSlug,
+} from '../../common/utils';
 import { toOrganizationResponse } from './organization.mapper';
 import { OrganizationStatusPublisher } from './organization-status.publisher';
 
@@ -433,14 +436,7 @@ export class OrganizationsService {
     // Empty clears it. `domain` is globally unique, so two tenants cannot claim
     // one — hence the conflict handling below rather than a pre-check.
     if (request.domain !== undefined) {
-      const domain = request.domain.trim().toLowerCase();
-      if (domain && !ORGANIZATION_DOMAIN_PATTERN.test(domain)) {
-        throw new RpcException({
-          code: status.INVALID_ARGUMENT,
-          message: `'${domain}' is not a valid domain`,
-        });
-      }
-      data.domain = domain || null;
+      data.domain = parseOrganizationDomain(request.domain);
     }
 
     const organization = await this.conflictOnDuplicate(() =>

@@ -3,23 +3,13 @@
  * the date the route's validator accepts.**
  *
  * Eight analytics routes and the finance-events route take a REQUIRED `from` and `to`
- * as query parameters. The published document types them as bare strings, and the
- * gateway validates them anyway, with a different rule on each family:
- *
- *   - the analytics routes use `@IsISO8601({ strict: true })`, which accepts a calendar
- *     date (`2026-01-01`), a full timestamp, and the basic form (`20260101`), and refuses
- *     a date that does not exist (`2026-02-30`) and anything else;
- *   - the finance route uses `@PublishedIsoDay()`, `YYYY-MM-DD` and a day the calendar
- *     has: it refuses a timestamp and the basic form, and refuses `2026-02-30` too.
- *
- * Neither rule is in the document, and a gateway taking the parameter as a plain
- * string would forward `not-a-date` to the peer on every one of these routes. The
- * second rule is narrower than the first, so a reading that treated the finance route
- * as "an ISO date too" would hold the wrong thing.
+ * as query parameters, and count whole days: `YYYY-MM-DD` and a day the calendar has
+ * (`DAY`). A timestamp is refused at the gateway. The services refuse one too, but an
+ * analytics page made of several services would show that refusal as an outage.
  *
  * **Generated from the document, bound to a rule by name.** The routes are every GET
- * with a required `from` and `to` and no published format; each must be named below,
- * so a new range route fails here until someone decides which rule it follows.
+ * with a required `from` and `to`; each must be named below, so a new range route fails
+ * here until someone decides its rule.
  *
  * Each refusal row first requires the same request with a valid value NOT to be refused,
  * so a refusal for another reason cannot satisfy it, and a refusal must name the field
@@ -29,7 +19,7 @@
  * rule).
  */
 
-import { ISO, PATTERN, type Rule } from '../utils/date-rules';
+import { DAY } from '../utils/date-rules';
 import { type Gateway, startGateway } from '../utils/gateway';
 import { type Peers, startPeers } from '../utils/peers';
 import { rowFor } from '../utils/pending';
@@ -40,21 +30,19 @@ import {
 } from '../utils/request-bodies';
 import { readRunState } from '../utils/run-state';
 
-const RULE_BY_ROUTE: Record<string, Rule> = {
-  ...Object.fromEntries(
-    [
-      'overview',
-      'deflection',
-      'response-times',
-      'volume',
-      'satisfaction',
-      'ai-usage',
-      'agents',
-      'knowledge-gaps',
-    ].map((name) => [`/api/v1/analytics/${name}`, ISO]),
-  ),
-  '/api/v1/platform/finance/events': PATTERN,
-};
+const NAMED = [
+  ...[
+    'overview',
+    'deflection',
+    'response-times',
+    'volume',
+    'satisfaction',
+    'ai-usage',
+    'agents',
+    'knowledge-gaps',
+  ].map((name) => `/api/v1/analytics/${name}`),
+  '/api/v1/platform/finance/events',
+];
 
 const routes = allOperations().filter(
   (operation) =>
@@ -65,9 +53,7 @@ const routes = allOperations().filter(
 
 describe('the range routes', () => {
   it('are exactly the ones named here, so a new one needs a decision', () => {
-    expect(routes.map((route) => route.path).sort()).toEqual(
-      Object.keys(RULE_BY_ROUTE).sort(),
-    );
+    expect(routes.map((route) => route.path).sort()).toEqual([...NAMED].sort());
   });
 });
 
@@ -110,18 +96,14 @@ describe('a date range in the query string', () => {
   };
 
   const rows = routes.flatMap((route) =>
-    ['from', 'to'].flatMap((param) => {
-      const rule = RULE_BY_ROUTE[route.path];
-
-      return [
-        ...rule.refused.map(
-          (value) => [route.path, 'refuses', param, value] as const,
-        ),
-        ...rule.accepted.map(
-          (value) => [route.path, 'accepts', param, value] as const,
-        ),
-      ];
-    }),
+    ['from', 'to'].flatMap((param) => [
+      ...DAY.refused.map(
+        (value) => [route.path, 'refuses', param, value] as const,
+      ),
+      ...DAY.accepted.map(
+        (value) => [route.path, 'accepts', param, value] as const,
+      ),
+    ]),
   );
 
   rowFor('Ops').each(rows)(

@@ -35,7 +35,7 @@ import { NewAttachmentDto } from './message.dto';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
 import {
   PublishedDateTime,
-  PublishedISO8601,
+  PublishedIsoDay,
 } from '../../../../common/decorators/published-validators.decorator';
 
 export class CreateTicketDto {
@@ -289,10 +289,10 @@ export class ListTicketsQueryDto extends OmitType(SearchPaginationDto, [
  * the refusal can name the count.
  */
 export class CreateTicketExportDto {
-  @PublishedISO8601({ strict: true })
+  @PublishedIsoDay()
   readonly from!: string;
 
-  @PublishedISO8601({ strict: true })
+  @PublishedIsoDay()
   readonly to!: string;
 
   @OptionalNonNull()

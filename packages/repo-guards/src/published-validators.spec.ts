@@ -12,6 +12,10 @@ import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
  * `@IsEmail()` is in the list for a second reason: `isEmail` accepts a quoted
  * local part, so `"x@acme.com@"@evil.example` (an evil.example mailbox) reads
  * as acme.com to a domain split. `@PublishedEmail()` adds `isPlainAddress`.
+ *
+ * A calendar day (`from`, `to`, `dob`) is `@PublishedIsoDay()`, and a full name
+ * `@FullName()`: the looser rules those fields once had let through values the
+ * services answer with a 500.
  */
 describe('a validator on a gateway request field', () => {
   const BARE =
@@ -33,6 +37,49 @@ describe('a validator on a gateway request field', () => {
     );
 
     expect(violations).toEqual([]);
+  });
+
+  /** Takes any ISO 8601 form, so only a field that is an instant may use it. */
+  const ANY_ISO_FORM = /@PublishedISO8601\(/;
+  const INSTANTS = [
+    'services/api-gateway/src/modules/inbound-email/dto/rest/inbound-email.dto.ts',
+  ];
+  it('**1b. a calendar day is @PublishedIsoDay()**', () => {
+    expect(
+      readListed(requestFiles())
+        .filter(({ text }) => ANY_ISO_FORM.test(text))
+        .map(({ path }) => path),
+    ).toEqual(INSTANTS);
+  });
+
+  /** Each settable full name, with the decorators above it. */
+  const names = (source: string) =>
+    source
+      .split(';')
+      .filter((part) => /readonly (fullName|adminFullName)[!?]?: /.test(part));
+
+  it('**1c. a full name is @FullName()**', () => {
+    const requests = requestFiles().filter(
+      (file) => !file.endsWith('-response.gql-dto.ts'),
+    );
+    const fields = readListed(requests).flatMap(({ path, text }) =>
+      names(text).map((part) => ({ path, text: part })),
+    );
+
+    expect(fields.length).toBeGreaterThanOrEqual(6);
+    expect(
+      fields
+        .filter(({ text }) => !text.includes('@FullName()'))
+        .map(({ path }) => path),
+    ).toEqual([]);
+  });
+
+  it('1d. …and the scan can see one without it', () => {
+    const [bare, ruled] = names(
+      '@IsString() readonly fullName!: string;\n@FullName() readonly fullName?: string;',
+    );
+    expect(bare).not.toContain('@FullName()');
+    expect(ruled).toContain('@FullName()');
   });
 
   it('**2. the scan reaches real files, and can see a bare validator**', () => {
