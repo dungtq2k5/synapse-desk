@@ -4,6 +4,9 @@ import {
   sendQuestion,
   FILE_HINT,
   FILES_FULL_HINT,
+  characterCount,
+  questionFailure,
+  type QuestionFailure,
 } from '@synapsedesk/client-logic';
 import {
   MAX_TICKET_DESCRIPTION_LENGTH,
@@ -34,14 +37,6 @@ import {
 } from '@/lib/attachments';
 import { cn } from '@/lib/utils';
 
-type Failure =
-  | { kind: 'failed' }
-  | { kind: 'busy'; minutes: number }
-  /** No answer through every retry: it may arrive in My requests. */
-  | { kind: 'pending' };
-
-const number = (value: number) => value.toLocaleString('en-US');
-
 /**
  * "{n}/{max}" beside a field with a limit, as the web's: said once at 90% and
  * once at the limit, never on every keystroke.
@@ -55,9 +50,8 @@ export function CharacterCount({
   length: number;
   max: number;
 }) {
-  const text = `${number(length)}/${number(max)}`;
-  const level = length >= max ? 2 : length >= max * 0.9 ? 1 : 0;
-  const said = useRef(level);
+  const { text, level } = characterCount(length, max);
+  const said = useRef<number>(level);
   useEffect(() => {
     if (level > said.current) AccessibilityInfo.announceForAccessibility(text);
     said.current = level;
@@ -90,7 +84,7 @@ export function NewTicketForm() {
     title?: string;
     description?: string;
   }>({});
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<QuestionFailure | null>(null);
   const [busy, setBusy] = useState(false);
   // One id per request, kept while its title, description and files stay the
   // same, so a retry (the person's, or `sendQuestion`'s own) never makes a
@@ -131,19 +125,7 @@ export function NewTicketForm() {
       router.replace(`/tickets/${created.id}`);
       return;
     }
-    setFailure(
-      outcome.kind === 'busy'
-        ? {
-            kind: 'busy',
-            minutes: Math.max(
-              1,
-              Math.ceil((outcome.retryAfterSeconds ?? 60) / 60),
-            ),
-          }
-        : outcome.kind === 'pending'
-          ? { kind: 'pending' }
-          : { kind: 'failed' },
-    );
+    setFailure(questionFailure(outcome));
     if (outcome.kind === 'pending') {
       AccessibilityInfo.announceForAccessibility(
         'Your request is still being sent',

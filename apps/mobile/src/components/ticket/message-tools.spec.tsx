@@ -20,7 +20,6 @@ import type { ReactNode } from 'react';
 import {
   AiFeedback,
   DeleteFileSheet,
-  editWindow,
   Editor,
   useBefore,
   useDeleteFile,
@@ -82,17 +81,6 @@ describe('useBefore', () => {
   it('is false with no deadline', async () => {
     const { result } = await renderHook(() => useBefore(null));
     expect(result.current).toBe(false);
-  });
-});
-
-describe('editWindow', () => {
-  it.each([
-    ['2026-10-10T09:15:00Z', '15 minutes'],
-    ['2026-10-10T09:01:00Z', '1 minute'],
-  ])('reads a window ending %s as %s', (editableUntil, words) => {
-    expect(
-      editWindow({ createdAt: '2026-10-10T09:00:00Z', editableUntil }),
-    ).toBe(words);
   });
 });
 

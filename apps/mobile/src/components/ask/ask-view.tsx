@@ -43,12 +43,13 @@ import {
 import { useAuth } from '@/lib/auth';
 import {
   isAgent,
-  minutesFrom,
   questionIds,
   relativeTime,
   sendQuestion,
   titleFrom,
   FILES_FULL_HINT,
+  questionFailure,
+  type QuestionFailure,
 } from '@synapsedesk/client-logic';
 import { offerAfterQuestion } from '@/lib/push-offer';
 import {
@@ -57,12 +58,6 @@ import {
 } from '@synapsedesk/contracts';
 import { useDictation } from '@/lib/use-dictation';
 import { cn } from '@/lib/utils';
-
-type Failure =
-  | { kind: 'failed' }
-  | { kind: 'busy'; minutes: number }
-  /** No answer through every retry: it may arrive in My requests. */
-  | { kind: 'pending' };
 
 /**
  * Ask: one question, sent as a new conversation (`POST /chat/conversations`)
@@ -81,7 +76,7 @@ export function AskView() {
   const [question, setQuestion] = useState('');
   const [tooShort, setTooShort] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<QuestionFailure | null>(null);
   const box = useRef<ComponentRef<typeof TextInput>>(null);
   // One id per question, kept while its text and files stay the same, so a
   // retry (the person's, or `sendQuestion`'s own) never makes a second one.
@@ -157,16 +152,7 @@ export function AskView() {
       offerAfterQuestion();
       return;
     }
-    setFailure(
-      outcome.kind === 'busy'
-        ? {
-            kind: 'busy',
-            minutes: minutesFrom(outcome.retryAfterSeconds ?? 60),
-          }
-        : outcome.kind === 'pending'
-          ? { kind: 'pending' }
-          : { kind: 'failed' },
-    );
+    setFailure(questionFailure(outcome));
     if (outcome.kind === 'pending') {
       AccessibilityInfo.announceForAccessibility(
         'Your question is still being sent',

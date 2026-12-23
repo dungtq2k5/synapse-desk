@@ -6,6 +6,7 @@ import {
   notificationsControllerMarkReadV1,
   type NotificationResponseDto,
 } from '@synapsedesk/api-client';
+import { MAX_SELECTION } from '@synapsedesk/client-logic';
 import {
   notifyManager,
   QueryClient,
@@ -21,7 +22,7 @@ import {
 import { router } from 'expo-router';
 import { AccessibilityInfo } from 'react-native';
 import { setCount } from '@/lib/notifications';
-import { byDay, MAX_SELECTION, NotificationFeed } from './feed';
+import { NotificationFeed } from './feed';
 
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
@@ -120,31 +121,6 @@ beforeEach(() => {
     .mockImplementation(() => undefined);
 });
 
-describe('byDay', () => {
-  it('groups by day heading, in the order they came', () => {
-    const now = new Date('2026-12-08T12:00:00');
-    const at = (iso: string) =>
-      note({ createdAt: new Date(iso).toISOString() });
-    const [a, b, c, d] = [
-      at('2026-12-08T11:00:00'),
-      at('2026-12-08T09:00:00'),
-      at('2026-12-07T09:00:00'),
-      at('2026-12-01T09:00:00'),
-    ];
-
-    expect(
-      byDay([a, b, c, d], now).map(([day, group]) => [
-        day,
-        group.map(({ id }) => id),
-      ]),
-    ).toEqual([
-      ['Today', [a.id, b.id]],
-      ['Yesterday', [c.id]],
-      ['Dec 1', [d.id]],
-    ]);
-  });
-});
-
 describe('NotificationFeed', () => {
   it('shows the count and the notifications under their days', async () => {
     // Now, not an hour ago: in the first hour after midnight that's yesterday.
@@ -159,6 +135,8 @@ describe('NotificationFeed', () => {
     expect(await screen.findByText(reply.title)).toBeOnTheScreen();
     expect(screen.getByText('3 unread')).toBeOnTheScreen();
     expect(screen.getByLabelText('Today')).toBeOnTheScreen();
+    // The page's own title, then the days in the order the server gave.
+    expect(screen.getAllByRole('heading')[1]).toHaveTextContent('Today');
     expect(list).toHaveBeenCalledWith(
       { limit: 20, cursor: undefined },
       expect.anything(),

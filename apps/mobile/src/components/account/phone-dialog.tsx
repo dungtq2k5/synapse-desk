@@ -8,6 +8,7 @@ import {
   minutesFrom,
   wrongCode,
   type CodeProblem,
+  phoneNumberFrom,
 } from '@synapsedesk/client-logic';
 import {
   CircleAlertIcon,
@@ -26,9 +27,6 @@ import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { useCodeChallenge } from './use-code-challenge';
-
-/** A number with its country code: `+`, then 7 to 15 digits. */
-const PHONE = /^\+[1-9]\d{6,14}$/;
 
 /**
  * Add or change the phone number, as the web's dialog: the number, then the
@@ -93,8 +91,8 @@ function NumberStep({
   const [error, setError] = useState<string | null>(null);
 
   const submit = () => {
-    const number = value.replaceAll(/[\s()-]/g, '');
-    if (!PHONE.test(number)) {
+    const number = phoneNumberFrom(value);
+    if (!number) {
       setError('Enter the number with its country code, like +1.');
       return;
     }

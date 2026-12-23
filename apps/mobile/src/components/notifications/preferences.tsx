@@ -8,11 +8,10 @@ import {
   NOTIFICATION_GROUPS,
   NOTIFICATION_TYPE_DISPLAY,
   typesFor,
+  DIGEST_LABEL,
+  PREFERENCE_SOURCE_LABEL,
 } from '@synapsedesk/client-logic';
-import type {
-  NotificationType,
-  PreferenceSource,
-} from '@synapsedesk/contracts';
+import { type NotificationType } from '@synapsedesk/contracts';
 import {
   BellIcon,
   BellOffIcon,
@@ -62,14 +61,7 @@ type Channel = (typeof CHANNELS)[number]['channel'];
 type Row = NotificationType | '*';
 type Change = Pick<UpdatePreferenceDto, 'isEnabled' | 'digest'>;
 
-const DIGESTS = { IMMEDIATE: 'Right away', HOURLY: 'Hourly', DAILY: 'Daily' };
-type Digest = keyof typeof DIGESTS;
-
-const SOURCE: Record<`${PreferenceSource}`, string> = {
-  EXPLICIT: 'Set by you',
-  WILDCARD: 'From “All types”',
-  DEFAULT: 'Default',
-};
+type Digest = keyof typeof DIGEST_LABEL;
 
 const label = (row: Row) =>
   row === '*' ? 'All types' : NOTIFICATION_TYPE_DISPLAY[row].label;
@@ -322,7 +314,7 @@ function PreferenceCell({
   if (!value) return null;
   const name = CHANNELS.find((each) => each.channel === channel)!.name;
   const digest: Digest =
-    value.digest in DIGESTS ? (value.digest as Digest) : 'IMMEDIATE';
+    value.digest in DIGEST_LABEL ? (value.digest as Digest) : 'IMMEDIATE';
 
   return (
     <View className="items-end gap-1">
@@ -344,7 +336,7 @@ function PreferenceCell({
         {channel === 'EMAIL' && (
           <Pressable
             role="button"
-            accessibilityLabel={`${label(row)}, Email, how often: ${DIGESTS[digest]}`}
+            accessibilityLabel={`${label(row)}, Email, how often: ${DIGEST_LABEL[digest]}`}
             accessibilityState={{ disabled: !value.isEnabled }}
             disabled={!value.isEnabled}
             onPress={() => setChoosing(true)}
@@ -353,7 +345,7 @@ function PreferenceCell({
               !value.isEnabled && 'opacity-50',
             )}
           >
-            <Text className="text-sm font-medium">{DIGESTS[digest]}</Text>
+            <Text className="text-sm font-medium">{DIGEST_LABEL[digest]}</Text>
             <Icon as={ChevronDownIcon} className="size-4 text-foreground" />
           </Pressable>
         )}
@@ -364,7 +356,9 @@ function PreferenceCell({
           value.source === 'EXPLICIT' && off !== 'push' && 'text-foreground',
         )}
       >
-        {off === 'push' ? 'Off on this phone' : SOURCE[value.source]}
+        {off === 'push'
+          ? 'Off on this phone'
+          : PREFERENCE_SOURCE_LABEL[value.source]}
       </Text>
       {channel === 'EMAIL' && (
         <Sheet
@@ -372,10 +366,10 @@ function PreferenceCell({
           open={choosing}
           onClose={() => setChoosing(false)}
         >
-          {(Object.keys(DIGESTS) as Digest[]).map((each) => (
+          {(Object.keys(DIGEST_LABEL) as Digest[]).map((each) => (
             <SheetOption
               key={each}
-              label={DIGESTS[each]}
+              label={DIGEST_LABEL[each]}
               checked={each === digest}
               onPress={() => {
                 setChoosing(false);

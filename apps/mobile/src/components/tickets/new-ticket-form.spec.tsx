@@ -81,6 +81,20 @@ describe('NewTicketForm', () => {
     expect(screen.getByText('6/20,000')).toBeOnTheScreen();
   });
 
+  it('says a count aloud once near the limit and once at it, not at each key', async () => {
+    const said = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    await renderForm();
+    for (const length of [229, 230, 231, 254, 255])
+      await fireEvent.changeText(
+        screen.getByTestId('new-title'),
+        'a'.repeat(length),
+      );
+    expect(said.mock.calls).toEqual([['230/255'], ['255/255']]);
+    said.mockRestore();
+  });
+
   it('asks for a title of 3 characters and a description before sending', async () => {
     await renderForm();
     await fill('  ab ', '   ');

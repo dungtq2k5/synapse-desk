@@ -5,7 +5,12 @@ import {
   type TicketResponseDtoStatus,
   type TicketsControllerListV1SortBy,
 } from '@synapsedesk/api-client';
-import { relativeTime, STATUS_LABEL } from '@synapsedesk/client-logic';
+import {
+  relativeTime,
+  STATUS_LABEL,
+  TICKET_SORT_LABEL,
+  ticketNumberIn,
+} from '@synapsedesk/client-logic';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -47,19 +52,6 @@ import { SourceLabel, StatusBadge } from './badges';
 
 const SEARCH_DELAY_MS = 300;
 
-/** "#1042" or "1042": a request number to go to, as the web reads it. */
-const NUMBER = /^#?(\d{1,9})$/;
-
-/** Each column the list sorts by, as design 02's phone Sort names it. */
-export const SORT_LABEL: Record<TicketsControllerListV1SortBy, string> = {
-  updatedAt: 'Last updated',
-  createdAt: 'Created',
-  resolvedAt: 'Resolved',
-  priority: 'Priority',
-  status: 'Status',
-  ticketNumber: 'Ticket number',
-};
-
 type Status = NonNullable<TicketResponseDtoStatus>;
 type Filters = { searchTerm?: string; status?: Status };
 
@@ -81,7 +73,7 @@ export function RequestList() {
     useState<TicketsControllerListV1SortBy>('updatedAt');
   const [wanted, setWanted] = useState(1);
   const [sheet, setSheet] = useState<'new' | 'status' | 'sort' | null>(null);
-  const number = NUMBER.exec(typed.trim())?.[1];
+  const number = ticketNumberIn(typed);
 
   const queryClient = useQueryClient();
   // Under the tickets' own key, so whatever makes a ticket's lists stale reads this one again.
@@ -147,7 +139,7 @@ export function RequestList() {
   useEffect(() => {
     const timer = setTimeout(() => {
       const text = typed.trim();
-      const searchTerm = NUMBER.test(text) ? undefined : text || undefined;
+      const searchTerm = ticketNumberIn(text) ? undefined : text || undefined;
       if (searchTerm !== filters.searchTerm) change({ ...filters, searchTerm });
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
@@ -218,7 +210,7 @@ export function RequestList() {
           testID="sort"
           variant="outline"
           size="sm"
-          accessibilityLabel={`Sort: ${SORT_LABEL[sortBy]}`}
+          accessibilityLabel={`Sort: ${TICKET_SORT_LABEL[sortBy]}`}
           onPress={() => setSheet('sort')}
         >
           <Icon as={ArrowUpDownIcon} className="size-3.5" />
@@ -381,21 +373,21 @@ export function RequestList() {
         open={sheet === 'sort'}
         onClose={() => setSheet(null)}
       >
-        {(Object.keys(SORT_LABEL) as TicketsControllerListV1SortBy[]).map(
-          (column) => (
-            <SheetOption
-              key={column}
-              label={SORT_LABEL[column]}
-              checked={sortBy === column}
-              onPress={() =>
-                go(() => {
-                  setSortBy(column);
-                  setWanted(1);
-                })
-              }
-            />
-          ),
-        )}
+        {(
+          Object.keys(TICKET_SORT_LABEL) as TicketsControllerListV1SortBy[]
+        ).map((column) => (
+          <SheetOption
+            key={column}
+            label={TICKET_SORT_LABEL[column]}
+            checked={sortBy === column}
+            onPress={() =>
+              go(() => {
+                setSortBy(column);
+                setWanted(1);
+              })
+            }
+          />
+        ))}
       </Sheet>
     </>
   );

@@ -1,5 +1,4 @@
 import {
-  UpdateOwnProfileDtoGender,
   usersControllerUpdateOwnProfileV1,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
@@ -8,6 +7,9 @@ import {
   isoDate,
   typedDate,
   usDate,
+  GENDERS,
+  genderOf,
+  type Gender,
 } from '@synapsedesk/client-logic';
 import { usePreventRemove } from 'expo-router';
 import {
@@ -36,19 +38,6 @@ import { Text } from '@/components/ui/text';
 import { useAuth } from '@/lib/auth';
 import { PhoneDialog } from './phone-dialog';
 import { ProfilePhoto } from './profile-photo';
-
-const GENDERS = [
-  [UpdateOwnProfileDtoGender.FEMALE, 'Female'],
-  [UpdateOwnProfileDtoGender.MALE, 'Male'],
-  [UpdateOwnProfileDtoGender.OTHER, 'Other'],
-  [UpdateOwnProfileDtoGender.UNSPECIFIED, 'Prefer not to say'],
-] as const;
-
-type Gender = (typeof GENDERS)[number][0];
-
-/** A gender this form offers, or '' for none (an unknown one included). */
-const genderOf = (value: string | null | undefined): Gender | '' =>
-  GENDERS.find(([gender]) => gender === value)?.[0] ?? '';
 
 type Draft = { fullName: string; dob: string; gender: Gender | '' };
 

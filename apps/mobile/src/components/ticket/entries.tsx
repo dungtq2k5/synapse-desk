@@ -37,6 +37,7 @@ import {
   type Perspective,
   skippedText,
   type Skipped,
+  noticeText,
 } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 
@@ -495,15 +496,6 @@ export function NoticeEntry({
   notice: Notice;
   perspective: Perspective;
 }) {
-  const agent = perspective === 'agent';
-  const text =
-    notice.kind === 'escalated'
-      ? agent
-        ? 'Escalated to the support team.'
-        : 'Escalated to the support team. A person will reply here.'
-      : agent
-        ? 'The assistant wasn’t available: the AI limit is reached.'
-        : 'The assistant isn’t available right now.';
   return (
     <View className="flex-row justify-center">
       <View
@@ -514,7 +506,9 @@ export function NoticeEntry({
           as={notice.kind === 'escalated' ? UsersIcon : ZapOffIcon}
           className="size-3.5 text-muted-foreground"
         />
-        <Text className="shrink text-xs text-muted-foreground">{text}</Text>
+        <Text className="shrink text-xs text-muted-foreground">
+          {noticeText(notice.kind, perspective)}
+        </Text>
         <Time at={notice.at} />
       </View>
     </View>

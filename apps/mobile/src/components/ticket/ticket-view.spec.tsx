@@ -509,6 +509,26 @@ describe('TicketView', () => {
     ).toBeOnTheScreen();
   });
 
+  it('tells a requester what a notice means for them', async () => {
+    mockLive = {
+      notices: [
+        { kind: 'ai-unavailable', at: '2026-10-10T09:40:00Z', id: 'n1' },
+        { kind: 'escalated', at: '2026-10-10T09:41:00Z', id: 'n2' },
+      ],
+    };
+    given(ticket());
+    await render(<TicketView ticketId="t1" />, { wrapper });
+
+    expect(
+      screen.getByText('The assistant isn’t available right now.'),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByText(
+        'Escalated to the support team. A person will reply here.',
+      ),
+    ).toBeOnTheScreen();
+  });
+
   it('opens a source of an answer at its passage', async () => {
     given(ticket(), [
       {

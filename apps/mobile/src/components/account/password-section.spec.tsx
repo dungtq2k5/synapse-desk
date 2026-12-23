@@ -5,7 +5,8 @@ import {
 } from '@synapsedesk/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { PasswordSection, signedOutElsewhere } from './password-section';
+import { AccessibilityInfo } from 'react-native';
+import { PasswordSection } from './password-section';
 
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
@@ -38,18 +39,6 @@ async function submit(current: string, next: string, confirm = next) {
   await act(() => fireEvent.press(screen.getByTestId('change-password')));
 }
 
-describe('signedOutElsewhere', () => {
-  it('counts the other devices', () => {
-    expect(signedOutElsewhere(0)).toBe('No other devices were signed in.');
-    expect(signedOutElsewhere(1)).toBe(
-      'You were signed out on 1 other device.',
-    );
-    expect(signedOutElsewhere(3)).toBe(
-      'You were signed out on 3 other devices.',
-    );
-  });
-});
-
 describe('PasswordSection, changing the password', () => {
   it('names what the new password lacks, and a confirmation that doesn’t match, before sending', async () => {
     await renderSection();
@@ -66,10 +55,17 @@ describe('PasswordSection, changing the password', () => {
   });
 
   it('changes it, says how many devices were signed out, and empties the fields', async () => {
+    const said = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
     change.mockResolvedValue({ data: { revokedSessionCount: 2 } } as never);
     await renderSection();
     await submit('Old-passw0rd', 'New-passw0rd');
 
+    expect(said).toHaveBeenCalledWith(
+      'Password changed. You were signed out on 2 other devices.',
+    );
+    said.mockRestore();
     expect(change).toHaveBeenCalledWith({
       currentPassword: 'Old-passw0rd',
       newPassword: 'New-passw0rd',
