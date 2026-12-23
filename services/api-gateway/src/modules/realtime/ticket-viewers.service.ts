@@ -44,6 +44,7 @@ export class TicketViewers implements OnApplicationBootstrap {
   onApplicationBootstrap(): void {
     // `unref`: a pending refresh never holds the process open on shutdown.
     this.timer = setInterval(
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises -- a refresh of what expires by itself.
       () => void this.refresh(),
       TicketViewers.REFRESH_MS,
     ).unref();

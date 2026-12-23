@@ -58,6 +58,7 @@ export class MetricsServer {
     const host = this.configService.get<string>('METRICS_HOST') ?? '127.0.0.1';
 
     this.server = createServer((request, response) => {
+      // eslint-disable-next-line @typescript-eslint/no-floating-promises -- a scrape: closing the server waits for it.
       void this.handle(request.url ?? '/', response);
     });
 
