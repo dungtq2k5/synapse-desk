@@ -45,7 +45,7 @@ export function calendarDay(date: Date, timeZone?: string): number {
 }
 
 /** Whole calendar days between two moments, in the viewer's zone. */
-function calendarDays(from: Date, to: Date, timeZone?: string): number {
+export function calendarDays(from: Date, to: Date, timeZone?: string): number {
   return Math.round(
     (calendarDay(to, timeZone) - calendarDay(from, timeZone)) / DAY,
   );

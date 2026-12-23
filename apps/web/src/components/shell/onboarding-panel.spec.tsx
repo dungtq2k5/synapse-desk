@@ -72,8 +72,8 @@ describe('the onboarding panel', () => {
       'Finish every step to complete setup.',
     );
     expect(
-      screen.getByRole('button', { name: /Go to Departments/ }),
-    ).toHaveAccessibleDescription('Not available yet');
+      screen.getByRole('link', { name: /Go to Departments/ }),
+    ).toHaveAttribute('href', '/settings/departments');
   });
 
   it('inviting waits for a verified email, and says so', async () => {
@@ -89,6 +89,17 @@ describe('the onboarding panel', () => {
       'href',
       '/verify-email?next=%2Ftickets',
     );
+  });
+
+  it('once the email is verified, inviting leads to the invitations', async () => {
+    wrap({
+      'GET /api/v1/users/me': me(true),
+      [ONBOARDING]: steps(true, true, false),
+    });
+
+    expect(
+      await screen.findByRole('link', { name: /Go to Invitations/ }),
+    ).toHaveAttribute('href', '/settings/people/invitations');
   });
 
   it('isn’t asked for without organization.read, and shows nothing', async () => {

@@ -27,17 +27,20 @@ import { useViewer } from '@/hooks/use-viewer';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
-/**
- * Where each step is done. `href` null: that area isn't built yet, so the
- * action is shown disabled, saying so.
- */
-const ACTIONS: Record<string, { label: string; href: string | null }> = {
+/** Where each step is done. */
+const ACTIONS: Record<string, { label: string; href: string }> = {
   verify_email: {
     label: 'Verify email',
     href: '/verify-email?next=%2Ftickets',
   },
-  create_department: { label: 'Go to Departments', href: null },
-  invite_team: { label: 'Go to Invitations', href: null },
+  create_department: {
+    label: 'Go to Departments',
+    href: '/settings/departments',
+  },
+  invite_team: {
+    label: 'Go to Invitations',
+    href: '/settings/people/invitations',
+  },
 };
 
 /**
@@ -173,9 +176,7 @@ function Step({
   const note =
     step.key === 'invite_team' && !emailVerified
       ? 'Verify your email first'
-      : action && !action.href
-        ? 'Not available yet'
-        : null;
+      : null;
 
   return (
     <li
@@ -197,7 +198,7 @@ function Step({
       ) : (
         action && (
           <span className="flex flex-col items-end gap-1 max-sm:w-full max-sm:items-start max-sm:pl-6">
-            {action.href && !note ? (
+            {!note ? (
               <Link
                 href={action.href}
                 className={buttonVariants({ variant: 'outline', size: 'sm' })}

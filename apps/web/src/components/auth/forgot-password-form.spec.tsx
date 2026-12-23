@@ -57,6 +57,19 @@ describe('the forgot-password form', () => {
     expect(screen.queryByText('Check your email')).toBeNull();
   });
 
+  it('with no answer at all, says to check the connection', async () => {
+    const { user } = setup();
+    (globalThis.fetch as jest.Mock).mockRejectedValue(
+      new TypeError('Failed to fetch'),
+    );
+
+    await send(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Check your connection and try again.',
+    );
+  });
+
   it('shows why the link couldn’t be sent', async () => {
     const { user } = setup(fail(503, 'Mail is down for maintenance'));
 

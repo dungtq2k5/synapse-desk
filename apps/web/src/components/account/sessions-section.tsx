@@ -33,9 +33,13 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { dayDate, absoluteTime, deviceName } from '@synapsedesk/client-logic';
+import {
+  dayDate,
+  absoluteTime,
+  deviceName,
+  serverMessage,
+} from '@synapsedesk/client-logic';
 import { leaveFor } from '@/lib/leave';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { toastError } from '@/lib/toast';
 import { SectionCard } from './section-card';
 

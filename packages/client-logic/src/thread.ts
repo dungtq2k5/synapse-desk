@@ -4,6 +4,8 @@ import type {
   TicketStatusChangeResponseDto,
 } from '@synapsedesk/api-client';
 import { AT_CAP_REASON } from '@synapsedesk/contracts';
+import { OPENING_ANSWER_MS } from './realtime';
+import { BEFORE_ESCALATION } from './tickets';
 
 /** A reply of mine, sent from this tab and not yet in the stored thread. */
 export type PendingSend = {
@@ -17,6 +19,8 @@ export type PendingSend = {
   /** Uploaded files to bind, and the AI draft it started from; sent again on a retry. */
   attachments?: { objectPath: string; fileName: string }[];
   generatedFromId?: string | null;
+  /** It asked the assistant over REST, so no answer streams to this client. */
+  unstreamed?: boolean;
 };
 
 /**
@@ -25,6 +29,39 @@ export type PendingSend = {
  */
 export type LiveAnswerState =
   'streaming' | 'failed' | 'stopped' | 'done' | 'unreached';
+
+/**
+ * Whether a reply that asked the assistant without a socket still waits for
+ * its answer. While one does, the client reads the thread and the ticket again
+ * every {@link ANSWER_REFETCH_MS}: nothing else tells it the answer is stored.
+ *
+ * The wait ends with an answer stored after the reply, with the ticket handed
+ * to a person, or after {@link OPENING_ANSWER_MS}.
+ *
+ * @example awaitsAnswer({ send, status: 'OPEN', messages, now: Date.now() }) // true
+ */
+export function awaitsAnswer({
+  send,
+  status,
+  messages,
+  now,
+}: {
+  send: PendingSend;
+  status: TicketResponseDto['status'];
+  messages: MessageResponseDto[];
+  now: number;
+}): boolean {
+  if (!send.unstreamed || !send.messageId) return false;
+  if (!BEFORE_ESCALATION.has(status)) return false;
+  if (now >= Date.parse(send.createdAt) + OPENING_ANSWER_MS) return false;
+  const asked = messages.find((message) => message.id === send.messageId);
+  return !messages.some(
+    (message) =>
+      asked &&
+      message.isAiGenerated &&
+      Date.parse(message.createdAt) >= Date.parse(asked.createdAt),
+  );
+}
 
 /** An AI answer this tab asked for, as it streams in. Never stored as such. */
 export type LiveAnswer = {

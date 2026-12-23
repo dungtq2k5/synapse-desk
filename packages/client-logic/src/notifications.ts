@@ -4,7 +4,7 @@ import {
   type NotificationType,
   shortDayText,
 } from '@synapsedesk/contracts';
-import { calendarDay } from './format';
+import { calendarDays } from './format';
 
 /** The groups the screens sort notification types into, in their order. */
 export const NOTIFICATION_GROUPS = [
@@ -121,10 +121,9 @@ export function dayHeading(
   now: Date = new Date(),
   timeZone?: string,
 ): string {
-  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const day = calendarDay(new Date(at), timeZone);
-  if (day === calendarDay(now, timeZone)) return 'Today';
-  if (day === calendarDay(yesterday, timeZone)) return 'Yesterday';
+  const days = calendarDays(new Date(at), now, timeZone);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
   return shortDayText(at, timeZone);
 }
 

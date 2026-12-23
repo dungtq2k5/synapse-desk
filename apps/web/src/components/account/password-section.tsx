@@ -19,6 +19,7 @@ import {
   maskedLabel,
   maskEmail,
   passwordNeeds,
+  serverMessage,
 } from '@synapsedesk/client-logic';
 import { SectionCard } from './section-card';
 
@@ -113,8 +114,7 @@ function ChangePassword() {
       } else {
         setFailure({
           kind: 'other',
-          message:
-            failed instanceof Error ? failed.message : 'Something went wrong.',
+          message: serverMessage(failed),
         });
       }
     }
@@ -227,10 +227,7 @@ function SetPassword({ email }: { email: string }) {
           ? { kind: 'throttled', seconds: failed.retryAfterSeconds }
           : {
               kind: 'other',
-              message:
-                failed instanceof Error
-                  ? failed.message
-                  : 'Something went wrong.',
+              message: serverMessage(failed),
             },
       );
     }

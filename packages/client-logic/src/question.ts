@@ -2,6 +2,7 @@ import {
   compareAlphabetically,
   QUESTION_RETRY_DELAYS_MS,
 } from '@synapsedesk/contracts';
+import { retryAfterOf, statusOf } from './failure';
 
 export { QUESTION_RETRY_DELAYS_MS };
 
@@ -42,18 +43,6 @@ export async function sendQuestion<T>(
       await wait(delay);
     }
   }
-}
-
-/** An error's HTTP status, or null when no answer came (a network error). */
-function statusOf(error: unknown): number | null {
-  const status = (error as { status?: unknown } | null)?.status;
-  return typeof status === 'number' ? status : null;
-}
-
-function retryAfterOf(error: unknown): number | null {
-  const seconds = (error as { retryAfterSeconds?: unknown } | null)
-    ?.retryAfterSeconds;
-  return typeof seconds === 'number' ? seconds : null;
 }
 
 /**

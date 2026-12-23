@@ -22,7 +22,6 @@ import {
   type Refusal,
 } from '@/components/settings/confirm-dialog';
 import { LoadError, Loading } from '@/components/settings/settings-frame';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,7 +41,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { addDays, duration, todayIso } from '@/lib/analytics';
-import { absoluteTime } from '@synapsedesk/client-logic';
+import { absoluteTime, serverMessage } from '@synapsedesk/client-logic';
 import {
   count,
   jobsOf,

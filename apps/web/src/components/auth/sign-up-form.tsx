@@ -10,6 +10,7 @@ import {
   passwordNeeds,
   EMAIL,
   type SignInStep,
+  serverMessage,
 } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { AuthCard } from './auth-card';
@@ -91,10 +92,7 @@ export function SignUpForm({
           ? { kind: 'throttled', seconds: error.retryAfterSeconds }
           : {
               kind: 'other',
-              message:
-                error instanceof ApiError
-                  ? error.message
-                  : 'Check your connection and try again.',
+              message: serverMessage(error),
             },
       );
     }

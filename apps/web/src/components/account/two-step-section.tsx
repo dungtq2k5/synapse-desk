@@ -50,7 +50,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { dayDate } from '@synapsedesk/client-logic';
+import { dayDate, serverMessage } from '@synapsedesk/client-logic';
 import { SectionCard } from './section-card';
 
 /** What the server's refusal says, for a dialog's alert. */
@@ -63,8 +63,7 @@ const refusalOf = (failed: unknown): Refusal =>
     ? { kind: 'throttled', seconds: failed.retryAfterSeconds }
     : {
         kind: 'other',
-        message:
-          failed instanceof Error ? failed.message : 'Something went wrong.',
+        message: serverMessage(failed),
       };
 
 /**

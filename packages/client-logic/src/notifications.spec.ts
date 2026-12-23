@@ -36,6 +36,15 @@ describe('dayHeading', () => {
   ])('%s → %s', (at, heading) => {
     expect(dayHeading(at, now, 'UTC')).toBe(heading);
   });
+
+  it('says Yesterday late on the 25-hour day the clocks go back', () => {
+    // 11:30 PM on Nov 1 in New York; noon on Oct 31 there.
+    const late = new Date('2026-11-02T04:30:00Z');
+
+    expect(dayHeading('2026-10-31T16:00:00Z', late, 'America/New_York')).toBe(
+      'Yesterday',
+    );
+  });
 });
 
 describe('newer', () => {

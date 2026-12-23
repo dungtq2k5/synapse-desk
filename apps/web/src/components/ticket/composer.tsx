@@ -6,6 +6,7 @@ import {
 import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
   TranscriptionSurface,
+  MAX_MESSAGE_CONTENT_LENGTH,
 } from '@synapsedesk/contracts';
 import {
   CircleAlertIcon,
@@ -405,6 +406,7 @@ export function Composer({
           aria-busy={writing || undefined}
           readOnly={writing || dictation.active}
           placeholder={placeholder}
+          maxLength={MAX_MESSAGE_CONTENT_LENGTH}
           value={content}
           rows={3}
           className={cn(

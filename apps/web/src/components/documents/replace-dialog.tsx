@@ -16,7 +16,6 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -35,7 +34,11 @@ import {
   fileTypeLabel,
   DOCUMENT_ACCEPT,
 } from '@/lib/documents';
-import { fileExtension, fileSize } from '@synapsedesk/client-logic';
+import {
+  fileExtension,
+  fileSize,
+  serverMessage,
+} from '@synapsedesk/client-logic';
 import { sendFile } from '@/lib/upload';
 import { useDocumentCache } from './document-actions';
 import { OcrLanguagesField } from './upload-dialog';

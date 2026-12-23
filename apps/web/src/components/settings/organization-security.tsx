@@ -6,6 +6,7 @@ import {
   type OrganizationResponseDto,
   type OrganizationSettingsResponseDto,
 } from '@synapsedesk/api-client';
+import { serverMessage } from '@synapsedesk/client-logic';
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS_PER_MESSAGE,
@@ -18,7 +19,6 @@ import { useId, useState, type KeyboardEvent, type SubmitEvent } from 'react';
 import { ClosingActions } from '@/components/closing-actions';
 import { Field } from '@/components/auth/field';
 import { SectionCard } from '@/components/account/section-card';
-import { serverMessage } from '@/components/ticket/use-directory';
 import {
   AlertDialog,
   AlertDialogCancel,

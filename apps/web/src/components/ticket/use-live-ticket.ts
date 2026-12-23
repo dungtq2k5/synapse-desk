@@ -357,7 +357,11 @@ export function useLiveTicket(
           // as not sent, whatever the gateway said.
           if (!ack.success || !ack.data)
             throw new Error('message:send refused');
-          settle({ state: 'sending', messageId: ack.data.messageId });
+          settle({
+            state: 'sending',
+            messageId: ack.data.messageId,
+            unstreamed: false,
+          });
           noteSkipped(ack.data.messageId, {
             by: 'send',
             names: ack.data.skippedAttachments,
@@ -373,7 +377,11 @@ export function useLiveTicket(
             generatedFromId: send.generatedFromId ?? undefined,
             clientMessageId: send.clientMessageId,
           });
-          settle({ state: 'sending', messageId: answer.data?.message.id });
+          settle({
+            state: 'sending',
+            messageId: answer.data?.message.id,
+            unstreamed: askAi,
+          });
           if (answer.data) {
             noteSkipped(answer.data.message.id, {
               by: 'send',

@@ -14,13 +14,12 @@ import { useState, type SubmitEvent } from 'react';
 import { ClosingActions } from '@/components/closing-actions';
 import { Field } from '@/components/auth/field';
 import { SectionCard } from '@/components/account/section-card';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
 import { asSentence } from '@/lib/documents';
-import { dayDate } from '@synapsedesk/client-logic';
+import { dayDate, serverMessage } from '@synapsedesk/client-logic';
 import {
   ORGANIZATION_SLUG_PATTERN,
   ORGANIZATION_DOMAIN_PATTERN,

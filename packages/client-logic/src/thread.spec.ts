@@ -3,7 +3,14 @@ import type {
   TicketResponseDto,
   TicketStatusChangeResponseDto,
 } from '@synapsedesk/api-client';
-import { buildThread, lastNonAnswerId, type Entry } from './thread';
+import { OPENING_ANSWER_MS } from './realtime';
+import {
+  awaitsAnswer,
+  buildThread,
+  lastNonAnswerId,
+  type Entry,
+  type PendingSend,
+} from './thread';
 
 const ticket = {
   id: 't1',
@@ -24,6 +31,51 @@ const message = (over: Partial<MessageResponseDto>): MessageResponseDto =>
 
 const kinds = (entries: Entry[]) =>
   entries.map((entry) => `${entry.kind}:${entry.mine ? 'right' : 'left'}`);
+
+describe('awaitsAnswer', () => {
+  const AT = Date.parse('2026-10-10T09:13:00Z');
+  const send: PendingSend = {
+    clientMessageId: 'c1',
+    content: 'Where is it?',
+    isInternalNote: false,
+    createdAt: new Date(AT).toISOString(),
+    state: 'sending',
+    messageId: 'asked',
+    unstreamed: true,
+  };
+  const asked = message({ id: 'asked' });
+  const answer = (createdAt: string) =>
+    message({ id: 'ai', senderId: null, isAiGenerated: true, createdAt });
+  const waiting = { send, status: 'OPEN', messages: [asked], now: AT + 5_000 };
+
+  it.each([
+    ['its reply is stored and no answer is', {}, true],
+    ['the thread hasn’t its reply yet', { messages: [] }, true],
+    [
+      'the only answer is an earlier one',
+      { messages: [answer('2026-10-10T09:12:30Z'), asked] },
+      true,
+    ],
+    [
+      'an answer came after it',
+      { messages: [asked, answer('2026-10-10T09:13:04Z')] },
+      false,
+    ],
+    ['the ticket went to a person', { status: 'ESCALATED' }, false],
+    ['the wait is over', { now: AT + OPENING_ANSWER_MS }, false],
+    ['its answer streams', { send: { ...send, unstreamed: false } }, false],
+    ['it isn’t sent', { send: { ...send, messageId: undefined } }, false],
+  ] as [string, Partial<typeof waiting>, boolean][])(
+    'when %s',
+    (_, over, expected) => {
+      expect(
+        awaitsAnswer({ ...waiting, ...over } as Parameters<
+          typeof awaitsAnswer
+        >[0]),
+      ).toBe(expected);
+    },
+  );
+});
 
 describe('buildThread', () => {
   const base = {

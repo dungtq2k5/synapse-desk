@@ -3,6 +3,7 @@ export * from './attachments';
 export * from './code-challenge';
 export * from './codes';
 export * from './dictation';
+export { serverMessage } from './failure';
 export * from './format';
 export * from './notifications';
 export * from './password-rules';
