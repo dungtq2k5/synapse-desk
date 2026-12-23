@@ -201,4 +201,26 @@ describe('the phone dialog', () => {
     ).toBeInTheDocument();
     expect(calls[0].body).toEqual({ phoneNumber: '+447700901234' });
   });
+
+  it('**refused, it no longer says a code is being sent**: it names the number, and why', async () => {
+    const { user } = wrap(
+      <PhoneDialog open onOpenChange={() => undefined} current={null} />,
+      {
+        'POST /api/v1/auth/phone/verify/request': fail(
+          400,
+          'That number can’t receive texts.',
+        ),
+      },
+    );
+    await user.type(screen.getByLabelText('Phone number'), '+44 7700 901234');
+    await user.click(screen.getByRole('button', { name: 'Send code' }));
+
+    expect(
+      await screen.findByText('That number can’t receive texts.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Sending…')).toBeNull();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      '+447700901234',
+    );
+  });
 });

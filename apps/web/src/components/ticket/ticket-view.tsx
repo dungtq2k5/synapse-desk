@@ -231,6 +231,7 @@ function Loaded({
       messages.data?.data?.items.length === 0 &&
       live.answers.length === 0,
     ticket.createdAt,
+    refetch,
   );
   const offerFor =
     requester && open && !streaming ? lastNonAnswerId(entries) : null;
@@ -500,10 +501,14 @@ function Thread({
  * `timed-out` once the wait is over with no answer and no word of one. `null`
  * otherwise: the answer (or the server's hand-over) arrived, or the ticket
  * escalated (the allowance used up).
+ *
+ * While it waits, the thread and the ticket are read again: with no socket,
+ * nothing else says the answer is stored.
  */
 function useOpeningAnswer(
   waiting: boolean,
   createdAt: string,
+  refetch: ReturnType<typeof useLiveTicket>['refetch'],
 ): 'waiting' | 'timed-out' | null {
   const [expired, setExpired] = useState<string | null>(null);
   useEffect(() => {
@@ -514,6 +519,14 @@ function useOpeningAnswer(
     );
     return () => globalThis.clearTimeout(timer);
   }, [waiting, createdAt]);
+  useEffect(
+    () =>
+      readUntilAnswered(
+        () => waiting && Date.now() < Date.parse(createdAt) + OPENING_ANSWER_MS,
+        () => refetch({ messages: true, ticket: true }),
+      ),
+    [waiting, createdAt, refetch],
+  );
   if (!waiting) return null;
   return expired === createdAt ? 'timed-out' : 'waiting';
 }
