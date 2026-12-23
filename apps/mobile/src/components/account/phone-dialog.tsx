@@ -106,7 +106,7 @@ function NumberStep({
       <Text className="text-sm text-muted-foreground">
         {current
           ? 'Your current number stays until the new one is verified.'
-          : 'We’ll text a 6-digit code to confirm it.'}
+          : 'We’ll text a code to confirm it.'}
       </Text>
       {current && (
         <Text className="text-sm">
@@ -236,6 +236,7 @@ function CodeStep({
           value={state.code}
           onChange={state.setCode}
           onComplete={(value) => void state.check(value)}
+          length={challenge?.codeLength}
           invalid={Boolean(message)}
           autoFocus={Boolean(challenge) && !spent}
         />
