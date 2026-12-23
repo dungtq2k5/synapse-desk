@@ -107,10 +107,12 @@ describe('PasswordSection, changing the password', () => {
     await submit('Old-passw0rd', 'New-passw0rd');
     expect(screen.getByText('Too many attempts')).toBeOnTheScreen();
 
-    change.mockRejectedValueOnce(new Error('Network request failed'));
+    change.mockRejectedValueOnce(new TypeError('Network request failed'));
     await act(() => fireEvent.press(screen.getByTestId('change-password')));
     expect(screen.getByText('Couldn’t change your password')).toBeOnTheScreen();
-    expect(screen.getByText('Network request failed')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Check your connection and try again.'),
+    ).toBeOnTheScreen();
   });
 });
 
@@ -131,9 +133,11 @@ describe('PasswordSection, without a password (Google only)', () => {
     await act(() => fireEvent.press(screen.getByTestId('set-password')));
     expect(screen.getByText('Too many requests')).toBeOnTheScreen();
 
-    forgot.mockRejectedValueOnce(new Error('Network request failed'));
+    forgot.mockRejectedValueOnce(new TypeError('Network request failed'));
     await act(() => fireEvent.press(screen.getByTestId('set-password')));
     expect(screen.getByText('Couldn’t send the link')).toBeOnTheScreen();
-    expect(screen.getByText('Network request failed')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Check your connection and try again.'),
+    ).toBeOnTheScreen();
   });
 });

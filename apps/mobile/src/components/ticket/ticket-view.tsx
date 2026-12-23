@@ -8,7 +8,6 @@ import {
   type AttachmentResponseDto,
   type MessageResponseDto,
   type TicketResponseDto,
-  type UploadAttachmentDtoMimeType,
 } from '@synapsedesk/api-client';
 import { router } from 'expo-router';
 import {
@@ -170,13 +169,7 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
   }, [pending, items, ticket.status, refetch]);
   const presignReply = useCallback<Presign>(
     async (file) =>
-      (
-        await messagesControllerPresignNewAttachmentV1(ticket.id, {
-          ...file,
-          // Checked against the allowlist before any upload (`refusal`).
-          mimeType: file.mimeType as UploadAttachmentDtoMimeType,
-        })
-      ).data,
+      (await messagesControllerPresignNewAttachmentV1(ticket.id, file)).data,
     [ticket.id],
   );
 

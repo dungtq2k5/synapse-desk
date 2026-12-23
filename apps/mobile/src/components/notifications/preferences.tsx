@@ -9,7 +9,10 @@ import {
   NOTIFICATION_TYPE_DISPLAY,
   typesFor,
 } from '@synapsedesk/client-logic';
-import type { NotificationType } from '@synapsedesk/contracts';
+import type {
+  NotificationType,
+  PreferenceSource,
+} from '@synapsedesk/contracts';
 import {
   BellIcon,
   BellOffIcon,
@@ -62,7 +65,7 @@ type Change = Pick<UpdatePreferenceDto, 'isEnabled' | 'digest'>;
 const DIGESTS = { IMMEDIATE: 'Right away', HOURLY: 'Hourly', DAILY: 'Daily' };
 type Digest = keyof typeof DIGESTS;
 
-const SOURCE: Record<string, string> = {
+const SOURCE: Record<`${PreferenceSource}`, string> = {
   EXPLICIT: 'Set by you',
   WILDCARD: 'From “All types”',
   DEFAULT: 'Default',

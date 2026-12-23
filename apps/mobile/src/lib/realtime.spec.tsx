@@ -411,20 +411,23 @@ describe('useRealtime', () => {
 describe('useRealtimeEvent', () => {
   const handler = jest.fn();
   function Listener() {
-    useRealtimeEvent('ticket:typing', handler);
+    useRealtimeEvent(REALTIME_EVENTS.typing, handler);
     return null;
   }
 
   it('listens on the socket while mounted, and stops when it goes', async () => {
     const { view } = await renderProvider(<Listener />);
-    expect(mockHandlers.get('ticket:typing')).toBe(handler);
+    expect(mockHandlers.get(REALTIME_EVENTS.typing)).toBe(handler);
 
     await view.unmount();
-    expect(mockSocket.off).toHaveBeenCalledWith('ticket:typing', handler);
+    expect(mockSocket.off).toHaveBeenCalledWith(
+      REALTIME_EVENTS.typing,
+      handler,
+    );
   });
 
   it('does nothing without a socket', async () => {
     await render(<Listener />);
-    expect(mockHandlers.has('ticket:typing')).toBe(false);
+    expect(mockHandlers.has(REALTIME_EVENTS.typing)).toBe(false);
   });
 });

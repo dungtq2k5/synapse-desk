@@ -10,7 +10,12 @@ import { Text } from '@/components/ui/text';
 import type { SignInNotice } from '@/lib/auth';
 import { WEB_URL } from '@/lib/gateway';
 import { deviceName } from '@/lib/session';
-import { EMAIL, signInStep, type SignInStep } from '@synapsedesk/client-logic';
+import {
+  EMAIL,
+  serverMessage,
+  signInStep,
+  type SignInStep,
+} from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { AuthScreen } from './auth-screen';
 import { Field } from './field';
@@ -196,13 +201,7 @@ export function failureOf(error: unknown): Failure {
   // A frozen organization, for any cause: the refusal says so as data.
   if (error instanceof ApiError && error.organizationStatus === 'FROZEN')
     return { kind: 'frozen' };
-  return {
-    kind: 'other',
-    message:
-      error instanceof ApiError
-        ? error.message
-        : 'Check your connection and try again.',
-  };
+  return { kind: 'other', message: serverMessage(error) };
 }
 
 /**

@@ -3,6 +3,7 @@ import {
   ticketsControllerMarkReadV1,
 } from '@synapsedesk/api-client';
 import {
+  AnswerStatus,
   CLIENT_EVENTS,
   REALTIME_EVENTS,
   type AiStreamAttachmentsSkippedPayload,
@@ -220,6 +221,10 @@ export function useLiveTicket(
           status: data.status,
           at: new Date().toISOString(),
         });
+        // At the cap there is no answer; the history brings that notice.
+        if (data.status !== AnswerStatus.AT_CAP) {
+          AccessibilityInfo.announceForAccessibility('The assistant answered.');
+        }
         refetch({ messages: true, ticket: true });
       },
       [ticketId, refetch],
@@ -298,6 +303,7 @@ export function useLiveTicket(
         refetch({ messages: true });
       } catch {
         dispatch({ type: 'not-sent', clientMessageId: send.clientMessageId });
+        AccessibilityInfo.announceForAccessibility('Your reply wasn’t sent.');
       }
     },
     [socket, ready, ticketId, invokeAi, refetch, announceSkipped],

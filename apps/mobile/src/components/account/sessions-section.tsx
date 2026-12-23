@@ -6,7 +6,12 @@ import {
   useSessionsControllerListV1,
   type SessionResponseDto,
 } from '@synapsedesk/api-client';
-import { dayDate, absoluteTime, deviceName } from '@synapsedesk/client-logic';
+import {
+  absoluteTime,
+  dayDate,
+  deviceName,
+  serverMessage,
+} from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   LaptopIcon,
@@ -17,7 +22,6 @@ import {
 } from 'lucide-react-native';
 import { useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
-import { serverMessage } from '@/components/ticket/message-tools';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';

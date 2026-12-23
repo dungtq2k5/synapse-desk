@@ -241,6 +241,33 @@ describe('useLiveTicket', () => {
     ]);
   });
 
+  it('tells a screen reader that the assistant answered, but not when it stopped at the cap', async () => {
+    await renderHook(() => useLiveTicket('t1', { invokeAi: true }), {
+      wrapper,
+    });
+    const done = (streamId: string, status: string) =>
+      server(REALTIME_EVENTS.aiStreamDone, {
+        streamId,
+        ticketId: 't1',
+        messageId: null,
+        status,
+      });
+    await done('s1', 'AT_CAP');
+    expect(announced()).toEqual([]);
+    await done('s2', 'DOC_ANSWER');
+    expect(announced()).toEqual(['The assistant answered.']);
+  });
+
+  it('tells a screen reader that a reply wasn’t sent', async () => {
+    create.mockRejectedValueOnce(new Error('No answer'));
+    const { result } = await renderHook(
+      () => useLiveTicket('t1', { invokeAi: false }),
+      { wrapper },
+    );
+    await act(() => result.current.send('Thanks'));
+    expect(announced()).toEqual(['Your reply wasn’t sent.']);
+  });
+
   it('ignores another ticket’s stream', async () => {
     const { result } = await renderHook(
       () => useLiveTicket('t1', { invokeAi: true }),

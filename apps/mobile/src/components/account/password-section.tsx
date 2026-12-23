@@ -8,6 +8,7 @@ import {
   maskedLabel,
   maskEmail,
   passwordNeeds,
+  serverMessage,
 } from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -36,11 +37,7 @@ export type Failure =
 export const failureOf = (failed: unknown): Failure =>
   failed instanceof ApiError && failed.status === 429
     ? { kind: 'throttled', seconds: failed.retryAfterSeconds }
-    : {
-        kind: 'other',
-        message:
-          failed instanceof Error ? failed.message : 'Something went wrong.',
-      };
+    : { kind: 'other', message: serverMessage(failed) };
 
 /** "You were signed out on 2 other devices.", as a changed password says. */
 export function signedOutElsewhere(count: number): string {

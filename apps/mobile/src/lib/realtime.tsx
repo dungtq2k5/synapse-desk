@@ -10,6 +10,7 @@ import {
   type ConnectionRefusedCode,
   type ConnectionRefusedPayload,
   type NotificationReadPayload,
+  type RealtimeEvent,
   type RealtimeFrame,
   type UnreadCountPayload,
 } from '@synapsedesk/contracts';
@@ -53,7 +54,7 @@ export function useRealtime(): Realtime {
  * @example useRealtimeEvent(REALTIME_EVENTS.typing, (frame) => …);
  */
 export function useRealtimeEvent<T>(
-  event: string,
+  event: RealtimeEvent,
   handler: (frame: T) => void,
 ): void {
   const { socket } = useRealtime();

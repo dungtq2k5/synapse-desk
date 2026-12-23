@@ -9,6 +9,8 @@ import {
   type AttachmentResponseDto,
   type MessageResponseDto,
 } from '@synapsedesk/api-client';
+import { serverMessage } from '@synapsedesk/client-logic';
+import { MAX_MESSAGE_CONTENT_LENGTH } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   PencilIcon,
@@ -42,12 +44,6 @@ export function useBefore(until: string | null): boolean {
   }, [deadline]);
   return deadline > now;
 }
-
-/** The server's own words for a refusal, or the web's line without any. */
-export const serverMessage = (error: unknown): string =>
-  error instanceof ApiError
-    ? error.message
-    : 'Check your connection and try again.';
 
 /**
  * How long a message stays editable, from its own window (the server's
@@ -136,6 +132,7 @@ export function Editor({
         autoFocus
         multiline
         editable={!busy}
+        maxLength={MAX_MESSAGE_CONTENT_LENGTH}
         value={content}
         onChangeText={setContent}
         textAlignVertical="top"

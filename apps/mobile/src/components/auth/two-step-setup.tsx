@@ -31,7 +31,7 @@ import { Icon } from '@/components/ui/icon';
 import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 import { deviceName } from '@/lib/session';
-import { manualKey } from '@synapsedesk/client-logic';
+import { manualKey, serverMessage } from '@synapsedesk/client-logic';
 import { AuthScreen, useReach } from './auth-screen';
 import { CodeSlots } from './code-slots';
 
@@ -53,9 +53,7 @@ export function useSetupSecret() {
     started.current = true;
     twoFactorAuthControllerGenerateV1()
       .then((answer) => setSecret(answer.data ?? null))
-      .catch((error: unknown) =>
-        setFailed(error instanceof Error ? error.message : String(error)),
-      );
+      .catch((error: unknown) => setFailed(serverMessage(error)));
   }, []);
 
   return { secret, failed };
@@ -221,9 +219,7 @@ export function ScanAndConfirm({
       setError(
         failure instanceof ApiError && failure.status < 500
           ? 'That code didn’t match. Check the time on your phone is set automatically, then try the current code.'
-          : failure instanceof Error
-            ? failure.message
-            : 'Something went wrong.',
+          : serverMessage(failure),
       );
       setCode('');
     }
