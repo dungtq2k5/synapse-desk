@@ -44,6 +44,7 @@ import {
   WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import {
+  exceedsLimit,
   isUniqueConstraintViolation,
   normalizeEmail,
   readHttpStatusHint,
@@ -598,11 +599,16 @@ export class InvitationsService {
             });
           }
 
+          // No `+ 1`: this invitation is PENDING, so its seat is already in
+          // the count.
           if (
-            (await this.organizationsService.seatsInUse(
-              tx,
-              invitation.organizationId,
-            )) >= invitation.organization.maxAgentSeats
+            exceedsLimit(
+              await this.organizationsService.seatsInUse(
+                tx,
+                invitation.organizationId,
+              ),
+              invitation.organization.maxAgentSeats,
+            )
           ) {
             throw noSeats(NO_SEATS_TO_JOIN_MESSAGE);
           }
@@ -790,10 +796,13 @@ export class InvitationsService {
         }
 
         if (
-          (await this.organizationsService.seatsInUse(
-            tx,
-            context.organizationId,
-          )) >= context.maxAgentSeats
+          exceedsLimit(
+            (await this.organizationsService.seatsInUse(
+              tx,
+              context.organizationId,
+            )) + 1,
+            context.maxAgentSeats,
+          )
         ) {
           throw noSeats(NO_SEATS_MESSAGE);
         }

@@ -87,7 +87,7 @@ describe('The two alert mechanisms', () => {
     // counts seats for a response field and correctly alerts on nothing. What
     // makes a site a refusal is comparing that count against `maxAgentSeats`.
     const REFUSAL =
-      /seatsInUse\([^)]*\)[\s\S]{0,80}?>=?[\s\S]{0,40}?maxAgentSeats/;
+      /exceedsLimit\([\s\S]{0,60}?seatsInUse\([\s\S]{0,120}?maxAgentSeats/;
 
     const candidates = [
       'services/auth-service/src/modules/invitations/invitations.service.ts',
