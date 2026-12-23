@@ -138,6 +138,13 @@ describe('PhoneDialog', () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
+  it('says a code is on its way until the server answers', async () => {
+    request.mockReturnValue(new Promise(() => undefined));
+    await renderDialog();
+    await send('+15550100199');
+    expect(screen.getByText('Sending…')).toBeOnTheScreen();
+  });
+
   it('says why a number was refused', async () => {
     request.mockRejectedValue(
       new ApiError(400, {
@@ -150,6 +157,9 @@ describe('PhoneDialog', () => {
     expect(
       screen.getByText('phoneNumber must be a valid phone number!'),
     ).toBeOnTheScreen();
+    // Nothing is on its way any more: the line names the number instead.
+    expect(screen.queryByText('Sending…')).toBeNull();
+    expect(screen.getByText('+15550100199')).toBeOnTheScreen();
   });
 
   it('keeps the current number until the new one is verified, and goes back to change it', async () => {

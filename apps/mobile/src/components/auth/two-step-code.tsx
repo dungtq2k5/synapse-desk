@@ -2,6 +2,7 @@ import {
   ApiError,
   twoFactorAuthControllerAuthenticateV1,
 } from '@synapsedesk/api-client';
+import { serverMessage } from '@synapsedesk/client-logic';
 import { CircleCheckIcon } from 'lucide-react-native';
 import { type ComponentRef, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
@@ -63,6 +64,11 @@ export function TwoStepCode({
       setBusy(false);
       if (failure instanceof ApiError && failure.status === 429) {
         setThrottled({ seconds: failure.retryAfterSeconds });
+        return;
+      }
+      // Only a refusal says the code is wrong; otherwise nobody checked it.
+      if (!(failure instanceof ApiError) || failure.status >= 500) {
+        setError(serverMessage(failure));
         return;
       }
       setError(

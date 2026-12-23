@@ -205,6 +205,9 @@ function CodeStep({
             </Text>
             . It expires in {challenge.expiresInMinutes} minutes.
           </>
+        ) : state.phase === 'ready' ? (
+          // Refused: nothing is on its way, and the alert below says why.
+          number
         ) : (
           'Sending…'
         )}

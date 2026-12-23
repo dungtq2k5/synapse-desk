@@ -45,13 +45,13 @@ import { cn } from '@/lib/utils';
 import { Sheet } from '@/components/ui/sheet';
 import {
   absoluteTime,
-  ANSWER_REFETCH_MS,
   awaitsAnswer,
   BEFORE_ESCALATION,
   buildThread,
   isAgent,
   lastNonAnswerId,
   OPENING_ANSWER_MS,
+  readUntilAnswered,
   THREAD_PAGE,
   type Perspective,
   type Skipped,
@@ -158,14 +158,9 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
           now: Date.now(),
         }),
       );
-    if (!waits()) return;
-    const timer = setInterval(() => {
-      // Read even when the wait is over: it can run out while the app is in
-      // the background, where no timer runs, with the answer stored meanwhile.
-      refetch({ messages: true, ticket: true });
-      if (!waits()) clearInterval(timer);
-    }, ANSWER_REFETCH_MS);
-    return () => clearInterval(timer);
+    return readUntilAnswered(waits, () =>
+      refetch({ messages: true, ticket: true }),
+    );
   }, [pending, items, ticket.status, refetch]);
   const presignReply = useCallback<Presign>(
     async (file) =>
@@ -230,6 +225,7 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
       messages.data?.data?.items.length === 0 &&
       live.answers.length === 0,
     ticket.createdAt,
+    refetch,
   );
   const offerFor =
     requester && open && !streaming ? lastNonAnswerId(entries) : null;
@@ -645,10 +641,14 @@ function Description({
  * chat is still before a person and the thread is still empty: `waiting`, or
  * `timed-out` once the wait is over with no answer and no word of one. `null`
  * otherwise.
+ *
+ * While it waits, the thread and the ticket are read again: with no socket,
+ * nothing else says the answer is stored.
  */
 function useOpeningAnswer(
   waiting: boolean,
   createdAt: string,
+  refetch: ReturnType<typeof useLiveTicket>['refetch'],
 ): 'waiting' | 'timed-out' | null {
   const [expired, setExpired] = useState<string | null>(null);
   useEffect(() => {
@@ -659,6 +659,14 @@ function useOpeningAnswer(
     );
     return () => clearTimeout(timer);
   }, [waiting, createdAt]);
+  useEffect(
+    () =>
+      readUntilAnswered(
+        () => waiting && Date.now() < Date.parse(createdAt) + OPENING_ANSWER_MS,
+        () => refetch({ messages: true, ticket: true }),
+      ),
+    [waiting, createdAt, refetch],
+  );
   if (!waiting) return null;
   return expired === createdAt ? 'timed-out' : 'waiting';
 }

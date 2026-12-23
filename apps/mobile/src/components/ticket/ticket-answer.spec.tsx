@@ -87,8 +87,8 @@ setDefaultFetcher(async <T,>(url: string, init: RequestInit): Promise<T> => {
 
 const wait = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
 
-/** The ticket open with no socket, and a question to the assistant posted. */
-async function ask() {
+/** The ticket open with no socket. */
+async function open() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { gcTime: Infinity, retry: false } },
   });
@@ -97,7 +97,16 @@ async function ask() {
       <TicketView ticketId="t1" />
     </QueryClientProvider>,
   );
+  // The ticket, then its thread: a wait draws only as it ends.
   await wait(10);
+  await wait(10);
+  reads = 0;
+  return { queryClient, view };
+}
+
+/** The ticket open with no socket, and a question to the assistant posted. */
+async function ask() {
+  const opened = await open();
   await fireEvent.changeText(
     screen.getByTestId('reply'),
     'Where is my refund?',
@@ -106,7 +115,7 @@ async function ask() {
   await wait(10);
   expect(screen.getByText('Where is my refund?')).toBeOnTheScreen();
   reads = 0;
-  return { queryClient, view };
+  return opened;
 }
 
 /** The assistant's answer, stored. */
@@ -197,5 +206,55 @@ describe('TicketView, a question asked without a socket', () => {
     const again = jest.spyOn(queryClient, 'invalidateQueries');
     await wait(ANSWER_REFETCH_MS * 3);
     expect(again).not.toHaveBeenCalled();
+  });
+});
+
+describe('TicketView, opened from Ask without a socket', () => {
+  /** Opened a moment ago, its first answer on the way. */
+  beforeEach(() => {
+    ticket.source = 'CHAT';
+    ticket.createdAt = new Date().toISOString();
+  });
+
+  it('shows the first answer once it is stored, and stops looking', async () => {
+    await open();
+    expect(screen.getByText('Writing an answer…')).toBeOnTheScreen();
+    await wait(ANSWER_REFETCH_MS);
+    expect(reads).toBe(1);
+
+    answer();
+    await wait(ANSWER_REFETCH_MS);
+    expect(screen.getByText('It was sent on Oct 9.')).toBeOnTheScreen();
+    expect(screen.queryByText('Writing an answer…')).toBeNull();
+    await wait(ANSWER_REFETCH_MS * 3);
+    expect(reads).toBe(2);
+  });
+
+  it('stops looking once a person has the ticket', async () => {
+    await open();
+    ticket.status = 'ESCALATED';
+    await wait(ANSWER_REFETCH_MS);
+    expect(reads).toBe(1);
+    await wait(ANSWER_REFETCH_MS * 3);
+    expect(reads).toBe(1);
+  });
+
+  it('stops looking when no answer came in its wait, and says so', async () => {
+    await open();
+    await wait(OPENING_ANSWER_MS + ANSWER_REFETCH_MS);
+    expect(
+      screen.getByText(/The assistant couldn’t be reached/),
+    ).toBeOnTheScreen();
+    const after = reads;
+    expect(after).toBeGreaterThan(OPENING_ANSWER_MS / ANSWER_REFETCH_MS - 1);
+    await wait(ANSWER_REFETCH_MS * 3);
+    expect(reads).toBe(after);
+  });
+
+  it('looks for nothing on a ticket whose wait was over when it was opened', async () => {
+    ticket.createdAt = '2026-10-10T08:00:00Z';
+    await open();
+    await wait(ANSWER_REFETCH_MS * 3);
+    expect(reads).toBe(0);
   });
 });
