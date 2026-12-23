@@ -14,7 +14,7 @@ service then refuses to start without them rather than download on the hot path.
 Standard library only at import: the image's build runs this file as a script
 before any dependency is installed. `count_tokens` imports `tiktoken` on first use.
 
-Example: ``.venv/bin/python rag_service/token_encoding.py .models``
+Example: ``.venv/bin/python -m rag_service.token_encoding .models``
 """
 
 from __future__ import annotations
@@ -24,9 +24,10 @@ import functools
 import hashlib
 import sys
 import tempfile
-import urllib.request
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from rag_service.download import download
 
 if TYPE_CHECKING:
     import tiktoken
@@ -95,8 +96,7 @@ def fetch(model_dir: Path = MODEL_DIR) -> Path:
         return require(model_dir)
     except TokenEncodingMissing:
         pass
-    with urllib.request.urlopen(ENCODING_URL, timeout=120) as response:
-        return store(response.read(), model_dir)
+    return store(download(ENCODING_URL), model_dir)
 
 
 def load(model_dir: Path = MODEL_DIR) -> tiktoken.Encoding:

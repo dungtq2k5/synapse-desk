@@ -7,10 +7,10 @@ package (`services/rag-service/.models` in the repo, `/app/.models` in the
 image). The service then refuses to start without it rather than download on
 the hot path.
 
-Standard library only: the image's build runs this file as a script before any
+Standard library only: the image's build runs this file before any
 dependency is installed.
 
-Example: ``.venv/bin/python rag_service/retrieval/rerank_model.py .models``
+Example: ``.venv/bin/python -m rag_service.retrieval.rerank_model .models``
 """
 
 from __future__ import annotations
@@ -19,9 +19,10 @@ import hashlib
 import shutil
 import sys
 import tempfile
-import urllib.request
 import zipfile
 from pathlib import Path
+
+from rag_service.download import download
 
 MODEL_NAME = "ms-marco-TinyBERT-L-2-v2"
 
@@ -118,8 +119,7 @@ def fetch(model_dir: Path = MODEL_DIR) -> Path:
     except RerankModelMissing:
         pass
 
-    with urllib.request.urlopen(MODEL_URL, timeout=120) as response:
-        return unpack(response.read(), model_dir)
+    return unpack(download(MODEL_URL), model_dir)
 
 
 if __name__ == "__main__":
