@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import signal
 
 import grpc
 
@@ -24,11 +25,16 @@ from speech_service.generated.synapsedesk.speech import speech_pb2_grpc
 from speech_service.server import (
     GRPC_SERVER_OPTIONS,
     READINESS_SERVICE,
+    Gate,
     OpsServicer,
     SpeechServicer,
     logger,
 )
 from speech_service.transcriber import Transcriber, load_model
+
+#: How long the running recording and the two waiting may take to finish at
+#: shutdown: three of 10 s. Whatever stops the container must wait longer.
+SHUTDOWN_GRACE_SECONDS = 30
 
 
 def log_level(name: str) -> int:
@@ -43,17 +49,61 @@ def log_level(name: str) -> int:
     return levels[name.upper()]
 
 
-# Only a running server reaches it: `npm run test:system` holds it, where the
-# stack must come up ready and transcribe a recording through the gateway.
-async def serve() -> None:  # pragma: no cover, no mutate block
+# From here on only a running process reaches the code: `tests/test_boot.py`
+# starts one. mutmut can't start its mutated copy that way, hence the pragma;
+# each line was flipped by hand against those rows.
+# pragma: no mutate start
+async def until_stopped() -> None:  # pragma: no cover
+    """Returns at the first SIGTERM or SIGINT; a second one ends the process.
+
+    Python leaves SIGTERM to the system, which kills the process outright, or in
+    a container, where this is the first process, ignores the signal.
+    """
+    loop = asyncio.get_running_loop()
+    asked = asyncio.Event()
+
+    def stop(number: int) -> None:
+        if asked.is_set():
+            logger.warning("Stopped by a second signal, before the work was done")
+            os._exit(128 + number)
+        asked.set()
+
+    for number in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(number, stop, number)
+    await asked.wait()
+
+
+async def drain(  # pragma: no cover
+    server: grpc.aio.Server,
+    health_servicer: health_aio.HealthServicer,
+    gate: Gate,
+    grace: float,
+) -> int:
+    """Refuses new calls and lets the admitted ones finish, for up to `grace`.
+
+    Readiness goes red first, so nothing new is routed here; a call that still
+    comes is refused at once with UNAVAILABLE. Returns how many recordings were
+    still here when `grace` ran out.
+    """
+    await health_servicer.set(
+        READINESS_SERVICE, health_pb2.HealthCheckResponse.NOT_SERVING
+    )
+    # Its own grace is longer, so past ours the work can still be counted.
+    stopping = asyncio.ensure_future(server.stop(2 * grace))
+    finished, _ = await asyncio.wait([stopping], timeout=grace)
+    return 0 if finished else gate.admitted
+
+
+async def serve() -> None:  # pragma: no cover
     logging.basicConfig(level=log_level(os.environ.get("LOG_LEVEL", "INFO")))
     config = load_config()
 
     model = load_model(config.model, config.cpu_threads)
 
     server = grpc.aio.server(options=GRPC_SERVER_OPTIONS)
+    gate = Gate()
     speech_pb2_grpc.add_SpeechServiceServicer_to_server(
-        SpeechServicer(Transcriber(model)), server
+        SpeechServicer(Transcriber(model), gate), server
     )
     ops_pb2_grpc.add_OpsServiceServicer_to_server(OpsServicer(), server)
 
@@ -74,16 +124,15 @@ async def serve() -> None:  # pragma: no cover, no mutate block
         config.cpu_threads,
     )
 
-    try:
-        await server.wait_for_termination()
-    finally:
-        # Readiness goes red before the port closes, so no new call is routed
-        # here while the running one finishes.
-        await health_servicer.set(
-            READINESS_SERVICE, health_pb2.HealthCheckResponse.NOT_SERVING
-        )
-        await server.stop(grace=30)
+    await until_stopped()
+    logger.info("Stopping: finishing the recordings already here")
+    if left := await drain(server, health_servicer, gate, SHUTDOWN_GRACE_SECONDS):
+        # The thread transcribing can't be interrupted, and Python would wait
+        # for it before exiting.
+        logger.error("Cut off %d recordings after %g s", left, SHUTDOWN_GRACE_SECONDS)
+        os._exit(1)
 
 
+# pragma: no mutate end
 if __name__ == "__main__":  # pragma: no cover
     asyncio.run(serve())

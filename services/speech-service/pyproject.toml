@@ -59,9 +59,12 @@ do_not_mutate = [
   "speech_service/generated/**/*",
 ]
 pytest_add_cli_args_test_selection = ["tests/"]
-# Parses speech_service/*.py as source text: in the copy it would read mutmut's
-# rewrite. It runs in the normal suite.
-pytest_add_cli_args = ["--ignore=tests/test_env_contract.py"]
+# In the copy, the first would read mutmut's rewrite as source text, and the
+# process the second starts wouldn't boot. Both run in the normal suite.
+pytest_add_cli_args = [
+  "--ignore=tests/test_env_contract.py",
+  "--ignore=tests/test_boot.py",
+]
 # What the suite reads beside the package: its env file and `tiny`'s files.
 also_copy = ["tests/", ".env.test", "pyproject.toml", ".models/tiny/"]
 # A sibling of this directory, as rag-service's is: ignored by git and Docker.

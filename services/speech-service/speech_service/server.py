@@ -60,6 +60,11 @@ class Gate:
         self._admitted = 0
         self._capacity = 1 + queue_limit
 
+    @property
+    def admitted(self) -> int:
+        """The recordings here now: the one running and those waiting."""
+        return self._admitted
+
     @asynccontextmanager
     async def slot(self) -> AsyncIterator[None]:
         if self._admitted >= self._capacity:
