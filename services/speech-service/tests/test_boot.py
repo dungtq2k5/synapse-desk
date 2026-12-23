@@ -134,11 +134,19 @@ def test_a_stop_finishes_what_was_admitted_refuses_the_rest_and_exits_0(
     watch.cancel()
     service.waits_for("Stopping")
     late = grpc.insecure_channel(f"127.0.0.1:{service.port}")
-    with pytest.raises(grpc.RpcError) as refused:
-        speech_pb2_grpc.SpeechServiceStub(late).Transcribe(
-            speech_pb2.TranscribeRequest(audio=b"x"), timeout=5
-        )
-    assert refused.value.code() == grpc.StatusCode.UNAVAILABLE
+    # It says it is stopping a few ms before the port closes. A call in between
+    # is told the queue is full, or canceled by gRPC as the server goes.
+    closing = {grpc.StatusCode.RESOURCE_EXHAUSTED, grpc.StatusCode.CANCELLED}
+    refusal = None
+    while refusal is None or refusal in closing:
+        with pytest.raises(grpc.RpcError) as refused:
+            speech_pb2_grpc.SpeechServiceStub(late).Transcribe(
+                speech_pb2.TranscribeRequest(audio=b"x"), timeout=5
+            )
+        refusal = refused.value.code()
+    assert refusal == grpc.StatusCode.UNAVAILABLE
+    # Refused by the stop, not because the process had already gone.
+    assert not admitted[-1].done()
     for call in admitted:
         assert "victory" in call.result().text.lower()
     assert service.process.wait(10) == 0
