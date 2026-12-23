@@ -8,6 +8,7 @@ import {
   NotificationPriority,
   NotificationResourceType,
   NOTIFICATION_TYPES,
+  type PaymentFailedData,
   EmailContent,
   systemContext,
   DeliverySkipReason,
@@ -986,8 +987,10 @@ function emailFor(
           // already decided whether there is a retry; parsing its sentence back
           // out would be a second place deciding what the message means, and
           // the final-attempt wording is the whole reason this template exists.
-          nextAttempt: asString(command.data?.nextAttempt),
-          reason: asString(command.data?.reason) ?? 'No reason given',
+          nextAttempt: asString(
+            (command.data as Partial<PaymentFailedData> | undefined)
+              ?.nextAttempt,
+          ),
         },
       };
 

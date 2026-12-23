@@ -7,6 +7,7 @@ import {
   EmailTemplateName,
   NOTIFICATION_REALTIME_PATTERNS,
   NOTIFICATION_TYPES,
+  type PaymentFailedData,
   NotificationChannel,
   NotificationPriority,
   NotificationResourceType,
@@ -90,7 +91,12 @@ describe('In-app notification delivery (e2e)', () => {
     eventId: `dunning:evt_${nextAttempt ?? 'final'}`,
     title: 'A payment did not go through',
     body: 'We could not take payment for your subscription.',
-    data: { nextAttempt, reason: 'Your card was declined' },
+    data: {
+      nextAttempt,
+      amountDue: 4_900,
+      currency: 'usd',
+      attemptCount: 1,
+    } satisfies PaymentFailedData,
   });
 
   /**
@@ -810,7 +816,7 @@ describe('In-app notification delivery (e2e)', () => {
       ];
       expect(command.template).toBe(EmailTemplateName.PAYMENT_FAILED);
       expect(command.data.nextAttempt).toBe('2026-09-04');
-      expect(command.data.reason).toBe('Your card was declined');
+      expect(command.data).not.toHaveProperty('reason');
     });
 
     it('32. A FINAL attempt reaches the template with no retry date', async () => {

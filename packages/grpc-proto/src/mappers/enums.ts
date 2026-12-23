@@ -206,10 +206,8 @@ const orgStatus = enumBridge<OrgStatus, ProtoOrgStatus>(
 
 /**
  * `to*` takes the bare `string` Prisma hands back for a `VarChar` column
- * (conventions §7.3), and an unknown one maps to UNSPECIFIED rather than
- * throwing: this runs on the RESPONSE path, and a row carrying a status nobody
- * recognizes should surface as "unset" rather than failing a read the caller is
- * entitled to. The write paths validate before storing, so it should not arise.
+ * (conventions §7.3). An absent one is UNSPECIFIED; one that isn't a status
+ * throws, naming it.
  */
 export const toProtoOrgStatus = orgStatus.toProto;
 export const fromProtoOrgStatus = orgStatus.fromProto;

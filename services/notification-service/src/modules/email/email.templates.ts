@@ -83,6 +83,8 @@ function esc(value: string): string {
  * Inline styles and a table-free single column: Outlook ignores `<style>` blocks
  * and most clients strip external CSS, so anything not inlined simply does not
  * apply.
+ *
+ * `heading` is raw text, escaped here; `bodyHtml` is HTML.
  */
 function layout(
   branding: TemplateBranding,
@@ -273,7 +275,7 @@ function organizationCreated(
     subject: `${data.organizationName} is ready on ${branding.appName}`,
     html: layout(
       branding,
-      `Welcome to ${esc(data.organizationName)}`,
+      `Welcome to ${data.organizationName}`,
       `<p style="margin:0 0 12px;">Hi ${esc(data.fullName)}, ${esc(branding.appName)} created <strong>${esc(data.organizationName)}</strong> for you. Set your password to sign in.</p>
        ${button(data.setPasswordUrl, 'Set your password')}
        <p style="margin:16px 0 0;color:#6b7280;font-size:13px;">This link works once and expires in ${days}. After that, use "Forgot password" on the sign-in page.</p>`,
@@ -299,7 +301,7 @@ function invitation(
     subject: `${data.inviterName} invited you to ${data.organizationName} on ${branding.appName}`,
     html: layout(
       branding,
-      `Join ${esc(data.organizationName)}`,
+      `Join ${data.organizationName}`,
       // The inviter's name leads, deliberately: an invitation from an
       // unfamiliar domain is indistinguishable from phishing without it.
       `<p style="margin:0 0 12px;"><strong>${esc(data.inviterName)}</strong> has invited you to join
@@ -417,10 +419,7 @@ function thresholdAlert(
  * A payment Stripe could not take.
  *
  * **The subject line carries the deadline, not the failure.** "A payment
- * problem" is a message people archive; a date is one they act on. `reason`
- * comes from Stripe and is escaped like any other untrusted string — it is
- * shown because "your card was declined" and "your card expired" need different
- * things done about them.
+ * problem" is a message people archive; a date is one they act on.
  */
 function paymentFailed(
   data: Data<EmailTemplateName.PAYMENT_FAILED>,
@@ -440,10 +439,9 @@ function paymentFailed(
       branding,
       headline,
       `<p style="margin:0 0 12px;">Hi ${esc(data.fullName)},</p>
-       <p style="margin:0 0 12px;">${esc(detail)}</p>
-       <p style="margin:0;color:#666;">Reason given by our payment provider: ${esc(data.reason)}</p>`,
+       <p style="margin:0;">${esc(detail)}</p>`,
     ),
-    text: `${headline}\n\nHi ${data.fullName},\n\n${detail}\n\nReason: ${data.reason}`,
+    text: `${headline}\n\nHi ${data.fullName},\n\n${detail}`,
   };
 }
 
