@@ -6,6 +6,7 @@ import {
   type KnowledgeAskResponseDto,
   type RetrievedChunkResponseDto,
 } from '@synapsedesk/api-client';
+import { MAX_KNOWLEDGE_QUERY_LENGTH } from '@synapsedesk/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
@@ -141,7 +142,7 @@ export function KnowledgeView() {
                 : undefined
             }
             placeholder="Search the knowledge base"
-            maxLength={1000}
+            maxLength={MAX_KNOWLEDGE_QUERY_LENGTH}
             returnKeyType="search"
             submitBehavior="blurAndSubmit"
             value={typed}

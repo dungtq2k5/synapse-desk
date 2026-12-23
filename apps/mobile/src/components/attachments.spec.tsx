@@ -1,3 +1,4 @@
+import { FILE_HINT } from '@synapsedesk/client-logic';
 import {
   act,
   fireEvent,
@@ -14,12 +15,7 @@ import {
   type Attachment,
   type Attachments,
 } from '@/lib/attachments';
-import {
-  AttachButton,
-  AttachmentList,
-  FILE_HINT,
-  useAttachPicker,
-} from './attachments';
+import { AttachButton, AttachmentList, useAttachPicker } from './attachments';
 
 jest.mock('@/lib/attachments', () => ({
   pickFiles: jest.fn(),

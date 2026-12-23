@@ -155,6 +155,27 @@ describe('ProfileForm', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it('takes a name of 150 characters, and asks for a shorter one past that', async () => {
+    update.mockResolvedValue({ data: user() } as never);
+    await renderForm();
+    await fireEvent.changeText(
+      screen.getByTestId('full-name'),
+      'P'.repeat(151),
+    );
+    await act(() => fireEvent.press(screen.getByTestId('save-profile')));
+    expect(screen.getByText('Use 150 characters or fewer.')).toBeOnTheScreen();
+    expect(update).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(
+      screen.getByTestId('full-name'),
+      ` ${'P'.repeat(150)} `,
+    );
+    await act(() => fireEvent.press(screen.getByTestId('save-profile')));
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ fullName: 'P'.repeat(150) }),
+    );
+  });
+
   it('says it couldn’t save, keeping the changes', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation();
     update.mockRejectedValue(new Error('offline'));

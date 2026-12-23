@@ -1,5 +1,10 @@
 import { ticketsControllerCreateV1 } from '@synapsedesk/api-client';
-import { questionIds, sendQuestion } from '@synapsedesk/client-logic';
+import {
+  questionIds,
+  sendQuestion,
+  FILE_HINT,
+  FILES_FULL_HINT,
+} from '@synapsedesk/client-logic';
 import {
   MAX_TICKET_DESCRIPTION_LENGTH,
   MAX_TICKET_TITLE_LENGTH,
@@ -15,8 +20,6 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import {
   AttachButton,
   AttachmentList,
-  FILE_HINT,
-  FULL_HINT,
   useAttachPicker,
 } from '@/components/attachments';
 import { Field } from '@/components/auth/field';
@@ -259,7 +262,7 @@ export function NewTicketForm() {
             onPress={attach.open}
           />
           <Text className="flex-1 text-xs text-muted-foreground">
-            {files.full ? FULL_HINT : FILE_HINT}
+            {files.full ? FILES_FULL_HINT : FILE_HINT}
           </Text>
         </View>
         <AttachmentList files={files} />

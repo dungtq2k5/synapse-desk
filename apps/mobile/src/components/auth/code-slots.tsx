@@ -1,3 +1,4 @@
+import { TOTP_CODE_LENGTH } from '@synapsedesk/contracts';
 import { type ComponentRef, useRef, useState } from 'react';
 import { type LayoutChangeEvent, TextInput, View } from 'react-native';
 import { Text } from '@/components/ui/text';
@@ -5,9 +6,10 @@ import { cn } from '@/lib/utils';
 
 /**
  * A numeric code as the web draws it: its slots in two joined halves (6 is
- * 3 + 3) with a dash between. An authenticator app's code is 6 digits; a texted
- * one is as long as the server says. One text field over them takes the typing
- * (and the keyboard's one-time-code suggestion); the slots show it. Digits only.
+ * 3 + 3) with a dash between. It's an authenticator app's length unless given
+ * another: a texted code is as long as the server says. One text field over
+ * them takes the typing (and the keyboard's one-time-code suggestion); the
+ * slots show it. Digits only.
  *
  * Three things keep that field working on Android: it's nearly, not fully,
  * transparent (a view at opacity 0 leaves the accessibility tree, and the
@@ -22,7 +24,7 @@ export function CodeSlots({
   value,
   onChange,
   onComplete,
-  length = 6,
+  length = TOTP_CODE_LENGTH,
   invalid,
   label = 'Verification code',
   autoFocus = true,

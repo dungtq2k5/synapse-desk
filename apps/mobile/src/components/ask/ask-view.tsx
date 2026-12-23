@@ -26,7 +26,6 @@ import { AccessibilityInfo, Pressable, TextInput, View } from 'react-native';
 import {
   AttachButton,
   AttachmentList,
-  FULL_HINT,
   useAttachPicker,
 } from '@/components/attachments';
 import { DictationAlertView, DictationFooter } from '@/components/dictation';
@@ -49,6 +48,7 @@ import {
   relativeTime,
   sendQuestion,
   titleFrom,
+  FILES_FULL_HINT,
 } from '@synapsedesk/client-logic';
 import { offerAfterQuestion } from '@/lib/push-offer';
 import {
@@ -271,7 +271,7 @@ export function AskView() {
                 />
                 {files.full && !dictation.active && (
                   <Text className="flex-1 text-xs text-muted-foreground">
-                    {FULL_HINT}
+                    {FILES_FULL_HINT}
                   </Text>
                 )}
               </>

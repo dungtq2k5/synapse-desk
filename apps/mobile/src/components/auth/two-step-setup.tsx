@@ -4,6 +4,7 @@ import {
   twoFactorAuthControllerGenerateV1,
   type GenerateTwoFactorResponseDto,
 } from '@synapsedesk/api-client';
+import { TOTP_CODE_LENGTH } from '@synapsedesk/contracts';
 import * as Clipboard from 'expo-clipboard';
 import {
   CheckIcon,
@@ -201,8 +202,10 @@ export function ScanAndConfirm({
     }
   };
 
+  const codeLabel = `Enter the ${TOTP_CODE_LENGTH}-digit code from the app`;
+
   const submit = async () => {
-    if (code.length !== 6 || busy) return;
+    if (code.length !== TOTP_CODE_LENGTH || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -300,10 +303,10 @@ export function ScanAndConfirm({
 
       <View className="gap-5">
         <View className="gap-2" onLayout={onFieldLayout}>
-          <Label>Enter the 6-digit code from the app</Label>
+          <Label>{codeLabel}</Label>
           <CodeSlots
             onLayout={onInputLayout}
-            label="Enter the 6-digit code from the app"
+            label={codeLabel}
             value={code}
             onChange={setCode}
             invalid={Boolean(error)}

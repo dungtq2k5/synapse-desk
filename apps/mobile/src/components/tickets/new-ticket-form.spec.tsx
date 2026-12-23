@@ -8,7 +8,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { getDocumentAsync } from 'expo-document-picker';
 import { router } from 'expo-router';
 import { AccessibilityInfo } from 'react-native';
-import { FILE_HINT } from '@/components/attachments';
+import { FILE_HINT } from '@synapsedesk/client-logic';
 import { NewTicketForm } from './new-ticket-form';
 
 jest.mock('@synapsedesk/api-client', () => ({

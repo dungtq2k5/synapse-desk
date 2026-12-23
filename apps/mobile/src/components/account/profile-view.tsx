@@ -3,7 +3,12 @@ import {
   usersControllerUpdateOwnProfileV1,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
-import { isoDate, typedDate, usDate } from '@synapsedesk/client-logic';
+import {
+  fullNameNeeds,
+  isoDate,
+  typedDate,
+  usDate,
+} from '@synapsedesk/client-logic';
 import { usePreventRemove } from 'expo-router';
 import {
   CheckIcon,
@@ -92,10 +97,7 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
     if (!dirty) return;
     const dob = draft.dob.trim() ? isoDate(draft.dob) : null;
     const found = {
-      fullName:
-        draft.fullName.trim().length >= 2
-          ? undefined
-          : 'Enter your full name (at least 2 characters).',
+      fullName: fullNameNeeds(draft.fullName) ?? undefined,
       dob:
         draft.dob.trim() && !dob ? 'Enter a date like 03/14/1990.' : undefined,
     };
