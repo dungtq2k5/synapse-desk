@@ -273,6 +273,40 @@ services:
       redis: { condition: service_healthy }
       qdrant: { condition: service_healthy }
 
+  # Local Whisper, for voice input. The gateway doesn't wait for it: while it's
+  # away only dictation fails, with Try again.
+  speech-service:
+    image: synapsedesk-demo/speech-service:${DEMO_SHA:?}
+    build:
+      context: ${DEMO_SOURCE:?}
+      dockerfile: docker/speech-service.Dockerfile
+      args: *build-args
+    env_file: env/speech-service.env
+    restart: unless-stopped
+    logging: *logging
+    # A transcription uses every CPU it may have (SPEECH_CPU_THREADS), so it is
+    # capped, and the rest of the stack keeps the other half of the PC.
+    cpus: 6
+    # Transcribing peaks at about 1.35 GB when Whisper retries a passage.
+    mem_limit: 1792m
+    # Above the 30 s the service gives its running recordings at shutdown.
+    stop_grace_period: 45s
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import os, grpc, sys
+          from grpc_health.v1 import health_pb2, health_pb2_grpc
+          channel = grpc.insecure_channel(f"127.0.0.1:{os.environ.get('GRPC_PORT', '50256')}")
+          reply = health_pb2_grpc.HealthStub(channel).Check(health_pb2.HealthCheckRequest(), timeout=3)
+          sys.exit(0 if reply.status == health_pb2.HealthCheckResponse.SERVING else 1)
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
   api-gateway:
     image: synapsedesk-demo/api-gateway:${DEMO_SHA:?}
     build:

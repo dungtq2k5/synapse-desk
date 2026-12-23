@@ -23,3 +23,8 @@ services:
   auth-service:
     depends_on:
       firebase: { condition: service_healthy }
+
+  # Docker refuses a container more CPUs than the machine has, and a runner
+  # has 4, not the demo PC's 12.
+  speech-service:
+    cpus: 2

@@ -19,7 +19,8 @@ import { stripComments } from '@synapsedesk/testing/strip-comments';
  * - a Joi schema (`env.validation.ts`): a key whose own rule says `.required()`.
  *   One required only under a condition (`.when(…, { then: Joi.required() })`)
  *   depends on a choice the env file makes, so it isn't counted;
- * - rag-service's `config.py`: an `os.environ["VAR"]` read, never `.get(...)`.
+ * - a Python service's `config.py`: an `os.environ["VAR"]` read, never
+ *   `.get(...)`.
  *
  * A key with a default is optional and may stay out of the file. The file
  * must SET a required key: a commented line doesn't count.
@@ -46,6 +47,12 @@ describe('the env files a process starts from', () => {
     tools: 'not a service: the seeds, run by hand on the demo network',
   };
 
+  /** Services that start with no variable set, so their set is exactly empty: each with why. */
+  const NOTHING_REQUIRED: Readonly<Record<string, string>> = {
+    'speech-service':
+      'every variable has a correct default, and none is a URL or a secret',
+  };
+
   /** service -> the keys it requires, read from its schema as text. */
   const required = (): Map<string, Set<string>> => {
     const byService = new Map<string, Set<string>>();
@@ -63,7 +70,7 @@ describe('the env files a process starts from', () => {
     }
 
     for (const { path, text } of readRepoFiles(
-      'services/rag-service/rag_service/config.py',
+      'services/*/*_service/config.py',
     )) {
       byService.set(
         path.split('/')[1],
@@ -96,8 +103,8 @@ describe('the env files a process starts from', () => {
     const schemas = required();
     const files = [...demo().keys()];
 
-    // The corpus floor: seven services and the two named exemptions.
-    expect(files.length).toBeGreaterThanOrEqual(9);
+    // The corpus floor: eight services and the two named exemptions.
+    expect(files.length).toBeGreaterThanOrEqual(10);
     expect(
       files.filter((name) => !schemas.has(name) && !(name in NO_SCHEMA)),
     ).toEqual([]);
@@ -115,9 +122,14 @@ describe('the env files a process starts from', () => {
   it('reads enough required keys from each schema to mean something', () => {
     // A formatting change that broke a pattern would empty a set and make the
     // row below vacuously green. The smallest (rag-service) requires 4.
-    const thin = [...required()].filter(([, keys]) => keys.size < 4);
+    const thin = [...required()].filter(
+      ([service, keys]) => !(service in NOTHING_REQUIRED) && keys.size < 4,
+    );
     expect(thin.map(([service]) => service)).toEqual([]);
-    expect(required().size).toBeGreaterThanOrEqual(7);
+    expect(required().size).toBeGreaterThanOrEqual(8);
+    for (const service of Object.keys(NOTHING_REQUIRED)) {
+      expect([...(required().get(service) ?? ['no schema read'])]).toEqual([]);
+    }
   });
 
   it('**every key a service requires is set in its demo env example**', () => {

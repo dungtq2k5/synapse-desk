@@ -5,9 +5,11 @@
 # Its `GRPC_PORT` and the model settings are documented on commented lines in
 # `.env.example`, so the generated ConfigMap carries them.
 #
-# **The limits are the measured ones** (2026-12-22, `small`, int8): a 60 s
-# recording peaks at 845 MB RSS, so 1.25 GiB leaves room for the server and
-# the decode; six threads transcribe it in 6 to 10 s under this CPU limit,
+# **The limits are the measured ones** (2026-12-23, `small`, int8): real 60 s
+# recordings peak below 1 GB RSS, and one whose passage Whisper retries (a
+# noisy or repetitive one can) at 1,349 MB, level over many in a row, so
+# 1.75 GiB leaves a quarter spare. The process rests at up to 1,247 MB, which
+# the request covers. Six threads transcribe 60 s in 6 to 10 s under this CPU limit,
 # which holds transcription to them so it never starves rag-service's streaming.
 #
 # **One transcription at a time per pod**, two queued (`QUEUE_LIMIT`), so a
@@ -62,11 +64,11 @@ spec:
           resources:
             requests:
               cpu: '1'
-              memory: 1024Mi
+              memory: 1280Mi
               ephemeral-storage: 256Mi
             limits:
               cpu: '6'
-              memory: 1280Mi
+              memory: 1792Mi
               ephemeral-storage: 1Gi
 ---
 apiVersion: v1
