@@ -535,6 +535,7 @@ Subjects and payloads live in `packages/contracts/src/contracts/*.contract.ts` a
 - One `Logger` per class: `private readonly logger = new Logger(Foo.name)`.
 - Levels: `debug` = dev aid; `warn` = suspicious but handled; `error` = a bug or failed dependency, with the stack.
 - Security-relevant events **MUST** be logged at `warn` or above *and* written to `audit_logs`.
+- **Work a handler doesn't wait for is started with `inBackground(promise)`** (`@synapsedesk/nest-common`), never a bare `void promise`. A Node service's process ends as soon as its shutdown steps return (`exitAfterShutdown(app)`, in place of `enableShutdownHooks()`), exit 0 or 1 when a step failed, so a bare promise is cut off mid-write. Shutdown waits for background work for up to 15 seconds, then warns how much it cut.
 - **MUST NOT** swallow an error to satisfy a type. If it is genuinely ignorable, comment why (`GuestGuard`'s `catch` is the reference).
 
 ---
