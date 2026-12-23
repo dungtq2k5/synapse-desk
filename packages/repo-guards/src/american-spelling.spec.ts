@@ -12,8 +12,8 @@ import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
  * `labelledBy`), the stored and wire enum member `CANCELLED` (any all-caps
  * token holding it, gRPC's status name included), and third-party names
  * (Google sign-in's `isCancelledResponse` and its `'cancelled'` value,
- * Firebase's `auth/cancelled-popup-request`, Python's `CancelledError`, and
- * GitHub Actions' `cancelled()` in a workflow).
+ * Firebase's `auth/cancelled-popup-request`, Python's `CancelledError`, Web
+ * Audio's `createAnalyser`, and GitHub Actions' `cancelled()` in a workflow).
  */
 describe('American spelling', () => {
   /** A British form; each matches inside a longer identifier too. */
@@ -42,6 +42,7 @@ describe('American spelling', () => {
     'isCancelledResponse',
     'cancelled-popup-request',
     'CancelledError',
+    'createAnalyser',
   ]);
 
   /** Third-party values, allowed by token in the one file that names them. */

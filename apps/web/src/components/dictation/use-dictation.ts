@@ -15,6 +15,7 @@ import {
   type TranscriptionSurface,
 } from '@synapsedesk/contracts';
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -73,8 +74,10 @@ export function useCanRecord(): boolean {
  * One dictation into a box: record (60 s at most), transcribe, and put the
  * words at the caret, unsent. The recording is kept in memory for Try again
  * until it succeeds, another starts, the message is sent (`reset`), or the
- * box goes away. Nothing is announced while recording, since a screen
- * reader's voice would be recorded.
+ * box goes away; reloading or closing the tab meanwhile asks first. A
+ * microphone lost while recording ends it, and what was said is transcribed.
+ * Nothing is announced while recording, since a screen reader's voice would be
+ * recorded.
  *
  * `locked` is something else writing in the box (an AI draft): until it ends,
  * nothing records or inserts, and a kept recording stays for Try again.
@@ -129,6 +132,14 @@ export function useDictation({
   useEffect(() => {
     if (locked) run.current += 1;
   }, [locked]);
+
+  // Reloading or closing the tab would lose the words.
+  useEffect(() => {
+    if (phase === 'idle') return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    globalThis.addEventListener('beforeunload', ask);
+    return () => globalThis.removeEventListener('beforeunload', ask);
+  }, [phase]);
 
   // Recording: the clock, and the stop at the limit.
   useEffect(() => {
@@ -246,7 +257,7 @@ export function useDictation({
     unplaced.current = null;
     try {
       const { startRecorder } = await import('@/lib/recorder');
-      const started = await startRecorder();
+      const started = await startRecorder(() => void stop());
       if (run.current !== mine) return started.cancel();
       recorder.current = started;
     } catch (error) {
@@ -267,6 +278,13 @@ export function useDictation({
     setPhase('transcribing');
     const audio = await current.stop();
     if (run.current !== mine) return;
+    // The microphone was lost before it gave anything.
+    if (audio.size === 0) {
+      setPhase('idle');
+      setAlert(NOT_STARTED);
+      focusBox();
+      return;
+    }
     held.current = audio;
     await transcribe(audio);
   }
@@ -289,11 +307,15 @@ export function useDictation({
     if (held.current) void transcribe(held.current);
   };
 
+  const level = useCallback(() => recorder.current?.level() ?? -Infinity, []);
+
   return {
     phase,
     /** Recording or transcribing: the box is locked and the voice bar shows. */
     active: phase !== 'idle',
     elapsed,
+    /** The voice's level now, in dBFS, for the wave. */
+    level,
     alert,
     locked,
     /** The buttons just changed places, so a press isn't meant for the new ones. */

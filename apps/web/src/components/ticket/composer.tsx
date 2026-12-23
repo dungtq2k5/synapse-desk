@@ -263,6 +263,20 @@ export function Composer({
     : note
       ? `${name ?? 'The requester'} won’t see this note.`
       : `${name ?? 'The requester'} will see this reply.`;
+  // Off while dictating, in its place in the voice bar.
+  const attach = presign && (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Attach files"
+      aria-describedby={files.full && !dictation.active ? limitId : undefined}
+      disabled={files.full || dictation.active}
+      onClick={() => fileInput.current?.click()}
+    >
+      <PaperclipIcon aria-hidden />
+    </Button>
+  );
   const formName = !agent
     ? 'Message'
     : note
@@ -419,7 +433,7 @@ export function Composer({
       />
 
       {dictation.active ? (
-        <VoiceBar dictation={dictation} />
+        <VoiceBar dictation={dictation} start={attach} />
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {presign && (
@@ -435,17 +449,7 @@ export function Composer({
                   event.target.value = '';
                 }}
               />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Attach files"
-                aria-describedby={files.full ? limitId : undefined}
-                disabled={files.full}
-                onClick={() => fileInput.current?.click()}
-              >
-                <PaperclipIcon aria-hidden />
-              </Button>
+              {attach}
             </>
           )}
           {/* At 390 the agent's line takes its own row above the buttons. */}

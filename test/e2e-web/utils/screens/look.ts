@@ -8,6 +8,8 @@ const WIDTHS = [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'phone', width: 390, height: 844 },
 ] as const;
+/** A ticket's details beside its thread, at their narrowest; only when asked for. */
+const LAPTOP = { name: 'laptop', width: 1024, height: 768 } as const;
 const SCHEMES = ['light', 'dark'] as const;
 
 /**
@@ -47,7 +49,7 @@ export async function look(
     disabled?: string[];
     target?: Locator;
     /** A state that exists at one width only, such as the phone's menu sheet. */
-    widths?: ('desktop' | 'phone')[];
+    widths?: ('desktop' | 'laptop' | 'phone')[];
     /**
      * The viewport rather than the whole page: for a toast, which is fixed to
      * the viewport and moves when a full-page capture resizes it.
@@ -90,9 +92,11 @@ export async function look(
     expect(found, `${name}: axe, light and dark`).toEqual([]);
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
-      for (const { name: width, ...size } of WIDTHS.filter(
-        ({ name: each }) => !options.widths || options.widths.includes(each),
-      )) {
+      for (const { name: width, ...size } of options.widths
+        ? [...WIDTHS, LAPTOP].filter(({ name: each }) =>
+            options.widths?.includes(each),
+          )
+        : WIDTHS) {
         await page.setViewportSize(size);
         // Nothing reaches past the viewport, or out of the dialog or card that
         // holds it, at any width. Checked once per width: a scheme changes
