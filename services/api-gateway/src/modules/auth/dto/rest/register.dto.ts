@@ -1,9 +1,4 @@
-import { NoEmoji } from '../../../../common/decorators/no-emoji.decorator';
-import {
-  MAX_FULL_NAME_LENGTH,
-  MIN_FULL_NAME_LENGTH,
-} from '../../../../common/config/dto.config';
-import { IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+import { FullName } from '../../../../common/decorators/full-name.decorator';
 import {
   PublishedEmail,
   StrongPassword,
@@ -16,10 +11,6 @@ export class RegisterDto {
   @StrongPassword()
   readonly password!: string;
 
-  @IsNotEmpty()
-  @IsString()
-  @MinLength(MIN_FULL_NAME_LENGTH)
-  @MaxLength(MAX_FULL_NAME_LENGTH)
-  @NoEmoji()
+  @FullName()
   readonly fullName!: string;
 }

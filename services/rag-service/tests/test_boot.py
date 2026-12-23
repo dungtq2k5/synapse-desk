@@ -20,6 +20,7 @@ import grpc
 import pytest
 from grpc_health.v1 import health_pb2, health_pb2_grpc
 
+from rag_service.generated.synapsedesk.auth import common_pb2
 from rag_service.generated.synapsedesk.ingestion import ledger_pb2, ledger_pb2_grpc
 from rag_service.generated.synapsedesk.rag import rag_pb2, rag_pb2_grpc
 from tests.conftest import FakeServicerContext
@@ -53,7 +54,9 @@ class Ledger(ledger_pb2_grpc.AiLedgerServiceServicer):
         self.recorded: list[ledger_pb2.RecordGenerationRequest] = []
 
     async def GetAiEntitlement(self, request, context):
-        response = ledger_pb2.AiEntitlementResponse(budget_micros=10_000_000)
+        response = ledger_pb2.AiEntitlementResponse(
+            budget_micros=10_000_000, ai_model_tier=common_pb2.AI_MODEL_TIER_FAST
+        )
         response.billing_cycle_start.FromDatetime(datetime(2026, 12, 1, tzinfo=UTC))
         return response
 

@@ -15,6 +15,7 @@ import {
   MAX_MESSAGE_CONTENT_LENGTH,
 } from '@synapsedesk/contracts';
 import { NewAttachmentDto } from '../../tickets/dto/rest/message.dto';
+import { NotFromInternalNote } from '../../../common/decorators/not-from-internal-note.decorator';
 import { OptionalNonNull } from '../../../common/decorators/optional.decorator';
 
 /**
@@ -58,6 +59,7 @@ export class MessageSendDto {
 
   @OptionalNonNull()
   @IsBoolean()
+  @NotFromInternalNote()
   readonly invokeAi?: boolean;
 
   /**

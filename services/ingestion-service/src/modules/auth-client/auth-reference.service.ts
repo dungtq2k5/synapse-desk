@@ -27,6 +27,13 @@ import {
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 
+/** What auth-service holds about a tenant's AI: see `getAiEntitlement`. */
+export type AiEntitlement = {
+  budgetMicros: bigint;
+  billingCycleStart: Date;
+  aiModelTier: AiModelTier | null;
+};
+
 /**
  * Validates the ids this service stores but does not own, and reads the one
  * entitlement it enforces.
@@ -254,9 +261,10 @@ export class AuthReferenceService implements OnModuleInit {
   }
 
   /**
-   * The tenant's AI entitlement — the allowance AND the cycle it applies to.
+   * The tenant's AI entitlement: the allowance, the cycle it applies to and
+   * the model tier, `null` when auth-service sent none this build knows.
    *
-   * Both in one read because both are on `organizations` and the quota key
+   * All in one read because all are on `organizations` and the quota key
    * needs the cycle start: two calls would be two round trips for one row, and
    * would open a window where the budget came from one cycle and the key from
    * another.
@@ -267,9 +275,7 @@ export class AuthReferenceService implements OnModuleInit {
    * it here rather than at each call site is what stops one service treating it
    * as tokens and another as money.
    */
-  async getAiEntitlement(
-    context: CallerContext,
-  ): Promise<{ budgetMicros: bigint; billingCycleStart: Date }> {
+  async getAiEntitlement(context: CallerContext): Promise<AiEntitlement> {
     try {
       // `GetOrganizationEntitlements`, not `GetCurrentOrganization`
       // The latter ships a tenant's name, slug, allowed email domains
@@ -290,6 +296,7 @@ export class AuthReferenceService implements OnModuleInit {
           entitlements.billingCycleStart,
           'billingCycleStart',
         ),
+        aiModelTier: fromProtoAiModelTier(entitlements.aiModelTier),
       };
     } catch (error) {
       this.logger.error(

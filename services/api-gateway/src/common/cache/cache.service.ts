@@ -127,7 +127,8 @@ export class CacheService {
    * second, slightly different way — and the two spellings then diverge, with
    * an invalidation clearing one of them.
    *
-   * **`produce()` throwing is not cached.**
+   * **`produce()` throwing is not cached**, nor an answer `keep` refuses: one
+   * that is right to serve now and wrong to repeat.
    *
    * **An answer from before an invalidation is never served after it.** The
    * key carries the scope's generations, read BEFORE `produce()`; an
@@ -141,6 +142,7 @@ export class CacheService {
     input: CacheKeyInput,
     ttlSeconds: number,
     produce: () => Promise<T>,
+    keep: (value: T) => boolean = () => true,
   ): Promise<T> {
     const [suffix] = (await this.generationSuffixes([input])) ?? [];
     if (suffix === undefined) return produce();
@@ -167,7 +169,7 @@ export class CacheService {
       // `undefined` has no JSON representation — `JSON.stringify` returns
       // `undefined`, not a string — so writing it would store the literal text
       // "undefined" and throw on the next parse.
-      if (value !== undefined) {
+      if (value !== undefined && keep(value)) {
         await this.redis.set(key, encode(value), 'EX', ttlSeconds);
       }
     } catch (error) {

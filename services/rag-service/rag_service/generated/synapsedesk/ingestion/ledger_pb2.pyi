@@ -132,12 +132,14 @@ class AiEntitlementRequest(_message.Message):
     def __init__(self, organization_id: _Optional[str] = ...) -> None: ...
 
 class AiEntitlementResponse(_message.Message):
-    __slots__ = ("budget_micros", "billing_cycle_start")
+    __slots__ = ("budget_micros", "billing_cycle_start", "ai_model_tier")
     BUDGET_MICROS_FIELD_NUMBER: _ClassVar[int]
     BILLING_CYCLE_START_FIELD_NUMBER: _ClassVar[int]
+    AI_MODEL_TIER_FIELD_NUMBER: _ClassVar[int]
     budget_micros: int
     billing_cycle_start: _timestamp_pb2.Timestamp
-    def __init__(self, budget_micros: _Optional[int] = ..., billing_cycle_start: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    ai_model_tier: _common_pb2.AiModelTier
+    def __init__(self, budget_micros: _Optional[int] = ..., billing_cycle_start: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., ai_model_tier: _Optional[_Union[_common_pb2.AiModelTier, str]] = ...) -> None: ...
 
 class RecordGenerationOutcomeRequest(_message.Message):
     __slots__ = ("generation_id", "resulting_message_id", "sent_text", "ticket_id")

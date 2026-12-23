@@ -20,8 +20,6 @@ import {
   REALTIME_EVENTS,
   RequestContext,
   AT_CAP_REASON,
-  AI_TRANSCRIPT_TURNS,
-  transcriptRole,
   UNSPECIFIED_FRAME_STATUS,
   type FrameAnswerStatus,
 } from '@synapsedesk/contracts';
@@ -31,7 +29,6 @@ import { wsRefusal } from '../../common/filters/ws-refusal';
 import { WsResponse } from '../../common/interfaces/ws-response.interface';
 import { MessagesService } from '../tickets/messages.service';
 import { TicketsService } from '../tickets/tickets.service';
-import { ListMessagesQueryDto } from '../tickets/dto/rest/message.dto';
 import { CitationResponseDto } from '../tickets/dto/rest/message-response.dto';
 import { toCitationResponseDto } from '../tickets/citation.mapper';
 import {
@@ -130,12 +127,9 @@ export class AiStreamService implements OnModuleInit {
      */
     messageId?: string,
   ): Promise<string> {
-    // The thread so far, so the answer replies to the conversation rather than
-    // to its last line. Read through the same client the REST list route uses,
-    // so ticket-service applies the same visibility filter — an internal note
-    // the caller may not read is not in the transcript the caller's answer is
-    // generated from.
-    const history = await this.transcript(ticketId, context);
+    // Not the message list: that is what the CALLER may read, and an agent may
+    // read notes the posted answer must not repeat.
+    const history = await this.messages.aiTranscript(ticketId, context);
 
     // **Asked for, not fetched.** This service has no storage client, and
     // ticket-service already does the identical filter-and-fetch for its two
@@ -495,73 +489,6 @@ export class AiStreamService implements OnModuleInit {
       // `undefined` — a notice that is delivered and unreadable, which looks
       // exactly like a notice that was never sent.
     } satisfies WsResponse<AiStreamAttachmentsSkippedPayloadDto>);
-  }
-
-  /**
-   * The newest turns of the transcript, oldest first, in the roles rag-service
-   * expects.
-   *
-   * `senderId === null` means generated: the same rule ticket-service's unary
-   * path uses, kept identical so a streamed answer and a drafted one see the
-   * same conversation.
-   */
-  private async transcript(
-    ticketId: string,
-    context: RequestContext,
-  ): Promise<Array<{ role: string; content: string }>> {
-    const query: ListMessagesQueryDto = {
-      page: 1,
-      limit: AI_TRANSCRIPT_TURNS,
-      sortBy: 'createdAt',
-      // **NEWEST first, and it decides two things, not one.** `sortOrder` sets
-      // WHICH rows page 1 holds as well as their order: page 1 ascending is the
-      // OPENING of the thread, so a conversation past the window would send the
-      // model its first forty turns and never the one it is answering. Page 1
-      // has to be the tail — and the tail is then turned round below, because
-      // a model reading the newest turn first is answering the wrong one.
-      sortOrder: 'DESC',
-    };
-
-    const page = await this.messages.list(ticketId, query, context);
-    // The opening question is the description, which isn't a message: it
-    // leads the transcript, unless the thread has outgrown the window.
-    const opening =
-      page.items.length < AI_TRANSCRIPT_TURNS
-        ? [
-            {
-              role: 'user',
-              content: (await this.tickets.get(ticketId, context)).description,
-            },
-          ]
-        : [];
-
-    return [
-      ...opening,
-      // Back to reading order. Copied first: `reverse()` mutates in place.
-      ...[...page.items]
-        .reverse()
-        // **Filtered HERE, after the fetch — deliberately, and NOT the same
-        // rule as `isInternalNote`**.
-        //
-        // An internal note is filtered in ticket-service's `where` clause
-        // because those rows must never reach the caller at all; the internal-note leak
-        // found the leak that fetch-then-filter produces there.
-        //
-        // **A refused message is the opposite.** The caller may absolutely see
-        // it — it stays in the thread as the record of what somebody
-        // attempted. What it must not reach is a PROMPT. So the risks differ
-        // and the mechanisms differ with them.
-        //
-        // Moving this into a `where` clause would break the UI list, which is
-        // served by this same route, or force a `forAiContext` flag onto
-        // `ListMessagesRequest` — a proto field whose only job would be to make
-        // one caller's post-processing look like a query.
-        .filter((item) => !item.excludedFromAiContext)
-        .map((item) => ({
-          role: transcriptRole(item),
-          content: item.content,
-        })),
-    ];
   }
 
   /**

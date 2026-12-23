@@ -16,20 +16,13 @@ import {
 } from '@synapsedesk/grpc-proto';
 import {
   AnswerStatus,
+  GENERATION_DEADLINE_MS,
   RetrievalDegradation,
   TICKET_PRIORITIES,
   TicketPriority,
 } from '@synapsedesk/contracts';
 import { withHttpStatus } from '@synapsedesk/core';
 import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
-
-/**
- * Generation is slow — a draft with a review pass is three model calls — so the
- * shared 5-second deadline would turn every co-pilot request into a 504. The
- * agent is waiting and knows they are waiting; that is the trade
- * makes when it says the co-pilot is not streamed.
- */
-const GENERATION_DEADLINE_MS = 60_000;
 
 /** What a generated reply carries back. */
 export type AiReplyDraft = {

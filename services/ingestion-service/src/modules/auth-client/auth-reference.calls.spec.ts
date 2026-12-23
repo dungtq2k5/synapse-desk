@@ -3,7 +3,10 @@ import type { Metadata } from '@grpc/grpc-js';
 import { Logger } from '@nestjs/common';
 import { Observable, of, throwError } from 'rxjs';
 import type { CallerContext } from '@synapsedesk/contracts';
-import { unpackCallerContext } from '@synapsedesk/grpc-proto';
+import {
+  AiModelTier as ProtoAiModelTier,
+  unpackCallerContext,
+} from '@synapsedesk/grpc-proto';
 import { AuthReferenceService } from './auth-reference.service';
 
 /** What each lookup asks auth-service, and how a failed one reads. */
@@ -104,20 +107,30 @@ describe('AuthReferenceService (ingestion): the lookups', () => {
     },
   );
 
-  it('**reads the AI allowance and its cycle start**', async () => {
-    const getOrganizationEntitlements = () =>
-      of({
-        monthlyAiTokenBudget: 7_000_000,
-        billingCycleStart: { seconds: 1772323200, nanos: 0 },
-      });
+  it.each([
+    [ProtoAiModelTier.AI_MODEL_TIER_QUALITY, 'QUALITY'],
+    [ProtoAiModelTier.AI_MODEL_TIER_FAST, 'FAST'],
+    [ProtoAiModelTier.AI_MODEL_TIER_UNSPECIFIED, null],
+    [ProtoAiModelTier.UNRECOGNIZED, null],
+  ])(
+    '**reads the AI allowance, its cycle start and tier %s**',
+    async (sent, aiModelTier) => {
+      const getOrganizationEntitlements = () =>
+        of({
+          monthlyAiTokenBudget: 7_000_000,
+          billingCycleStart: { seconds: 1772323200, nanos: 0 },
+          aiModelTier: sent,
+        });
 
-    await expect(
-      build({ getOrganizationEntitlements }).getAiEntitlement(context),
-    ).resolves.toEqual({
-      budgetMicros: 7_000_000n,
-      billingCycleStart: new Date('2026-03-01T00:00:00Z'),
-    });
-  });
+      await expect(
+        build({ getOrganizationEntitlements }).getAiEntitlement(context),
+      ).resolves.toEqual({
+        budgetMicros: 7_000_000n,
+        billingCycleStart: new Date('2026-03-01T00:00:00Z'),
+        aiModelTier,
+      });
+    },
+  );
 
   it('**an AI allowance that can’t be read, or has no cycle start, is unverified**, logged', async () => {
     const error = jest

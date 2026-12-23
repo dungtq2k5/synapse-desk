@@ -141,7 +141,7 @@ describe('messages', () => {
   );
 
   rowFor('Messages')(
-    '**`create` needs no permission, forwards `isInternalNote`/`generatedFromId`/attachments, and answers 201**',
+    '**`create` needs no permission, forwards `isInternalNote`/`generatedFromId`/`clientMessageId`/attachments, and answers 201**',
     async () => {
       peers.ticket.on('MessageService/CreateMessage').reply({
         message: wireMessage('m2', { isInternalNote: true }),
@@ -154,6 +154,7 @@ describe('messages', () => {
           content: 'Internal note',
           isInternalNote: true,
           generatedFromId: '11111111-1111-4111-8111-111111111111',
+          clientMessageId: '33333333-3333-4333-8333-333333333333',
           attachments: [
             { objectPath: 'pending/abc', fileName: 'screenshot.png' },
           ],
@@ -173,10 +174,30 @@ describe('messages', () => {
       expect(call.request).toMatchObject({
         isInternalNote: true,
         generatedFromId: '11111111-1111-4111-8111-111111111111',
+        clientMessageId: '33333333-3333-4333-8333-333333333333',
         attachments: [
           { objectPath: 'pending/abc', fileName: 'screenshot.png' },
         ],
       });
+    },
+  );
+
+  rowFor('Messages')(
+    '**an internal note that asks the assistant is a 400**, and nothing is posted',
+    async () => {
+      const response = await new Session(gateway.baseUrl).post(
+        `${API}/tickets/${TICKET}/messages`,
+        { content: 'Internal note', isInternalNote: true, invokeAi: true },
+        headers([]),
+      );
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({
+        error: "An internal note can't ask the assistant!",
+      });
+      expect(peers.ticket.calls('MessageService/CreateMessage')).toHaveLength(
+        0,
+      );
     },
   );
 

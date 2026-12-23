@@ -1,4 +1,4 @@
-import { NoEmoji } from '../../../../common/decorators/no-emoji.decorator';
+import { FullName } from '../../../../common/decorators/full-name.decorator';
 import { Type } from 'class-transformer';
 import { OmitType, ApiPropertyOptional } from '@nestjs/swagger';
 import {
@@ -9,7 +9,6 @@ import {
   IsString,
   IsUUID,
   MaxLength,
-  MinLength,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -93,9 +92,7 @@ export class AcceptInvitationDto {
   @IsString()
   readonly token!: string;
 
-  @IsString()
-  @MinLength(1)
-  @NoEmoji()
+  @FullName()
   readonly fullName!: string;
 
   @IsString()

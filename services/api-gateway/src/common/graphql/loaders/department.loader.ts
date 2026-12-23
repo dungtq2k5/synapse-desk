@@ -1,16 +1,17 @@
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
   DEPARTMENT_SERVICE_NAME,
-  packRequestContext,
   type DepartmentServiceClient,
 } from '@synapsedesk/grpc-proto';
 import { BATCH_ID_LIMIT, type RequestContext } from '@synapsedesk/contracts';
-import { firstValueFrom } from 'rxjs';
+import { LoaderGrpcClient } from './loader-grpc.client';
 import { createCachedLoader } from './loaders.factory';
 import { toDepartmentResponseGqlDto } from '../../../modules/departments/department.mapper';
 import type { DepartmentResponseGqlDto } from '../../../modules/departments/dto/graphql/department-response.gql-dto';
 import type { CacheService } from '../../cache/cache.service';
 import { ENTITY_TTL_SECONDS, entityScope } from '../../config/cache.config';
+
+const peer = new LoaderGrpcClient('auth-service');
 
 /**
  * The departments loader.
@@ -45,11 +46,10 @@ export function createDepartmentLoader(
     keyOf: (department) => department.id,
     maxBatchSize: BATCH_ID_LIMIT,
     fetch: async (ids) => {
-      const response = await firstValueFrom(
-        departments.listDepartmentsByIds(
-          { departmentIds: ids },
-          packRequestContext(context()),
-        ),
+      const response = await peer.ask(
+        (metadata) =>
+          departments.listDepartmentsByIds({ departmentIds: ids }, metadata),
+        context(),
       );
 
       return response.items.map((department) =>

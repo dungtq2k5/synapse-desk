@@ -5,6 +5,7 @@ import {
   AuditAction,
   FREE_TIER_ORGANIZATION_GRANTS,
   PLAN_LIMIT_DIMENSIONS,
+  systemContext,
 } from '@synapsedesk/contracts';
 import { AuditPublisher, JetStreamPublisher } from '@synapsedesk/nest-common';
 import { AiModelTier as ProtoAiModelTier } from '@synapsedesk/grpc-proto';
@@ -22,6 +23,7 @@ import {
 } from '../factories';
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service';
 import { PlanAdminService } from '../../src/modules/billing/plan-admin.service';
+import { BillingService } from '../../src/modules/billing/billing.service';
 import { BillingEventPublisher } from '../../src/modules/billing/billing-event.publisher';
 import { InvitationsService } from '../../src/modules/invitations/invitations.service';
 import { AuthService } from '../../src/modules/auth/auth.service';
@@ -426,6 +428,26 @@ describe('The plan catalog (e2e)', () => {
           }),
         }),
       );
+    });
+
+    it('**A1b. the tenant reads the assigned plan’s own name** on Billing and on Usage, not "Free"', async () => {
+      const plan = await buildPlan();
+      const organization = await createOrganization(fx.prisma);
+      const tenant = systemContext(organization.id);
+      const names = async () => [
+        (await fx.moduleRef.get(BillingService).getSubscription(tenant))
+          .planName,
+        (
+          await fx.moduleRef
+            .get(OrganizationsService)
+            .getOrganizationUsage(tenant)
+        ).planName,
+      ];
+      expect(await names()).toEqual(['Free', 'Free']);
+
+      await assign(organization.id, plan.id);
+
+      expect(await names()).toEqual([plan.name, plan.name]);
     });
 
     it('A2. an inactive negotiated plan is assignable; a Stripe plan, Free and a retired plan are not', async () => {

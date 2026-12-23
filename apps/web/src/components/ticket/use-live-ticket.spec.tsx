@@ -282,7 +282,7 @@ describe('a live ticket', () => {
 
   it('marks a reply that failed, and retries it with the same id', async () => {
     let attempts = 0;
-    const { result } = setup({
+    const { result, calls } = setup({
       routes: {
         'POST /api/v1/tickets/t1/messages': () =>
           attempts++ === 0 ? fail(500, 'Down') : ok(stored('m2'), 201),
@@ -297,7 +297,15 @@ describe('a live ticket', () => {
     act(() => result.current.retry(id));
     expect(result.current.pending[0].state).toBe('sending');
     await waitFor(() => expect(result.current.pending[0].messageId).toBe('m2'));
-    expect(result.current.pending[0].clientMessageId).toBe(id);
+    // Both posts carry it, so the server can answer the second with the first.
+    expect(
+      calls
+        .filter(({ url }) => url === '/api/v1/tickets/t1/messages')
+        .filter(({ method }) => method === 'POST')
+        .map(
+          ({ body }) => (body as { clientMessageId: string }).clientMessageId,
+        ),
+    ).toEqual([id, id]);
   });
 
   it('asks the AI over the socket and streams its answer back', async () => {

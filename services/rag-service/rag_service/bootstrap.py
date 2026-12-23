@@ -137,6 +137,8 @@ async def build_dependencies(config: Config) -> Dependencies:  # pragma: no cove
     # Likewise the token encoding a question's embedding is charged by.
     count_tokens("")
 
+    entitlements = EntitlementReader(channel)
+
     return Dependencies(
         qdrant=qdrant,
         pool=pool,
@@ -148,8 +150,8 @@ async def build_dependencies(config: Config) -> Dependencies:  # pragma: no cove
         ),
         generator=generator,
         ledger=ledger,
-        settings=AiSettingsResolver(providers=providers),
-        entitlements=EntitlementReader(channel),
+        settings=AiSettingsResolver(entitlements, providers),
+        entitlements=entitlements,
         knowledge=knowledge,
     )
 

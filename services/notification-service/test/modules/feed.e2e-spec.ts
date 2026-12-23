@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { status } from '@grpc/grpc-js';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import { callerContext, memberContext } from '@synapsedesk/testing/context';
@@ -84,6 +85,27 @@ describe('The notification feed (e2e)', () => {
     includeArchived: false,
     limit: 20,
     ...overrides,
+  });
+
+  it('**a notification of a retired type is left out of the page**, and named in an error', async () => {
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    await seed(2);
+    await seed(1, { type: 'ticket.teleported', title: 'Old' });
+    const old = await fx.prisma.notification.findFirstOrThrow({
+      where: { title: 'Old' },
+    });
+
+    const { items } = await feed.list(listRequest(), me());
+
+    expect(items).toHaveLength(2);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringMatching(
+        new RegExp(`Left out notification ${old.id}: "ticket.teleported"`),
+      ),
+    );
+    error.mockRestore();
   });
 
   describe('scoping', () => {

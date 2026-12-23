@@ -7,6 +7,7 @@ import {
 } from '@synapsedesk/grpc-proto';
 import {
   CallerContext,
+  GENERATION_DEADLINE_MS,
   RequestContext,
   RequestOrigin,
 } from '@synapsedesk/contracts';
@@ -21,6 +22,13 @@ import {
 import { grpcStatusCodeOf } from '@synapsedesk/nest-common';
 
 const logger = new Logger('BaseGrpcClient');
+
+/**
+ * How long the gateway waits on a call that generates: past ticket-service's
+ * own deadline for one, so the peer reports the failure rather than the gateway
+ * guessing at it.
+ */
+export const GENERATION_CALL_DEADLINE_MS = GENERATION_DEADLINE_MS + 5_000;
 
 /**
  * Shared behavior for every gateway -> service gRPC adapter.

@@ -1,4 +1,4 @@
-import { of, throwError } from 'rxjs';
+import { delay, of, throwError } from 'rxjs';
 import { faker } from '@faker-js/faker';
 import { status as GrpcStatus } from '@grpc/grpc-js';
 import { SuggestionsDegradation } from '@synapsedesk/grpc-proto';
@@ -177,6 +177,28 @@ describe('AI Co-Pilot at the HTTP boundary (e2e)', () => {
 
       const [request] = fx.stubs.ai.generateDraft.mock.calls[0];
       expect(request.instruction).toBe('shorter');
+    });
+
+    it('**1b. a draft that takes 6 s is the draft, not a 504**', async () => {
+      fx.stubs.ai.generateDraft.mockReturnValue(
+        of({
+          content: 'A slow draft',
+          modelName: 'm',
+          promptTokens: 1,
+          completionTokens: 2,
+          generationId: 'gen-1',
+          citations: [],
+        }).pipe(delay(6_000)),
+      );
+
+      const res = await authenticatedAgent(fx.app, {
+        permissionCodes: ['ticket.ai.use'],
+      })
+        .post(`${API}/tickets/${ticketId}/ai/draft`)
+        .send({});
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.content).toBe('A slow draft');
     });
 
     it('2. accepts an ABSENT instruction — drafting from the thread alone', async () => {

@@ -14,7 +14,11 @@ import {
   type AiModelTier,
 } from '@synapsedesk/contracts';
 import Stripe from 'stripe';
-import { isUniqueConstraintViolation, withHttpStatus } from '@synapsedesk/core';
+import {
+  exceedsLimit,
+  isUniqueConstraintViolation,
+  withHttpStatus,
+} from '@synapsedesk/core';
 import {
   AuditPublisher,
   formatErrorMsg,
@@ -918,7 +922,7 @@ export class PlanAdminService {
       subscriber.id,
     );
 
-    if (seatsInUse <= plan.maxAgentSeats) {
+    if (!exceedsLimit(seatsInUse, plan.maxAgentSeats)) {
       return { overLimit: [], overLimitItems: [] };
     }
     return {

@@ -32,6 +32,8 @@ import {
   UploadAttachmentRequest,
   GetAiAttachmentsRequest,
   GetAiAttachmentsResponse,
+  GetAiTranscriptRequest,
+  GetAiTranscriptResponse,
 } from '@synapsedesk/grpc-proto';
 import { MessagesService } from './messages.service';
 import { AiAttachmentService } from '../ai-attachments/ai-attachment.service';
@@ -186,6 +188,16 @@ export class MessagesGrpcController implements MessageServiceController {
    * identical filter-and-fetch for its two `Draft` call sites. One
    * implementation of the eligibility rule beats three.
    */
+  getAiTranscript(
+    request: GetAiTranscriptRequest,
+    metadata?: Metadata,
+  ): Promise<GetAiTranscriptResponse> {
+    return this.messages.getAiTranscript(
+      request,
+      unpackCallerContext(metadata),
+    );
+  }
+
   getAiAttachments(
     request: GetAiAttachmentsRequest,
     metadata?: Metadata,

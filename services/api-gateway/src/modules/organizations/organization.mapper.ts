@@ -1,5 +1,6 @@
 import { requiredEnum } from '../../common/grpc/required-enum';
 import {
+  requireField,
   fromProtoOrgStatus,
   OrganizationResponse,
   requireProtoTimestamp,
@@ -76,11 +77,9 @@ function toUsageUnavailableReason(
  * matters to anyone reading a usage page before deciding to upgrade.
  */
 export function toUsageMeterResponseDto(
-  meter: UsageMeter | undefined,
+  sent: UsageMeter | undefined,
 ): UsageMeterResponseDto {
-  if (!meter) {
-    throw new Error('Received a usage response without a meter');
-  }
+  const meter = requireField(sent, 'meter');
 
   return {
     available: meter.available,

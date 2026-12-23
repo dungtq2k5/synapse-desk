@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
 import {
@@ -20,6 +20,7 @@ import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationRealtimePublisher } from '../realtime/notification-realtime.publisher';
 import { cursorPredicate, decodeCursor, encodeCursor } from './feed.cursor';
+import { mapKnownRows } from '../../common/utils/known-rows';
 import { toNotificationResponse } from './feed.mapper';
 
 /** An unread total, and the database's time of the statement that counted it. */
@@ -54,6 +55,8 @@ const MAX_BEFORE_SKEW_MS = 60_000;
  */
 @Injectable()
 export class FeedService {
+  private readonly logger = new Logger(FeedService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: NotificationRealtimePublisher,
@@ -88,7 +91,12 @@ export class FeedService {
     const last = items.at(-1);
 
     return {
-      items: items.map(toNotificationResponse),
+      items: mapKnownRows(
+        items,
+        toNotificationResponse,
+        this.logger,
+        'notification',
+      ),
       // Absent on the last page, so a client stops rather than polling a
       // cursor that returns nothing forever.
       nextCursor:

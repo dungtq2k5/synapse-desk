@@ -1,4 +1,8 @@
-import { AuditPublisher, JobHealthService } from '@synapsedesk/nest-common';
+import {
+  AuditPublisher,
+  JobHealthService,
+  parseDay,
+} from '@synapsedesk/nest-common';
 import { ROLLUP_TRAILING_DAYS, SCHEDULED_JOBS } from '@synapsedesk/contracts';
 import { Controller } from '@nestjs/common';
 import type { Metadata } from '@grpc/grpc-js';
@@ -111,8 +115,8 @@ export class AnalyticsGrpcController implements AnalyticsServiceController {
     const outcome =
       request.from && request.to
         ? await this.rollup.backfill(
-            new Date(`${request.from}T00:00:00.000Z`),
-            new Date(`${request.to}T00:00:00.000Z`),
+            parseDay(request.from, 'from'),
+            parseDay(request.to, 'to'),
             request.organizationId,
           )
         : await this.rollup.run(new Date(), ROLLUP_TRAILING_DAYS);

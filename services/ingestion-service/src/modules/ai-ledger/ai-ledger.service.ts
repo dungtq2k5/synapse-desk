@@ -25,7 +25,10 @@ import {
 } from '@synapsedesk/core';
 import { formatErrorMsg, requireTenant } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AuthReferenceService } from '../auth-client/auth-reference.service';
+import {
+  type AiEntitlement,
+  AuthReferenceService,
+} from '../auth-client/auth-reference.service';
 import { QuotaCounterService } from './quota-counter.service';
 import { QuotaAlertService } from './quota-alert.service';
 
@@ -55,6 +58,8 @@ export type AiGenerationEntry = {
   content?: string | null;
   retrievedChunkIds?: string[];
   citedChunkIds?: string[];
+  /** Files the question carried, readable by the model or not. 0 when absent. */
+  attachmentCount?: number;
   /**
    * The unit of work this call pays for, when a retry can repeat it (see
    * {@link embeddingBillingKey}). A second call under a key already billed is
@@ -317,6 +322,7 @@ export class AiLedgerService {
           content: entry.content ?? null,
           retrievedChunkIds: chunks.retrieved,
           citedChunkIds: chunks.cited,
+          attachmentCount: entry.attachmentCount ?? 0,
           billingKey: entry.billingKey ?? null,
           billed,
         },
@@ -453,16 +459,14 @@ export class AiLedgerService {
   }
 
   /**
-   * A tenant's AI allowance, as auth-service holds it: the budget, and the
-   * start of the billing cycle its counter is keyed by. Fails closed: an
-   * unreadable allowance is UNAVAILABLE "Could not verify the AI allowance",
-   * never unlimited.
+   * A tenant's AI allowance, as auth-service holds it: the budget, the start of
+   * the billing cycle its counter is keyed by, and the plan's model tier. Fails
+   * closed: an unreadable allowance is UNAVAILABLE "Could not verify the AI
+   * allowance", never unlimited.
    *
    * @example const { budgetMicros, billingCycleStart } = await ledger.entitlement(organizationId);
    */
-  entitlement(
-    organizationId: string,
-  ): Promise<{ budgetMicros: bigint; billingCycleStart: Date }> {
+  entitlement(organizationId: string): Promise<AiEntitlement> {
     return this.authReference.getAiEntitlement(systemContext(organizationId));
   }
 

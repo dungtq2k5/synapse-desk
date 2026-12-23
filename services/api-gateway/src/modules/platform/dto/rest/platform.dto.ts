@@ -1,18 +1,18 @@
+import { FullName } from '../../../../common/decorators/full-name.decorator';
 import { NoEmoji } from '../../../../common/decorators/no-emoji.decorator';
 import { MARKDOWN_FIELD_CONTRACT } from '../../../../common/config/markdown-contract.config';
 import {
   MAX_ADMIN_REASON_LENGTH,
   MAX_ALLOWED_EMAIL_DOMAINS,
-  MAX_FULL_NAME_LENGTH,
   MAX_ORGANIZATION_DOMAIN_LENGTH,
   MAX_ORGANIZATION_NAME_LENGTH,
   MAX_ORGANIZATION_SLUG_LENGTH,
+  ORGANIZATION_DOMAIN_OR_EMPTY,
   ORGANIZATION_SLUG_PATTERN,
   MAX_ROLE_DESCRIPTION_LENGTH,
   MAX_ROLE_NAME_LENGTH,
   MIN_AGENT_SEATS,
   MIN_AI_TOKEN_BUDGET,
-  MIN_FULL_NAME_LENGTH,
   MIN_ORGANIZATION_NAME_LENGTH,
   MIN_ORGANIZATION_SLUG_LENGTH,
   MIN_STORAGE_BYTES,
@@ -164,6 +164,8 @@ export class CreatePlatformOrganizationDto {
   @OptionalNonNull()
   @IsString()
   @MaxLength(MAX_ORGANIZATION_DOMAIN_LENGTH)
+  @PublishedMatches(ORGANIZATION_DOMAIN_OR_EMPTY)
+  @Transform(lowerIfString)
   @Transform(trimIfString)
   readonly domain?: string;
 
@@ -177,10 +179,7 @@ export class CreatePlatformOrganizationDto {
   @PublishedEmail()
   readonly adminEmail!: string;
 
-  @IsString()
-  @MinLength(MIN_FULL_NAME_LENGTH)
-  @MaxLength(MAX_FULL_NAME_LENGTH)
-  @Transform(trimIfString)
+  @FullName()
   readonly adminFullName!: string;
 
   @OptionalNonNull()
@@ -246,6 +245,8 @@ export class UpdatePlatformOrganizationDto {
   @OptionalNonNull()
   @IsString()
   @MaxLength(MAX_ORGANIZATION_DOMAIN_LENGTH)
+  @PublishedMatches(ORGANIZATION_DOMAIN_OR_EMPTY)
+  @Transform(lowerIfString)
   @Transform(trimIfString)
   readonly domain?: string;
 

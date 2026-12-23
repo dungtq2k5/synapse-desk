@@ -161,7 +161,8 @@ describe('NoEmoji (unit)', () => {
             return [
               {
                 where: `${path.slice(path.lastIndexOf('/') + 1)}:${index + 1}`,
-                guarded: decorators.includes('@NoEmoji()'),
+                // `@FullName()` applies `@NoEmoji()`; its own spec says so.
+                guarded: /@(NoEmoji|FullName)\(\)/.test(decorators),
               },
             ];
           });

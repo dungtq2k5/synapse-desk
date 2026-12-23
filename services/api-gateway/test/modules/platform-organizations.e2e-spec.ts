@@ -179,6 +179,36 @@ describe('Platform organizations (e2e)', () => {
     );
   });
 
+  it.each([
+    ['tidied', ' Acme.COM ', 'acme.com'],
+    ['cleared by the empty string', '', ''],
+  ])('a domain is %s before it is sent', async (_what, domain, sent) => {
+    fx.stubs.platform.updateOrganization.mockReturnValue(
+      of(wireOrganization()),
+    );
+
+    await superAdmin()
+      .patch(`${API}/platform/organizations/${organizationId}`)
+      .send({ domain })
+      .expect(200);
+
+    expect(fx.stubs.platform.updateOrganization).toHaveBeenCalledWith(
+      { organizationId, domain: sent },
+      expect.anything(),
+    );
+  });
+
+  it('**what is not a domain is a 400**, as in the tenant’s own settings', async () => {
+    fx.stubs.platform.updateOrganization.mockReset();
+
+    await superAdmin()
+      .patch(`${API}/platform/organizations/${organizationId}`)
+      .send({ domain: 'not a domain' })
+      .expect(400);
+
+    expect(fx.stubs.platform.updateOrganization).not.toHaveBeenCalled();
+  });
+
   it('a status change answers how many sessions it ended', async () => {
     fx.stubs.platform.setOrganizationStatus.mockReturnValue(
       of({ ...wireOrganization(), revokedSessionCount: 7 }),

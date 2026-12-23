@@ -81,11 +81,8 @@ export class MessageResponseDto {
   editableUntil!: Date | null;
   attachments!: AttachmentResponseDto[];
   /**
-   * Kept OUT of AI prompts.
-   *
-   * Exposed rather than stripped: the transcript builder in `AiStreamService`
-   * filters on it AFTER fetching, because the same route serves the UI, where a
-   * refused message stays visible.
+   * Kept OUT of AI prompts: the assistant refused it. The message itself stays
+   * visible in the thread.
    */
   excludedFromAiContext!: boolean;
   /**

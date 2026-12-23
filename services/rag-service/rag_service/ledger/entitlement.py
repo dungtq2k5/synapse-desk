@@ -1,4 +1,4 @@
-"""A tenant's AI allowance, read from ingestion-service and cached briefly.
+"""A tenant's AI allowance and model tier, read from ingestion and cached briefly.
 
 The budget gate and the quota counter both need it: the counter is keyed by the
 tenant's billing-cycle start, the same key ingestion's gate, charge and
@@ -16,7 +16,9 @@ from datetime import UTC, datetime
 import grpc
 
 from rag_service.common.metadata import system_metadata
+from rag_service.generated.synapsedesk.auth import common_pb2
 from rag_service.generated.synapsedesk.ingestion import ledger_pb2, ledger_pb2_grpc
+from rag_service.settings import DEFAULT_AI_MODEL_TIER, AiModelTier
 
 logger = logging.getLogger(__name__)
 
@@ -42,19 +44,41 @@ class AllowanceUnavailableError(Exception):
 
 @dataclass(frozen=True)
 class Entitlement:
-    """A tenant's budget and the start of the billing cycle it applies to."""
+    """A tenant's budget, the start of the billing cycle it applies to, and tier."""
 
     cycle_start: datetime
     budget_micros: int
+    tier: AiModelTier
+
+
+_TIERS: dict[int, AiModelTier] = {
+    common_pb2.AI_MODEL_TIER_FAST: "FAST",
+    common_pb2.AI_MODEL_TIER_QUALITY: "QUALITY",
+}
+
+
+def _tier_of(sent: int, organization_id: str) -> AiModelTier:
+    """The tier ingestion sent. One it left out, or one this build doesn't know, is
+    the default (the cheaper model), logged as an error naming the tenant."""
+    tier = _TIERS.get(sent)
+    if tier is None:
+        logger.error(
+            "Answering %s with the %s model: its AI model tier arrived as %s",
+            organization_id,
+            DEFAULT_AI_MODEL_TIER,
+            sent,
+        )
+        return DEFAULT_AI_MODEL_TIER
+    return tier
 
 
 class EntitlementReader:
     """Each tenant's allowance, from ingestion's `GetAiEntitlement`.
 
     **Cached per tenant for `ENTITLEMENT_TTL_SECONDS` (60 s).** A plan change
-    shows within a minute. At a cycle rollover, up to a minute of spend is
-    charged to the old cycle's counter key; the ledger rows still carry
-    `occurred_at`, so billing is unaffected.
+    shows within a minute, in the budget and the model alike. At a cycle
+    rollover, up to a minute of spend is charged to the old cycle's counter
+    key; the ledger rows still carry `occurred_at`, so billing is unaffected.
 
     **When the lookup fails**, the last cached value is served for up to
     `STALE_GRACE_SECONDS` (10 minutes) past its expiry, each use logged; after
@@ -121,6 +145,7 @@ class EntitlementReader:
         return Entitlement(
             cycle_start=response.billing_cycle_start.ToDatetime(tzinfo=UTC),
             budget_micros=response.budget_micros,
+            tier=_tier_of(response.ai_model_tier, organization_id),
         )
 
 

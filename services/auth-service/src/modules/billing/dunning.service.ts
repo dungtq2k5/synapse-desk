@@ -6,6 +6,7 @@ import {
   NOTIFICATION_TYPES,
   NotificationPriority,
   NotificationResourceType,
+  type PaymentFailedData,
   WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import { JetStreamPublisher, formatErrorMsg } from '@synapsedesk/nest-common';
@@ -116,7 +117,7 @@ export class DunningService {
           amountDue: invoice.amount_due,
           currency: invoice.currency,
           attemptCount: invoice.attempt_count,
-        },
+        } satisfies PaymentFailedData,
       };
 
       this.jetstream.publish(

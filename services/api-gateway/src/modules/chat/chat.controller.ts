@@ -216,6 +216,7 @@ export class ChatController {
           // customer asks a question from, so it is the surface where the
           // screenshot and the question arrive together.
           attachments: dto.attachments,
+          clientMessageId: dto.clientMessageId,
         },
         context,
       )

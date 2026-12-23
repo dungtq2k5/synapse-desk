@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { createServer, type Server } from 'node:https';
 
 /** The module object itself, whose `request` the sender reads at call time. */
@@ -735,6 +736,30 @@ describe('Outbound webhooks (e2e)', () => {
 
     expect(listed.items).toHaveLength(1);
     expect(JSON.stringify(listed.items)).not.toContain('whsec_');
+  });
+
+  it('8e. **an endpoint keeps its place when one of its event types is retired**: the type is left out and named in an error', async () => {
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    const created = await endpointAt();
+    const { eventTypes: known } =
+      await fx.prisma.webhookEndpoint.findUniqueOrThrow({
+        where: { id: created.id },
+      });
+    await fx.prisma.webhookEndpoint.update({
+      where: { id: created.id },
+      data: { eventTypes: [...known, 'ticket.teleported'] },
+    });
+
+    const { items } = await admin.list(context);
+
+    expect(items.map(({ id }) => id)).toEqual([created.id]);
+    expect(items[0].eventTypes).toHaveLength(known.length);
+    expect(error).toHaveBeenCalledWith(
+      `Left out event type "ticket.teleported" of webhook endpoint ${created.id}: this version doesn't know it`,
+    );
+    error.mockRestore();
   });
 
   it('8d. **an empty description on update clears it**: stored as null, read back as none', async () => {

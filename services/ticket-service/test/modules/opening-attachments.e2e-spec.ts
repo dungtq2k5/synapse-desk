@@ -524,6 +524,7 @@ describe('Files on the opening (e2e)', () => {
       const { parts } = await aiAttachments.forLastUserMessage(
         ticket!.id,
         requester(),
+        { includeNotes: true },
       );
 
       expect(parts).toEqual([]);

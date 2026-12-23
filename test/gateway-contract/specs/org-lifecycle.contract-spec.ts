@@ -521,6 +521,7 @@ describe('the tenant lifecycle gate', () => {
 
       peers.auth.on('PlatformService/SetOrganizationStatus').reply({
         organization: {
+          aiModelTier: 'AI_MODEL_TIER_FAST',
           id: ORGANIZATION,
           name: 'Acme',
           slug: 'acme',
@@ -558,6 +559,7 @@ describe('the tenant lifecycle gate', () => {
       await redis.set(ORGANIZATION_READ, '{}');
       peers.auth.on('PlatformService/UpdateOrganization').reply({
         organization: {
+          aiModelTier: 'AI_MODEL_TIER_FAST',
           id: ORGANIZATION,
           name: 'Acme Renamed',
           slug: 'acme',
@@ -593,6 +595,7 @@ describe('the tenant lifecycle gate', () => {
       await redis.set(ORGANIZATION_READ, '{}');
       peers.auth.on('PlatformService/ResetBillingCycle').reply({
         organization: {
+          aiModelTier: 'AI_MODEL_TIER_FAST',
           id: ORGANIZATION,
           name: 'Acme',
           slug: 'acme',

@@ -18,8 +18,10 @@ import {
   listOrganizationTimezones,
   assertResolves,
   notInWorkspace,
+  requireField,
 } from '@synapsedesk/grpc-proto';
 import {
+  DEFAULT_SEARCH,
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS_PER_MESSAGE,
 } from '@synapsedesk/contracts';
@@ -274,7 +276,7 @@ export class AuthReferenceService implements OnModuleInit {
   }
 
   /**
-   * The tenant's departments, as classification candidates
+   * Every live department of the tenant, as classification candidates
    *
    * Sent WITH the classify request because rag-service cannot see
    * `postgres_auth`, and a suggestion naming a department that does not exist
@@ -282,40 +284,46 @@ export class AuthReferenceService implements OnModuleInit {
    * ticket nowhere.
    *
    * **Returns an empty list rather than throwing when auth-service is
-   * unreachable.** Classification is a convenience — the agent routes the
-   * ticket either way — and an empty candidate list simply produces no
-   * suggestion. Failing the request would turn a neighboring service's
+   * unreachable**, on any page. Classification is a convenience — the agent
+   * routes the ticket either way — and an empty candidate list simply produces
+   * no suggestion. Failing the request would turn a neighboring service's
    * hiccup into a broken button.
    */
   async listDepartments(
     context: CallerContext,
   ): Promise<Array<{ id: string; name: string }>> {
     try {
-      const response = await firstValueFrom(
-        this.departmentService
-          .listDepartments(
-            // A generous page: the candidate list is what the model chooses
-            // from, and a truncated one silently removes departments a ticket
-            // could legitimately be routed to.
-            {
-              page: {
-                page: 1,
-                limit: 200,
-                searchTerm: '',
-                sortBy: '',
-                sortOrder: SortOrder.SORT_ORDER_UNSPECIFIED,
+      const departments: Array<{ id: string; name: string }> = [];
+      let totalPages = 1;
+      for (let page = 1; page <= totalPages; page++) {
+        const response = await firstValueFrom(
+          this.departmentService
+            .listDepartments(
+              {
+                page: {
+                  page,
+                  // The most auth-service answers at once: it clamps a larger
+                  // limit without saying so.
+                  limit: DEFAULT_SEARCH.MAX_LIMIT,
+                  searchTerm: '',
+                  // Unique among live departments, so no page repeats or skips
+                  // one.
+                  sortBy: 'name',
+                  sortOrder: SortOrder.SORT_ORDER_ASC,
+                },
+                includeDeleted: false,
               },
-              includeDeleted: false,
-            },
-            packRequestContext(context),
-          )
-          .pipe(timeout(GRPC_DEADLINE_MS)),
-      );
+              packRequestContext(context),
+            )
+            .pipe(timeout(GRPC_DEADLINE_MS)),
+        );
+        departments.push(
+          ...response.items.map(({ id, name }) => ({ id, name })),
+        );
+        totalPages = requireField(response.meta, 'meta').totalPages;
+      }
 
-      return response.items.map((department) => ({
-        id: department.id,
-        name: department.name,
-      }));
+      return departments;
     } catch (error) {
       // An error, not a warning: classification then routes without the
       // departments, and a run of misrouted tickets should be traceable here.

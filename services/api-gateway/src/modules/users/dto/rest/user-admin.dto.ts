@@ -1,4 +1,4 @@
-import { NoEmoji } from '../../../../common/decorators/no-emoji.decorator';
+import { FullName } from '../../../../common/decorators/full-name.decorator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
@@ -10,7 +10,6 @@ import {
   IsString,
   IsUUID,
   MaxLength,
-  MinLength,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -18,11 +17,7 @@ import {
   USER_SORTABLE_FIELDS,
   type UserSortableField,
 } from '@synapsedesk/contracts';
-import {
-  MAX_FULL_NAME_LENGTH,
-  MAX_LOCK_REASON_LENGTH,
-  MIN_FULL_NAME_LENGTH,
-} from '../../../../common/config/dto.config';
+import { MAX_LOCK_REASON_LENGTH } from '../../../../common/config/dto.config';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
 import { IsFutureDate } from '../../../../common/decorators/is-future-date.decorator';
@@ -77,10 +72,7 @@ export class CreateUserDto {
   @PublishedEmail()
   readonly email!: string;
 
-  @IsString()
-  @MinLength(MIN_FULL_NAME_LENGTH)
-  @MaxLength(MAX_FULL_NAME_LENGTH)
-  @NoEmoji()
+  @FullName()
   readonly fullName!: string;
 
   @OptionalNonNull()

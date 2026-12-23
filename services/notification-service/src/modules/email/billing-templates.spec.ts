@@ -26,7 +26,6 @@ describe('The billing email templates', () => {
           data: {
             fullName: 'Ada',
             nextAttempt,
-            reason: 'Your card was declined.',
           },
         },
         branding,
@@ -52,24 +51,10 @@ describe('The billing email templates', () => {
       expect(rendered.text).not.toMatch(/will try again/i);
     });
 
-    it("3. passes Stripe's reason through, ESCAPED", () => {
-      // Shown because "declined" and "expired" need different things done —
-      // and escaped because it is a third party's string in HTML.
-      const rendered = renderEmail(
-        {
-          template: EmailTemplateName.PAYMENT_FAILED,
-          to: 'admin@acme.test',
-          data: {
-            fullName: 'Ada',
-            nextAttempt: '2026-03-14',
-            reason: '<img onerror="alert(1)">',
-          },
-        },
-        branding,
-      );
-
-      expect(rendered.html).toContain('&lt;img');
-      expect(rendered.html).not.toContain('<img onerror');
+    it('**3. promises no reason**: Stripe’s event names none', () => {
+      for (const { html, text } of [failure('2026-03-14'), failure(null)]) {
+        expect(`${html}${text}`).not.toMatch(/reason/i);
+      }
     });
   });
 
@@ -154,7 +139,7 @@ describe('The billing email templates', () => {
       {
         template: EmailTemplateName.PAYMENT_FAILED,
         to: 'a@b.test',
-        data: { fullName, nextAttempt: '2026-03-14', reason: 'declined' },
+        data: { fullName, nextAttempt: '2026-03-14' },
       },
       branding,
     );

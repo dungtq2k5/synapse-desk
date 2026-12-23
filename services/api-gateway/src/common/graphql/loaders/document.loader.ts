@@ -1,14 +1,15 @@
 import type { ClientGrpc } from '@nestjs/microservices';
 import {
   DOCUMENT_SERVICE_NAME,
-  packRequestContext,
   type DocumentServiceClient,
 } from '@synapsedesk/grpc-proto';
 import { BATCH_ID_LIMIT, type RequestContext } from '@synapsedesk/contracts';
-import { firstValueFrom } from 'rxjs';
+import { LoaderGrpcClient } from './loader-grpc.client';
 import { alignToKeys, createLoader } from './loaders.factory';
 import { toDocumentResponseGqlDto } from '../../../modules/documents/document.mapper';
 import type { DocumentResponseGqlDto } from '../../../modules/documents/dto/graphql/document-response.gql-dto';
+
+const peer = new LoaderGrpcClient('ingestion-service');
 
 /**
  * The documents loader
@@ -36,11 +37,10 @@ export function createDocumentLoader(
 
   return createLoader<string, DocumentResponseGqlDto>(
     async (ids) => {
-      const response = await firstValueFrom(
-        documents.listDocumentsByIds(
-          { documentIds: [...ids] },
-          packRequestContext(context()),
-        ),
+      const response = await peer.ask(
+        (metadata) =>
+          documents.listDocumentsByIds({ documentIds: [...ids] }, metadata),
+        context(),
       );
 
       return alignToKeys(

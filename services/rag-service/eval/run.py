@@ -724,6 +724,7 @@ async def main() -> int:  # NOSONAR
         config, MeteredGenerator(generator, ledger, _NullQuota())
     )
 
+    entitlements = _UnlimitedEntitlements(args.tier)
     servicer = RagServicer(
         Dependencies(
             qdrant=qdrant,
@@ -737,12 +738,12 @@ async def main() -> int:  # NOSONAR
             # not a metering test, and thirty rows written to a tenant that is
             # about to be deleted would be noise the flag jobs reason about.
             ledger=ledger,  # type: ignore[bad-argument-type]
-            settings=_FixedTier(args.tier, providers),
+            settings=AiSettingsResolver(entitlements, providers),  # type: ignore[bad-argument-type]
             knowledge=knowledge,
             # An unlimited allowance. The eval measures ANSWER quality; the
             # budget gate has its own suite, and a run that half-refused at a
             # cap would look exactly like a quality regression.
-            entitlements=_UnlimitedEntitlements(),  # type: ignore[bad-argument-type]
+            entitlements=entitlements,  # type: ignore[bad-argument-type]
         )
     )
 
@@ -816,19 +817,12 @@ class _NullQuota:
         return None
 
 
-class _FixedTier(AiSettingsResolver):
-    """Every tenant on the tier `--tier` names: the eval's tenant has no plan."""
-
-    def __init__(self, tier: AiModelTier, providers: AiProviders) -> None:
-        super().__init__(providers=providers)
-        self._tier = tier
-
-    async def _resolve_tier(self, organization_id: str) -> AiModelTier:  # NOSONAR
-        return self._tier
-
-
 class _UnlimitedEntitlements:
-    """Every tenant's allowance, unlimited, from a fixed cycle start."""
+    """Every tenant's allowance, unlimited, from a fixed cycle start, on the
+    tier `--tier` names: the eval's tenant has no plan."""
+
+    def __init__(self, tier: AiModelTier) -> None:
+        self._tier: AiModelTier = tier
 
     async def entitlement(self, _organization_id: str):  # NOSONAR
         from datetime import datetime, timezone
@@ -836,7 +830,9 @@ class _UnlimitedEntitlements:
         from rag_service.ledger.entitlement import Entitlement
 
         return Entitlement(
-            cycle_start=datetime(2026, 1, 1, tzinfo=timezone.utc), budget_micros=2**62
+            cycle_start=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            budget_micros=2**62,
+            tier=self._tier,
         )
 
 

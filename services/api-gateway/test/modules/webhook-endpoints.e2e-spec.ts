@@ -302,7 +302,7 @@ describe('Webhook endpoints at the HTTP boundary (e2e)', () => {
     });
 
     it('2. POST / fails loudly when the peer answers without an endpoint', async () => {
-      // `requireEndpoint`. The proto marks the nested message optional, so the
+      // The proto marks the nested message optional, so the
       // alternative is a 200 whose `endpoint` is undefined — a response the
       // caller cannot act on and cannot distinguish from success.
       fx.stubs.notification.createWebhookEndpoint.mockReturnValue(
@@ -316,10 +316,8 @@ describe('Webhook endpoints at the HTTP boundary (e2e)', () => {
           eventTypes: [NOTIFICATION_TYPES.ticketAssigned],
         });
 
-      expect(response.status).toBe(500);
-      expect(response.body.error).toBe(
-        'notification-service answered without the endpoint!',
-      );
+      // The peer's fault, so a 502, and nothing of its message.
+      expect(response.status).toBe(502);
       // The secret of an endpoint that can't be shown never reaches the caller.
       expect(JSON.stringify(response.body)).not.toContain('whsec_orphan');
     });

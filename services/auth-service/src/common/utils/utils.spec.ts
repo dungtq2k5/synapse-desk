@@ -8,6 +8,7 @@ import {
   hashToken,
   maskEmail,
   normalizeBackupCode,
+  parseOrganizationDomain,
   parseOrganizationSlug,
   safeCompareHex,
   suffixedSlug,
@@ -194,6 +195,21 @@ describe('suffixedSlug (unit)', () => {
     expect(suffixed).toBe(`${'a'.repeat(92)}-3fa9c1`);
     expect(ORGANIZATION_SLUG_PATTERN.test(suffixed)).toBe(true);
     expect(suffixedSlug('x'.repeat(120), '3fa9c1')).toHaveLength(100);
+  });
+});
+
+describe('parseOrganizationDomain (unit)', () => {
+  it('trims and lowercases, and reads the empty string as none', () => {
+    expect(parseOrganizationDomain(' Acme.COM ')).toBe('acme.com');
+    expect(parseOrganizationDomain('  ')).toBeNull();
+  });
+
+  it('**refuses what is not a domain, naming it**', () => {
+    expect(() => parseOrganizationDomain('not a domain')).toThrow(
+      expect.objectContaining({
+        error: { code: 3, message: "'not a domain' is not a valid domain" },
+      }),
+    );
   });
 });
 

@@ -8,7 +8,7 @@ import {
   MAX_ORGANIZATION_SLUG_LENGTH,
   MIN_ORGANIZATION_NAME_LENGTH,
   MIN_ORGANIZATION_SLUG_LENGTH,
-  ORGANIZATION_DOMAIN_PATTERN,
+  ORGANIZATION_DOMAIN_OR_EMPTY,
   ORGANIZATION_SLUG_PATTERN,
 } from '../../../../common/config/dto.config';
 import { Transform } from 'class-transformer';
@@ -77,7 +77,7 @@ export class UpdateOrganizationDto {
   @OptionalNonNull()
   @IsString()
   @MaxLength(MAX_ORGANIZATION_DOMAIN_LENGTH)
-  @PublishedMatches(ORGANIZATION_DOMAIN_PATTERN)
+  @PublishedMatches(ORGANIZATION_DOMAIN_OR_EMPTY)
   // Lowercased first, same reason as `slug`: auth-service already does it, so
   // refusing `ACME.COM` would break a request that used to work.
   @Transform(lowerIfString)

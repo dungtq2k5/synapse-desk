@@ -10,6 +10,7 @@ import {
   CreateMessageResponse,
   DownloadAttachmentResponse,
   GetAiAttachmentsResponse,
+  GetAiTranscriptResponse,
   ListAttachmentsResponse,
   ListMessagesRequest,
   ListMessagesResponse,
@@ -204,6 +205,18 @@ export class MessagesGrpcClient extends BaseGrpcClient implements OnModuleInit {
     return this.call(
       (metadata) =>
         this.messageGrpcService.getAiAttachments({ messageId }, metadata),
+      context,
+    );
+  }
+
+  /** The conversation as a model may read it before a streamed answer. */
+  aiTranscript(
+    ticketId: string,
+    context: RequestContext,
+  ): Promise<GetAiTranscriptResponse> {
+    return this.call(
+      (metadata) =>
+        this.messageGrpcService.getAiTranscript({ ticketId }, metadata),
       context,
     );
   }

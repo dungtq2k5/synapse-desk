@@ -62,11 +62,9 @@ describe('REST and GraphQL DTOs are independent but not divergent', () => {
       // Internal object paths resolved per request — publishing them would
       // advertise the storage layout and hand clients a value that does not work.
       //
-      // `excludedFromAiContext` is REST-only BY DECISION. It is on
-      // the REST shape for ONE consumer: `AiStreamService.transcript()`, which
-      // filters on it after fetching because the same route serves the UI where
-      // the row must stay visible. No client has a use for it, and publishing it
-      // would advertise an internal detail of the AI pipeline as product API.
+      // `excludedFromAiContext` is REST-only BY DECISION. No client has a use
+      // for it, and publishing it in the schema would advertise an internal
+      // detail of the AI pipeline as product API.
       //
       // `answerStatus` is deliberately NOT here — it reached the schema, because
       // telling a refusal from an answer is something any client reading a

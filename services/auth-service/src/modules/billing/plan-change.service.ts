@@ -11,6 +11,7 @@ import {
   systemContext,
 } from '@synapsedesk/contracts';
 import {
+  exceedsLimit,
   isUniqueConstraintViolation,
   withErrorDetails,
   withHttpStatus,
@@ -539,7 +540,7 @@ export class PlanChangeService {
       organizationId,
     );
 
-    return seatsInUse > maxAgentSeats
+    return exceedsLimit(seatsInUse, maxAgentSeats)
       ? [{ dimension: 'SEATS', inUse: seatsInUse, allowed: maxAgentSeats }]
       : [];
   }

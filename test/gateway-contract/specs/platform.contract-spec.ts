@@ -70,6 +70,7 @@ describe('platform', () => {
     maxAgentSeats: 5,
     maxStorageBytes: '1000000',
     monthlyAiTokenBudget: '1000000',
+    aiModelTier: 'AI_MODEL_TIER_FAST',
     billingCycleStart: { seconds: 1_756_684_800, nanos: 0 },
     createdAt: { seconds: 1_756_684_800, nanos: 0 },
     updatedAt: { seconds: 1_756_684_800, nanos: 0 },

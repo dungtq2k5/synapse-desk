@@ -55,6 +55,7 @@ import {
   weekdayDateTimeText,
 } from '@synapsedesk/contracts';
 import {
+  exceedsLimit,
   extractEmailDomain,
   extractEmailLocalPart,
   isUniqueConstraintViolation,
@@ -477,8 +478,11 @@ export class UsersService {
           // extracted so a create rejected here cannot contradict what the usage
           // page reports.
           if (
-            (await this.organizationsService.seatsInUse(tx, organizationId)) >=
-            organization.maxAgentSeats
+            exceedsLimit(
+              (await this.organizationsService.seatsInUse(tx, organizationId)) +
+                1,
+              organization.maxAgentSeats,
+            )
           ) {
             throw noSeats(NO_SEATS_MESSAGE);
           }
@@ -702,8 +706,11 @@ export class UsersService {
             select: { maxAgentSeats: true },
           });
           if (
-            (await this.organizationsService.seatsInUse(tx, organizationId)) >=
-            organization.maxAgentSeats
+            exceedsLimit(
+              (await this.organizationsService.seatsInUse(tx, organizationId)) +
+                1,
+              organization.maxAgentSeats,
+            )
           ) {
             throw noSeats(NO_SEATS_MESSAGE);
           }

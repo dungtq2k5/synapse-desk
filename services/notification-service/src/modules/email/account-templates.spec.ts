@@ -209,6 +209,37 @@ describe('the account emails', () => {
     });
   });
 
+  it('**a workspace’s name is escaped once**, in the heading as in the text', () => {
+    const organizationName = 'Acme & Co';
+    const emails = [
+      render({
+        template: EmailTemplateName.ORGANIZATION_CREATED,
+        data: {
+          fullName: 'Ada',
+          organizationName,
+          setPasswordUrl: 'https://app.example.test/set',
+          expiresInDays: 7,
+        },
+      }),
+      render({
+        template: EmailTemplateName.INVITATION,
+        data: {
+          inviterName: 'Ada',
+          organizationName,
+          roleNames: [],
+          acceptUrl: 'https://app.example.test/accept',
+          expiresAt: '2026-12-30T00:00:00.000Z',
+          origin,
+        },
+      }),
+    ];
+
+    for (const { html } of emails) {
+      expect(html).toMatch(/<h1[^>]*>(Welcome to|Join) Acme &amp; Co<\/h1>/);
+      expect(html).not.toContain('&amp;amp;');
+    }
+  });
+
   it('**an organization link expiring in one day says “1 day”**, otherwise days', () => {
     const created = (expiresInDays: number) =>
       render({

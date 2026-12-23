@@ -187,6 +187,9 @@ message AiEntitlementRequest {
 message AiEntitlementResponse {
   int64 budget_micros = 1;
   google.protobuf.Timestamp billing_cycle_start = 2;
+  // The plan's model tier: which generation model answers. UNSPECIFIED when
+  // auth-service sent none; the reader then uses the cheaper one.
+  synapsedesk.auth.AiModelTier ai_model_tier = 3;
 }
 
 message RecordGenerationOutcomeRequest {

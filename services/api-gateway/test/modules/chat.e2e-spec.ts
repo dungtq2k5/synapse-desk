@@ -368,6 +368,18 @@ describe('Self-service chat at the HTTP boundary (e2e)', () => {
       expect(request.isInternalNote).toBe(false);
     });
 
+    it('2b. forwards the client’s own id for the message', async () => {
+      fx.stubs.message.createMessage.mockReturnValue(of(wireCreatedMessage()));
+      const clientMessageId = faker.string.uuid();
+
+      await authenticatedAgent(fx.app)
+        .post(`${API}/chat/conversations/${conversationId}/messages`)
+        .send({ content: 'How do I reset it?', clientMessageId });
+
+      const [request] = fx.stubs.message.createMessage.mock.calls[0];
+      expect(request.clientMessageId).toBe(clientMessageId);
+    });
+
     it('3. still forwards invokeAi — the point of a chat', async () => {
       fx.stubs.message.createMessage.mockReturnValue(of(wireCreatedMessage()));
 

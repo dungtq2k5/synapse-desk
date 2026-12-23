@@ -644,6 +644,28 @@ describe('Invitations (e2e)', () => {
       expect(result.failed).toHaveLength(1);
     });
 
+    it('**the last reserved seat is the invitee’s to take**: accepting at exactly the limit succeeds', async () => {
+      // One admin and one pending invitation fill both seats, so the invitation
+      // being accepted is itself one of the two counted.
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { maxAgentSeats: 2 },
+      });
+      const { token } = await createInvitation(fx.prisma, t.org.id, {
+        invitedById: t.user.id,
+        email: 'last@invite.test',
+      });
+
+      const accepted = await invitations.acceptInvitation(
+        { token, fullName: 'Last', password: 'TestPassw0rd!' },
+        { ip: '127.0.0.1', userAgent: 'jest' },
+      );
+
+      expect(accepted.user?.email).toBe('last@invite.test');
+      expect(
+        await fx.prisma.user.count({ where: { organizationId: t.org.id } }),
+      ).toBe(2);
+    });
+
     it('**accepting when the seats ran out in between is a 402 with the invitee’s sentence**', async () => {
       const t = await seedTenantWithUser(fx.prisma, {
         organization: { maxAgentSeats: 2 },

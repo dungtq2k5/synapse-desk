@@ -9,10 +9,7 @@ import {
   ExportKind,
 } from '@synapsedesk/contracts';
 import { OptionalNonNull } from '../../../../common/decorators/optional.decorator';
-import {
-  PublishedISO8601,
-  PublishedIsoDay,
-} from '../../../../common/decorators/published-validators.decorator';
+import { PublishedIsoDay } from '../../../../common/decorators/published-validators.decorator';
 
 /**
  * The shared analytics filter — api-endpoints-plan §4.
@@ -24,10 +21,10 @@ import {
  * not compete with ticket creation.
  */
 export class AnalyticsRangeQueryDto {
-  @PublishedISO8601({ strict: true })
+  @PublishedIsoDay()
   readonly from!: string;
 
-  @PublishedISO8601({ strict: true })
+  @PublishedIsoDay()
   readonly to!: string;
 
   @OptionalNonNull()

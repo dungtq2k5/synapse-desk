@@ -226,8 +226,6 @@ export type EmailContent =
          * a type is being argued with rather than used.
          */
         nextAttempt: string | null;
-        /** Stripe's own reason, passed through rather than paraphrased. */
-        reason: string;
       };
     }
   | {
@@ -541,6 +539,19 @@ export type NotificationAudience =
   | { kind: 'permission'; permission: PermissionCode; departmentId?: string }
   /** The producer knows exactly who. Every ticket event. */
   | { kind: 'users'; userIds: string[] };
+
+/**
+ * `data` on a `paymentFailed` command: what auth-service's dunning sends and
+ * the email reads. Stripe's event names no decline reason, so there is none.
+ */
+export type PaymentFailedData = {
+  /** The day Stripe tries again, or `null` after the final attempt. */
+  nextAttempt: string | null;
+  /** In the currency's smallest unit. */
+  amountDue: number;
+  currency: string;
+  attemptCount: number;
+};
 
 /** A request to write one in-app notification per resolved recipient. */
 export type CreateInAppNotificationCommand = {

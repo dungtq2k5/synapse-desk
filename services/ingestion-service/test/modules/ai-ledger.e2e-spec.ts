@@ -52,6 +52,7 @@ import {
   toProtoTimestamp,
   type RecordGenerationRequest,
   type RecordTranscriptionRequest,
+  AiModelTier as ProtoAiModelTier,
 } from '@synapsedesk/grpc-proto';
 import { AiLedgerGrpcController } from '../../src/modules/ai-ledger/ai-ledger-grpc.controller';
 
@@ -130,6 +131,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
     getAiEntitlement.mockResolvedValue({
       budgetMicros: BUDGET_MICROS,
       billingCycleStart: CYCLE_START,
+      aiModelTier: 'QUALITY',
     });
     natsEmit.mockReturnValue({ subscribe: () => undefined });
 
@@ -370,6 +372,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
       getAiEntitlement.mockResolvedValue({
         budgetMicros: BUDGET_MICROS,
         billingCycleStart: new Date('2026-09-01T00:00:00.000Z'),
+        aiModelTier: 'QUALITY',
       });
 
       expect(
@@ -617,10 +620,11 @@ describe('The AI ledger and quota gate (e2e)', () => {
           packRequestContext(systemContext(tenant.organizationId)),
         );
 
-    it("1. **answers auth's budget and cycle start for the tenant**", async () => {
+    it("1. **answers auth's budget, cycle start and model tier for the tenant**", async () => {
       await expect(ask()).resolves.toEqual({
         budgetMicros: Number(BUDGET_MICROS),
         billingCycleStart: toProtoTimestamp(CYCLE_START),
+        aiModelTier: ProtoAiModelTier.AI_MODEL_TIER_QUALITY,
       });
     });
 
@@ -828,6 +832,13 @@ describe('The AI ledger and quota gate (e2e)', () => {
       expect(error).toHaveBeenCalledWith(
         expect.stringContaining("Unknown generation purpose 'TRANSLATE'"),
       );
+    });
+
+    it('2b. **records how many files the question carried**', async () => {
+      await send({ attachmentCount: 2 });
+
+      const row = await fx.prisma.aiGeneration.findFirstOrThrow();
+      expect(row.attachmentCount).toBe(2);
     });
 
     it('3. **a retried write is one row**: the same id twice answers that id and writes once', async () => {
@@ -1313,6 +1324,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
       getAiEntitlement.mockResolvedValue({
         budgetMicros: BUDGET_MICROS,
         billingCycleStart: nextCycle,
+        aiModelTier: 'QUALITY',
       });
       await redis.set(
         quotaCounterKey(tenant.organizationId, nextCycle),
@@ -1368,6 +1380,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
       getAiEntitlement.mockResolvedValue({
         budgetMicros: BUDGET_MICROS,
         billingCycleStart: nextCycle,
+        aiModelTier: 'QUALITY',
       });
       await redis.set(
         quotaCounterKey(tenant.organizationId, nextCycle),

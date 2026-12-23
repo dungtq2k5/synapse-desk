@@ -1030,9 +1030,9 @@ export class RealtimeGateway
         // This handler is the one place where the write and the
         // answer are close enough together for the ordering to matter.
         attachments: dto.attachments,
+        clientMessageId: dto.clientMessageId,
       },
       this.requestContext(client, payload),
-      dto.clientMessageId,
     );
 
     // **The AI answer STREAMS from here rather than from ticket-service** —

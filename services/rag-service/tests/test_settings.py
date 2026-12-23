@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import json
 import math
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from rag_service.enums import ALL_PURPOSES, ALL_STATUSES
+from rag_service.ledger.entitlement import Entitlement
 from rag_service.ledger.quota import COUNTER_TTL_SECONDS
 from rag_service.pricing import MODEL_PRICING
 from rag_service.settings import (
@@ -33,7 +35,6 @@ from rag_service.settings import (
     THINKING_MODELS,
     AiProviders,
     AiSettingsResolver,
-    as_ai_model_tier,
     clamp_setting,
     resolve_ai_settings,
     with_co_rag_retries,
@@ -91,14 +92,6 @@ class TestResolution:
         for name in SETTING_NAMES:
             assert getattr(quality, name) == getattr(fast, name)
 
-    def test_an_unknown_tier_degrades_to_the_default(self):
-        # The tier arrives from another service's column. A typo or a value
-        # from a newer deployment must fall back, never raise on a request that
-        # had nothing wrong with it.
-        assert as_ai_model_tier("NONSENSE") == DEFAULT_AI_MODEL_TIER
-        assert as_ai_model_tier(None) == DEFAULT_AI_MODEL_TIER
-        assert as_ai_model_tier("QUALITY") == "QUALITY"
-
     def test_every_tier_maps_to_a_model(self):
         for tier in AI_MODEL_TIERS:
             assert isinstance(GENERATION_MODEL_BY_TIER[tier], str)
@@ -152,65 +145,48 @@ class TestClamps:
         )
 
 
-class TestCache:
-    async def test_a_repeat_call_is_served_from_cache(self):
-        resolver = AiSettingsResolver()
-        calls: list[str] = []
+class OnTier:
+    """An `EntitlementReader` whose tenants are on the tier `tiers` names."""
 
-        async def counting_resolve(organization_id: str):
-            calls.append(organization_id)
-            return DEFAULT_AI_MODEL_TIER
+    def __init__(self, tiers: dict) -> None:
+        self.tiers = tiers
 
-        resolver._resolve_tier = counting_resolve  # type: ignore[method-assign]
+    async def entitlement(self, organization_id: str) -> Entitlement:
+        return Entitlement(
+            cycle_start=datetime(2026, 12, 1, tzinfo=UTC),
+            budget_micros=1,
+            tier=self.tiers[organization_id],
+        )
 
-        await resolver.settings_for("org-a")
-        await resolver.settings_for("org-a")
-        await resolver.settings_for("org-a")
 
-        assert calls == ["org-a"]
+class TestTheResolver:
+    async def test_each_tenant_gets_the_models_of_its_own_plan(self):
+        resolver = AiSettingsResolver(
+            OnTier({"org-a": "QUALITY", "org-b": "FAST"})  # type: ignore[arg-type]
+        )
 
-    async def test_invalidation_affects_only_the_named_tenant(self):
-        # A global flush on every webhook is a thundering
-        # herd, and webhooks arrive in bursts.
-        resolver = AiSettingsResolver()
-        calls: list[str] = []
+        assert await resolver.settings_for("org-a") == resolve_ai_settings("QUALITY")
+        assert await resolver.settings_for("org-b") == resolve_ai_settings("FAST")
 
-        async def counting_resolve(organization_id: str):
-            calls.append(organization_id)
-            return DEFAULT_AI_MODEL_TIER
+    async def test_the_models_are_the_configured_provider_s(self):
+        providers = AiProviders(generation="ollama", embedding="ollama")
+        resolver = AiSettingsResolver(
+            OnTier({"org-a": "QUALITY"}),  # type: ignore[arg-type]
+            providers,
+        )
 
-        resolver._resolve_tier = counting_resolve  # type: ignore[method-assign]
+        assert await resolver.settings_for("org-a") == resolve_ai_settings(
+            "QUALITY", providers
+        )
 
-        await resolver.settings_for("org-a")
-        await resolver.settings_for("org-b")
-        calls.clear()
-
-        resolver.invalidate("org-a")
-
-        await resolver.settings_for("org-b")
-        assert calls == []
-
-        await resolver.settings_for("org-a")
-        assert calls == ["org-a"]
-
-    async def test_an_expired_entry_is_re_resolved(self):
-        resolver = AiSettingsResolver(ttl_seconds=-1)
-        calls: list[str] = []
-
-        async def counting_resolve(organization_id: str):
-            calls.append(organization_id)
-            return DEFAULT_AI_MODEL_TIER
-
-        resolver._resolve_tier = counting_resolve  # type: ignore[method-assign]
-
-        await resolver.settings_for("org-a")
+    async def test_a_changed_tier_is_served_at_once_no_second_cache(self):
+        tiers = {"org-a": "QUALITY"}
+        resolver = AiSettingsResolver(OnTier(tiers))  # type: ignore[arg-type]
         await resolver.settings_for("org-a")
 
-        assert calls == ["org-a", "org-a"]
+        tiers["org-a"] = "FAST"
 
-    def test_invalidating_an_uncached_tenant_is_a_no_op(self):
-        # NATS core redelivers, so the same webhook arrives twice routinely.
-        AiSettingsResolver().invalidate("never-seen")
+        assert await resolver.settings_for("org-a") == resolve_ai_settings("FAST")
 
 
 class TestCrossLanguageContract:

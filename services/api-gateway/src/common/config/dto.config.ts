@@ -1,4 +1,4 @@
-import { OrgStatus } from '@synapsedesk/contracts';
+import { ORGANIZATION_DOMAIN_PATTERN, OrgStatus } from '@synapsedesk/contracts';
 import { type ApiPropertyOptions } from '@nestjs/swagger';
 
 /**
@@ -233,6 +233,11 @@ export const MAX_ORGANIZATION_DOMAIN_LENGTH = 255;
 // The domain rule is shared with auth-service, which checks it on writes no
 // DTO reaches. Re-exported so the gateway's DTO imports stay local.
 export { ORGANIZATION_DOMAIN_PATTERN } from '@synapsedesk/contracts';
+
+/** An organization's domain in a request: a domain, or `''`, which clears it. */
+export const ORGANIZATION_DOMAIN_OR_EMPTY = new RegExp(
+  `^$|${ORGANIZATION_DOMAIN_PATTERN.source}`,
+);
 
 /**
  * How many domains one tenant may allow for self-signup.

@@ -19,6 +19,9 @@ import {
   emptyPage,
   IngestAttachmentRequest,
   IngestAttachmentResponse,
+  ConversationTurn,
+  GetAiTranscriptRequest,
+  GetAiTranscriptResponse,
   ListAttachmentsRequest,
   ListAttachmentsResponse,
   ListMessagesRequest,
@@ -268,12 +271,11 @@ export class MessagesService {
   // ------------------------------------------------------------------------- Write
 
   /**
-   * Post a message, and optionally ask for an AI draft.
+   * Post a message, and optionally ask the assistant to answer it.
    *
-   * With `invokeAi` these are TWO separate writes, never one transaction. The
-   * draft can legitimately fail — `rag-service` does not exist yet, and will
-   * still be able to be down once it does — and rolling back would throw away
-   * what the human actually typed because a machine could not answer them.
+   * With `invokeAi` the answer is a second message, written after this returns
+   * and announced like any other. One that fails is logged and leaves no
+   * message; the caller's own is kept either way.
    *
    * **Attachments are bound HERE, in the same call**. Presign and
    * confirm both took a `messageId`, so an attachment row could only be written
@@ -455,11 +457,10 @@ export class MessagesService {
     }
 
     if (request.invokeAi) {
-      // Awaited, but its failure is swallowed — the caller's own message is
-      // already committed and is what this RPC promises to return. An AI draft
-      // that could not be produced is a missing SECOND message, not a failed
-      // request.
-      await this.tryAppendAiReply(ticket, context);
+      // Not awaited: the caller's own message is committed and is all this RPC
+      // returns, and an answer outlasts the caller's deadline. The handler
+      // catches everything it can throw.
+      inBackground(this.tryAppendAiReply(ticket, context));
     }
 
     return { message: this.respond(message, context), skippedAttachments };
@@ -1013,6 +1014,62 @@ export class MessagesService {
 
   // -------------------------------------------------------------------------
 
+  /** The transcript the gateway sends with a streamed answer. */
+  async getAiTranscript(
+    request: GetAiTranscriptRequest,
+    context: CallerContext,
+  ): Promise<GetAiTranscriptResponse> {
+    const ticket = await this.access.load(request.ticketId, context);
+
+    return { turns: await this.publicTranscript(ticket.id, context) };
+  }
+
+  /**
+   * The conversation a model reads before its answer is posted to the thread,
+   * oldest first: the opening question, then the newest `AI_TRANSCRIPT_TURNS`
+   * messages. The opening is left out once the thread fills that window.
+   *
+   * Never carries an internal note, a refused message or a refused opening's
+   * text, whoever `context` is.
+   */
+  private async publicTranscript(
+    ticketId: string,
+    context: CallerContext,
+  ): Promise<ConversationTurn[]> {
+    const messages = await this.prisma.scoped(context).ticketMessage.findMany({
+      // Not `internalNoteScope`: it lets an agent's notes through, and the
+      // answer is posted where the customer reads it.
+      where: { ticketId, excludedFromAiContext: false, isInternalNote: false },
+      // NEWEST first so `take` keeps the tail; reversed below into reading
+      // order. `asc` here would take the first forty turns instead.
+      orderBy: { createdAt: 'desc' },
+      select: { content: true, senderId: true, isAiGenerated: true },
+      take: AI_TRANSCRIPT_TURNS,
+    });
+    const turns = messages.reverse().map((message) => ({
+      role: transcriptRole(message),
+      content: message.content,
+    }));
+    if (turns.length === AI_TRANSCRIPT_TURNS) return turns;
+
+    // The opening question is the description, which isn't a message.
+    const opening = await this.prisma.scoped(context).ticket.findUnique({
+      where: { id: ticketId },
+      select: { description: true, openingExcludedFromAiContext: true },
+    });
+    if (!opening?.description) return turns;
+
+    return [
+      {
+        role: 'user',
+        content: opening.openingExcludedFromAiContext
+          ? OPENING_WITHHELD
+          : opening.description,
+      },
+      ...turns,
+    ];
+  }
+
   /**
    * The second write of `invokeAi`, isolated so its failure cannot reach the
    * first.
@@ -1047,40 +1104,7 @@ export class MessagesService {
       // The thread so far, so the reply answers the conversation rather than
       // the last line of it. rag-service owns no conversation rows — a second
       // copy in a second database is a consistency problem nobody asked for.
-      const history = await this.prisma.scoped(context).ticketMessage.findMany({
-        // The same exclusion as the co-pilot's transcript. Two
-        // Prisma readers, one clause each, and a refusal that reached only one
-        // of them would be a defense on one surface and a delay on the other.
-        where: { ticketId, excludedFromAiContext: false },
-        // NEWEST first so `take` keeps the tail; reversed below into reading
-        // order. `asc` here would take the first forty turns instead.
-        orderBy: { createdAt: 'desc' },
-        select: { content: true, senderId: true, isAiGenerated: true },
-        take: AI_TRANSCRIPT_TURNS,
-      });
-      history.reverse();
-      // The opening question is the description, which isn't a message: it
-      // leads the transcript, unless the thread has outgrown the window.
-      if (history.length < AI_TRANSCRIPT_TURNS) {
-        const opening = await this.prisma.scoped(context).ticket.findUnique({
-          where: { id: ticketId },
-          select: {
-            description: true,
-            authorId: true,
-            openingExcludedFromAiContext: true,
-          },
-        });
-        if (opening?.description) {
-          history.unshift({
-            // A refused opening's text never leads a later transcript.
-            content: opening.openingExcludedFromAiContext
-              ? OPENING_WITHHELD
-              : opening.description,
-            senderId: opening.authorId,
-            isAiGenerated: false,
-          });
-        }
-      }
+      const history = await this.publicTranscript(ticketId, context);
 
       // Same two decisions as the co-pilot path, made by the same service —
       // This one replies to a customer directly, so a screenshot it
@@ -1088,14 +1112,12 @@ export class MessagesService {
       const attachments = await this.aiAttachments.forLastUserMessage(
         ticketId,
         context,
+        { includeNotes: false },
       );
 
       const draft = await this.rag.generateReplyDraft(
         ticketId,
-        history.map((message) => ({
-          role: transcriptRole(message),
-          content: message.content,
-        })),
+        history,
         context,
         // No review pass on this path. It appends a message to a
         // customer-visible thread rather than handing an agent a draft to
@@ -1223,7 +1245,9 @@ export class MessagesService {
     if (!isDraftRefusal(error)) return;
 
     try {
-      await this.aiAttachments.markRefused(ticketId, context);
+      await this.aiAttachments.markRefused(ticketId, context, {
+        includeNotes: false,
+      });
     } catch (writeError) {
       this.logger.error(
         `Could not exclude a refused message from AI context: ${formatErrorMsg(writeError)}`,
