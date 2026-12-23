@@ -77,6 +77,7 @@ import {
   MAX_ROLE_ASSIGNMENT_USERS,
   MAX_ROLE_DESCRIPTION_LENGTH,
   MAX_ROLE_NAME_LENGTH,
+  MIN_ROLE_NAME_LENGTH,
 } from '@synapsedesk/contracts';
 
 const HOLDERS_SHOWN = 20;
@@ -275,7 +276,9 @@ function NameCard({ role }: { role: RoleResponseDto }) {
         <ClosingActions>
           <Button
             type="submit"
-            disabled={busy || !changed || name.trim().length < 2}
+            disabled={
+              busy || !changed || name.trim().length < MIN_ROLE_NAME_LENGTH
+            }
           >
             Save changes
           </Button>

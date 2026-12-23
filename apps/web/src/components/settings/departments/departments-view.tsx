@@ -3,6 +3,7 @@
 import {
   MAX_DEPARTMENT_DESCRIPTION_LENGTH,
   MAX_DEPARTMENT_NAME_LENGTH,
+  MIN_DEPARTMENT_NAME_LENGTH,
 } from '@synapsedesk/contracts';
 import {
   ApiError,
@@ -513,7 +514,10 @@ export function DepartmentDialog({
             <DialogClose asChild>
               <Button variant="outline">Cancel</Button>
             </DialogClose>
-            <Button type="submit" disabled={busy || name.trim().length < 2}>
+            <Button
+              type="submit"
+              disabled={busy || name.trim().length < MIN_DEPARTMENT_NAME_LENGTH}
+            >
               {department ? 'Save changes' : 'Create department'}
             </Button>
           </DialogFooter>

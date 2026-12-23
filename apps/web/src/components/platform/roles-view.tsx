@@ -50,6 +50,7 @@ import {
   isPermissionCode,
   asMember,
   PERMISSION_CODES,
+  MIN_ROLE_NAME_LENGTH,
 } from '@synapsedesk/contracts';
 
 /**
@@ -184,7 +185,7 @@ function NewGlobalRoleDialog({
 
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (name.trim().length < 2) {
+    if (name.trim().length < MIN_ROLE_NAME_LENGTH) {
       setError('Required.');
       document.getElementById('global-role-name')?.focus();
       return;
