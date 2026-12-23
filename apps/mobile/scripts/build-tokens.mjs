@@ -16,7 +16,8 @@
  * `bg-primary` means the same token on both. A semantic color or radius
  * without one fails the build.
  *
- *   node scripts/build-tokens.mjs
+ *   node scripts/build-tokens.mjs          # into src/theme
+ *   node scripts/build-tokens.mjs <folder> # elsewhere, as repo-guards does
  */
 import StyleDictionary from 'style-dictionary';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -30,7 +31,7 @@ const TOKENS = dirname(
     '@synapsedesk/design-tokens/package.json',
   ),
 );
-const OUTPUT = join(HERE, '../src/theme');
+const OUTPUT = process.argv[2] ?? join(HERE, '../src/theme');
 
 /** The variable name a token's Figma code syntax names: `var(--x)` → `x`. */
 function webName(token) {

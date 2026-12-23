@@ -174,8 +174,16 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     'expo-web-browser',
-    // Photos and the camera take still images only: no microphone.
-    ['expo-image-picker', { microphonePermission: false }],
+    // Photos and the camera take still images only. Its `microphonePermission:
+    // false` would block RECORD_AUDIO for the whole app, dictation's included.
+    'expo-image-picker',
+    // Dictation: RECORD_AUDIO, asked for with Android's own prompt. Recording
+    // stops when the app leaves the front, and nothing is played, so neither
+    // background service (nor its foreground-service permissions) is added.
+    [
+      'expo-audio',
+      { enableBackgroundRecording: false, enableBackgroundPlayback: false },
+    ],
     [
       'expo-notifications',
       // The notification's small icon (white on transparent) and its accent.

@@ -33,6 +33,11 @@ jest.mock('@synapsedesk/api-client', () => ({
   useMessageFeedbackControllerOwnV1: jest.fn(() => ({ data: undefined })),
 }));
 jest.mock('expo-router', () => ({
+  // On screen until it unmounts.
+  useFocusEffect: (effect: () => () => void) =>
+    jest
+      .requireActual<typeof import('react')>('react')
+      .useEffect(effect, [effect]),
   router: { push: jest.fn(), navigate: jest.fn() },
   usePathname: () => '/tickets/t1',
 }));

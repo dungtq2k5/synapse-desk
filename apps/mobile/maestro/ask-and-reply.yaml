@@ -1,7 +1,8 @@
-# Ask a question, see its conversation open with the assistant's answer on
+# Ask a question, part of it dictated (subflows/dictate-question.yaml), see its conversation open with the assistant's answer on
 # its way, then see the support team's reply arrive live (the socket's
 # connection:ready and the ticket's room, end to end), then attach a file to
-# a reply and delete it (subflows/attachments.yaml), then go back and find
+# a reply and delete it (subflows/attachments.yaml), dictate another reply
+# (subflows/dictate-reply.yaml), then go back and find
 # the request under Requests on the navigation bar; then the next reply's
 # notification, in Alerts (subflows/notifications.yaml); then an article
 # in Knowledge (subflows/knowledge.yaml), the profile
@@ -17,6 +18,7 @@ appId: com.synapsedesk.mobile
 - inputText: ${output.question}
 # Off the box, as in subflows/credentials.yaml.
 - tapOn: Ask a question
+- runFlow: subflows/dictate-question.yaml
 - tapOn:
     id: ask
 - extendedWaitUntil:
@@ -30,6 +32,7 @@ appId: com.synapsedesk.mobile
     visible: ${output.reply}
     timeout: 30000
 - runFlow: subflows/attachments.yaml
+- runFlow: subflows/dictate-reply.yaml
 # The header's Back: no heads-up covers it, since a push for the request on
 # screen shows no notification.
 - tapOn:

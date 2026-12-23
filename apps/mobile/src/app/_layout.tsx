@@ -11,6 +11,7 @@ import {
   useLaunchSplash,
 } from '@/components/shell/launch';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { discardLeftovers } from '@/lib/dictation';
 import { RealtimeProvider } from '@/lib/realtime';
 import { applyStoredTheme } from '@/lib/theme';
 import {
@@ -28,6 +29,9 @@ LogBox.ignoreLogs(['ImageBackground is deprecated']);
 
 // The saved theme, before the first frame draws.
 applyStoredTheme();
+
+// Recordings a killed run left in the cache, before one can start.
+discardLeftovers();
 
 /**
  * The root: the theme's CSS, the keyboard's insets, the server-state cache,

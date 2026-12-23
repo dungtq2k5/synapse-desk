@@ -29,6 +29,7 @@ import {
   FULL_HINT,
   useAttachPicker,
 } from '@/components/attachments';
+import { DictationAlertView, DictationFooter } from '@/components/dictation';
 import { ArticleRow } from '@/components/knowledge/article-row';
 import { StatusBadge, SourceLabel } from '@/components/tickets/badges';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -50,7 +51,11 @@ import {
   titleFrom,
 } from '@synapsedesk/client-logic';
 import { offerAfterQuestion } from '@/lib/push-offer';
-import { MAX_MESSAGE_CONTENT_LENGTH } from '@synapsedesk/contracts';
+import {
+  MAX_MESSAGE_CONTENT_LENGTH,
+  TranscriptionSurface,
+} from '@synapsedesk/contracts';
+import { useDictation } from '@/lib/use-dictation';
 import { cn } from '@/lib/utils';
 
 type Failure =
@@ -85,6 +90,17 @@ export function AskView() {
   const files = useAttachments(presignOpening);
   const attach = useAttachPicker(files);
   const title = titleFrom(question);
+  const write = (text: string) => {
+    setQuestion(text);
+    if (titleFrom(text)) setTooShort(false);
+  };
+  const dictation = useDictation({
+    surface: TranscriptionSurface.ASK,
+    box,
+    value: question,
+    setValue: write,
+    locked: busy,
+  });
 
   // A question handed over from Knowledge, taken once into the box.
   const handed = useLocalSearchParams<{ question?: string }>().question;
@@ -133,6 +149,7 @@ export function AskView() {
       setQuestion('');
       files.clear();
       attach.clearCameraOff();
+      dictation.cancel();
       setBusy(false);
       router.push(`/tickets/${started.id}`);
       // A reply is what they're waiting for now: the thread offers
@@ -217,6 +234,7 @@ export function AskView() {
 
       <View className="gap-2">
         {attach.cameraOff}
+        <DictationAlertView dictation={dictation} className="mb-2" />
         <View
           className={cn(
             'gap-3 rounded-xl border border-border bg-card p-4',
@@ -231,41 +249,48 @@ export function AskView() {
             placeholder="Ask a question…"
             multiline
             maxLength={MAX_MESSAGE_CONTENT_LENGTH}
-            editable={!busy}
+            editable={!busy && !dictation.active}
+            {...dictation.input}
             value={question}
-            onChangeText={(text) => {
-              setQuestion(text);
-              if (titleFrom(text)) setTooShort(false);
-            }}
+            onChangeText={write}
             textAlignVertical="top"
-            className="min-h-24 font-sans text-base text-foreground placeholder:text-muted-foreground"
+            className={cn(
+              'min-h-24 font-sans text-base text-foreground placeholder:text-muted-foreground',
+              dictation.active && 'text-muted-foreground',
+            )}
           />
           <AttachmentList files={files} />
-          <View className="flex-row items-center gap-3">
-            <AttachButton
-              full={files.full}
-              disabled={busy}
-              onPress={attach.open}
-            />
-            {files.full && (
-              <Text className="flex-1 text-xs text-muted-foreground">
-                {FULL_HINT}
-              </Text>
-            )}
-            <Button
-              testID="ask"
-              className="ml-auto"
-              disabled={busy || !question.trim() || files.uploading}
-              accessibilityState={{
-                busy,
-                disabled: busy || !question.trim() || files.uploading,
-              }}
-              onPress={() => void submit()}
-            >
-              <Icon as={SendIcon} className="size-4" />
-              <Text>{busy ? 'Sending…' : 'Ask'}</Text>
-            </Button>
-          </View>
+          <DictationFooter
+            dictation={dictation}
+            start={
+              <>
+                <AttachButton
+                  full={files.full}
+                  disabled={busy}
+                  onPress={attach.open}
+                />
+                {files.full && (
+                  <Text className="flex-1 text-xs text-muted-foreground">
+                    {FULL_HINT}
+                  </Text>
+                )}
+              </>
+            }
+            send={
+              <Button
+                testID="ask"
+                disabled={busy || !question.trim() || files.uploading}
+                accessibilityState={{
+                  busy,
+                  disabled: busy || !question.trim() || files.uploading,
+                }}
+                onPress={() => void submit()}
+              >
+                <Icon as={SendIcon} className="size-4" />
+                <Text>{busy ? 'Sending…' : 'Ask'}</Text>
+              </Button>
+            }
+          />
           {attach.sheet}
         </View>
         {tooShort && (
@@ -452,7 +477,7 @@ function ListCard({
 }) {
   return (
     <View className="overflow-hidden rounded-xl border border-border bg-card">
-      <View className="min-h-13 flex-row items-center gap-3 px-4 py-2">
+      <View className="min-h-[52px] flex-row items-center gap-3 px-4 py-2">
         <Text role="heading" className="text-sm font-medium">
           {title}
         </Text>

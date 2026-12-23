@@ -101,6 +101,17 @@ describe('NavBar', () => {
     expect(navigateToTab).not.toHaveBeenCalled();
   });
 
+  it('keeps each highlight’s view while its tab isn’t current', async () => {
+    await renderBar('index');
+    // What it prevents, square corners after a theme change, only a phone shows.
+    for (const name of NAMES) {
+      expect(screen.getByTestId(`tab-${name}-highlight`)).toHaveProp(
+        'collapsable',
+        false,
+      );
+    }
+  });
+
   it('fails loud on a route with no destination', () => {
     expect(() => destinationOf('settings')).toThrow(
       'The tabs have a route with no destination: settings',
