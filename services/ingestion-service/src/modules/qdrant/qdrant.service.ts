@@ -1,3 +1,4 @@
+import { PAYLOAD_INDEXES } from './payload-indexes';
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { QdrantClient } from '@qdrant/js-client-rest';
@@ -537,16 +538,7 @@ export class QdrantService implements OnApplicationBootstrap {
   };
 
   private async ensurePayloadIndexes(collection: string): Promise<void> {
-    const specs: Array<[string, 'keyword' | 'bool']> = [
-      [QDRANT_PAYLOAD_FIELDS.organizationId, 'keyword'],
-      [QDRANT_PAYLOAD_FIELDS.isDeleted, 'bool'],
-      [QDRANT_PAYLOAD_FIELDS.departmentIds, 'keyword'],
-      [QDRANT_PAYLOAD_FIELDS.isOrganizationWide, 'bool'],
-      [QDRANT_PAYLOAD_FIELDS.documentId, 'keyword'],
-      [QDRANT_PAYLOAD_FIELDS.isStaged, 'bool'],
-    ];
-
-    for (const [field, schema] of specs) {
+    for (const [field, schema] of PAYLOAD_INDEXES) {
       try {
         await this.client.createPayloadIndex(collection, {
           field_name: field,
