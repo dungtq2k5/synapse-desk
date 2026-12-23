@@ -30,9 +30,10 @@ import {
 } from '@/components/ui/tooltip';
 import {
   absoluteTime,
-  andList,
   clockTime,
   fileSize,
+  skippedText,
+  type Skipped,
   type LiveAnswer,
   type Notice,
   type PendingSend,
@@ -266,9 +267,6 @@ function AttachmentChip({ attachment }: { attachment: AttachmentResponseDto }) {
   );
 }
 
-/** Files a message went without, and who did. */
-export type Skipped = { by: 'send' | 'assistant'; names: string[] };
-
 /**
  * A notice inside an entry about files it went without: files that failed to
  * attach when it was sent, or files attached that the assistant didn't read.
@@ -281,17 +279,6 @@ export function SkippedNotice({ skipped }: { skipped?: Skipped }) {
       <span className="min-w-0 wrap-anywhere">{skippedText(skipped)}</span>
     </p>
   );
-}
-
-/**
- * @example skippedText({ by: 'assistant', names: ['invoice.heic'] }) // 'The assistant couldn’t read invoice.heic; the support team can still see it.'
- */
-export function skippedText({ by, names }: Skipped): string {
-  const files = andList(names);
-  const one = names.length === 1;
-  return by === 'send'
-    ? `We couldn’t attach ${files}, so the answer doesn’t use ${one ? 'it' : 'them'}. You can attach ${one ? 'it' : 'them'} again below.`
-    : `The assistant couldn’t read ${files}; the support team can still see ${one ? 'it' : 'them'}.`;
 }
 
 /** The AI's frame: left, the AI surface and its teal rule, the AI label. */
