@@ -346,6 +346,7 @@ export function useLiveTicket(
             isInternalNote: false,
             invokeAi,
             attachments: send.attachments,
+            clientMessageId: send.clientMessageId,
           });
           settle({ messageId: answer.data?.message.id });
           if (answer.data) {
@@ -379,7 +380,11 @@ export function useLiveTicket(
     [deliver],
   );
 
-  /** Sends a failed reply again, with its id, so the server can't keep two. */
+  /**
+   * Sends a failed reply again under the same id, over the socket or REST. If
+   * the first one was stored after all, the server answers with that message
+   * and stores no second.
+   */
   const retry = useCallback(
     (clientMessageId: string) => {
       const item = pending.find(

@@ -142,6 +142,7 @@ describe('useLiveTicket', () => {
       content: 'Thanks',
       isInternalNote: false,
       invokeAi: false,
+      clientMessageId: 'uuid-1',
     });
     expect(mockAck).not.toHaveBeenCalled();
   });
@@ -176,6 +177,29 @@ describe('useLiveTicket', () => {
         messageId: 'm1',
       }),
     );
+  });
+
+  it('retries over REST under the same id', async () => {
+    create.mockRejectedValueOnce(new Error('No answer'));
+    create.mockResolvedValueOnce({ data: { message: { id: 'm1' } } } as never);
+    const { result } = await renderHook(
+      () => useLiveTicket('t1', { invokeAi: false }),
+      { wrapper },
+    );
+
+    await act(() => result.current.send('Thanks'));
+    await waitFor(() =>
+      expect(result.current.pending[0]?.state).toBe('failed'),
+    );
+    await act(() => result.current.retry('uuid-1'));
+    await waitFor(() =>
+      expect(result.current.pending[0]?.messageId).toBe('m1'),
+    );
+    // Both posts carry it, so the server can answer the second with the first.
+    expect(create.mock.calls.map(([, body]) => body.clientMessageId)).toEqual([
+      'uuid-1',
+      'uuid-1',
+    ]);
   });
 
   it('says the assistant is unavailable when the answer stopped at the cap', async () => {
@@ -237,6 +261,7 @@ describe('useLiveTicket', () => {
       isInternalNote: false,
       invokeAi: false,
       attachments: files,
+      clientMessageId: 'uuid-2',
     });
     await waitFor(() =>
       expect(telling.result.current.skipped).toEqual({
