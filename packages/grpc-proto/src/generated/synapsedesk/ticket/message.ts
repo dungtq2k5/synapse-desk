@@ -186,6 +186,11 @@ export interface CreateMessageResponse {
    * reads.
    */
   skippedAttachments: string[];
+  /**
+   * The request's client_message_id was already stored: `message` is that one,
+   * nothing was written, and no answer was asked for, invoke_ai or not.
+   */
+  alreadyStored: boolean;
 }
 
 /**
@@ -463,6 +468,14 @@ export interface AnswerOpeningRequest {
 export interface AnswerOpeningResponse {
 }
 
+export interface AnswerMessageRequest {
+  ticketId: string;
+  messageId: string;
+}
+
+export interface AnswerMessageResponse {
+}
+
 export interface MessageServiceClient {
   createMessage(request: CreateMessageRequest, metadata?: Metadata): Observable<CreateMessageResponse>;
 
@@ -490,6 +503,15 @@ export interface MessageServiceClient {
    */
 
   answerOpening(request: AnswerOpeningRequest, metadata?: Metadata): Observable<AnswerOpeningResponse>;
+
+  /**
+   * Has the assistant answer a stored message, as invoke_ai does for a new one:
+   * for a message sent again whose first answer was cut off. Acknowledged at
+   * once. Only the message's sender may ask. It answers every time it is
+   * called: the caller decides whether an answer is already on its way.
+   */
+
+  answerMessage(request: AnswerMessageRequest, metadata?: Metadata): Observable<AnswerMessageResponse>;
 
   /**
    * UploadAttachment is now the PRESIGN step — it returns a URL rather than a
@@ -591,6 +613,18 @@ export interface MessageServiceController {
   ): Promise<AnswerOpeningResponse> | Observable<AnswerOpeningResponse> | AnswerOpeningResponse;
 
   /**
+   * Has the assistant answer a stored message, as invoke_ai does for a new one:
+   * for a message sent again whose first answer was cut off. Acknowledged at
+   * once. Only the message's sender may ask. It answers every time it is
+   * called: the caller decides whether an answer is already on its way.
+   */
+
+  answerMessage(
+    request: AnswerMessageRequest,
+    metadata?: Metadata,
+  ): Promise<AnswerMessageResponse> | Observable<AnswerMessageResponse> | AnswerMessageResponse;
+
+  /**
    * UploadAttachment is now the PRESIGN step — it returns a URL rather than a
    * stored row, because no row exists until the bytes have actually landed.
    */
@@ -677,6 +711,7 @@ export function MessageServiceControllerMethods() {
       "redactMessage",
       "excludeFromAiContext",
       "answerOpening",
+      "answerMessage",
       "uploadAttachment",
       "ingestAttachment",
       "confirmAttachment",

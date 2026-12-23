@@ -63,27 +63,63 @@ export class MessagesService {
     dto: CreateMessageDto,
     context: RequestContext,
   ): Promise<CreateMessageResponseDto> {
-    const created = toCreateMessageResponseDto(
-      await this.messagesGrpcClient.create(
-        {
-          ticketId,
-          content: dto.content,
-          isInternalNote: dto.isInternalNote,
-          invokeAi: dto.invokeAi,
-          clientMessageId: dto.clientMessageId,
-          attachments: dto.attachments,
-          // Closes the acceptance loop — not sending it made every accepted
-          // draft look discarded.
-          generatedFromId: dto.generatedFromId,
-        },
-        context,
-      ),
+    const response = await this.messagesGrpcClient.create(
+      {
+        ticketId,
+        content: dto.content,
+        isInternalNote: dto.isInternalNote,
+        invokeAi: dto.invokeAi,
+        clientMessageId: dto.clientMessageId,
+        attachments: dto.attachments,
+        // Closes the acceptance loop — not sending it made every accepted
+        // draft look discarded.
+        generatedFromId: dto.generatedFromId,
+      },
+      context,
     );
-    // ticket-service is answering it: the same reply sent again over the
-    // socket must not open a second answer.
-    if (dto.invokeAi) await this.answerClaims.keep(created.message.id);
+    const created = toCreateMessageResponseDto(response);
+    if (dto.invokeAi) {
+      await this.claimAnswer(
+        ticketId,
+        created.message.id,
+        response.alreadyStored,
+        context,
+      );
+    }
 
     return created;
+  }
+
+  /**
+   * One answer per message, over REST. ticket-service is already answering a
+   * message it just stored. One sent again is answered only when nothing holds
+   * its claim: its first answer failed, or was cut off with the socket that
+   * asked for it.
+   */
+  private async claimAnswer(
+    ticketId: string,
+    messageId: string,
+    alreadyStored: boolean,
+    context: RequestContext,
+  ): Promise<void> {
+    // Not covered: a create the gateway gave up on after ticket-service stored
+    // the message. Its claim was never taken, so the same reply sent again asks
+    // a second time.
+    if (alreadyStored) {
+      if (!(await this.answerClaims.take(messageId))) return;
+      try {
+        await this.messagesGrpcClient.answerMessage(
+          ticketId,
+          messageId,
+          context,
+        );
+      } catch (error) {
+        await this.answerClaims.release(messageId);
+        throw error;
+      }
+    }
+    // Kept from the start: nothing tells the gateway when that answer lands.
+    await this.answerClaims.keep(messageId);
   }
 
   /**

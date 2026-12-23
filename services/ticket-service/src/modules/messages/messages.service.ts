@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
 import {
+  AnswerMessageRequest,
+  AnswerMessageResponse,
   AnswerOpeningRequest,
   AnswerOpeningResponse,
   AppendAiMessageRequest,
@@ -335,6 +337,7 @@ export class MessagesService {
         return {
           message: this.respond(existing, context),
           skippedAttachments: [],
+          alreadyStored: true,
         };
     }
 
@@ -432,7 +435,11 @@ export class MessagesService {
           context,
         );
         if (winner)
-          return { message: this.respond(winner, context), skippedAttachments };
+          return {
+            message: this.respond(winner, context),
+            skippedAttachments,
+            alreadyStored: true,
+          };
       }
       throw error;
     }
@@ -463,7 +470,46 @@ export class MessagesService {
       inBackground(this.tryAppendAiReply(ticket, context));
     }
 
-    return { message: this.respond(message, context), skippedAttachments };
+    return {
+      message: this.respond(message, context),
+      skippedAttachments,
+      alreadyStored: false,
+    };
+  }
+
+  /**
+   * Has the assistant answer a message already stored, as `invokeAi` does for a
+   * new one. Returns before the answer is written, and answers every time it is
+   * called: the gateway claims a message's answer before it asks.
+   *
+   * @throws NOT_FOUND unless the caller sent that message, as a reply, on a
+   * ticket they can see.
+   */
+  async answerMessage(
+    request: AnswerMessageRequest,
+    context: CallerContext,
+  ): Promise<AnswerMessageResponse> {
+    const ticket = await this.tickets.load(request.ticketId, context);
+    const senderId = requireActor(context);
+    this.assertMayPost(ticket, senderId);
+    const message = await this.prisma.scoped(context).ticketMessage.findFirst({
+      where: {
+        id: request.messageId,
+        ticketId: ticket.id,
+        senderId,
+        isInternalNote: false,
+      },
+      select: { id: true },
+    });
+    if (!message) {
+      throw new RpcException({
+        code: status.NOT_FOUND,
+        message: 'Message not found',
+      });
+    }
+
+    inBackground(this.tryAppendAiReply(ticket, context));
+    return {};
   }
 
   /**

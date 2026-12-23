@@ -149,6 +149,9 @@ message CreateMessageResponse {
   // skipped list follows, and for the same reason: this is the text a user
   // reads.
   repeated string skipped_attachments = 2;
+  // The request's client_message_id was already stored: `message` is that one,
+  // nothing was written, and no answer was asked for, invoke_ai or not.
+  bool already_stored = 3;
 }
 
 // Persists a STREAMED AI answer, write #2.
@@ -364,6 +367,13 @@ message AnswerOpeningRequest {
 
 message AnswerOpeningResponse {}
 
+message AnswerMessageRequest {
+  string ticket_id = 1;
+  string message_id = 2;
+}
+
+message AnswerMessageResponse {}
+
 service MessageService {
   rpc CreateMessage(CreateMessageRequest) returns (CreateMessageResponse);
   rpc AppendAiMessage(AppendAiMessageRequest) returns (MessageResponse);
@@ -379,6 +389,11 @@ service MessageService {
   // budget cap, the ticket escalates), announced as any message is. Only the
   // author may ask, and only while the ticket has no messages yet.
   rpc AnswerOpening(AnswerOpeningRequest) returns (AnswerOpeningResponse);
+  // Has the assistant answer a stored message, as invoke_ai does for a new one:
+  // for a message sent again whose first answer was cut off. Acknowledged at
+  // once. Only the message's sender may ask. It answers every time it is
+  // called: the caller decides whether an answer is already on its way.
+  rpc AnswerMessage(AnswerMessageRequest) returns (AnswerMessageResponse);
 
   // UploadAttachment is now the PRESIGN step — it returns a URL rather than a
   // stored row, because no row exists until the bytes have actually landed.

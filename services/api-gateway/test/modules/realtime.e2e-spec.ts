@@ -1169,6 +1169,78 @@ describe('the real-time relay (e2e)', () => {
         expect(fx.stubs.rag.chat).not.toHaveBeenCalled();
       });
 
+      /** The same reply, sent again over REST. ticket-service has it already. */
+      const retryOverRest = () => {
+        fx.stubs.message.createMessage.mockReturnValue(
+          of({ ...wireCreatedMessage(asked), alreadyStored: true }),
+        );
+        fx.stubs.message.answerMessage.mockReturnValue(of({}));
+        return authenticatedAgent(fx.app, { sub: authorId, organizationId })
+          .post(`${API}/tickets/${ticketId}/messages`)
+          .send({
+            content: 'How much carry-over do I get?',
+            invokeAi: true,
+            clientMessageId,
+          });
+      };
+      const asked = { id: faker.string.uuid(), ticketId, senderId: authorId };
+      beforeEach(() => fx.redis.del(`answer-claim:${asked.id}`));
+      const askFirst = (socket: Parameters<typeof askFrom>[0]) => {
+        fx.stubs.message.createMessage.mockReturnValue(
+          of(wireCreatedMessage(asked)),
+        );
+        return askFrom(socket, clientMessageId);
+      };
+
+      it('**first over a socket that dropped, then over REST: is answered**, once', async () => {
+        const dropped = await fx.connectClient({
+          sub: authorId,
+          organizationId,
+        });
+        const { wasUnsubscribed } = controllable();
+        await askFirst(dropped);
+        dropped.disconnect();
+        await waitUntil(wasUnsubscribed);
+
+        await retryOverRest().expect(201);
+        await retryOverRest().expect(201);
+
+        expect(fx.stubs.message.answerMessage).toHaveBeenCalledTimes(1);
+        expect(fx.stubs.message.answerMessage.mock.calls[0][0]).toEqual({
+          ticketId,
+          messageId: asked.id,
+        });
+      });
+
+      it('**first over a socket still streaming, then over REST: is not asked again**', async () => {
+        const author = await fx.connectClient({
+          sub: authorId,
+          organizationId,
+        });
+        controllable();
+        await askFirst(author);
+
+        await retryOverRest().expect(201);
+
+        expect(fx.stubs.message.answerMessage).not.toHaveBeenCalled();
+      });
+
+      it('over REST, when asking again fails: is refused, and may be asked once more', async () => {
+        const down = () => {
+          const request = retryOverRest();
+          fx.stubs.message.answerMessage.mockReturnValue(
+            throwError(() => grpcError(GrpcStatus.UNAVAILABLE, 'down')),
+          );
+          return request;
+        };
+        // This fixture has no HTTP filter to name the status.
+        expect((await down()).status).toBeGreaterThanOrEqual(500);
+
+        await retryOverRest().expect(201);
+
+        expect(fx.stubs.message.answerMessage).toHaveBeenCalledTimes(2);
+      });
+
       it('after its answer failed: is asked again', async () => {
         const author = await fx.connectClient({
           sub: authorId,

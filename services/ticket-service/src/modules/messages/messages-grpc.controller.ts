@@ -1,6 +1,8 @@
 import { Controller } from '@nestjs/common';
 import type { Metadata } from '@grpc/grpc-js';
 import {
+  AnswerMessageRequest,
+  AnswerMessageResponse,
   AnswerOpeningRequest,
   AnswerOpeningResponse,
   AppendAiMessageRequest,
@@ -60,6 +62,13 @@ export class MessagesGrpcController implements MessageServiceController {
     metadata?: Metadata,
   ): Promise<AnswerOpeningResponse> {
     return this.messages.answerOpening(request, unpackCallerContext(metadata));
+  }
+
+  answerMessage(
+    request: AnswerMessageRequest,
+    metadata?: Metadata,
+  ): Promise<AnswerMessageResponse> {
+    return this.messages.answerMessage(request, unpackCallerContext(metadata));
   }
 
   appendAiMessage(

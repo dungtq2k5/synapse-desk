@@ -76,12 +76,6 @@ export class MessagesGrpcClient extends BaseGrpcClient implements OnModuleInit {
     );
   }
 
-  /**
-   * Marks a message as unusable for AI context.
-   *
-   * The row stays visible in the thread; what changes is that no transcript
-   * builder hands it to a model again.
-   */
   answerOpening(ticketId: string, context: RequestContext): Promise<unknown> {
     return this.call(
       (metadata) =>
@@ -90,6 +84,27 @@ export class MessagesGrpcClient extends BaseGrpcClient implements OnModuleInit {
     );
   }
 
+  answerMessage(
+    ticketId: string,
+    messageId: string,
+    context: RequestContext,
+  ): Promise<unknown> {
+    return this.call(
+      (metadata) =>
+        this.messageGrpcService.answerMessage(
+          { ticketId, messageId },
+          metadata,
+        ),
+      context,
+    );
+  }
+
+  /**
+   * Marks a message as unusable for AI context.
+   *
+   * The row stays visible in the thread; what changes is that no transcript
+   * builder hands it to a model again.
+   */
   excludeFromAiContext(
     ticketId: string,
     messageId: string,
