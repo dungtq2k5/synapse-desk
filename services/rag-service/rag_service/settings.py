@@ -20,9 +20,11 @@ for a packaging one.
 from __future__ import annotations
 
 import math
-import time
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from rag_service.ledger.entitlement import EntitlementReader
 
 AiModelTier = Literal["FAST", "QUALITY"]
 
@@ -45,8 +47,7 @@ AI_PROVIDERS: tuple[AiProvider, ...] = ("gemini", "ollama")
 #: Provider -> the models it serves, per role:
 #:
 #: - `generation_model_by_tier`: **this mapping is the entire tier feature.**
-#:   Once the Stripe webhook writes `organizations.ai_model_tier`, shipping
-#:   tiers is this table being read with a real value instead of the default.
+#:   The tenant's plan names the tier (`organizations.ai_model_tier`).
 #: - `cheap_model`: greeting classification and reformulation. Deliberately
 #:   NOT tier-varying: volume calls whose quality barely moves with the tier,
 #:   so scaling them multiplies a premium tenant's bill for no perceptible
@@ -156,9 +157,6 @@ CLAMPS: dict[str, tuple[float, float]] = {
     "co_rag_max_retries": (0, 3),
 }
 
-#: How long a tenant's resolved settings survive without an invalidation.
-CACHE_TTL_SECONDS = 5 * 60
-
 
 @dataclass(frozen=True)
 class DecisionSettings:
@@ -232,17 +230,6 @@ def clamp_setting(key: str, value: float) -> float:
     return min(maximum, max(minimum, value))
 
 
-def as_ai_model_tier(value: str | None) -> AiModelTier:
-    """Narrows an untrusted string to a tier, falling back to the default.
-
-    The tier arrives from another service's column. A typo, or a value written
-    by a newer deployment, must degrade to the cheap tier — never to `None`,
-    which would index the mapping to a `KeyError` on a request that had nothing
-    wrong with it.
-    """
-    return value if value in AI_MODEL_TIERS else DEFAULT_AI_MODEL_TIER  # type: ignore[return-value]
-
-
 def resolve_ai_settings(
     tier: AiModelTier, providers: AiProviders = DEFAULT_AI_PROVIDERS
 ) -> AiSettings:
@@ -253,10 +240,9 @@ def resolve_ai_settings(
     `resolve_ai_settings("FAST", AiProviders(generation="ollama"))`.
 
     Pure and I/O-free, matching `resolveAiSettings` in TypeScript exactly. The
-    caching, the tier lookup and the invalidation belong to the resolver
-    wrapping this; what the two languages share is precisely this function,
-    which is what makes the contract fixture a meaningful comparison rather
-    than a comparison of two constant tables.
+    tier lookup belongs to the resolver wrapping this; what the two languages
+    share is precisely this function, which is what makes the contract fixture
+    a meaningful comparison rather than a comparison of two constant tables.
     """
     generation = MODELS_BY_PROVIDER[providers.generation]
     return AiSettings(
@@ -286,83 +272,32 @@ def resolve_ai_settings(
 
 
 class AiSettingsResolver:
-    """`settings_for(organization_id)`, cached per tenant.
+    """`settings_for(organization_id)`: the tenant's plan's models.
 
-    A class rather than a module-level function with a global dict, so a test
-    can hold an isolated instance — a process-wide cache makes every test that
-    touches settings order-dependent on every other one.
+    Holds no cache of its own: the tier comes from `entitlements`, which caches
+    it with the budget, so both change together (see `EntitlementReader`).
+
+    Example:
+        settings = await resolver.settings_for(organization_id)
     """
 
     def __init__(
         self,
-        ttl_seconds: float = CACHE_TTL_SECONDS,
+        entitlements: EntitlementReader,
         providers: AiProviders = DEFAULT_AI_PROVIDERS,
     ) -> None:
-        self._ttl = ttl_seconds
+        self._entitlements = entitlements
         self._providers = providers
-        self._cache: dict[str, tuple[AiSettings, float]] = {}
 
     async def settings_for(self, organization_id: str) -> AiSettings:
         """The resolved settings for one tenant.
 
-        Async despite resolving synchronously today, and not speculatively:
-        step 2 of the resolution order reads `ai_model_tier` over gRPC and step
-        3 reads `organization_ai_settings` from Postgres. The signature would
-        have to change the moment either lands — across every AI call site,
-        which is the exact set this layer exists to never have to revisit.
+        Raises `AllowanceUnavailableError` when the tenant's entitlement can't
+        be learned, as the budget check does.
         """
-        cached = self._cache.get(organization_id)
-        if cached is not None and cached[1] > time.monotonic():
-            return cached[0]
+        entitlement = await self._entitlements.entitlement(organization_id)
 
-        settings = resolve_ai_settings(
-            await self._resolve_tier(organization_id), self._providers
-        )
-        self._cache[organization_id] = (settings, time.monotonic() + self._ttl)
-
-        return settings
-
-    def invalidate(self, organization_id: str) -> None:
-        """Drops ONE tenant's cached settings.
-
-        One tenant, never all of them. Stripe webhooks
-        arrive in bursts — a plan change, an invoice and a subscription update
-        within seconds — and a global flush on each would re-resolve every
-        active tenant at once, at exactly the moment the system can least
-        absorb it.
-
-        Invalidation reaches this service the same way it reaches
-        `ingestion-service`: `billing.entitlements_changed` over NATS. Without
-        it, a downgraded tenant keeps receiving the premium model for a whole
-        TTL — the system giving away the thing it just stopped being paid for,
-        which nobody reports because it fails in the direction that costs money
-        rather than the direction a customer notices.
-        """
-        self._cache.pop(organization_id, None)
-
-    # `async` with nothing awaited, deliberately.
-    #
-    # The lookup this stands in for is an RPC (`GetOrganizationEntitlements`),
-    # so the keyword describes what the method IS rather than what today's
-    # one-line body does. Dropping it now would move `settings_for`'s call site
-    # as well, and move it back when the RPC lands — the exact churn the
-    # docstring below claims this shape avoids.
-    async def _resolve_tier(self, organization_id: str) -> AiModelTier:  # NOSONAR
-        """Where the tier will come from — and today it comes from nowhere.
-
-        `organizations.ai_model_tier` does not exist yet: the Stripe webhook
-        writes it and this reads it over
-        `GetOrganizationEntitlements`. Until then every tenant
-        resolves to the default.
-
-        **The constant is returned from HERE rather than from `settings_for`**,
-        which is the difference between this being finished work and a stub.
-        Every call site already goes through the mapping, so shipping the tier
-        is replacing this method body — no caller moves, which is the claim
-        Makes about the whole layer.
-        """
-        _ = organization_id
-        return DEFAULT_AI_MODEL_TIER
+        return resolve_ai_settings(entitlement.tier, self._providers)
 
 
 def with_co_rag_retries(settings: AiSettings, retries: int) -> AiSettings:

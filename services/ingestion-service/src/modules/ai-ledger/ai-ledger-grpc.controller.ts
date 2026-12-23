@@ -8,6 +8,7 @@ import {
   AiEntitlementResponse,
   toProtoAiGenerationOutcome,
   AiJobHealthResponse,
+  toProtoAiModelTier,
   toProtoTimestamp,
   AiLedgerServiceController,
   AiLedgerServiceControllerMethods,
@@ -283,13 +284,13 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
     metadata?: Metadata,
   ): Promise<AiEntitlementResponse> {
     requireSystem(unpackCallerContext(metadata));
-    const { budgetMicros, billingCycleStart } = await this.ledger.entitlement(
-      request.organizationId,
-    );
+    const { budgetMicros, billingCycleStart, aiModelTier } =
+      await this.ledger.entitlement(request.organizationId);
 
     return {
       budgetMicros: Number(budgetMicros),
       billingCycleStart: toProtoTimestamp(billingCycleStart),
+      aiModelTier: toProtoAiModelTier(aiModelTier),
     };
   }
 

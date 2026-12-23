@@ -36,6 +36,7 @@ from rag_service.qdrant.collection import (
     EMBEDDING_DIMENSION,
     ensure_collection,
 )
+from rag_service.settings import AiModelTier
 from tests import offline_guard
 from tests.fakes import FakeAbort
 
@@ -439,17 +440,21 @@ async def redis_client(config):
 
 class FixedEntitlements:
     """An `EntitlementReader` stand-in: every tenant's cycle is `_CYCLE_START`,
-    its budget whatever `budget` returns at the time of the call."""
+    its budget whatever `budget` returns at the time of the call, its tier
+    `tier`, which a test may change."""
 
-    def __init__(self, budget) -> None:
+    def __init__(self, budget, tier: AiModelTier = "FAST") -> None:
         self._budget = budget
+        self.tier: AiModelTier = tier
         self.asked: list[str] = []
 
     async def entitlement(self, organization_id: str):
         from rag_service.ledger.entitlement import Entitlement
 
         self.asked.append(organization_id)
-        return Entitlement(cycle_start=_CYCLE_START, budget_micros=self._budget())
+        return Entitlement(
+            cycle_start=_CYCLE_START, budget_micros=self._budget(), tier=self.tier
+        )
 
 
 @pytest.fixture
@@ -535,6 +540,7 @@ async def servicer(
     from rag_service.server import Dependencies, RagServicer
     from rag_service.settings import AiSettingsResolver
 
+    entitlements = FixedEntitlements(lambda: budget_limit["limit_micros"])
     deps = Dependencies(
         qdrant=qdrant,
         pool=pool,
@@ -543,11 +549,11 @@ async def servicer(
         reranker=reranker,
         generator=generator,
         ledger=ledger,
-        settings=AiSettingsResolver(),
+        settings=AiSettingsResolver(entitlements),  # type: ignore[bad-argument-type]
         # The allowance is the one variable the budget tests exist to control,
         # so it is a fake reader serving `budget_limit`, read through the
         # servicer's real `_entitlement`.
-        entitlements=FixedEntitlements(lambda: budget_limit["limit_micros"]),  # type: ignore[bad-argument-type]
+        entitlements=entitlements,  # type: ignore[bad-argument-type]
     )
 
     return RagServicer(deps)

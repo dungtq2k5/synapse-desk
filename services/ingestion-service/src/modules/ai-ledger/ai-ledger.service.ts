@@ -25,7 +25,10 @@ import {
 } from '@synapsedesk/core';
 import { formatErrorMsg, requireTenant } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AuthReferenceService } from '../auth-client/auth-reference.service';
+import {
+  type AiEntitlement,
+  AuthReferenceService,
+} from '../auth-client/auth-reference.service';
 import { QuotaCounterService } from './quota-counter.service';
 import { QuotaAlertService } from './quota-alert.service';
 
@@ -456,16 +459,14 @@ export class AiLedgerService {
   }
 
   /**
-   * A tenant's AI allowance, as auth-service holds it: the budget, and the
-   * start of the billing cycle its counter is keyed by. Fails closed: an
-   * unreadable allowance is UNAVAILABLE "Could not verify the AI allowance",
-   * never unlimited.
+   * A tenant's AI allowance, as auth-service holds it: the budget, the start of
+   * the billing cycle its counter is keyed by, and the plan's model tier. Fails
+   * closed: an unreadable allowance is UNAVAILABLE "Could not verify the AI
+   * allowance", never unlimited.
    *
    * @example const { budgetMicros, billingCycleStart } = await ledger.entitlement(organizationId);
    */
-  entitlement(
-    organizationId: string,
-  ): Promise<{ budgetMicros: bigint; billingCycleStart: Date }> {
+  entitlement(organizationId: string): Promise<AiEntitlement> {
     return this.authReference.getAiEntitlement(systemContext(organizationId));
   }
 

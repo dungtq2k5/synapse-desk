@@ -8,6 +8,7 @@ import {
   type CallerContext,
 } from '@synapsedesk/contracts';
 import {
+  AiModelTier as ProtoAiModelTier,
   AiGenerationOutcome as ProtoOutcome,
   DocumentFlagResolution as ProtoResolution,
   packRequestContext,
@@ -245,11 +246,12 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
     };
     afterEach(() => jest.restoreAllMocks());
 
-    it("**answers a background caller with the tenant's budget and cycle start**", async () => {
+    it("**answers a background caller with the tenant's budget, cycle start and tier**", async () => {
       const { controller, entitlement } = answering(
         Promise.resolve({
           budgetMicros: 5_000_000n,
           billingCycleStart: new Date('2026-11-17T09:30:00.000Z'),
+          aiModelTier: 'QUALITY',
         }),
       );
 
@@ -258,6 +260,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
       ).resolves.toEqual({
         budgetMicros: 5_000_000,
         billingCycleStart: { seconds: 1_794_907_800, nanos: 0 },
+        aiModelTier: ProtoAiModelTier.AI_MODEL_TIER_QUALITY,
       });
       expect(entitlement).toHaveBeenCalledWith('org-1');
     });
