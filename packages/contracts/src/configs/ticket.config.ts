@@ -441,6 +441,14 @@ export const INGEST_TIMEOUT_MS = 20_000;
 export const INGEST_DEADLINE_MS = 30_000;
 
 /**
+ * The deadline ticket-service puts on a draft, summary, suggestion or
+ * classification from rag-service: generation is slow, and a draft with a
+ * review pass is three model calls. The gateway allows five seconds more around
+ * it, for the reason {@link INGEST_DEADLINE_MS} gives.
+ */
+export const GENERATION_DEADLINE_MS = 60_000;
+
+/**
  * The longest attachment file name a DTO accepts.
  *
  * **A contract, not a sanity bound**, and that is why it is a constant.
