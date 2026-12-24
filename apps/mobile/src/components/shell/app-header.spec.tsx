@@ -47,8 +47,16 @@ describe('AppHeader', () => {
     mockLost = true;
     await render(<AppHeader page="Ask" />);
 
-    expect(screen.getByTestId('live-paused')).toHaveProp('role', 'status');
     expect(screen.getByText('Live updates paused')).toBeOnTheScreen();
+    expect(
+      screen.getByText(
+        'Reconnecting… New messages will appear when you’re back online.',
+      ),
+    ).toBeOnTheScreen();
+    // The provider announces it, once: every screen draws this banner.
+    const banner = screen.getByTestId('live-paused');
+    expect(banner).not.toHaveProp('accessibilityLiveRegion');
+    expect(banner).not.toHaveProp('role');
   });
 
   it('shows no banner while live', async () => {
