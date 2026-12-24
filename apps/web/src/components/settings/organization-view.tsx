@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
 import { asSentence } from '@/lib/documents';
-import { dayDate, serverMessage } from '@synapsedesk/client-logic';
+import { dayDate, serverMessage, nameNeeds } from '@synapsedesk/client-logic';
 import {
   ORGANIZATION_SLUG_PATTERN,
   ORGANIZATION_DOMAIN_PATTERN,
@@ -109,7 +109,7 @@ function SettingsCards({
   );
 }
 
-function ProfileCard({
+export function ProfileCard({
   organization,
 }: {
   organization: OrganizationResponseDto;
@@ -121,6 +121,7 @@ function ProfileCard({
   const [slug, setSlug] = useState(organization.slug);
   const [domain, setDomain] = useState(organization.domain ?? '');
   const [errors, setErrors] = useState<{
+    name?: string;
     slug?: string;
     domain?: string;
   }>({});
@@ -132,7 +133,9 @@ function ProfileCard({
 
   const save = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const found: typeof errors = {};
+    const found: typeof errors = {
+      name: nameNeeds(name, MIN_ORGANIZATION_NAME_LENGTH) ?? undefined,
+    };
     if (!ORGANIZATION_SLUG_PATTERN.test(slug)) {
       found.slug = 'Use lowercase letters, numbers and single hyphens.';
     }
@@ -140,7 +143,7 @@ function ProfileCard({
       found.domain = `“${domain}” isn’t a valid domain.`;
     }
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (found.name || found.slug || found.domain) return;
 
     setSaving(true);
     try {
@@ -179,7 +182,7 @@ function ProfileCard({
         onSubmit={(event) => void save(event)}
         noValidate
       >
-        <Field id="organization-name" label="Name">
+        <Field id="organization-name" label="Name" error={errors.name} announce>
           {(aria) => (
             <Input
               id="organization-name"
@@ -229,14 +232,7 @@ function ProfileCard({
         </Field>
         {editable && (
           <ClosingActions>
-            <Button
-              type="submit"
-              disabled={
-                !changed ||
-                saving ||
-                name.trim().length < MIN_ORGANIZATION_NAME_LENGTH
-              }
-            >
+            <Button type="submit" disabled={!changed || saving}>
               Save changes
             </Button>
           </ClosingActions>

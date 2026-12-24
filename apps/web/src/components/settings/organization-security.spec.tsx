@@ -9,11 +9,32 @@ import {
   viewer,
 } from '@/test/settings';
 import { SecurityCard, UploadLimitsCard } from './organization-security';
+import { ProfileCard } from './organization-view';
 
 beforeAll(stubMatchMedia);
 
 const ADMIN = ['organization.read', 'organization.update'];
 const MB = 1024 * 1024;
+
+describe('Profile', () => {
+  it('a one-letter name is said, not sent', async () => {
+    const calls = stubApi({
+      ...viewer(ADMIN),
+      'PATCH /api/v1/organizations/current': ok(ORGANIZATION),
+    });
+    renderSettings(<ProfileCard organization={ORGANIZATION} />);
+    // The box is read-only until the viewer's permissions arrive, as Save does.
+    const save = await screen.findByRole('button', { name: 'Save changes' });
+    const name = screen.getByLabelText('Name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'N');
+    await userEvent.click(save);
+    expect(
+      screen.getByText('Enter a name of at least 2 characters.'),
+    ).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === 'PATCH')).toEqual([]);
+  });
+});
 
 describe('Security', () => {
   const domains = () => screen.getByPlaceholderText('Add a domain');

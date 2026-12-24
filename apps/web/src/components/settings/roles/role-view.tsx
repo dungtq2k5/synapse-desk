@@ -1,5 +1,6 @@
 'use client';
 
+import { nameNeeds } from '@synapsedesk/client-logic';
 import {
   ApiError,
   rolesControllerAssignUsersV1,
@@ -218,8 +219,10 @@ function NameCard({ role }: { role: RoleResponseDto }) {
 
   const save = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const needs = nameNeeds(name, MIN_ROLE_NAME_LENGTH);
+    setNameError(needs);
+    if (needs) return;
     setBusy(true);
-    setNameError(null);
     try {
       await rolesControllerUpdateV1(role.id, {
         name: name.trim(),
@@ -274,12 +277,7 @@ function NameCard({ role }: { role: RoleResponseDto }) {
           )}
         </Field>
         <ClosingActions>
-          <Button
-            type="submit"
-            disabled={
-              busy || !changed || name.trim().length < MIN_ROLE_NAME_LENGTH
-            }
-          >
+          <Button type="submit" disabled={busy || !changed}>
             Save changes
           </Button>
         </ClosingActions>

@@ -1,5 +1,6 @@
 'use client';
 
+import { nameNeeds } from '@synapsedesk/client-logic';
 import {
   MAX_DEPARTMENT_DESCRIPTION_LENGTH,
   MAX_DEPARTMENT_NAME_LENGTH,
@@ -413,8 +414,10 @@ export function DepartmentDialog({
 
   const save = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const needs = nameNeeds(name, MIN_DEPARTMENT_NAME_LENGTH);
+    setNameError(needs);
+    if (needs) return;
     setBusy(true);
-    setNameError(null);
     const body = {
       name: name.trim(),
       description: description.trim() || null,
@@ -514,10 +517,7 @@ export function DepartmentDialog({
             <DialogClose asChild>
               <Button variant="outline">Cancel</Button>
             </DialogClose>
-            <Button
-              type="submit"
-              disabled={busy || name.trim().length < MIN_DEPARTMENT_NAME_LENGTH}
-            >
+            <Button type="submit" disabled={busy}>
               {department ? 'Save changes' : 'Create department'}
             </Button>
           </DialogFooter>
