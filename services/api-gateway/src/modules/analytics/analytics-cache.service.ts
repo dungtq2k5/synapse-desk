@@ -1,17 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { toIsoDay } from '@synapsedesk/nest-common';
+import { DAY_MS, ROLLUP_TRAILING_DAYS, toIsoDay } from '@synapsedesk/contracts';
+import { trailingWindow } from '@synapsedesk/core';
 import { CacheService } from '../../common/cache/cache.service';
 import { CACHE_SCOPES } from '../../common/config/cache.config';
 
-/**
- * A range including TODAY changes constantly — today's rollup is provisional
- * until its conversations close.
- */
+/** A range the nightly rollups still rewrite the end of. */
 const OPEN_RANGE_TTL_SECONDS = 60;
 
 /**
- * A CLOSED historical range changes only when a rollup is run over it, and a
- * run by hand clears these entries. So this can be long.
+ * A CLOSED range changes only when somebody runs a rollup over it by hand,
+ * which clears these entries. So this can be long.
  */
 const CLOSED_RANGE_TTL_SECONDS = 24 * 60 * 60;
 
@@ -33,8 +31,8 @@ export type CacheKeyInput = {
  * `?from=A&to=B` and `?to=B&from=A` are the same query and must be the same
  * entry — a URL key halves the hit rate for free and does it invisibly.
  *
- * **TTL by range, not one global value.** Today's data changes constantly; last
- * quarter's cannot change at all. This is where most of the win is.
+ * **TTL by range, not one global value.** The last few days are rewritten every
+ * night; last quarter's cannot change at all. This is where most of the win is.
  *
  * **No invalidation on ticket writes.** Analytics is defined over daily rollups
  * that only change when the job runs, so wiring invalidation into the hot path
@@ -58,17 +56,16 @@ export class AnalyticsCacheService {
   }
 
   /**
-   * How long to keep an answer, from whether the range is CLOSED.
-   *
-   * **This is the analytics-specific half and it stays.** A range is closed when
-   * its end is strictly before today: nothing can change it except a rollup run over
-   * it. Comparison is on the date string
-   * rather than on instants, because the range is expressed in the tenant's
-   * local days and an instant comparison would flip an hour early or late
-   * depending on the server's zone.
+   * How long to keep an answer, from whether the range is CLOSED: it ends
+   * before every day a nightly run may still recompute.
    */
-  ttlSecondsFor(to: string, today: string = toIsoDay(new Date())): number {
-    return to < today ? CLOSED_RANGE_TTL_SECONDS : OPEN_RANGE_TTL_SECONDS;
+  ttlSecondsFor(to: string, now = new Date()): number {
+    const { since } = trailingWindow(now, ROLLUP_TRAILING_DAYS);
+    // The run starts at `since`'s day in the tenant's zone: behind UTC, that is
+    // the day before.
+    const firstOpen = toIsoDay(new Date(since.getTime() - DAY_MS));
+
+    return to < firstOpen ? CLOSED_RANGE_TTL_SECONDS : OPEN_RANGE_TTL_SECONDS;
   }
 
   /**
