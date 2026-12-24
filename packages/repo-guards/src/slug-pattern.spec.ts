@@ -10,7 +10,8 @@ import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
  */
 describe('one organization slug pattern', () => {
   /** A const whose name contains SLUG, assigned a regex literal. */
-  const SLUG_REGEX_CONST = /\bconst\s+(\w*SLUG\w*)\s*=\s*\//gi;
+  const SLUG_REGEX_CONST =
+    /\bconst\s+(\w*SLUG\w*)\s*(?::\s*RegExp\s*)?=\s*\//gi;
 
   const HOME = 'packages/contracts/src/configs/organization.config.ts';
 
@@ -42,12 +43,13 @@ describe('one organization slug pattern', () => {
     const source = [
       'const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;',
       'export const SLUG_PATTERN = /^[a-z0-9-]+$/;',
+      'const TYPED_SLUG: RegExp = /^[a-z]+$/;',
       "const slugLabel = 'Slug';",
     ].join('\n');
 
     expect(
       [...source.matchAll(SLUG_REGEX_CONST)].map(([, name]) => name),
-    ).toEqual(['SLUG', 'SLUG_PATTERN']);
+    ).toEqual(['SLUG', 'SLUG_PATTERN', 'TYPED_SLUG']);
   });
 
   it('**3. the scan reaches real files, and the contract is the one home**', () => {

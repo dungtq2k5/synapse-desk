@@ -1,5 +1,6 @@
 'use client';
 
+import { isKeyOf } from '@/lib/utils';
 import { WEBHOOK_ROTATION_OVERLAP_HOURS } from '@synapsedesk/contracts';
 import {
   webhookEndpointsControllerDeleteV1,
@@ -63,6 +64,10 @@ import {
   useWebhookCache,
 } from './webhooks-view';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
+
+/** An event type in words, or as stored when this version doesn't know it. */
+const eventWords = (type: string) =>
+  isKeyOf(EVENT_TYPE_WORDS, type) ? EVENT_TYPE_WORDS[type] : type;
 
 const DELIVERIES_SHOWN = 50;
 /** How long the old secret keeps signing after a rotation (the server's rule). */
@@ -461,11 +466,7 @@ function Deliveries({ endpointId }: { endpointId: string }) {
               <TableBody>
                 {items.map((delivery) => (
                   <TableRow key={delivery.id}>
-                    <TableCell>
-                      {EVENT_TYPE_WORDS[
-                        delivery.eventType as keyof typeof EVENT_TYPE_WORDS
-                      ] ?? delivery.eventType}
-                    </TableCell>
+                    <TableCell>{eventWords(delivery.eventType)}</TableCell>
                     <TableCell>
                       <DeliveryStatus status={delivery.status} />
                     </TableCell>
@@ -492,9 +493,7 @@ function Deliveries({ endpointId }: { endpointId: string }) {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium">
-                    {EVENT_TYPE_WORDS[
-                      delivery.eventType as keyof typeof EVENT_TYPE_WORDS
-                    ] ?? delivery.eventType}
+                    {eventWords(delivery.eventType)}
                   </span>
                   <DeliveryStatus status={delivery.status} />
                 </div>

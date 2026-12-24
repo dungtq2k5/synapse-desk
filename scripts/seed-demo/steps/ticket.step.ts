@@ -13,6 +13,7 @@ import {
   ReassignmentReason,
   TicketSource,
   TicketStatus,
+  asMember,
 } from '@synapsedesk/contracts';
 import {
   buildMessage,
@@ -24,6 +25,10 @@ import type { PrismaService } from '../../../services/ticket-service/src/modules
 import type { ManifestTenant } from '../manifest';
 import type { Profile } from '../profiles';
 import { tenantsOf, type SeedStep } from '../registry';
+
+const isChat = (ticket: { source: string }) =>
+  asMember(Object.values(TicketSource), ticket.source, 'ticket source') ===
+  TicketSource.CHAT;
 
 const TRANSACTION_TIMEOUT_MS = 30_000;
 const TRANSACTION_MAX_WAIT_MS = 15_000;
@@ -128,11 +133,14 @@ export function historyFor(
   },
   index: number,
 ) {
-  // Typed: the rows carry the enums' values as plain strings.
-  const status = ticket.status as TicketStatus;
+  const status = asMember(
+    Object.values(TicketStatus),
+    ticket.status,
+    'ticket status',
+  );
   const terminal =
     status === TicketStatus.RESOLVED || status === TicketStatus.CLOSED;
-  const chat = (ticket.source as TicketSource) === TicketSource.CHAT;
+  const chat = isChat(ticket);
   const escalated = status === TicketStatus.ESCALATED;
   const deflected = chat && terminal;
   const agent =
@@ -292,7 +300,5 @@ async function writeTickets(
   });
 
   // The AI ledger's answers name these, so the ingestion step reads them here.
-  tenant.chatTicketIds = written
-    .filter((ticket) => (ticket.source as TicketSource) === TicketSource.CHAT)
-    .map((ticket) => ticket.id);
+  tenant.chatTicketIds = written.filter(isChat).map((ticket) => ticket.id);
 }

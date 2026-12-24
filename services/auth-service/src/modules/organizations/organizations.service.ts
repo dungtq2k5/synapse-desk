@@ -47,6 +47,7 @@ import {
   UsageUnavailableReason,
   systemContext,
   ORGANIZATION_DOMAIN_PATTERN,
+  asMember,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -122,6 +123,10 @@ export function noSeats(message: string): RpcException {
     message: withHttpStatus(402, message),
   });
 }
+
+/** The row's status; one this version doesn't know is an error. */
+const orgStatusOf = (row: { status: string }): OrgStatus =>
+  asMember(Object.values(OrgStatus), row.status, 'organization status');
 
 @Injectable()
 export class OrganizationsService {
@@ -783,11 +788,8 @@ export class OrganizationsService {
     return {
       steps,
       // Only from PENDING_ONBOARDING, and only once every step is done.
-      // `String(...)` because `organizations.status` is a plain VarChar while
-      // OrgStatus is a TS enum — the enum's VALUE is deliberately the column's
-      // contents, but comparing them directly is an unsafe-enum comparison.
       canComplete:
-        organization.status === String(OrgStatus.PENDING_ONBOARDING) &&
+        orgStatusOf(organization) === OrgStatus.PENDING_ONBOARDING &&
         steps.every((step) => step.complete),
       status: toProtoOrgStatus(organization.status),
     };
@@ -845,7 +847,7 @@ export class OrganizationsService {
   ): Promise<OrganizationResponse> {
     const existing = await this.load(context);
 
-    if (existing.status !== String(OrgStatus.PENDING_ONBOARDING)) {
+    if (orgStatusOf(existing) !== OrgStatus.PENDING_ONBOARDING) {
       throw new RpcException({
         code: status.ABORTED,
         message: `This workspace is ${existing.status}, not pending onboarding`,

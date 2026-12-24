@@ -30,6 +30,7 @@
  *   ended (`customer.subscription.deleted`).
  */
 
+import { STRIPE_API_VERSION } from '@synapsedesk/contracts';
 import { createHmac } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import {
@@ -209,7 +210,7 @@ export async function startFakeStripe(
     const payload = JSON.stringify({
       id: id('evt'),
       object: 'event',
-      api_version: '2026-07-29.dahlia',
+      api_version: STRIPE_API_VERSION,
       created: now(),
       type,
       data: { object },

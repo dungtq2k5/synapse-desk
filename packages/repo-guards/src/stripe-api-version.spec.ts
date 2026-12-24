@@ -1,9 +1,11 @@
+import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { STRIPE_API_VERSION } from '@synapsedesk/contracts';
 
 /**
- * The version is in THREE places and must be one number.
+ * The version is written in THREE places and must be one number: contracts and
+ * the two provisioning scripts. Test 3 refuses a fourth.
  *
  * `stripe.service.ts` imports the constant; the two provisioning scripts carry
  * the literal. That is the drift this pins: the scripts CREATE the Products,
@@ -44,5 +46,23 @@ describe('The pinned Stripe API version', () => {
       // account default happens to be, which is the thing being prevented.
       expect(pinned).toBe(STRIPE_API_VERSION);
     }
+  });
+
+  it('3. **no other file writes the version**', () => {
+    const files = repoFiles(
+      'services/**/*.ts',
+      'packages/**/*.ts',
+      'apps/**/*.ts',
+      'test/**/*.ts',
+      'scripts',
+    );
+    expect(files.length).toBeGreaterThan(1000);
+
+    expect(
+      readListed(files)
+        .filter(({ text }) => text.includes(STRIPE_API_VERSION))
+        .map(({ path }) => path)
+        .sort(),
+    ).toEqual(['packages/contracts/src/configs/billing.config.ts', ...SCRIPTS]);
   });
 });

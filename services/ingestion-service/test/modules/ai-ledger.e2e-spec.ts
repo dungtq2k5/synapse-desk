@@ -21,6 +21,7 @@ import {
   quotaThresholdEventId,
   systemContext,
   TranscriptionSurface,
+  UUID_PATTERN,
 } from '@synapsedesk/contracts';
 import { readHttpStatusHint } from '@synapsedesk/core';
 import { JetStreamPublisher } from '@synapsedesk/nest-common';
@@ -464,7 +465,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
     it('1. **resolves once the row is committed**, with its id', async () => {
       const id = await ledger.record(entry());
 
-      expect(id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(id).toMatch(UUID_PATTERN);
       // No waiting: the row is there when the promise resolves.
       await expect(
         fx.prisma.aiGeneration.findUniqueOrThrow({ where: { id } }),
@@ -542,7 +543,7 @@ describe('The AI ledger and quota gate (e2e)', () => {
       // only pins that the fallback is survivable, not that it is acceptable.
       await expect(
         ledger.record(entry({ modelName: 'some-unpriced-model' })),
-      ).resolves.toMatch(/^[0-9a-f-]{36}$/);
+      ).resolves.toMatch(UUID_PATTERN);
 
       const row = await fx.prisma.aiGeneration.findFirstOrThrow();
       expect(row.estimatedCostMicros).toBe(0n);

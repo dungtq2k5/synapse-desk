@@ -16,6 +16,7 @@ import {
   type NotificationReadPayload,
   type NotificationRealtimePayload,
   type UnreadCountPayload,
+  UUID_PATTERN,
 } from '@synapsedesk/contracts';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
@@ -200,7 +201,8 @@ export function useNotificationActions() {
 
 /** The ticket this page shows, by id, or `null` on any other page. */
 function openTicketId(pathname: string): string | null {
-  return /^\/tickets\/([0-9a-f-]{36})$/.exec(pathname)?.[1] ?? null;
+  const id = /^\/tickets\/([^/]+)$/.exec(pathname)?.[1];
+  return id && UUID_PATTERN.test(id) ? id : null;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { TICKET_URL } from '../utils/urls';
 import { join } from 'node:path';
 import {
   expect,
@@ -345,7 +346,7 @@ test('an agent raises a ticket for a requester, who sees it in their list', asyn
   await page.getByLabel('Title').fill('Badge doesn’t open the side door');
   await page.getByLabel('Description').fill('It beeps red since Monday.');
   await page.getByRole('button', { name: 'Create ticket' }).click();
-  await expect(page).toHaveURL(/\/tickets\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(TICKET_URL);
   await expect(
     page.getByRole('heading', { name: 'Badge doesn’t open the side door' }),
   ).toBeVisible();

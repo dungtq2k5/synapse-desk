@@ -1,5 +1,6 @@
 'use client';
 
+import { isKeyOf } from '@/lib/utils';
 import {
   useFeedbackControllerListV1,
   type FeedbackResponseDto,
@@ -211,7 +212,7 @@ export function FeedbackView() {
           <Select
             value={rating}
             onValueChange={(value) => {
-              setRating(value as keyof typeof RATINGS);
+              if (isKeyOf(RATINGS, value)) setRating(value);
               setPage(1);
             }}
           >
@@ -229,7 +230,7 @@ export function FeedbackView() {
           <Select
             value={citations}
             onValueChange={(value) => {
-              setCitations(value as keyof typeof CITATIONS);
+              if (isKeyOf(CITATIONS, value)) setCitations(value);
               setPage(1);
             }}
           >

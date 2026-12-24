@@ -7,11 +7,13 @@ import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
  *
  * Scanned from the code toward the contract: a hex class repeated 8 times,
  * the shape every hand-written UUID regex starts with, anywhere else in
- * source or specs is a second copy.
+ * source or specs is a second copy. So is 36 characters of hex and hyphens,
+ * which takes text that isn't a UUID.
  */
 describe('one UUID pattern', () => {
-  /** `[0-9a-f]{8}` and its spellings: the first group of a UUID regex. */
-  const UUID_REGEX = /\[(?:0-9a-f|a-f0-9|\\da-f)(?:A-F)?\]\{8\}/gi;
+  /** `[0-9a-f]{8}` and its spellings, or `[0-9a-f-]{36}`. */
+  const UUID_REGEX =
+    /\[(?:0-9a-f|a-f0-9|\\da-f)(?:A-F)?(?:\]\{8\}|-\]\{36\})/gi;
 
   const HOME = 'packages/contracts/src/configs/uuid.config.ts';
   const SELF = 'packages/repo-guards/src/uuid-pattern.spec.ts';
@@ -23,11 +25,13 @@ describe('one UUID pattern', () => {
       'apps/**/*.tsx',
       'packages/**/*.ts',
       'test/**/*.ts',
-      'scripts/**/*.ts',
-      'scripts/**/*.mjs',
-      'scripts/**/*.cjs',
+      'scripts',
     ).filter(
-      (file) => !file.includes('/generated/') && file !== HOME && file !== SELF,
+      (file) =>
+        /\.(?:tsx?|mjs|cjs)$/.test(file) &&
+        !file.includes('/generated/') &&
+        file !== HOME &&
+        file !== SELF,
     );
 
   it('**1. no file writes a UUID regex of its own**', () => {
@@ -47,10 +51,11 @@ describe('one UUID pattern', () => {
       'const B = /[a-f0-9]{8}-/;',
       'const C = /^[\\da-f]{8}-/;',
       'const D = /^[0-9a-fA-F]{8}-/;',
+      'const E = /^[0-9a-f-]{36}$/;',
       'const hexColor = /^#[0-9a-f]{6}$/;',
     ].join('\n');
 
-    expect([...source.matchAll(UUID_REGEX)]).toHaveLength(4);
+    expect([...source.matchAll(UUID_REGEX)]).toHaveLength(5);
   });
 
   it('**3. the scan reaches real files, specs included, and the contract is the one home**', () => {
@@ -60,6 +65,7 @@ describe('one UUID pattern', () => {
     expect(files).toEqual(
       expect.arrayContaining([
         'apps/web/src/components/ask/ask-view.spec.tsx',
+        'scripts/generate-k8s-config.mjs',
         'packages/grpc-proto/src/testing/tenant-probe.ts',
         'services/ticket-service/src/modules/tickets/create-claims.ts',
       ]),
