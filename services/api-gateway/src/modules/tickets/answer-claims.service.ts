@@ -6,8 +6,8 @@ import { RedisService } from '../../common/redis/redis.service';
 
 /**
  * How long a claim lasts while its answer is written: twice what the gateway
- * waits on one generation. A pod that dies mid-answer silences that message no
- * longer than this.
+ * waits on one generation, and renewed while a stream goes on. A pod that dies
+ * mid-answer silences that message no longer than this.
  */
 export const WRITING_SECONDS = (2 * GENERATION_CALL_DEADLINE_MS) / 1000;
 
@@ -37,21 +37,47 @@ export class AnswerClaimsService {
    * @returns false when it is already being written or stored. True when Redis
    * can't be reached: a second answer is a smaller fault than none.
    */
-  async take(messageId: string): Promise<boolean> {
+  async take(id: string, seconds = WRITING_SECONDS): Promise<boolean> {
     try {
       const taken = await this.redis.set(
-        this.key(messageId),
+        this.key(id),
         '1',
         'EX',
-        WRITING_SECONDS,
+        seconds,
         'NX',
       );
       return taken !== null;
     } catch (error) {
       this.logger.error(
-        `Answer claim for message ${messageId} failed: ${formatErrorMsg(error)}`,
+        `Answer claim for message ${id} failed: ${formatErrorMsg(error)}`,
       );
       return true;
+    }
+  }
+
+  /** Whether an answer is claimed. False when Redis can't be reached, as for {@link take}. */
+  async held(id: string): Promise<boolean> {
+    try {
+      return (await this.redis.exists(this.key(id))) === 1;
+    } catch (error) {
+      this.logger.error(
+        `Reading the answer claim for message ${id} failed: ${formatErrorMsg(error)}`,
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Gives an answer still being written its {@link WRITING_SECONDS} again. A
+   * claim given back stays given back, and a kept one is never cut short.
+   */
+  async renew(messageId: string): Promise<void> {
+    try {
+      await this.redis.expire(this.key(messageId), WRITING_SECONDS, 'GT');
+    } catch (error) {
+      this.logger.error(
+        `Renewing the answer claim for message ${messageId} failed: ${formatErrorMsg(error)}`,
+      );
     }
   }
 
