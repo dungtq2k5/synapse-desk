@@ -22,7 +22,11 @@ import {
   TicketPriority,
 } from '@synapsedesk/contracts';
 import { withHttpStatus } from '@synapsedesk/core';
-import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
+import {
+  formatErrorMsg,
+  grpcStatusCodeOf,
+  grpcDetailsOf,
+} from '@synapsedesk/nest-common';
 
 /** What a generated reply carries back. */
 export type AiReplyDraft = {
@@ -391,8 +395,7 @@ export class RagClientService implements OnModuleInit {
       if (typeof code === 'number') {
         throw new RpcException({
           code,
-          message:
-            (error as { details?: string }).details ?? 'The AI request failed',
+          message: grpcDetailsOf(error) ?? 'The AI request failed',
         });
       }
 

@@ -42,6 +42,7 @@ import {
   RESTRICTING_ORG_STATUSES,
   systemContext,
   WEB_ROUTES,
+  maskEmail,
 } from '@synapsedesk/contracts';
 import {
   exceedsLimit,
@@ -71,7 +72,6 @@ import {
   addDays,
   generateSecureToken,
   hashToken,
-  maskEmail,
 } from '../../common/utils';
 import { Prisma, UserInvitation } from '../../generated/prisma/client';
 

@@ -1,4 +1,4 @@
-import { Controller, Logger } from '@nestjs/common';
+import { Controller } from '@nestjs/common';
 import { EventPattern, Payload } from '@nestjs/microservices';
 import {
   REALTIME_EVENTS,
@@ -7,9 +7,8 @@ import {
   ticketInternalRoom,
   ticketRoom,
   userRoom,
-  type TicketPattern,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { EventRelay } from './event-relay';
 import { RealtimeGateway } from './realtime.gateway';
 import { orgAgentsRoom } from './agents';
 
@@ -31,10 +30,10 @@ import { orgAgentsRoom } from './agents';
  * (`isAgent`), and `message:new` never leaves the ticket's rooms.
  */
 @Controller()
-export class TicketEventsConsumer {
-  private readonly logger = new Logger(TicketEventsConsumer.name);
-
-  constructor(private readonly gateway: RealtimeGateway) {}
+export class TicketEventsConsumer extends EventRelay {
+  constructor(gateway: RealtimeGateway) {
+    super(gateway);
+  }
 
   @EventPattern(TICKET_PATTERNS.created)
   ticketCreated(
@@ -209,26 +208,5 @@ export class TicketEventsConsumer {
    */
   private messageRoom(ticketId: string, isInternalNote: boolean) {
     return isInternalNote ? ticketInternalRoom(ticketId) : ticketRoom(ticketId); // NOSONAR
-  }
-
-  /**
-   * Every handler's error boundary.
-   *
-   * A relay that throws does not "fail safely": with a durable subscription it
-   * would redeliver the same event forever and bury every good one behind it,
-   * and even without one, an unhandled rejection in a NATS handler takes the
-   * process down. A dropped frame costs a client one stale view until its next
-   * fetch; a dead gateway costs everyone everything.
-   */
-  private relay(pattern: TicketPattern, emit: () => void): void {
-    try {
-      emit();
-      // Counted here rather than at each call site: every relayed event passes
-      // through this boundary, so a handler added later is measured without
-      // anyone remembering to measure it.
-      this.gateway.countEvent(pattern);
-    } catch (error) {
-      this.logger.error(`Failed to relay ${pattern}: ${formatErrorMsg(error)}`);
-    }
   }
 }

@@ -42,6 +42,7 @@ import {
   TenantSelectionJwtPayload,
   TwoFactorJwtPayload,
   WEB_ROUTES,
+  maskEmail,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -68,7 +69,6 @@ import {
   generateUniqueOrganizationSlug,
   suffixedSlug,
   hashToken,
-  maskEmail,
   flattenPermissionCodes,
   openSuccessor,
   sealSuccessor,

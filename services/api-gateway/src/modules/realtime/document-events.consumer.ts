@@ -1,4 +1,4 @@
-import { Controller, Logger } from '@nestjs/common';
+import { Controller } from '@nestjs/common';
 import { EventPattern, Payload } from '@nestjs/microservices';
 import {
   deptRoom,
@@ -8,9 +8,8 @@ import {
   REALTIME_EVENTS,
   RealtimeRoom,
   userRoom,
-  type DocumentPattern,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { EventRelay } from './event-relay';
 import { RealtimeGateway } from './realtime.gateway';
 
 /**
@@ -29,10 +28,10 @@ import { RealtimeGateway } from './realtime.gateway';
  * That is why `dept:` rooms exist.
  */
 @Controller()
-export class DocumentEventsConsumer {
-  private readonly logger = new Logger(DocumentEventsConsumer.name);
-
-  constructor(private readonly gateway: RealtimeGateway) {}
+export class DocumentEventsConsumer extends EventRelay {
+  constructor(gateway: RealtimeGateway) {
+    super(gateway);
+  }
 
   @EventPattern(DOCUMENT_PATTERNS.indexed)
   documentIndexed(
@@ -100,21 +99,5 @@ export class DocumentEventsConsumer {
     // only its uploader, which is correct rather than a gap: nobody else can
     // retrieve it either.
     return [...rooms];
-  }
-
-  /**
-   * Same error boundary as the ticket consumer, for the same reason: a relay
-   * that throws would redeliver forever under a durable subscription, and take
-   * the process down without one.
-   */
-  private relay(pattern: DocumentPattern, emit: () => void): void {
-    try {
-      emit();
-      // See `TicketEventsConsumer.relay` — counted at the one boundary every
-      // relayed event crosses.
-      this.gateway.countEvent(pattern);
-    } catch (error) {
-      this.logger.error(`Failed to relay ${pattern}: ${formatErrorMsg(error)}`);
-    }
   }
 }

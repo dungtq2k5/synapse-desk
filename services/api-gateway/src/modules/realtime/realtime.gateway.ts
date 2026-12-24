@@ -22,7 +22,6 @@ import {
   isFullJwtPayload,
   JwtPayload,
   MaybeJwtPayload,
-  NodeEnv,
   orgRoom,
   REALTIME_EVENTS,
   REALTIME_SOCKET,
@@ -84,6 +83,7 @@ import {
 import { organizationRefusal } from '../../common/organization-status/organization-refusal';
 import { wsRefusal } from '../../common/filters/ws-refusal';
 import { VALIDATION_PIPE_OPTIONS } from '../../common/config/validation.config';
+import { isProduction } from '../../common/config/production';
 
 /** Why a handshake was refused: the label of `websocket_handshakes_refused_total`. */
 type HandshakeRefusal =
@@ -161,8 +161,7 @@ export class RealtimeGateway
     });
     this.ACCESS_COOKIE_NAME =
       this.configService.getOrThrow<string>('JWT_ACCESS_NAME');
-    this.isProduction =
-      this.configService.getOrThrow<NodeEnv>('NODE_ENV') === 'production';
+    this.isProduction = isProduction(this.configService);
   }
 
   /**

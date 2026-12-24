@@ -1,21 +1,7 @@
 /** How long the resend link waits after a code is sent. */
 export const RESEND_WAIT_SECONDS = 60;
 
-/**
- * An email address masked as auth-service masks it: the first and last
- * letters of the name (just the first for one or two), and the domain.
- *
- * @example maskEmail('maya@northwind.health') // 'm***a@northwind.health'
- */
-export function maskEmail(email: string): string {
-  const [local = '', domain] = email.split('@');
-  if (!domain) return '***';
-  const visible =
-    local.length <= 2
-      ? `${local[0] ?? ''}***`
-      : `${local[0]}***${local.at(-1)}`;
-  return `${visible}@${domain}`;
-}
+export { maskEmail } from '@synapsedesk/contracts';
 
 /**
  * What a screen reader says for a masked address or number, rather than

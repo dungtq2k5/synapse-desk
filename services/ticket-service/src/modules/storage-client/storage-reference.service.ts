@@ -10,10 +10,9 @@ import {
   STORAGE_SERVICE_NAME,
   StoragePurpose as ProtoStoragePurpose,
   StorageServiceClient,
-  requireProtoTimestamp,
   resolveReadUrl,
   type PresignedUpload,
-  uploadMethodOf,
+  toPresignedUpload,
   resolveReadUrls,
   downloadStorageObject,
   DeleteObjectOutcome,
@@ -30,6 +29,7 @@ import {
   grpcStatusCodeOf,
   emitObjectSuperseded,
   storageClientError,
+  grpcDetailsOf,
 } from '@synapsedesk/nest-common';
 
 /**
@@ -113,13 +113,7 @@ export class StorageReferenceService implements OnModuleInit {
         .pipe(timeout(GRPC_DEADLINE_MS)),
     );
 
-    return {
-      uploadUrl: response.uploadUrl,
-      uploadMethod: uploadMethodOf(response.uploadMethod),
-      uploadHeaders: response.uploadHeaders,
-      objectPath: response.objectPath,
-      expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
-    };
+    return toPresignedUpload(response);
   }
 
   /**
@@ -208,13 +202,7 @@ export class StorageReferenceService implements OnModuleInit {
         .pipe(timeout(GRPC_DEADLINE_MS)),
     );
 
-    return {
-      uploadUrl: response.uploadUrl,
-      uploadMethod: uploadMethodOf(response.uploadMethod),
-      uploadHeaders: response.uploadHeaders,
-      objectPath: response.objectPath,
-      expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
-    };
+    return toPresignedUpload(response);
   }
 
   /** The confirm half of the same background upload. */
@@ -420,7 +408,7 @@ export class StorageReferenceService implements OnModuleInit {
       return new RpcException({
         code,
         message: formatErrorMsg(
-          (error as { details?: string }).details ?? error,
+          grpcDetailsOf(error) ?? 'File storage refused the request',
         ),
       });
     }

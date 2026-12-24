@@ -9,9 +9,10 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { RequestContextService } from '../contexts/request.context';
 import { PERMISSION_KEY } from '../decorators/require-permission.decorator';
-import { NodeEnv, PermissionCode } from '@synapsedesk/contracts';
+import { PermissionCode } from '@synapsedesk/contracts';
 import { ConfigService } from '@nestjs/config';
 import { requestOf } from '../utils/execution-request.util';
+import { isProduction } from '../config/production';
 
 @Injectable()
 export class PermissionGuard implements CanActivate {
@@ -21,8 +22,7 @@ export class PermissionGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly configService: ConfigService,
   ) {
-    this.IS_PRODUCTION =
-      this.configService.getOrThrow<NodeEnv>('NODE_ENV') === 'production';
+    this.IS_PRODUCTION = isProduction(this.configService);
   }
 
   canActivate(context: ExecutionContext): boolean {

@@ -1,5 +1,5 @@
 import { status as GrpcStatus } from '@grpc/grpc-js';
-import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ClientGrpc } from '@nestjs/microservices';
 import {
   UserProjection,
@@ -36,14 +36,11 @@ import {
   RequestContext,
   resolveAnalyticsRangeDays,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
-import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
-
-/** What a failed leg reports back, so the caller can mark it unavailable. */
-export type LegFailure = { source: GrpcPeer; reason: string };
-
-/** What {@link AnalyticsGrpcClient.tryLeg} resolves to: the value, or why not. */
-export type LegResult<T> = { value: T } | { failure: LegFailure };
+import { grpcStatusCodeOf } from '@synapsedesk/nest-common';
+import {
+  BaseGrpcClient,
+  type LegResult,
+} from '../../common/grpc/base-grpc.client';
 
 /**
  * The gateway's analytics client
@@ -66,8 +63,6 @@ export class AnalyticsGrpcClient
   implements OnModuleInit
 {
   protected readonly serviceName = 'ticket-service';
-
-  private readonly logger = new Logger(AnalyticsGrpcClient.name);
 
   private analyticsService!: AnalyticsServiceClient;
   private ledgerService!: AiLedgerServiceClient;
@@ -205,49 +200,26 @@ export class AnalyticsGrpcClient
   // ------------------------------------------------- the cross-service legs
 
   /**
-   * A leg that may fail WITHOUT failing the request.
-   *
-   * Returns a discriminated result rather than throwing, so the composer can
-   * render the legs it has and mark the rest `unavailable`. That is what
-   * someone diagnosing an incident actually needs: a dashboard where nine tiles
-   * render and one names the service that is down beats a 500 that names
-   * nothing.
-   *
-   * `call()` is still used inside, so a leg keeps the shared deadline and
-   * metadata packing. What changes is what happens to the error: for a
-   * single-service route it propagates and the exception filter turns it into a
-   * status; here it is caught, and the request still answers 200.
-   *
-   * **A refused request is not an outage**: `INVALID_ARGUMENT` (a range wider
-   * than the plan's) propagates, unless `callersRange` says the caller didn't
-   * choose what was refused.
+   * {@link tryLeg} for a leg over the caller's own range: a refused range
+   * (wider than the plan's) is the request's fault, not an outage, so it is
+   * thrown.
    */
-  async tryLeg<T>(
+  private rangeLeg<T>(
     source: GrpcPeer,
-    produce: () => Promise<T>,
-    { callersRange = true }: { callersRange?: boolean } = {},
+    leg: () => Promise<T>,
   ): Promise<LegResult<T>> {
-    try {
-      return { value: await produce() };
-    } catch (error) {
-      if (
-        callersRange &&
-        grpcStatusCodeOf(error) === GrpcStatus.INVALID_ARGUMENT
-      ) {
-        throw error;
-      }
-      const reason = formatErrorMsg(error);
-      this.logger.warn(`Analytics leg '${source}' unavailable: ${reason}`);
-
-      return { failure: { source, reason } };
-    }
+    return this.tryLeg(
+      source,
+      leg,
+      (error) => grpcStatusCodeOf(error) === GrpcStatus.INVALID_ARGUMENT,
+    );
   }
 
   agentStats(
     request: AnalyticsRangeRequest,
     context: RequestContext,
   ): Promise<LegResult<AgentStatsResponse>> {
-    return this.tryLeg('ticket-service', () =>
+    return this.rangeLeg('ticket-service', () =>
       this.call(
         (metadata) => this.analyticsService.getAgentStats(request, metadata),
         context,
@@ -259,7 +231,7 @@ export class AnalyticsGrpcClient
     request: AiUsageRequest,
     context: RequestContext,
   ): Promise<LegResult<AiUsageResponse>> {
-    return this.tryLeg('ingestion-service', () =>
+    return this.rangeLeg('ingestion-service', () =>
       this.call(
         (metadata) => this.ledgerService.getAiUsage(request, metadata),
         context,
@@ -271,7 +243,7 @@ export class AnalyticsGrpcClient
     request: KnowledgeGapsRequest,
     context: RequestContext,
   ): Promise<LegResult<KnowledgeGapsResponse>> {
-    return this.tryLeg('ingestion-service', () =>
+    return this.rangeLeg('ingestion-service', () =>
       this.call(
         (metadata) => this.ledgerService.getKnowledgeGaps(request, metadata),
         context,
@@ -283,7 +255,7 @@ export class AnalyticsGrpcClient
     limit: number,
     context: RequestContext,
   ): Promise<LegResult<DocumentAnalyticsResponse>> {
-    return this.tryLeg('ingestion-service', () =>
+    return this.rangeLeg('ingestion-service', () =>
       this.call(
         (metadata) =>
           this.ledgerService.getDocumentAnalytics({ limit }, metadata),
@@ -304,7 +276,7 @@ export class AnalyticsGrpcClient
     userIds: string[],
     context: RequestContext,
   ): Promise<LegResult<ListUsersByIdsResponse>> {
-    return this.tryLeg('auth-service', () =>
+    return this.rangeLeg('auth-service', () =>
       this.call(
         (metadata) =>
           this.userService.listUsersByIds(

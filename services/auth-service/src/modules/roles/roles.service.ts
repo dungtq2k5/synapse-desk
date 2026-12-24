@@ -726,9 +726,9 @@ export class RolesService {
   /**
    * Refuses a change that would leave the tenant with no active Org Admin.
    *
-   * The SAME definition of "active" `assertRemovable` uses — not deleted, not
-   * locked, someone other than this user — because two guards that disagree
-   * about who counts are two different rules wearing one name.
+   * Active means not deleted, not locked, and someone other than this user.
+   * Every path that takes an admin away (a role change, a delete, a lock) asks
+   * here, so they agree about who counts.
    *
    * **Self-demotion needs no separate check.** An admin who is not the last one
    * may hand over by demoting themselves; one who is the last one is the
@@ -743,10 +743,10 @@ export class RolesService {
    *
    * @throws RpcException ABORTED when this is the last active Org Admin.
    */
-  private async assertNotLastOrgAdmin(
-    client: AnyTransaction,
+  async assertNotLastOrgAdmin(
+    client: Pick<AnyTransaction, 'user'>,
     userId: string,
-    organizationId: string,
+    organizationId: string | null,
   ): Promise<void> {
     const tx = client as Prisma.TransactionClient;
     const remaining = await tx.user.count({

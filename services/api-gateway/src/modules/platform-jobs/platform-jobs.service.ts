@@ -106,7 +106,7 @@ export class PlatformJobsService {
 
     for (const leg of [ticketLeg, ingestionLeg, authLeg, notificationLeg]) {
       if ('failure' in leg) {
-        unavailable.push(leg.failure);
+        unavailable.push(leg.failure.source);
         continue;
       }
       rows.push(...leg.value.rows);

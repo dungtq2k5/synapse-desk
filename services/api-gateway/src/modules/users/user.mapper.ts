@@ -9,7 +9,7 @@ import {
   PresignAvatarUploadResponse,
   requireField,
   requireProtoTimestamp,
-  uploadMethodOf,
+  toPresignedUpload,
   toPageRequest,
   toProtoGender,
   toProtoTimestamp,
@@ -221,11 +221,5 @@ export function toUserSummaryPageDto(
 export function toPresignAvatarResponseDto(
   response: PresignAvatarUploadResponse,
 ): PresignAvatarResponseDto {
-  return {
-    uploadUrl: response.uploadUrl,
-    uploadMethod: uploadMethodOf(response.uploadMethod),
-    uploadHeaders: response.uploadHeaders,
-    objectPath: response.objectPath,
-    expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
-  };
+  return toPresignedUpload(response);
 }

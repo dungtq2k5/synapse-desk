@@ -3,7 +3,7 @@ import { Controller } from '@nestjs/common';
 import type { Metadata } from '@grpc/grpc-js';
 import {
   AuthJobHealthResponse,
-  toProtoTimestamp,
+  toJobHealthRow,
   CreateGlobalRoleRequest,
   CreatePlatformOrganizationRequest,
   CreatePlatformOrganizationResponse,
@@ -301,18 +301,7 @@ export class PlatformGrpcController implements PlatformServiceController {
     const rows = await this.jobHealth.list();
 
     return {
-      items: rows.map((row) => ({
-        jobName: row.jobName,
-        lastStartedAt: row.lastStartedAt
-          ? toProtoTimestamp(row.lastStartedAt)
-          : undefined,
-        lastSucceededAt: row.lastSucceededAt
-          ? toProtoTimestamp(row.lastSucceededAt)
-          : undefined,
-        lastDurationMs: row.lastDurationMs ?? undefined,
-        lastError: row.lastError ?? undefined,
-        consecutiveFailures: row.consecutiveFailures,
-      })),
+      items: rows.map(toJobHealthRow),
     };
   }
 

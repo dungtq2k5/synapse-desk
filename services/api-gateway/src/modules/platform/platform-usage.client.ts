@@ -1,18 +1,19 @@
-import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ClientGrpc } from '@nestjs/microservices';
 import { RequestContext } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
 import {
   INGESTION_GRPC_CLIENT,
   INGESTION_PLATFORM_SERVICE_NAME,
   type IngestionPlatformServiceClient,
   type TenantUsage,
 } from '@synapsedesk/grpc-proto';
-import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
+import {
+  BaseGrpcClient,
+  type LegResult,
+} from '../../common/grpc/base-grpc.client';
 
-/** A leg that answered, or the reason it did not. */
-export type UsageLeg =
-  { value: Map<string, TenantUsage> } | { failure: string };
+/** Each tenant's usage by organization id, or why ingestion didn't answer. */
+export type UsageLeg = LegResult<Map<string, TenantUsage>>;
 
 /**
  * Ingestion's cross-tenant usage read, from the gateway.
@@ -37,7 +38,6 @@ export class PlatformUsageClient
 {
   protected readonly serviceName = 'ingestion-service';
 
-  private readonly logger = new Logger(PlatformUsageClient.name);
   private usageService!: IngestionPlatformServiceClient;
 
   constructor(
@@ -66,23 +66,16 @@ export class PlatformUsageClient
   ): Promise<UsageLeg> {
     if (organizationIds.length === 0) return { value: new Map() };
 
-    try {
+    // The caller degrades rather than fails: a dry run that answered seats is
+    // more useful than one that answered nothing.
+    return this.tryLeg('ingestion-service', async () => {
       const response = await this.call(
         (metadata) =>
           this.usageService.getPlatformUsage({ organizationIds }, metadata),
         context,
       );
 
-      return {
-        value: new Map(response.usage.map((row) => [row.organizationId, row])),
-      };
-    } catch (error) {
-      const reason = formatErrorMsg(error);
-      // WARN, not error: the caller degrades rather than fails, and a dry run
-      // that answered seats is more useful than one that answered nothing.
-      this.logger.warn(`Usage leg 'ingestion-service' unavailable: ${reason}`);
-
-      return { failure: reason };
-    }
+      return new Map(response.usage.map((row) => [row.organizationId, row]));
+    });
   }
 }

@@ -12,6 +12,8 @@ import {
   PLAN_GRANT_FIELDS,
   type PlanGrantField,
   type AiModelTier,
+  type OverLimitItem,
+  overLimitText,
 } from '@synapsedesk/contracts';
 import Stripe from 'stripe';
 import {
@@ -925,14 +927,12 @@ export class PlanAdminService {
     if (!exceedsLimit(seatsInUse, plan.maxAgentSeats)) {
       return { overLimit: [], overLimitItems: [] };
     }
-    return {
-      overLimit: [
-        `maxAgentSeats: ${seatsInUse} in use, plan grants ${plan.maxAgentSeats}`,
-      ],
-      overLimitItems: [
-        { dimension: 'SEATS', inUse: seatsInUse, allowed: plan.maxAgentSeats },
-      ],
+    const item: OverLimitItem = {
+      dimension: 'SEATS',
+      inUse: seatsInUse,
+      allowed: plan.maxAgentSeats,
     };
+    return { overLimit: [overLimitText(item)], overLimitItems: [item] };
   }
 
   /**

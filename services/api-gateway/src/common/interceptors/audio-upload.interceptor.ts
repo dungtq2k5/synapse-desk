@@ -16,12 +16,8 @@ import {
   TRANSCRIPTION_MAX_BYTES,
   TranscriptionErrorCode,
 } from '@synapsedesk/contracts';
+import { mimeEssence } from '@synapsedesk/core';
 import { withDetails } from '../filters/client-safe-message';
-
-/** A content type's base, lower-cased: `audio/webm;codecs=opus` → `audio/webm`. */
-export function baseType(contentType: string | undefined): string {
-  return (contentType ?? '').split(';')[0].trim().toLowerCase();
-}
 
 const ALLOWED: ReadonlySet<string> = new Set(TRANSCRIPTION_AUDIO_TYPES);
 
@@ -55,12 +51,12 @@ export class AudioUploadInterceptor implements NestInterceptor {
       parts: 2,
     },
     fileFilter: (_request, file, done) => {
-      if (ALLOWED.has(baseType(file.mimetype))) {
+      if (ALLOWED.has(mimeEssence(file.mimetype))) {
         done(null, true);
       } else {
         done(
           unsupported(
-            `A recording of type '${baseType(file.mimetype) || 'none'}' can't be transcribed`,
+            `A recording of type '${mimeEssence(file.mimetype) || 'none'}' can't be transcribed`,
           ),
         );
       }
@@ -74,7 +70,9 @@ export class AudioUploadInterceptor implements NestInterceptor {
     const http = context.switchToHttp();
     const request = http.getRequest<Request>();
 
-    if (baseType(request.headers['content-type']) !== 'multipart/form-data') {
+    if (
+      mimeEssence(request.headers['content-type']) !== 'multipart/form-data'
+    ) {
       throw unsupported('Send the recording as multipart/form-data');
     }
 

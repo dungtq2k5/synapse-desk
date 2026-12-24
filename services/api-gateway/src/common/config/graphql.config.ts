@@ -3,7 +3,6 @@ import type { ConfigService } from '@nestjs/config';
 import type { ApolloDriverConfig } from '@nestjs/apollo';
 import type { ClientGrpc } from '@nestjs/microservices';
 import type { Request, Response } from 'express';
-import { NodeEnv } from '@synapsedesk/contracts';
 import { MAX_QUERY_COMPLEXITY, MAX_QUERY_DEPTH } from './graphql-limits.config';
 import { depthLimitRule } from '../graphql/depth-limit.rule';
 import { queryCostPlugin } from '../graphql/query-cost.plugin';
@@ -12,6 +11,7 @@ import {
   type GqlContext,
 } from '../graphql/loaders/loaders.factory';
 import { CacheService } from '../cache/cache.service';
+import { isProduction } from './production';
 
 /** Where GraphQL is served, outside the global prefix. */
 export const GRAPHQL_PATH = '/graphql';
@@ -63,8 +63,7 @@ export const getGraphqlConfig = (
   ingestionClient: ClientGrpc,
   cache: CacheService,
 ): Omit<ApolloDriverConfig, 'driver'> => {
-  const isProduction =
-    configService.getOrThrow<NodeEnv>('NODE_ENV') === 'production';
+  const production = isProduction(configService);
 
   return {
     // In production the schema is built in memory: the image runs as a user that
@@ -72,13 +71,13 @@ export const getGraphqlConfig = (
     // artifact (the contract is `docs/reference/schema.gql`). Writing it there
     // failed every pod at boot with EACCES.
     path: GRAPHQL_PATH,
-    autoSchemaFile: isProduction ? true : SCHEMA_PATH,
+    autoSchemaFile: production ? true : SCHEMA_PATH,
     sortSchema: true,
 
     // **OFF in production**. The schema is a map of the API: every
     // type, every field, every argument, handed to anyone who asks. Non-prod
     // keeps it, because that is where the tooling lives.
-    introspection: !isProduction,
+    introspection: !production,
     // The landing page is a second, unnecessary surface; `/docs` already
     // documents the REST half and introspection serves any real IDE.
     graphiql: false,

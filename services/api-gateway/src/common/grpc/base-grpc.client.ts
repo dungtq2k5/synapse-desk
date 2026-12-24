@@ -19,7 +19,7 @@ import {
   timeout,
   TimeoutError,
 } from 'rxjs';
-import { grpcStatusCodeOf } from '@synapsedesk/nest-common';
+import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 
 const logger = new Logger('BaseGrpcClient');
 
@@ -29,6 +29,10 @@ const logger = new Logger('BaseGrpcClient');
  * guessing at it.
  */
 export const GENERATION_CALL_DEADLINE_MS = GENERATION_DEADLINE_MS + 5_000;
+
+/** A leg of a fan-out: its value, or which peer didn't answer and why. */
+export type LegResult<T> =
+  { value: T } | { failure: { source: GrpcPeer; reason: string } };
 
 /**
  * Shared behavior for every gateway -> service gRPC adapter.
@@ -113,6 +117,32 @@ export abstract class BaseGrpcClient {
         { peer, code },
         Number(process.hrtime.bigint() - started) / 1e9,
       );
+    }
+  }
+
+  /**
+   * Runs a leg that may fail WITHOUT failing the request: the failure is logged
+   * and handed back, so the caller answers with the legs it has and names the
+   * one it doesn't.
+   *
+   * @param isRefusal which errors aren't an outage but the request's own fault;
+   *   those are thrown.
+   */
+  async tryLeg<T>(
+    source: GrpcPeer,
+    leg: () => Promise<T>,
+    isRefusal: (error: unknown) => boolean = () => false,
+  ): Promise<LegResult<T>> {
+    try {
+      return { value: await leg() };
+    } catch (error) {
+      if (isRefusal(error)) throw error;
+      const reason = formatErrorMsg(error);
+      new Logger(this.constructor.name).warn(
+        `Leg '${source}' unavailable: ${reason}`,
+      );
+
+      return { failure: { source, reason } };
     }
   }
 }

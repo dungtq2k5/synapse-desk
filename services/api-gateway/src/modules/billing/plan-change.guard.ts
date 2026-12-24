@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   type OverLimitItem,
+  overLimitText,
   RequestContext,
   type PlanLimitDimension,
   OVER_LIMIT_DIMENSIONS,
@@ -173,21 +174,5 @@ export class PlanChangeGuard {
           sentences: overLimit.map(overLimitText),
         }
       : { allowed: true };
-  }
-}
-
-/**
- * One over-limit item as the refusal's sentence names it:
- * `maxStorageBytes: 6 used, plan grants 5`. The items themselves go out as
- * `details.overLimit`, which is what a client reads.
- */
-export function overLimitText(item: OverLimitItem): string {
-  switch (item.dimension) {
-    case 'SEATS':
-      return `maxAgentSeats: ${item.inUse} in use, plan grants ${item.allowed}`;
-    case 'STORAGE':
-      return `maxStorageBytes: ${item.inUse} used, plan grants ${item.allowed}`;
-    case 'DOCUMENTS':
-      return `maxDocumentUploads: ${item.inUse} held, plan grants ${item.allowed}`;
   }
 }

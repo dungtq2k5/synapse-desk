@@ -10,7 +10,11 @@ import {
   type SupersededReason,
 } from '@synapsedesk/contracts';
 import { withHttpStatus } from '@synapsedesk/core';
-import { formatErrorMsg, grpcStatusCodeOf } from './format-error';
+import {
+  formatErrorMsg,
+  grpcDetailsOf,
+  grpcStatusCodeOf,
+} from './format-error';
 
 /**
  * Tells storage-service an object is no longer referenced, fire-and-forget.
@@ -70,7 +74,9 @@ export function storageClientError(error: unknown): RpcException {
     // with "<code> <NAME>: ", which a person would then read.
     return new RpcException({
       code,
-      message: formatErrorMsg((error as { details?: string }).details ?? error),
+      message: formatErrorMsg(
+        grpcDetailsOf(error) ?? 'File storage refused the request',
+      ),
     });
   }
 

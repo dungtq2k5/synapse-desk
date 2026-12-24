@@ -6,6 +6,7 @@ import {
   EmailTemplateName,
   OtpPurpose,
   SmsTemplateName,
+  maskEmail,
 } from '@synapsedesk/contracts';
 import { maskPhoneNumber } from '@synapsedesk/core';
 import {
@@ -26,7 +27,6 @@ import {
   addMinutes,
   generateNumericCode,
   hashCode,
-  maskEmail,
   verifyCode,
 } from '../../common/utils';
 

@@ -16,7 +16,6 @@ import {
 } from '@synapsedesk/grpc-proto';
 import {
   AnswerStatus as DomainAnswerStatus,
-  NodeEnv,
   REALTIME_EVENTS,
   RequestContext,
   AT_CAP_REASON,
@@ -43,6 +42,7 @@ import {
   AiStreamErrorPayloadDto,
 } from './dto/realtime-payload.dto';
 import { socketStore } from './socket-store';
+import { isProduction } from '../../common/config/production';
 
 /**
  * The most frames Socket.IO may have queued for a socket before the stream is
@@ -104,8 +104,7 @@ export class AiStreamService implements OnModuleInit {
     private readonly answerClaims: AnswerClaimsService,
     configService: ConfigService,
   ) {
-    this.isProduction =
-      configService.getOrThrow<NodeEnv>('NODE_ENV') === 'production';
+    this.isProduction = isProduction(configService);
   }
 
   onModuleInit(): void {

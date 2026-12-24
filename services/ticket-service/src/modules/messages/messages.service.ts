@@ -71,7 +71,7 @@ import {
   AiAttachmentService,
   OPENING_WITHHELD,
 } from '../ai-attachments/ai-attachment.service';
-import { isAtCap, isDraftRefusal } from '../ai-client/refusal';
+import { isAtCap } from '../ai-client/refusal';
 import {
   recordInboundEmail,
   refuseRedelivery,
@@ -1268,7 +1268,9 @@ export class MessagesService {
       // Swallowed like everything else in this handler. The caller's own
       // message is already committed and is what the RPC promises to return; a
       // failed bookkeeping write must not turn that into an error.
-      await this.excludeRefused(ticketId, error, context);
+      await this.aiAttachments.excludeRefused(ticketId, error, context, {
+        includeNotes: false,
+      });
 
       // At the budget cap the question goes to a person, as a streamed answer
       // at the cap does: nothing else would ever answer it.
@@ -1357,32 +1359,6 @@ export class MessagesService {
     } catch (error) {
       this.logger.error(
         `Could not escalate ticket ${ticketId} at the AI cap: ${formatErrorMsg(error)}`,
-      );
-    }
-  }
-
-  /**
-   * Marks a refused message so it cannot reach a later prompt.
-   *
-   * **Only on an actual refusal.** A timeout, an outage or a cap are different
-   * failures whose message is perfectly usable next time, and excluding on
-   * those would shrink a thread's context whenever the provider had a bad
-   * minute.
-   */
-  private async excludeRefused(
-    ticketId: string,
-    error: unknown,
-    context: CallerContext,
-  ): Promise<void> {
-    if (!isDraftRefusal(error)) return;
-
-    try {
-      await this.aiAttachments.markRefused(ticketId, context, {
-        includeNotes: false,
-      });
-    } catch (writeError) {
-      this.logger.error(
-        `Could not exclude a refused message from AI context: ${formatErrorMsg(writeError)}`,
       );
     }
   }

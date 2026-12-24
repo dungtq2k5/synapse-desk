@@ -3,9 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import {
   CookieSameSite,
   MAX_REMEMBERED_ACCOUNTS_PER_BROWSER,
-  NodeEnv,
 } from '@synapsedesk/contracts';
 import type { Response } from 'express';
+import { isProduction } from '../../common/config/production';
 
 /** Anything cookie-parser has run over. */
 type CookieCarrier = { cookies?: Record<string, string> };
@@ -57,8 +57,7 @@ export class JwtCookieService {
     this.COOKIE_SAMESITE =
       this.configService.getOrThrow<CookieSameSite>('COOKIE_SAMESITE');
 
-    this.IS_PRODUCTION =
-      this.configService.getOrThrow<NodeEnv>('NODE_ENV') === 'production';
+    this.IS_PRODUCTION = isProduction(this.configService);
   }
 
   setAccessTokenCookie(response: Response, token: string): void {

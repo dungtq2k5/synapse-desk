@@ -142,7 +142,7 @@ describe('enrichWithUsage', () => {
     // run read during an outage says which limits went unchecked instead of
     // reporting nobody affected for two of three.
     const result = enrichWithUsage(projection({ maxStorageBytes: 5_000 }), {
-      failure: 'ingestion is down',
+      failure: { source: 'ingestion-service', reason: 'ingestion is down' },
     });
 
     expect(result.subscribers[0].overLimit).toEqual([]);

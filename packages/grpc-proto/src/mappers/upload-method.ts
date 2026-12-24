@@ -1,3 +1,5 @@
+import { requireProtoTimestamp, type ProtoTimestamp } from './timestamp';
+
 /** How a presigned upload's bytes are sent: see `PresignUploadResponse.upload_method`. */
 export type UploadMethod = 'PUT' | 'POST';
 
@@ -21,3 +23,25 @@ export type PresignedUpload = {
   objectPath: string;
   expiresAt: Date;
 };
+
+/**
+ * A presign answer off the wire, from storage-service or a service passing one
+ * on.
+ *
+ * @throws Error if `expiresAt` is missing, which the protos require.
+ */
+export function toPresignedUpload(response: {
+  uploadUrl: string;
+  uploadMethod: string;
+  uploadHeaders: Record<string, string>;
+  objectPath: string;
+  expiresAt?: ProtoTimestamp;
+}): PresignedUpload {
+  return {
+    uploadUrl: response.uploadUrl,
+    uploadMethod: uploadMethodOf(response.uploadMethod),
+    uploadHeaders: response.uploadHeaders,
+    objectPath: response.objectPath,
+    expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
+  };
+}

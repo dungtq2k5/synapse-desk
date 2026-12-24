@@ -1213,22 +1213,11 @@ export class UsersService {
     );
     if (!isOrgAdmin) return;
 
-    const remaining = await this.prisma.scoped(context).user.count({
-      where: {
-        organizationId: target.organizationId,
-        deletedAt: null,
-        isLocked: false,
-        id: { not: target.id },
-        roles: { some: { name: SystemRoleName.ORG_ADMIN } },
-      },
-    });
-    if (remaining === 0) {
-      throw new RpcException({
-        code: status.ABORTED,
-        message:
-          'This is the last active Org Admin. Promote another before removing this one.',
-      });
-    }
+    await this.rolesService.assertNotLastOrgAdmin(
+      this.prisma.scoped(context),
+      target.id,
+      target.organizationId,
+    );
   }
 
   /**
