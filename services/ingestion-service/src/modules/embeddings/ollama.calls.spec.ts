@@ -1,8 +1,11 @@
 import { Logger } from '@nestjs/common';
-import { EMBEDDING_DIMENSION } from '@synapsedesk/contracts';
+import { EMBEDDING_DIMENSION, EMBEDDING_MODEL } from '@synapsedesk/contracts';
 import { RateLimited } from './embedding.contract';
 import { checkOllama, OllamaEmbeddingClient } from './ollama-embedding.client';
 import type { EmbeddingInput } from './embedding.contract';
+
+/** Any known model: the client passes it on as it came. */
+const MODEL = EMBEDDING_MODEL;
 /** Texts as a batch, each counted at ⌈length / 4⌉ tokens unless a row says. */
 const inputs = (texts: readonly string[]): EmbeddingInput[] =>
   texts.map((text) => ({
@@ -25,7 +28,7 @@ describe('OllamaEmbeddingClient: answers and failures', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('**nothing to embed asks nothing**', async () => {
-    await expect(client.embedBatch(inputs([]), 'm')).resolves.toEqual({
+    await expect(client.embedBatch(inputs([]), MODEL)).resolves.toEqual({
       vectors: [],
       promptTokens: 0,
     });
@@ -40,7 +43,7 @@ describe('OllamaEmbeddingClient: answers and failures', () => {
       answer({ embeddings: [vector()], prompt_eval_count: 12 }),
     );
     await expect(
-      client.embedBatch(inputs(['abc']), 'm'),
+      client.embedBatch(inputs(['abc']), MODEL),
     ).resolves.toMatchObject({
       promptTokens: 12,
     });
@@ -55,7 +58,7 @@ describe('OllamaEmbeddingClient: answers and failures', () => {
           { text: 'abcde', tokenCount: 30 },
           { text: 'abcd', tokenCount: 20 },
         ],
-        'm',
+        MODEL,
       ),
     ).resolves.toMatchObject({ promptTokens: 50 });
     expect(warn).toHaveBeenCalledWith(
@@ -65,31 +68,31 @@ describe('OllamaEmbeddingClient: answers and failures', () => {
 
   it('**busy (503) or timed out is a rate limit to wait out**', async () => {
     fetchSpy.mockResolvedValueOnce(answer('busy', 503));
-    await expect(client.embedBatch(inputs(['a']), 'm')).rejects.toBeInstanceOf(
-      RateLimited,
-    );
+    await expect(
+      client.embedBatch(inputs(['a']), MODEL),
+    ).rejects.toBeInstanceOf(RateLimited);
 
     fetchSpy.mockRejectedValueOnce(
       Object.assign(new Error('t'), { name: 'TimeoutError' }),
     );
-    await expect(client.embedBatch(inputs(['a']), 'm')).rejects.toBeInstanceOf(
-      RateLimited,
-    );
+    await expect(
+      client.embedBatch(inputs(['a']), MODEL),
+    ).rejects.toBeInstanceOf(RateLimited);
   });
 
   it('**any other failure is an error naming it**', async () => {
     fetchSpy.mockRejectedValueOnce(new Error('ECONNREFUSED'));
-    await expect(client.embedBatch(inputs(['a']), 'm')).rejects.toThrow(
+    await expect(client.embedBatch(inputs(['a']), MODEL)).rejects.toThrow(
       'ECONNREFUSED',
     );
 
     fetchSpy.mockResolvedValueOnce(answer('no such model', 404));
-    await expect(client.embedBatch(inputs(['a']), 'm')).rejects.toThrow(
-      'Ollama answered 404 for m: no such model',
+    await expect(client.embedBatch(inputs(['a']), MODEL)).rejects.toThrow(
+      `Ollama answered 404 for ${MODEL}: no such model`,
     );
 
     fetchSpy.mockResolvedValueOnce(answer({}));
-    await expect(client.embedBatch(inputs(['a']), 'm')).rejects.toThrow(
+    await expect(client.embedBatch(inputs(['a']), MODEL)).rejects.toThrow(
       'Embedding provider returned 0 vectors for 1 texts',
     );
   });
@@ -105,13 +108,13 @@ describe('the Ollama boot check', () => {
 
   it('**passes for the model at its pinned digest, or with no pin**', async () => {
     fetchSpy.mockImplementation(() =>
-      Promise.resolve(answer({ models: [{ name: 'm', digest }] })),
+      Promise.resolve(answer({ models: [{ name: MODEL, digest }] })),
     );
 
     await expect(
-      checkOllama('http://o', 'm', { m: digest }),
+      checkOllama('http://o', MODEL, { [MODEL]: digest }),
     ).resolves.toBeUndefined();
-    await expect(checkOllama('http://o', 'm', {})).resolves.toBeUndefined();
+    await expect(checkOllama('http://o', MODEL, {})).resolves.toBeUndefined();
     expect(fetchSpy).toHaveBeenCalledWith(
       new URL('/api/tags', 'http://o'),
       expect.anything(),
@@ -121,7 +124,7 @@ describe('the Ollama boot check', () => {
   it('**a server that doesn’t answer says how to start it**', async () => {
     fetchSpy.mockImplementation(() => Promise.resolve(answer('down', 500)));
 
-    await expect(checkOllama('http://o', 'm', {})).rejects.toThrow(
+    await expect(checkOllama('http://o', MODEL, {})).rejects.toThrow(
       "OLLAMA_BASE_URL http://o doesn't answer (Error: HTTP 500). Start it with `docker compose up -d ollama`, or set AI_EMBEDDING_PROVIDER back to gemini.",
     );
   });
@@ -130,21 +133,25 @@ describe('the Ollama boot check', () => {
     fetchSpy.mockImplementation(() =>
       Promise.resolve(answer({ models: [{ name: 'other' }] })),
     );
-    await expect(checkOllama('http://o', 'm', {})).rejects.toThrow(
-      'Ollama at http://o has no m: run `ollama pull m`.',
+    await expect(checkOllama('http://o', MODEL, {})).rejects.toThrow(
+      `Ollama at http://o has no ${MODEL}: run \`ollama pull ${MODEL}\`.`,
     );
 
     fetchSpy.mockImplementation(() => Promise.resolve(answer({})));
-    await expect(checkOllama('http://o', 'm', {})).rejects.toThrow('has no m');
+    await expect(checkOllama('http://o', MODEL, {})).rejects.toThrow(
+      `has no ${MODEL}`,
+    );
   });
 
   it('**other weights under the tag are refused, naming both digests’ starts**', async () => {
     fetchSpy.mockResolvedValue(
-      answer({ models: [{ name: 'm', digest: 'sha256:ffffffffffffffff' }] }),
+      answer({ models: [{ name: MODEL, digest: 'sha256:ffffffffffffffff' }] }),
     );
 
-    await expect(checkOllama('http://o', 'm', { m: digest })).rejects.toThrow(
-      "Ollama's m is sha256:fffff, not the pinned sha256:01234: the tag was re-pulled onto other weights.",
+    await expect(
+      checkOllama('http://o', MODEL, { [MODEL]: digest }),
+    ).rejects.toThrow(
+      `Ollama's ${MODEL} is sha256:fffff, not the pinned sha256:01234: the tag was re-pulled onto other weights.`,
     );
   });
 });

@@ -400,6 +400,22 @@ describe('the platform’s audit log', () => {
     ).toBeGreaterThan(0);
   });
 
+  it('**a link naming a kind there is none of filters by nothing**', async () => {
+    params.set('resourceType', 'NONSENSE');
+    const calls = stubApi({
+      'GET /api/v1/platform/audit-logs': paged([ENTRY]),
+      'GET /api/v1/platform/audit-logs/actions': ok({ actions: [] }),
+      'GET /api/v1/platform/organizations': paged([]),
+    });
+    renderSettings(<PlatformAuditView />);
+    params.delete('resourceType');
+
+    await waitFor(() =>
+      expect(calls.some(({ url }) => /audit-logs\?/.test(url))).toBe(true),
+    );
+    expect(calls.map(({ url }) => url).join()).not.toContain('resourceType');
+  });
+
   it('filtered to one organization, shows it as a chip that clears', async () => {
     params.set('resourceType', 'ORGANIZATION');
     params.set('resourceId', 'org-1');

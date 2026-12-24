@@ -1,5 +1,6 @@
 'use client';
 
+import { MIB } from '@/lib/bytes';
 import {
   ApiError,
   platformControllerCreatePlanV1,
@@ -66,7 +67,6 @@ import { ConsoleCard, ConsolePage } from './console-page';
 import { bytesOf, gbOf, microsOf, UnitInput, usdOf, wholeOf } from './fields';
 import { priceLine } from './plans-view';
 
-const MIB = 1024 ** 2;
 const REQUIRED = 'Required.';
 
 type Grant =

@@ -39,6 +39,20 @@ describe('client-safe errors: the edges', () => {
     });
   });
 
+  it('**a refusal that gave no words says it was refused**', () => {
+    const quiet = { isProduction: true, logger: logger() as never };
+
+    expect(
+      clientSafeError(
+        Object.assign(new Error('3 INVALID_ARGUMENT: '), {
+          code: status.INVALID_ARGUMENT,
+          details: '',
+        }),
+        quiet,
+      ),
+    ).toEqual({ statusCode: 400, message: 'The request was refused!' });
+  });
+
   it('**an unmapped gRPC status is a 500, logged naming the status, the operation and the details**', () => {
     const log = logger();
 

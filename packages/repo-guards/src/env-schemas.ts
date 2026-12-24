@@ -1,7 +1,5 @@
 import { join } from 'node:path';
-import { repoFiles } from '@synapsedesk/testing/repo-files';
-
-const REPO_ROOT = join(__dirname, '../../..');
+import { repoFiles, REPO_ROOT } from '@synapsedesk/testing/repo-files';
 
 /** What the guards use of Joi, typed here: this package doesn't depend on it. */
 type JoiSchema = {

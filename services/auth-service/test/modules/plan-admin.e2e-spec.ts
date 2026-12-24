@@ -2,6 +2,7 @@ import { status } from '@grpc/grpc-js';
 import { RpcException } from '@nestjs/microservices';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import {
+  PLAN_GRANT_FIELDS,
   AuditAction,
   FREE_TIER_ORGANIZATION_GRANTS,
   PLAN_LIMIT_DIMENSIONS,
@@ -178,6 +179,37 @@ describe('The plan catalog (e2e)', () => {
       expect(users).toHaveLength(10);
       expect(users.every((user) => user.deletedAt === null)).toBe(true);
       expect(users.every((user) => user.isLocked === false)).toBe(true);
+    });
+
+    it('1b. **Applying a plan writes every grant it makes**', async () => {
+      const grants = {
+        maxAgentSeats: 7,
+        maxStorageBytes: 7_000_001,
+        monthlyAiTokenBudget: 7_000_002,
+        aiModelTier: ProtoAiModelTier.AI_MODEL_TIER_QUALITY,
+        maxDocumentBytes: 7_000_003,
+        maxAttachmentBytes: 700_004,
+        maxDocumentUploads: 705,
+        maxAnalyticsRangeDays: 76,
+      };
+      const plan = await buildPlan(grants);
+      const organization = await subscriberOf(plan.id);
+
+      await plans.applyPlan({ planId: plan.id, dryRun: false }, context());
+
+      const after = await fx.prisma.organization.findUniqueOrThrow({
+        where: { id: organization.id },
+      });
+      expect(
+        Object.fromEntries(
+          PLAN_GRANT_FIELDS.map((field) => [
+            field,
+            typeof after[field] === 'bigint'
+              ? Number(after[field])
+              : after[field],
+          ]),
+        ),
+      ).toEqual({ ...grants, aiModelTier: 'QUALITY' });
     });
 
     it('2. **…and the tenant is refused the NEXT seat, with a named reason**', async () => {

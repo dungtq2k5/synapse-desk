@@ -1,5 +1,6 @@
 'use client';
 
+import { toIsoDay } from '@synapsedesk/contracts';
 import {
   useAnalyticsControllerDeflectionV1,
   useAnalyticsControllerOverviewV1,
@@ -361,7 +362,7 @@ function partialSentence(periods: Period[], by: Granularity): string | null {
       result.push(day);
       const next = new Date(`${day}T00:00:00.000Z`);
       next.setUTCDate(next.getUTCDate() + 1);
-      day = next.toISOString().slice(0, 10);
+      day = toIsoDay(next);
     }
     return result;
   };

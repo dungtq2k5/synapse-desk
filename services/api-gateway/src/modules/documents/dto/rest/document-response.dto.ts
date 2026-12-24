@@ -9,8 +9,8 @@ import {
   type DocumentFileType,
   type DocumentFlagType,
   type OcrLanguage,
+  type UploadMethod,
 } from '@synapsedesk/contracts';
-import type { UploadMethod } from '@synapsedesk/grpc-proto';
 
 /** The part of a document's newest ingestion attempt a list row needs. */
 export class LatestIngestionJobResponseDto {

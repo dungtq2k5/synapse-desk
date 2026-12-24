@@ -1,3 +1,4 @@
+import { type SortDirection } from '@synapsedesk/contracts';
 /**
  * Wire `PageRequest` -> database query arguments.
  *
@@ -22,7 +23,7 @@ import { PageRequest, SortOrder } from './generated/synapsedesk/auth/common';
 export type PrismaPage = {
   skip: number;
   take: number;
-  orderBy: Record<string, 'asc' | 'desc'>;
+  orderBy: Record<string, SortDirection>;
 };
 
 /**

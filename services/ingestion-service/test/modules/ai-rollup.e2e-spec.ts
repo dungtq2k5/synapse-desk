@@ -318,25 +318,25 @@ describe('The AI generation rollup (e2e)', () => {
       // The denominator's third term, and the one that depends on the sweep.
       // Without it acceptance divides by drafts that were USED
       // and reports ~100% regardless of quality.
-      await generation({
-        purpose: AiGenerationPurpose.DRAFT,
-        outcome: AiGenerationOutcome.ACCEPTED,
-      });
-      await generation({
-        purpose: AiGenerationPurpose.DRAFT,
-        outcome: AiGenerationOutcome.EDITED,
-      });
-      await generation({
-        purpose: AiGenerationPurpose.DRAFT,
-        outcome: AiGenerationOutcome.DISCARDED,
-      });
+      //
+      // A different count for each, so none can be read as another.
+      for (const outcome of [
+        AiGenerationOutcome.ACCEPTED,
+        AiGenerationOutcome.EDITED,
+        AiGenerationOutcome.EDITED,
+        AiGenerationOutcome.DISCARDED,
+        AiGenerationOutcome.DISCARDED,
+        AiGenerationOutcome.DISCARDED,
+      ]) {
+        await generation({ purpose: AiGenerationPurpose.DRAFT, outcome });
+      }
 
       await runOver('2026-03-01', '2026-03-04');
 
       const [row] = await statsFor('2026-03-02');
       expect(row.draftsAccepted).toBe(1);
-      expect(row.draftsEdited).toBe(1);
-      expect(row.draftsDiscarded).toBe(1);
+      expect(row.draftsEdited).toBe(2);
+      expect(row.draftsDiscarded).toBe(3);
     });
 
     it('10. Buckets in the TENANT’s timezone', async () => {

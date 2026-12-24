@@ -12,6 +12,7 @@ import {
   formatErrorMsg,
   JobRunRecorder,
   refuseUnknownJob,
+  runStep,
 } from '@synapsedesk/nest-common';
 import { TicketRollupJob } from '../analytics/ticket-rollup.job';
 import { OutageRetries } from './outage-retries';
@@ -96,7 +97,7 @@ export class SchedulerProcessor extends WorkerHost {
   private async hourly(): Promise<void> {
     const failed: string[] = [];
     const step = async (name: string, run: () => Promise<string>) => {
-      if (!(await this.step(name, run))) failed.push(name);
+      if (!(await runStep(this.logger, name, run))) failed.push(name);
     };
 
     await step('attachment-extraction', async () => {
@@ -140,23 +141,6 @@ export class SchedulerProcessor extends WorkerHost {
   }
 
   /** One step: its result or its failure logged. @returns whether it succeeded. */
-  private async step(
-    name: string,
-    run: () => Promise<string>,
-  ): Promise<boolean> {
-    const startedAt = Date.now();
-    try {
-      const summary = await run();
-      this.logger.log(`${name}: ${summary} (${Date.now() - startedAt}ms)`);
-      return true;
-    } catch (error) {
-      this.logger.error(
-        `${name} FAILED after ${Date.now() - startedAt}ms: ${formatErrorMsg(error)}`,
-      );
-      return false;
-    }
-  }
-
   private async analyticsDaily(name: ScheduledJobName): Promise<void> {
     const startedAt = Date.now();
 

@@ -1,3 +1,4 @@
+import { REPO_ROOT } from '@synapsedesk/testing/repo-files';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -10,8 +11,6 @@ import { join } from 'node:path';
  * tested where it is defined, in nest-common's `grpc-health.spec.ts`.
  */
 describe('GrpcHealthService', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
-
   /**
    * The static half.
    *

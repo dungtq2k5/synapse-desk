@@ -17,7 +17,7 @@ import {
   UserSummary,
   UserSummaryResponse,
 } from '@synapsedesk/grpc-proto';
-import { isPermissionCode } from '@synapsedesk/contracts';
+import { isPermissionCode, type Gender } from '@synapsedesk/contracts';
 import { PaginationResponseDto } from '../../common/dto/rest/pagination-response.dto';
 import { toPaginationMetaDataResponseDto } from '../../common/mappers/pagination.mapper';
 import { PresignAvatarResponseDto } from './dto/rest/avatar-response.dto';
@@ -146,7 +146,7 @@ export function toUserResponseGqlDto(source: {
  */
 export function toProfileFields(dto: {
   fullName?: string;
-  gender?: string | null;
+  gender?: `${Gender}` | null;
   dob?: string | null;
 }) {
   return {

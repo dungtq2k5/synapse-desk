@@ -9,7 +9,7 @@ export type JobHeartbeat = {
 
 /** Why a job is considered unhealthy — or `null` when it is fine. */
 export type StalenessVerdict = {
-  jobName: string;
+  jobName: ScheduledJobName;
   /** `never` is a DIFFERENT finding from `stale`; see `checkStaleness`. */
   reason: 'never-ran' | 'stale' | 'failing';
   /** Absent for `never-ran`, which is the point of the distinction. */

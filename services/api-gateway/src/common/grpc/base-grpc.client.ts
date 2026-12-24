@@ -94,7 +94,7 @@ export abstract class BaseGrpcClient {
     peer: GrpcPeer = this.serviceName,
   ): Promise<T> {
     const started = process.hrtime.bigint();
-    let code = 'OK';
+    let code: GrpcCode = 'OK';
 
     try {
       return await firstValueFrom(
@@ -161,8 +161,14 @@ export abstract class BaseGrpcClient {
  * slow, and which peer is erroring.
  */
 type GrpcDurationMetric = {
-  observe: (labels: { peer: string; code: string }, value: number) => void;
+  observe: (labels: { peer: GrpcPeer; code: GrpcCode }, value: number) => void;
 };
+
+/** A gRPC status by its name. */
+export type GrpcCode = keyof typeof GrpcStatus;
+
+const codeName = (code: number | undefined): GrpcCode | undefined =>
+  code === undefined ? undefined : (GrpcStatus[code] as GrpcCode | undefined);
 
 /**
  * The gRPC status NAME (`NOT_FOUND`), whether the gateway timed out or the peer
@@ -171,11 +177,11 @@ type GrpcDurationMetric = {
  *
  * @example grpcCodeOf({ code: 5 }) // 'NOT_FOUND'
  */
-export function grpcCodeOf(error: unknown): string {
+export function grpcCodeOf(error: unknown): GrpcCode {
   if (error instanceof GatewayTimeoutException) return 'DEADLINE_EXCEEDED';
 
   const code = grpcStatusCodeOf(error);
-  const name = code === undefined ? undefined : GrpcStatus[code];
+  const name = codeName(code);
   if (name !== undefined) return name;
 
   logger.error(

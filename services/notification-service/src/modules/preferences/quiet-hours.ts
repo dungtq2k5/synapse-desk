@@ -1,3 +1,4 @@
+import { safeTimezone } from '@synapsedesk/core';
 import { zonedParts } from '@synapsedesk/contracts';
 
 /**
@@ -48,12 +49,8 @@ export function parseTimeOfDay(value: string | null): number | null {
  * to a settings error.
  */
 export function minutesInZone(instant: Date, timeZone: string | null): number {
-  try {
-    const { hour, minute } = zonedParts(instant, timeZone ?? 'UTC');
-    return hour * 60 + minute;
-  } catch {
-    return minutesInZone(instant, 'UTC');
-  }
+  const { hour, minute } = zonedParts(instant, safeTimezone(timeZone));
+  return hour * 60 + minute;
 }
 
 /**

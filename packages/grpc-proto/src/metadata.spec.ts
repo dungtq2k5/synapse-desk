@@ -46,6 +46,18 @@ describe('the caller context across a hop: the two lists', () => {
     ]);
   });
 
+  it('**drops a permission code this build does not know**', () => {
+    const metadata = new Metadata();
+    metadata.set(
+      GRPC_CONTEXT_METADATA.permissionCodes,
+      '["ticket.read.all","ticket.teleport"]',
+    );
+
+    expect(unpackCallerContext(metadata).permissionCodes).toEqual([
+      'ticket.read.all',
+    ]);
+  });
+
   it('reads an absent list as empty', () => {
     const unpacked = unpackCallerContext(new Metadata());
 

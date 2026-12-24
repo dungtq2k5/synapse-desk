@@ -33,7 +33,7 @@ type Filters = {
   includeDeleted?: boolean;
 };
 
-const STATUSES: [string, string][] = [
+const STATUSES: [NonNullable<Filters['status']>, string][] = [
   ['ACTIVE', STATUS_WORDS.ACTIVE],
   ['PENDING_ONBOARDING', STATUS_WORDS.PENDING_ONBOARDING],
   ['SUSPENDED_PAST_DUE', STATUS_WORDS.SUSPENDED_PAST_DUE],
@@ -94,7 +94,7 @@ export function OrganizationsView() {
           all="All statuses"
           value={filters.status}
           options={STATUSES}
-          onValue={(status) => change({ status: status as Filters['status'] })}
+          onValue={(status) => change({ status })}
         />
         <SwitchFilter
           label="Show offboarded"

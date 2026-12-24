@@ -8,6 +8,7 @@ import {
   readRepoFiles,
   type RepoFile,
   repoFiles,
+  REPO_ROOT,
 } from '@synapsedesk/testing/repo-files';
 
 /**
@@ -24,8 +25,6 @@ import {
  * a pattern that stops matching fails instead of passing.
  */
 describe('the CI contract', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
-
   const read = (repoRelative: string): string =>
     readFileSync(join(REPO_ROOT, repoRelative), 'utf8');
 

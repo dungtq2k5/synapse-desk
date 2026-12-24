@@ -8,6 +8,7 @@ import {
   readListed,
   readRepoFiles,
   repoFiles,
+  REPO_ROOT,
 } from '@synapsedesk/testing/repo-files';
 import { ENV_SCHEMA_FILES, envSchemas } from './env-schemas';
 
@@ -27,8 +28,6 @@ import { ENV_SCHEMA_FILES, envSchemas } from './env-schemas';
  * silently, so the schema — not `.env` — is the authoritative list).
  */
 describe('the environment contract', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
-
   /**
    * Documented in `.env.example` but validated by no schema — each with the
    * reason it is real anyway. The `TWINLESS` shape: a named decision, never a

@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { EMBEDDING_DIMENSION } from '@synapsedesk/contracts';
+import { EMBEDDING_DIMENSION, type AiModel } from '@synapsedesk/contracts';
 import {
   DEFAULT_RATE_LIMIT_WAIT_MS,
   EmbeddingClient,
@@ -41,7 +41,7 @@ export class OllamaEmbeddingClient implements EmbeddingClient {
 
   async embedBatch(
     inputs: readonly EmbeddingInput[],
-    model: string,
+    model: AiModel,
   ): Promise<EmbeddingResult> {
     if (inputs.length === 0) return { vectors: [], promptTokens: 0 };
     const texts = inputs.map((input) => input.text);
@@ -122,7 +122,7 @@ export class OllamaEmbeddingClient implements EmbeddingClient {
  */
 export async function checkOllama(
   baseUrl: string,
-  model: string,
+  model: AiModel,
   digests: Readonly<Record<string, string>>,
 ): Promise<void> {
   let tags: { models?: { name: string; digest?: string }[] };

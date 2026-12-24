@@ -1,6 +1,9 @@
 import { ArgsType, Field } from '@nestjs/graphql';
 import { IsIn, IsUUID } from 'class-validator';
-import { IngestionJobStatus } from '@synapsedesk/contracts';
+import {
+  IngestionJobStatus,
+  INGESTION_JOB_STATUSES,
+} from '@synapsedesk/contracts';
 import { PageArgsGqlDto } from '../../../../common/dto/graphql/page-args.gql-dto';
 import { OptionalNullable } from '../../../../common/decorators/optional.decorator';
 import '../../../../common/graphql/enums';
@@ -30,7 +33,7 @@ import '../../../../common/graphql/enums';
 export class IngestionJobsArgsGqlDto extends PageArgsGqlDto {
   @Field(() => IngestionJobStatus, { nullable: true })
   @OptionalNullable()
-  @IsIn(Object.values(IngestionJobStatus))
+  @IsIn(INGESTION_JOB_STATUSES)
   status?: IngestionJobStatus | null;
 
   @Field(() => String, { nullable: true })

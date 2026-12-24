@@ -13,6 +13,7 @@ import {
   TicketStatSums,
   TicketStatus,
   systemContext,
+  TERMINAL_TICKET_STATUSES,
 } from '@synapsedesk/contracts';
 import {
   bucketKey,
@@ -423,11 +424,12 @@ export class AnalyticsService {
       FROM tickets
       WHERE organization_id = $1::uuid
         AND deleted_at IS NULL
-        AND status NOT IN ('RESOLVED', 'CLOSED')
+        AND status <> ALL($3::text[])
         AND ($2::uuid IS NULL OR current_department_id = $2::uuid)
       `,
         organizationId,
         request.departmentId ?? null,
+        TERMINAL_TICKET_STATUSES,
       );
 
     const median = rows[0]?.median;

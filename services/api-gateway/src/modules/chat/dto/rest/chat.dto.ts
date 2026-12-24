@@ -16,6 +16,7 @@ import {
   MAX_TICKET_TITLE_LENGTH,
   TicketPriority,
   MIN_TICKET_TITLE_LENGTH,
+  TICKET_PRIORITIES,
 } from '@synapsedesk/contracts';
 import { trimIfString } from '@synapsedesk/core';
 import { NewAttachmentDto } from '../../../tickets/dto/rest/message.dto';
@@ -51,7 +52,7 @@ export class StartConversationDto {
   readonly message!: string;
 
   @OptionalNonNull()
-  @IsIn(Object.values(TicketPriority))
+  @IsIn(TICKET_PRIORITIES)
   readonly priority?: TicketPriority;
 
   /**

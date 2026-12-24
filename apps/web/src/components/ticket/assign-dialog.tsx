@@ -1,3 +1,4 @@
+import { isKeyOf } from '@/lib/utils';
 import {
   ticketsControllerAssignV1,
   ticketsControllerReassignV1,
@@ -240,7 +241,8 @@ function AssignForm({
           <Select
             value={reason}
             onValueChange={(value) => {
-              setReason(value as Reason);
+              if (!isKeyOf(ASSIGNMENT_REASON_LABEL, value)) return;
+              setReason(value);
               setReasonSet(false);
             }}
           >

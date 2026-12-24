@@ -1,4 +1,7 @@
-import { type TrackedJobName } from '@synapsedesk/contracts';
+import {
+  type SortDirection,
+  type TrackedJobName,
+} from '@synapsedesk/contracts';
 import { Injectable, Logger } from '@nestjs/common';
 import { formatErrorMsg } from './format-error';
 import type { JobHeartbeat } from '@synapsedesk/core';
@@ -62,7 +65,7 @@ export interface JobRunStore {
   }): Promise<unknown>;
 
   findMany(args?: {
-    orderBy?: { jobName: 'asc' | 'desc' };
+    orderBy?: { jobName: SortDirection };
   }): Promise<JobRunStatusRow[]>;
 }
 
@@ -236,5 +239,30 @@ export class JobHealthService {
       lastSucceededAt: row.lastSucceededAt,
       consecutiveFailures: row.consecutiveFailures,
     }));
+  }
+}
+
+/**
+ * Runs one step of a job that must not stop the steps after it: its outcome is
+ * logged with its duration, a failure included.
+ *
+ * @returns whether the step succeeded.
+ * @example if (!(await runStep(this.logger, name, run))) failed.push(name);
+ */
+export async function runStep(
+  logger: Logger,
+  name: string,
+  run: () => Promise<string>,
+): Promise<boolean> {
+  const startedAt = Date.now();
+  try {
+    const summary = await run();
+    logger.log(`${name}: ${summary} (${Date.now() - startedAt}ms)`);
+    return true;
+  } catch (error) {
+    logger.error(
+      `${name} FAILED after ${Date.now() - startedAt}ms: ${formatErrorMsg(error)}`,
+    );
+    return false;
   }
 }

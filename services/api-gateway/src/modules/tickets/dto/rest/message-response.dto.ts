@@ -3,9 +3,9 @@ import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
   AnswerStatus,
   type AllowedAttachmentMimeType,
+  type UploadMethod,
 } from '@synapsedesk/contracts';
 import { UserReferenceResponseDto } from '../../../../common/dto/rest/reference-response.dto';
-import type { UploadMethod } from '@synapsedesk/grpc-proto';
 
 /**
  * One passage an AI answer cited.

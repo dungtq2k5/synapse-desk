@@ -1,3 +1,4 @@
+import { REPO_ROOT } from '@synapsedesk/testing/repo-files';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,7 +18,6 @@ import { SCHEDULED_JOBS } from '@synapsedesk/contracts';
 describe('Job staleness alerts', () => {
   const committed = () => readFileSync(ALERTS, 'utf8');
 
-  const REPO_ROOT = join(__dirname, '../../..');
   const ALERTS = join(REPO_ROOT, 'docker/prometheus/job-alerts.yml');
 
   it('1. every scheduled job has a staleness rule', () => {

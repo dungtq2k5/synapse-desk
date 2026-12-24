@@ -47,7 +47,7 @@ from rag_service.common.metadata import (
     unpack_caller_context,
 )
 from rag_service.embeddings import EmbeddingClient
-from rag_service.enums import AiGenerationPurpose
+from rag_service.enums import AiGenerationPurpose, AnswerStatus
 from rag_service.generated.synapsedesk.ops import ops_pb2, ops_pb2_grpc
 from rag_service.generated.synapsedesk.rag import rag_pb2, rag_pb2_grpc
 from rag_service.generation.copilot import CopilotService, SuggestedArticle
@@ -1082,7 +1082,7 @@ def _status_of(answer: GeneratedAnswer) -> rag_pb2.AnswerStatus:
     """
     return (
         rag_pb2.ANSWER_STATUS_DOC_MISSING
-        if answer.status == "DOC_MISSING"
+        if answer.status == AnswerStatus.DOC_MISSING
         else rag_pb2.ANSWER_STATUS_DOC_ANSWER
     )
 

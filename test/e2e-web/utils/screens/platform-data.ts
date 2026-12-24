@@ -422,7 +422,7 @@ export const EVENTS: BillingEventsResponseDto = (() => {
 
 type Job = Partial<JobHealthResponseDto['items'][number]> & {
   jobName: string;
-  service: string;
+  service: JobHealthResponseDto['items'][number]['service'];
 };
 
 const job = (row: Job) => ({
@@ -822,26 +822,25 @@ const entry = (
   id: string,
   when: string,
   actorName: string,
-  action: string,
-  resourceType: string,
+  action: PlatformAuditLogResponseDto['action'],
+  resourceType: PlatformAuditLogResponseDto['resourceType'],
   resourceId: string | null,
   resourceName: string | null,
   metadata: Record<string, unknown>,
-): PlatformAuditLogResponseDto =>
-  ({
-    id,
-    organizationId: null,
-    userId: actorName === 'Ravi Patel' ? 'sa-ravi' : 'sa-ana',
-    action,
-    resourceType,
-    resourceId,
-    ipAddress: '203.0.113.9',
-    userAgent: 'Mozilla/5.0',
-    metadata,
-    createdAt: at(when),
-    actorName,
-    resourceName,
-  }) as PlatformAuditLogResponseDto;
+): PlatformAuditLogResponseDto => ({
+  id,
+  organizationId: null,
+  userId: actorName === 'Ravi Patel' ? 'sa-ravi' : 'sa-ana',
+  action,
+  resourceType,
+  resourceId,
+  ipAddress: '203.0.113.9',
+  userAgent: 'Mozilla/5.0',
+  metadata,
+  createdAt: at(when),
+  actorName,
+  resourceName,
+});
 
 export const AUDIT: PlatformAuditLogResponseDto[] = [
   entry(

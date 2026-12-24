@@ -1,3 +1,4 @@
+import { grantsOf, PLAN_GRANT_SELECT, type PlanGrants } from './plan-grants';
 import { Injectable, Logger } from '@nestjs/common';
 import { status } from '@grpc/grpc-js';
 import { RpcException } from '@nestjs/microservices';
@@ -10,7 +11,6 @@ import {
   type PlanLimitDimension,
   systemContext,
   PLAN_GRANT_FIELDS,
-  type PlanGrantField,
   type AiModelTier,
   type OverLimitItem,
   overLimitText,
@@ -77,37 +77,19 @@ const SUBSCRIBER_SELECT = {
   name: true,
   entitlementsPinned: true,
   stripeSubscriptionId: true,
-  maxAgentSeats: true,
-  maxStorageBytes: true,
-  monthlyAiTokenBudget: true,
-  aiModelTier: true,
-  maxDocumentBytes: true,
-  maxAttachmentBytes: true,
-  maxDocumentUploads: true,
-  maxAnalyticsRangeDays: true,
+  ...PLAN_GRANT_SELECT,
 } as const;
 
 /** A's and B's refusal beside a live subscription: it would bill one plan and grant another. */
 const SUBSCRIPTION_REFUSAL =
   'Cancel its Stripe subscription first; it would keep charging for its old plan.';
 
-/** The eight columns a plan grants, as the catalog and the free tier hold them. */
-type Grants = Pick<PlanRow, PlanGrantField>;
-
 /** A subscriber row, with the two counts a seat check needs. */
-type SubscriberRow = {
+type SubscriberRow = PlanGrants & {
   id: string;
   name: string;
   entitlementsPinned: boolean;
   stripeSubscriptionId: string | null;
-  maxAgentSeats: number;
-  maxStorageBytes: bigint;
-  monthlyAiTokenBudget: bigint;
-  aiModelTier: string;
-  maxDocumentBytes: bigint;
-  maxAttachmentBytes: bigint;
-  maxDocumentUploads: number;
-  maxAnalyticsRangeDays: number;
 };
 
 /**
@@ -576,7 +558,8 @@ export class PlanAdminService {
 
     const projections: PlanSubscriberProjection[] = [];
 
-    for (const subscriber of subscribers) {
+    for (const row of subscribers) {
+      const subscriber = { ...row, ...grantsOf(row) };
       // The pin is apply's to honor, not the projection's: an assignment
       // projects onto an organization whatever its pin says.
       const projection = subscriber.entitlementsPinned
@@ -797,7 +780,7 @@ export class PlanAdminService {
         message: 'Organization not found',
       });
     }
-    return organization;
+    return { ...organization, ...grantsOf(organization) };
   }
 
   // ---------------------------------------------------------------- Internals
@@ -813,7 +796,7 @@ export class PlanAdminService {
    */
   private async project(
     subscriber: SubscriberRow,
-    plan: Grants,
+    plan: PlanGrants,
   ): Promise<PlanSubscriberProjection> {
     const changes: Record<string, string> = {};
 
@@ -849,43 +832,16 @@ export class PlanAdminService {
       }
     };
 
-    diff('maxAgentSeats', subscriber.maxAgentSeats, plan.maxAgentSeats);
-    diff('maxStorageBytes', subscriber.maxStorageBytes, plan.maxStorageBytes);
-    diff('aiModelTier', subscriber.aiModelTier, plan.aiModelTier);
-    diff(
-      'maxDocumentBytes',
-      subscriber.maxDocumentBytes,
-      plan.maxDocumentBytes,
-    );
-    diff(
-      'maxAttachmentBytes',
-      subscriber.maxAttachmentBytes,
-      plan.maxAttachmentBytes,
-    );
-    diff(
-      'maxDocumentUploads',
-      subscriber.maxDocumentUploads,
-      plan.maxDocumentUploads,
-    );
-    // Diffed like the rest even though it has no over-limit subset: a Super
-    // Admin narrowing the analytics window is taking history away from every
-    // subscriber at once, so it must appear in the projection they approve.
-    diff(
-      'maxAnalyticsRangeDays',
-      subscriber.maxAnalyticsRangeDays,
-      plan.maxAnalyticsRangeDays,
-    );
+    // Every grant, the two with no over-limit subset included: a narrowed
+    // analytics window takes history from every subscriber at once, and a
+    // deferred budget reduction would otherwise land weeks later unseen.
+    for (const field of PLAN_GRANT_FIELDS) {
+      diff(field, subscriber[field], plan[field]);
+    }
 
-    // The budget is diffed either way — a Super Admin should see a deferred
-    // reduction, not have it hidden until it silently lands weeks later.
     const budgetDeferred =
       subscriber.stripeSubscriptionId !== null &&
       plan.monthlyAiTokenBudget < subscriber.monthlyAiTokenBudget;
-    diff(
-      'monthlyAiTokenBudget',
-      subscriber.monthlyAiTokenBudget,
-      plan.monthlyAiTokenBudget,
-    );
 
     return {
       organizationId: subscriber.id,
@@ -917,7 +873,7 @@ export class PlanAdminService {
    */
   private async overLimit(
     subscriber: SubscriberRow,
-    plan: Grants,
+    plan: PlanGrants,
   ): Promise<{ overLimit: string[]; overLimitItems: OverLimit[] }> {
     const seatsInUse = await this.organizations.seatsInUse(
       this.prisma.scoped(systemContext(subscriber.id)),
@@ -941,33 +897,26 @@ export class PlanAdminService {
    */
   private async write(
     organizationId: string,
-    plan: Grants,
+    plan: PlanGrants,
     budgetDeferred: boolean,
     link: { planId?: string | null } = {},
   ): Promise<void> {
+    const { monthlyAiTokenBudget, ...grants } = grantsOf(plan);
     await this.prisma.unscoped('platform').organization.update({
       where: { id: organizationId },
       data: {
         ...link,
-        maxAgentSeats: plan.maxAgentSeats,
-        maxStorageBytes: plan.maxStorageBytes,
-        aiModelTier: plan.aiModelTier,
-        maxDocumentBytes: plan.maxDocumentBytes,
-        maxAttachmentBytes: plan.maxAttachmentBytes,
-        maxDocumentUploads: plan.maxDocumentUploads,
-        maxAnalyticsRangeDays: plan.maxAnalyticsRangeDays,
+        ...grants,
         // Omitted entirely when deferred, rather than written with the old
         // value: `undefined` leaves the column alone, and re-writing what is
         // already there would bump `updated_at` for a change that did not
         // happen.
-        ...(budgetDeferred
-          ? {}
-          : { monthlyAiTokenBudget: plan.monthlyAiTokenBudget }),
+        ...(budgetDeferred ? {} : { monthlyAiTokenBudget }),
       },
     });
   }
 
-  private async load(planId: string): Promise<PlanRow> {
+  private async load(planId: string): Promise<PlanRow & PlanGrants> {
     const plan = await this.prisma
       .unscoped('platform')
       .subscriptionPlan.findFirst({
@@ -982,7 +931,7 @@ export class PlanAdminService {
       });
     }
 
-    return plan;
+    return { ...plan, ...grantsOf(plan) };
   }
 
   /**

@@ -4,7 +4,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { envDocumentedKeys } from '@synapsedesk/testing/env-file';
-import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
+import {
+  readListed,
+  repoFiles,
+  REPO_ROOT,
+} from '@synapsedesk/testing/repo-files';
 import { ENV_SCHEMA_FILES, envSchemas } from './env-schemas';
 
 /**
@@ -28,8 +32,6 @@ import { ENV_SCHEMA_FILES, envSchemas } from './env-schemas';
  * fails instead of passing.
  */
 describe('the manifest contract', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
-
   const read = (repoRelative: string): string =>
     readFileSync(join(REPO_ROOT, repoRelative), 'utf8');
 

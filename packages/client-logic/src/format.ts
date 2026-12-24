@@ -4,6 +4,7 @@ import {
   dateTimeText,
   dateText,
   timeText,
+  toIsoDay,
 } from '@synapsedesk/contracts';
 
 const MINUTE = 60_000;
@@ -232,5 +233,5 @@ export function isoDate(
   ) {
     return null;
   }
-  return date.toISOString().slice(0, 10);
+  return toIsoDay(date);
 }

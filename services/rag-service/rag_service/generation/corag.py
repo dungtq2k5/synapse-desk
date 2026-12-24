@@ -23,7 +23,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from rag_service.enums import AiGenerationPurpose, AiGenerationStatus
+from rag_service.enums import AiGenerationPurpose, AiGenerationStatus, AnswerStatus
 from rag_service.generation.boundary import (
     attachment_instruction,
     boundary_instruction,
@@ -74,7 +74,7 @@ class Citation:
 @dataclass
 class GeneratedAnswer:
     content: str
-    status: str
+    status: AnswerStatus
     citations: list[Citation] = field(default_factory=list)
     generation_id: str = ""
     prompt_tokens: int = 0
@@ -568,7 +568,7 @@ class CoRagGenerator:
                     # own question, and repeating it back to them says nothing.
                     search_terms=file_terms,
                 ),
-                status="DOC_MISSING",
+                status=AnswerStatus.DOC_MISSING,
                 citations=[],
             )
             answer.generation_id = await self._record(
@@ -606,7 +606,7 @@ class CoRagGenerator:
         prompt_tokens = 0
         completion_tokens = 0
         started_at = time.monotonic()
-        status = "DOC_ANSWER"
+        status = AnswerStatus.DOC_ANSWER
         ended: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         self._answering.add(ended)
 
@@ -648,7 +648,7 @@ class CoRagGenerator:
             # believing it completed normally.
             answer = GeneratedAnswer(
                 content="".join(parts),
-                status=AiGenerationStatus.CANCELLED,
+                status=AnswerStatus.CANCELLED,
                 citations=extract_citations("".join(parts), chunks),
                 prompt_tokens=prompt_tokens or _estimate_prompt(prompt),
                 completion_tokens=completion_tokens or _estimate(parts),
@@ -675,7 +675,7 @@ class CoRagGenerator:
             # an empty retrieval. Nothing was streamed.
             answer = GeneratedAnswer(
                 content=doc_missing(),
-                status="DOC_MISSING",
+                status=AnswerStatus.DOC_MISSING,
                 citations=[],
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
@@ -776,7 +776,7 @@ class CoRagGenerator:
         # against — the sources are the yardstick — and paying a model to
         # confirm that a canned refusal is spend with no
         # possible finding.
-        if answer.status == "DOC_MISSING" or not chunks:
+        if answer.status == AnswerStatus.DOC_MISSING or not chunks:
             return answer
 
         verdict = ReviewVerdict.COMPLETE
@@ -1136,7 +1136,7 @@ def _apply_review_result(
     if is_decline(answer.content):
         return GeneratedAnswer(
             content=doc_missing_answer(can_escalate=can_escalate),
-            status="DOC_MISSING",
+            status=AnswerStatus.DOC_MISSING,
             citations=[],
             generation_id=answer.generation_id,
             prompt_tokens=answer.prompt_tokens,
@@ -1145,7 +1145,9 @@ def _apply_review_result(
     content = without_trailing_marker(answer.content)
     return GeneratedAnswer(
         content=content,
-        status="DOC_MISSING" if verdict is ReviewVerdict.UNGROUNDED else answer.status,
+        status=AnswerStatus.DOC_MISSING
+        if verdict is ReviewVerdict.UNGROUNDED
+        else answer.status,
         citations=extract_citations(content, chunks),
         generation_id=answer.generation_id,
         prompt_tokens=answer.prompt_tokens,

@@ -20,12 +20,12 @@ import { useDepartments } from '@/components/ticket/use-directory';
 import { useViewer } from '@/hooks/use-viewer';
 import {
   type Filters,
-  type Granularity,
   longDay,
   readFilters,
   todayIso,
   writeFilters,
   GRANULARITIES,
+  isGranularity,
 } from '@/lib/analytics';
 import { clockTime } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
@@ -324,7 +324,7 @@ function FilterBar({
             aria-label="Group by"
             value={filters.by}
             onValueChange={(value) => {
-              if (value) set({ by: value as Granularity });
+              if (isGranularity(value)) set({ by: value });
             }}
             className="rounded-lg bg-muted p-1"
           >

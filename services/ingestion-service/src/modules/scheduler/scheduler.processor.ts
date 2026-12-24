@@ -11,7 +11,7 @@ import { DiscardedDraftSweep } from '../scheduled/discarded-draft.sweep';
 import { QuotaReconciliationJob } from '../scheduled/quota-reconciliation.job';
 import { ScopeReconcileSweep } from '../ingestion/scope-reconcile.sweep';
 import { IngestionReconcileSweep } from '../ingestion/ingestion-reconcile.sweep';
-import { LedgerDailySequence, runStep } from './ledger-daily.sequence';
+import { LedgerDailySequence, runTrackedStep } from './ledger-daily.sequence';
 
 /**
  * The thing that was missing
@@ -126,6 +126,6 @@ export class SchedulerProcessor extends WorkerHost {
     name: ScheduledJobStep,
     run: () => Promise<string>,
   ): Promise<void> {
-    await runStep(this.runs, this.logger, name, run);
+    await runTrackedStep(this.runs, this.logger, name, run);
   }
 }

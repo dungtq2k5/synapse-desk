@@ -15,6 +15,7 @@ import {
   TERMINAL_TICKET_STATUSES,
   type PermissionCode,
   type TicketStatus,
+  DEFAULT_SEARCH,
 } from '@synapsedesk/contracts';
 
 /**
@@ -23,8 +24,8 @@ import {
  * browser finds it hydrated.
  */
 export const FIRST_PAGE: TicketsControllerListV1Params = {
-  page: 1,
-  limit: 10,
+  page: DEFAULT_SEARCH.PAGE,
+  limit: DEFAULT_SEARCH.LIMIT,
   sortBy: 'updatedAt',
   sortOrder: 'DESC',
 };
@@ -35,8 +36,8 @@ export const FIRST_PAGE: TicketsControllerListV1Params = {
  */
 // ponytail: one page of 100; "Load earlier" when threads outgrow it.
 export const THREAD_PAGE: MessagesControllerListV1Params = {
-  page: 1,
-  limit: 100,
+  page: DEFAULT_SEARCH.PAGE,
+  limit: DEFAULT_SEARCH.MAX_LIMIT,
   sortBy: 'createdAt',
   sortOrder: 'DESC',
 };

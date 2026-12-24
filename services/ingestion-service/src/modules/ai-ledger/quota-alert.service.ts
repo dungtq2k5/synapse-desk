@@ -9,6 +9,8 @@ import {
   QUOTA_ALERT_THRESHOLDS,
   quotaThresholdEventId,
   WEB_ROUTES,
+  type AlertThreshold,
+  QUOTA_COUNTER_TTL_SECONDS,
 } from '@synapsedesk/contracts';
 import {
   formatErrorMsg,
@@ -16,9 +18,6 @@ import {
   inBackground,
 } from '@synapsedesk/nest-common';
 import { QUOTA_REDIS } from './quota-counter.service';
-
-/** 70 days — long enough to outlive any cycle, short enough not to accumulate. */
-const ALERT_GUARD_TTL_SECONDS = 70 * 24 * 60 * 60;
 
 /**
  * The 80 / 95 / 100 ladder — RDM §1.14.
@@ -112,7 +111,8 @@ export class QuotaAlertService {
         `alerted:${eventId}`,
         '1',
         'EX',
-        ALERT_GUARD_TTL_SECONDS,
+        // As long as the counter it guards.
+        QUOTA_COUNTER_TTL_SECONDS,
         'NX',
       );
       if (claimed !== 'OK') continue;
@@ -160,7 +160,7 @@ export class QuotaAlertService {
     }
   }
 
-  private titleFor(threshold: number): string {
+  private titleFor(threshold: AlertThreshold): string {
     return threshold === 100
       ? 'AI assistance has stopped for this billing cycle'
       : `AI budget ${threshold}% used`;
@@ -172,7 +172,7 @@ export class QuotaAlertService {
    * Not "you have used 95% of your allowance" — that is a number. What they
    * need is what happens next and roughly when.
    */
-  private bodyFor(threshold: number): string {
+  private bodyFor(threshold: AlertThreshold): string {
     if (threshold === 100) {
       return [
         'Self-service answers are now disabled, so every question that AI was',

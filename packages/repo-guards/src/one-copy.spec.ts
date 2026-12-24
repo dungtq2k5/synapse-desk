@@ -4,7 +4,7 @@ import { stripComments } from '@synapsedesk/testing/strip-comments';
 /**
  * Code that lives in one shared helper, and the shape a second copy takes.
  *
- * Each row scans the services' and packages' source for that shape. It catches
+ * Each row scans the services', the packages' and the web's source for that shape. It catches
  * a copy written the way the old ones were; the same thing written another way
  * gets through.
  */
@@ -26,11 +26,9 @@ describe('code with one home', () => {
     {
       use: '`grpcDetailsOf` from nest-common: `??` keeps an empty message',
       shape: /\.details \?\?/,
-      home: 'services/api-gateway/src/common/filters/client-safe-message.ts',
-      except: {
-        'packages/grpc-proto/src/testing/tenant-probe.ts':
-          'a test helper reading a parsed body, not a gRPC error',
-      },
+      // A test helper reading a parsed body, not a gRPC error: no source holds
+      // the shape.
+      home: 'packages/grpc-proto/src/testing/tenant-probe.ts',
     },
     {
       use: '`isProduction` from the gateway’s production.ts',
@@ -68,8 +66,13 @@ describe('code with one home', () => {
     },
     {
       use: '`assertNotLastOrgAdmin` on auth’s RolesService',
-      shape: /last active Org Admin/,
+      shape: /This is the last active Org Admin/,
       home: 'services/auth-service/src/modules/roles/roles.service.ts',
+    },
+    {
+      use: '`toIsoDay` from contracts',
+      shape: /\.toISOString\(\)\.slice\(0, 10\)/,
+      home: 'packages/contracts/src/configs/iso-day.config.ts',
     },
     {
       use: '`connectGrpcServer` from grpc-proto',
@@ -81,10 +84,12 @@ describe('code with one home', () => {
   const sources = readRepoFiles(
     'services/*/src/**',
     'packages/*/src/**',
+    'apps/web/src/**',
   ).filter(
     ({ path }) =>
-      path.endsWith('.ts') &&
-      !path.endsWith('.spec.ts') &&
+      /\.tsx?$/.test(path) &&
+      !/\.spec\.tsx?$/.test(path) &&
+      !path.startsWith('apps/web/src/test/') &&
       !path.includes('/generated/'),
   );
 

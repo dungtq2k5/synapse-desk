@@ -19,6 +19,7 @@ import {
   NotificationIdRequest,
   fromProtoNotificationResourceType,
   fromProtoNotificationType,
+  clampLimit,
 } from '@synapsedesk/grpc-proto';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -59,7 +60,7 @@ export class FeedService {
     context: CallerContext,
   ): Promise<ListNotificationsResponse> {
     const recipientId = requireActor(context);
-    const take = clampLimit(request.limit);
+    const take = feedLimit(request.limit);
     const cursor = decodeCursor(request.cursor);
 
     const rows = await this.prisma.scoped(context).notification.findMany({
@@ -378,11 +379,11 @@ export class FeedService {
   }
 }
 
-/** Bounded, and defaulted when a client sends 0 — proto3 has no "absent" int. */
-function clampLimit(limit: number | undefined): number {
-  if (!limit || limit <= 0) return NOTIFICATION_FEED_LIMIT.DEFAULT;
-
-  return Math.min(limit, NOTIFICATION_FEED_LIMIT.MAX);
-}
+/** The feed's own page size, bounded. */
+const feedLimit = (limit: number | undefined) =>
+  clampLimit(limit, {
+    fallback: NOTIFICATION_FEED_LIMIT.DEFAULT,
+    max: NOTIFICATION_FEED_LIMIT.MAX,
+  });
 
 export { type NotificationResponse } from '@synapsedesk/grpc-proto';

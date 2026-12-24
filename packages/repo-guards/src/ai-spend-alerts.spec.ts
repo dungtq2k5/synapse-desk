@@ -1,3 +1,4 @@
+import { REPO_ROOT } from '@synapsedesk/testing/repo-files';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
@@ -11,7 +12,6 @@ import { load } from 'js-yaml';
  * series never fires.
  */
 describe('AI-spend outbox alerts', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
   const read = (path: string) => readFileSync(join(REPO_ROOT, path), 'utf8');
 
   type Rule = {
