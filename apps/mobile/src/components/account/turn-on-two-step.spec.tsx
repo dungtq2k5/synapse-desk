@@ -97,10 +97,20 @@ describe('TurnOnTwoStep', () => {
   });
 
   it('says why setup couldn’t start', async () => {
-    generate.mockRejectedValue(new Error('Two-step is already on'));
+    generate.mockRejectedValue(
+      new ApiError(409, { error: 'Two-step is already on!' }),
+    );
     await render(<TurnOnTwoStep />);
     expect(await screen.findByText('Couldn’t start setup')).toBeOnTheScreen();
-    expect(screen.getByText('Two-step is already on')).toBeOnTheScreen();
+    expect(screen.getByText('Two-step is already on!')).toBeOnTheScreen();
+  });
+
+  it('says to check the connection when setup got no answer', async () => {
+    generate.mockRejectedValue(new TypeError('Network request failed'));
+    await render(<TurnOnTwoStep />);
+    expect(
+      await screen.findByText('Check your connection and try again.'),
+    ).toBeOnTheScreen();
   });
 
   it('draws the code’s six slots apart, as the frame does', async () => {

@@ -49,7 +49,7 @@ describe('PhoneDialog', () => {
   it('asks for the country code before sending', async () => {
     await renderDialog();
     expect(
-      screen.getByText('We’ll text a 6-digit code to confirm it.'),
+      screen.getByText('We’ll text a code to confirm it.'),
     ).toBeOnTheScreen();
     await send('555 010 0199');
     expect(
@@ -73,6 +73,45 @@ describe('PhoneDialog', () => {
     expect(verify).toHaveBeenCalledWith({ code: '123456' });
     expect(onVerified).toHaveBeenCalled();
   });
+
+  it.each([4, 8])(
+    'takes a code of the %i digits the server says, and verifies it',
+    async (codeLength) => {
+      request.mockResolvedValue({
+        data: { target: '+1•••••••199', expiresInMinutes: 10, codeLength },
+      } as never);
+      verify.mockResolvedValue({ data: { verified: true } } as never);
+      const { onVerified } = await renderDialog();
+      await send('+15550100199');
+      const slots = screen.getAllByTestId('code-slot');
+      expect(slots).toHaveLength(codeLength);
+      // Two joined halves: only a half's first slot has round left corners.
+      expect(
+        slots.flatMap((slot, index) =>
+          String(slot.props.className).includes('rounded-l-md') ? [index] : [],
+        ),
+      ).toEqual([0, codeLength / 2]);
+
+      // The keyboard stops here, which changing the text in a test skips.
+      expect(screen.getByTestId('phone-code')).toHaveProp(
+        'maxLength',
+        codeLength,
+      );
+
+      const code = '12345678'.slice(0, codeLength);
+      await fireEvent.changeText(
+        screen.getByTestId('phone-code'),
+        code.slice(0, -1),
+      );
+      await flush();
+      expect(verify).not.toHaveBeenCalled();
+      // What the field drops past its end isn't part of the code.
+      await fireEvent.changeText(screen.getByTestId('phone-code'), `${code}9`);
+      await flush();
+      expect(verify).toHaveBeenCalledWith({ code });
+      expect(onVerified).toHaveBeenCalled();
+    },
+  );
 
   it('says how many tries a wrong code leaves', async () => {
     verify.mockResolvedValue({
@@ -99,6 +138,13 @@ describe('PhoneDialog', () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
+  it('says a code is on its way until the server answers', async () => {
+    request.mockReturnValue(new Promise(() => undefined));
+    await renderDialog();
+    await send('+15550100199');
+    expect(screen.getByText('Sending…')).toBeOnTheScreen();
+  });
+
   it('says why a number was refused', async () => {
     request.mockRejectedValue(
       new ApiError(400, {
@@ -111,6 +157,9 @@ describe('PhoneDialog', () => {
     expect(
       screen.getByText('phoneNumber must be a valid phone number!'),
     ).toBeOnTheScreen();
+    // Nothing is on its way any more: the line names the number instead.
+    expect(screen.queryByText('Sending…')).toBeNull();
+    expect(screen.getByText('+15550100199')).toBeOnTheScreen();
   });
 
   it('keeps the current number until the new one is verified, and goes back to change it', async () => {

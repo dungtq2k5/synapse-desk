@@ -1,4 +1,4 @@
-import { ApiError, authControllerLoginV1 } from '@synapsedesk/api-client';
+import { authControllerLoginV1 } from '@synapsedesk/api-client';
 import { CircleAlertIcon, InfoIcon } from 'lucide-react-native';
 import { type ComponentRef, useRef, useState } from 'react';
 import { openBrowserAsync } from 'expo-web-browser';
@@ -10,7 +10,13 @@ import { Text } from '@/components/ui/text';
 import type { SignInNotice } from '@/lib/auth';
 import { WEB_URL } from '@/lib/gateway';
 import { deviceName } from '@/lib/session';
-import { EMAIL, signInStep, type SignInStep } from '@synapsedesk/client-logic';
+import {
+  EMAIL,
+  signInStep,
+  type SignInStep,
+  signInFailure,
+  type SignInFailure,
+} from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { AuthScreen } from './auth-screen';
 import { Field } from './field';
@@ -19,12 +25,6 @@ import { OrDivider } from './or-divider';
 import { PasswordInput } from './password-input';
 import { RetryAlert } from './retry-alert';
 import { useGoogleSignIn } from './use-google-sign-in';
-
-type Failure =
-  | { kind: 'credentials' }
-  | { kind: 'throttled'; seconds: number | null }
-  | { kind: 'frozen' }
-  | { kind: 'other'; message: string };
 
 /** The first leg: Google, or email and password, with why the person is here. */
 export function CredentialsForm({
@@ -42,7 +42,7 @@ export function CredentialsForm({
   const [errors, setErrors] = useState<{ email?: string; password?: string }>(
     {},
   );
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<SignInFailure | null>(null);
   const [busy, setBusy] = useState(false);
   const google = useGoogleSignIn(onAnswer);
   const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -71,7 +71,7 @@ export function CredentialsForm({
       onAnswer(signInStep(answer.data));
     } catch (error) {
       setBusy(false);
-      setFailure(failureOf(error));
+      setFailure(signInFailure(error));
     }
   };
 
@@ -184,25 +184,6 @@ export function CredentialsForm({
       </View>
     </AuthScreen>
   );
-}
-
-/** Which refusal the sign-in answer was, read from its status and data. */
-export function failureOf(error: unknown): Failure {
-  if (error instanceof ApiError && error.status === 401)
-    return { kind: 'credentials' };
-  if (error instanceof ApiError && error.status === 429) {
-    return { kind: 'throttled', seconds: error.retryAfterSeconds };
-  }
-  // A frozen organization, for any cause: the refusal says so as data.
-  if (error instanceof ApiError && error.organizationStatus === 'FROZEN')
-    return { kind: 'frozen' };
-  return {
-    kind: 'other',
-    message:
-      error instanceof ApiError
-        ? error.message
-        : 'Check your connection and try again.',
-  };
 }
 
 /**

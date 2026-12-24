@@ -4,6 +4,7 @@ import {
   twoFactorAuthControllerGenerateV1,
   type GenerateTwoFactorResponseDto,
 } from '@synapsedesk/api-client';
+import { TOTP_CODE_LENGTH } from '@synapsedesk/contracts';
 import * as Clipboard from 'expo-clipboard';
 import {
   CheckIcon,
@@ -31,7 +32,7 @@ import { Icon } from '@/components/ui/icon';
 import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
 import { deviceName } from '@/lib/session';
-import { manualKey } from '@synapsedesk/client-logic';
+import { manualKey, serverMessage } from '@synapsedesk/client-logic';
 import { AuthScreen, useReach } from './auth-screen';
 import { CodeSlots } from './code-slots';
 
@@ -53,9 +54,7 @@ export function useSetupSecret() {
     started.current = true;
     twoFactorAuthControllerGenerateV1()
       .then((answer) => setSecret(answer.data ?? null))
-      .catch((error: unknown) =>
-        setFailed(error instanceof Error ? error.message : String(error)),
-      );
+      .catch((error: unknown) => setFailed(serverMessage(error)));
   }, []);
 
   return { secret, failed };
@@ -203,8 +202,10 @@ export function ScanAndConfirm({
     }
   };
 
+  const codeLabel = `Enter the ${TOTP_CODE_LENGTH}-digit code from the app`;
+
   const submit = async () => {
-    if (code.length !== 6 || busy) return;
+    if (code.length !== TOTP_CODE_LENGTH || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -221,9 +222,7 @@ export function ScanAndConfirm({
       setError(
         failure instanceof ApiError && failure.status < 500
           ? 'That code didn’t match. Check the time on your phone is set automatically, then try the current code.'
-          : failure instanceof Error
-            ? failure.message
-            : 'Something went wrong.',
+          : serverMessage(failure),
       );
       setCode('');
     }
@@ -304,10 +303,10 @@ export function ScanAndConfirm({
 
       <View className="gap-5">
         <View className="gap-2" onLayout={onFieldLayout}>
-          <Label>Enter the 6-digit code from the app</Label>
+          <Label>{codeLabel}</Label>
           <CodeSlots
             onLayout={onInputLayout}
-            label="Enter the 6-digit code from the app"
+            label={codeLabel}
             value={code}
             onChange={setCode}
             invalid={Boolean(error)}

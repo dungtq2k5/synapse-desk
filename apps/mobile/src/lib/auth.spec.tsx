@@ -102,12 +102,14 @@ describe('AuthProvider', () => {
     expect(await screen.findByText('signed-out null')).toBeOnTheScreen();
   });
 
-  it('says the gateway is unreachable, with the error, rather than signing out', async () => {
+  it('says to check the connection when no answer came, rather than signing out', async () => {
     me.mockRejectedValue(new TypeError('Network request failed'));
     await renderAuth();
 
     expect(
-      await screen.findByText('unreachable Network request failed'),
+      await screen.findByText(
+        'unreachable Check your connection and try again.',
+      ),
     ).toBeOnTheScreen();
   });
 
@@ -125,7 +127,7 @@ describe('AuthProvider', () => {
 
     expect(
       await screen.findByText(
-        'unreachable The current-user answer had no data',
+        'unreachable Check your connection and try again.',
       ),
     ).toBeOnTheScreen();
   });
@@ -199,12 +201,12 @@ describe('AuthProvider', () => {
   it('keeps the state when the session ends while not signed in', async () => {
     me.mockRejectedValue(new TypeError('Network request failed'));
     await renderAuth();
-    await screen.findByText('unreachable Network request failed');
+    await screen.findByText('unreachable Check your connection and try again.');
 
     await act(() => mockEnded.forEach((listener) => listener()));
 
     expect(
-      screen.getByText('unreachable Network request failed'),
+      screen.getByText('unreachable Check your connection and try again.'),
     ).toBeOnTheScreen();
   });
 

@@ -2,10 +2,10 @@ import {
   usersControllerConfirmAvatarV1,
   usersControllerDeleteAvatarV1,
   usersControllerPresignAvatarV1,
-  type PresignAvatarDtoContentType,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
-import { AVATAR_MIME_TYPES, MAX_AVATAR_BYTES } from '@synapsedesk/contracts';
+import { limitSize } from '@synapsedesk/client-logic';
+import { isAvatarMimeType, MAX_AVATAR_BYTES } from '@synapsedesk/contracts';
 import {
   CameraIcon,
   CircleAlertIcon,
@@ -30,15 +30,15 @@ import {
 } from '@/lib/attachments';
 import { cn } from '@/lib/utils';
 
-const LIMITS = 'JPEG, PNG or WebP, up to 2 MB.';
+const LIMITS = `JPEG, PNG or WebP, up to ${limitSize(MAX_AVATAR_BYTES)}.`;
 
 type Problem = 'too-large' | 'failed' | 'camera-off';
 
 /**
  * The profile photo, as the web's: change it from Photos or the camera (JPEG,
- * PNG or WebP, up to 2 MB), shown at once and uploaded straight to storage
- * with the presign's method and headers, then confirmed; or remove it, the
- * photo dimmed under a spinner meanwhile. The type and size are checked
+ * PNG or WebP, up to `MAX_AVATAR_BYTES`), shown at once and uploaded straight
+ * to storage with the presign's method and headers, then confirmed; or remove
+ * it, the photo dimmed under a spinner meanwhile. The type and size are checked
  * before uploading. A failed or refused photo leaves the previous one.
  * `onChange` gets the person as the server answered.
  */
@@ -56,16 +56,15 @@ export function ProfilePhoto({
   const [removing, setRemoving] = useState(false);
 
   const upload = async (file: Picked) => {
-    if (!(AVATAR_MIME_TYPES as readonly string[]).includes(file.type)) {
-      return setProblem('failed');
-    }
+    const contentType = file.type;
+    if (!isAvatarMimeType(contentType)) return setProblem('failed');
     if (file.size > MAX_AVATAR_BYTES) return setProblem('too-large');
 
     setPreview(file.uri);
     setProgress(0);
     try {
       const signed = await usersControllerPresignAvatarV1({
-        contentType: file.type as PresignAvatarDtoContentType,
+        contentType,
         sizeBytes: file.size,
         fileName: file.name,
       });
@@ -171,7 +170,9 @@ export function ProfilePhoto({
       {problem === 'too-large' && (
         <Alert variant="destructive" icon={CircleAlertIcon}>
           <AlertTitle>That photo is too large</AlertTitle>
-          <AlertDescription>Choose an image up to 2 MB.</AlertDescription>
+          <AlertDescription>
+            {`Choose an image up to ${limitSize(MAX_AVATAR_BYTES)}.`}
+          </AlertDescription>
         </Alert>
       )}
       {problem === 'failed' && (

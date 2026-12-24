@@ -8,7 +8,6 @@ import {
   type AttachmentResponseDto,
   type MessageResponseDto,
   type TicketResponseDto,
-  type UploadAttachmentDtoMimeType,
 } from '@synapsedesk/api-client';
 import { router } from 'expo-router';
 import {
@@ -46,13 +45,16 @@ import { cn } from '@/lib/utils';
 import { Sheet } from '@/components/ui/sheet';
 import {
   absoluteTime,
+  awaitsAnswer,
   BEFORE_ESCALATION,
   buildThread,
   isAgent,
   lastNonAnswerId,
   OPENING_ANSWER_MS,
+  readUntilAnswered,
   THREAD_PAGE,
   type Perspective,
+  type Skipped,
 } from '@synapsedesk/client-logic';
 import { Composer } from './composer';
 import {
@@ -62,7 +64,6 @@ import {
   NoticeEntry,
   PendingEntry,
   PersonEntry,
-  type Skipped,
 } from './entries';
 import {
   AiFeedback,
@@ -142,15 +143,28 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
   const messages = useMessagesControllerListV1(ticket.id, THREAD_PAGE);
   const history = useTicketsControllerListStatusChangesV1(ticket.id);
   const live = useLiveTicket(ticket.id, { invokeAi: requester && open });
+
+  // A reply that asked the assistant over REST: nothing streams here and no
+  // socket says the answer is stored, so the thread is read again until it is.
+  const { pending, refetch } = live;
+  const items = messages.data?.data?.items;
+  useEffect(() => {
+    const waits = () =>
+      pending.some((send) =>
+        awaitsAnswer({
+          send,
+          status: ticket.status,
+          messages: items ?? [],
+          now: Date.now(),
+        }),
+      );
+    return readUntilAnswered(waits, () =>
+      refetch({ messages: true, ticket: true }),
+    );
+  }, [pending, items, ticket.status, refetch]);
   const presignReply = useCallback<Presign>(
     async (file) =>
-      (
-        await messagesControllerPresignNewAttachmentV1(ticket.id, {
-          ...file,
-          // Checked against the allowlist before any upload (`refusal`).
-          mimeType: file.mimeType as UploadAttachmentDtoMimeType,
-        })
-      ).data,
+      (await messagesControllerPresignNewAttachmentV1(ticket.id, file)).data,
     [ticket.id],
   );
 
@@ -211,6 +225,7 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
       messages.data?.data?.items.length === 0 &&
       live.answers.length === 0,
     ticket.createdAt,
+    refetch,
   );
   const offerFor =
     requester && open && !streaming ? lastNonAnswerId(entries) : null;
@@ -626,10 +641,14 @@ function Description({
  * chat is still before a person and the thread is still empty: `waiting`, or
  * `timed-out` once the wait is over with no answer and no word of one. `null`
  * otherwise.
+ *
+ * While it waits, the thread and the ticket are read again: with no socket,
+ * nothing else says the answer is stored.
  */
 function useOpeningAnswer(
   waiting: boolean,
   createdAt: string,
+  refetch: ReturnType<typeof useLiveTicket>['refetch'],
 ): 'waiting' | 'timed-out' | null {
   const [expired, setExpired] = useState<string | null>(null);
   useEffect(() => {
@@ -640,6 +659,14 @@ function useOpeningAnswer(
     );
     return () => clearTimeout(timer);
   }, [waiting, createdAt]);
+  useEffect(
+    () =>
+      readUntilAnswered(
+        () => waiting && Date.now() < Date.parse(createdAt) + OPENING_ANSWER_MS,
+        () => refetch({ messages: true, ticket: true }),
+      ),
+    [waiting, createdAt, refetch],
+  );
   if (!waiting) return null;
   return expired === createdAt ? 'timed-out' : 'waiting';
 }

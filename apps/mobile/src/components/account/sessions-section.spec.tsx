@@ -6,8 +6,14 @@ import {
   type SessionResponseDto,
 } from '@synapsedesk/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { SessionsSection, sessionName } from './sessions-section';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
+import { SessionsSection } from './sessions-section';
 
 const mockList: { isPending: boolean; sessions: SessionResponseDto[] } = {
   isPending: false,
@@ -24,6 +30,16 @@ jest.mock('@synapsedesk/api-client', () => ({
     data: mockList.isPending ? undefined : { data: mockList.sessions },
   }),
 }));
+// Each icon by its name, which its drawing doesn't say.
+jest.mock('@/components/ui/icon', () => {
+  const { View } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    Icon: ({ as }: { as: { displayName?: string } }) => (
+      <View testID={`icon-${as.displayName}`} />
+    ),
+  };
+});
 const mockEverywhere = jest.fn();
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({ signOutEverywhere: mockEverywhere }),
@@ -72,22 +88,6 @@ async function renderSection() {
   );
 }
 
-describe('sessionName', () => {
-  it('is the name given at sign-in, else its browser’s', () => {
-    expect(sessionName(MAYA)).toBe('Maya’s iPhone');
-    expect(sessionName(CURL)).toBe('Browser');
-    expect(
-      sessionName(
-        session({
-          deviceName: null,
-          userAgent:
-            'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) Chrome/141.0 Safari/537.36',
-        }),
-      ),
-    ).toBe('Chrome on macOS');
-  });
-});
-
 describe('SessionsSection', () => {
   it('shows the web’s skeleton, with no words, while the list loads', async () => {
     mockList.isPending = true;
@@ -111,6 +111,22 @@ describe('SessionsSection', () => {
       screen.getByLabelText('Remove trust from Maya’s iPhone'),
     ).toBeOnTheScreen();
     expect(screen.getByTestId('remove-all-trust')).toBeOnTheScreen();
+  });
+
+  it('draws each session’s device: a phone, a laptop, or anything else', async () => {
+    mockList.sessions = [
+      MAYA,
+      session({ id: 'mac', userAgent: 'Mozilla/5.0 (Macintosh)' }),
+      CURL,
+    ];
+    await renderSection();
+    const sessions = screen.getAllByTestId('session');
+    for (const [index, icon] of [
+      'icon-Smartphone',
+      'icon-Laptop',
+      'icon-Monitor',
+    ].entries())
+      expect(within(sessions[index]).getByTestId(icon)).toBeOnTheScreen();
   });
 
   it('lets this session lose its trust, but not be signed out from here', async () => {

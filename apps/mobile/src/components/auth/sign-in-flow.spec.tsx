@@ -173,6 +173,17 @@ describe('SignInFlow', () => {
     expect(mockSignedIn).not.toHaveBeenCalled();
   });
 
+  it('says to check the connection when signing in got no answer', async () => {
+    login.mockRejectedValue(new TypeError('Network request failed'));
+    await render(<SignInFlow />);
+    await signIn();
+
+    expect(await screen.findByText('Couldn’t sign in')).toBeOnTheScreen();
+    expect(
+      screen.getByText('Check your connection and try again.'),
+    ).toBeOnTheScreen();
+  });
+
   it('signs in with no second step, naming this device', async () => {
     login.mockResolvedValue(answer({ requiresTwoFactor: false, user: {} }));
     await render(<SignInFlow />);

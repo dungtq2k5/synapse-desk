@@ -211,6 +211,12 @@ describe('KnowledgeView', () => {
     expect(screen.getByText('allowance').props.className).toContain(
       'underline',
     );
+    // As large as the passage it's in: a `Text` starts from its own size.
+    const size = (words: string | RegExp) =>
+      String(screen.getByText(words).props.className)
+        .split(' ')
+        .filter((name) => /^text-(xs|sm|base|lg|xl)$/.test(name));
+    expect(size('allowance')).toEqual(size(/^Each employee has/));
     // A question word isn't marked.
     expect(screen.queryByText('the')).toBeNull();
     // One paragraph, its line breaks as spaces.

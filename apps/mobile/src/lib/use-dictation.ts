@@ -5,6 +5,7 @@ import {
   transcriptionAlert,
   type Caret,
   type DictationAlert,
+  RECORDING_NOT_STARTED,
 } from '@synapsedesk/client-logic';
 import {
   MAX_MESSAGE_CONTENT_LENGTH,
@@ -48,12 +49,7 @@ const MIC_OFF: ShownAlert = {
   text: 'To dictate, allow the microphone in Android settings. You can still type.',
   retry: false,
 };
-const NOT_STARTED: ShownAlert = {
-  kind: 'mic',
-  title: 'Couldn’t start recording',
-  text: 'Another app may be using the microphone. Close that app, then try again. You can still type.',
-  retry: false,
-};
+const NOT_STARTED: ShownAlert = { kind: 'mic', ...RECORDING_NOT_STARTED };
 const NOT_RECORDED: ShownAlert = {
   kind: 'failed',
   title: 'Couldn’t turn your recording into text',

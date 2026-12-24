@@ -1,10 +1,14 @@
-import { twoFactorAuthControllerGenerateV1 } from '@synapsedesk/api-client';
+import {
+  twoFactorAuthControllerActivateV1,
+  twoFactorAuthControllerGenerateV1,
+} from '@synapsedesk/api-client';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { TwoStepSetup } from './two-step-setup';
 
 jest.mock('@synapsedesk/api-client', () => ({
   ...jest.requireActual<object>('@synapsedesk/api-client'),
+  twoFactorAuthControllerActivateV1: jest.fn(),
   twoFactorAuthControllerGenerateV1: jest.fn(),
 }));
 jest.mock('@/components/brand/lockup', () => ({ Lockup: () => null }));
@@ -88,6 +92,18 @@ describe('TwoStepSetup', () => {
       'bottomOffset',
       24 + 60,
     );
+  });
+
+  it('says to check the connection when the code got no answer', async () => {
+    jest
+      .mocked(twoFactorAuthControllerActivateV1)
+      .mockRejectedValue(new TypeError('Network request failed'));
+    await renderSetup();
+    await fireEvent.changeText(screen.getByTestId('code'), '123456');
+    await act(() => fireEvent.press(screen.getByText('Verify and continue')));
+    expect(
+      screen.getByText('Check your connection and try again.'),
+    ).toBeOnTheScreen();
   });
 
   it('folds the QR code away until asked for', async () => {

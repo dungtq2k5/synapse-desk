@@ -11,9 +11,6 @@ import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
 describe('one rule says which URLs become links', () => {
   const PATTERN = /\/[^/\n]*(?:https\?:[^/\n]*mailto:|mailto:[^/\n]*https\?:)/;
 
-  /** Still on its own copy: remove the line once it calls `isLinkable`. */
-  const NOT_YET = ['apps/mobile/src/components/markdown.tsx'];
-
   it('finds the pattern, in either order, and nothing else', () => {
     expect(PATTERN.test('const A = /^(https?:|mailto:)/i;')).toBe(true);
     expect(PATTERN.test('const B = /^(mailto:|https?:)/;')).toBe(true);
@@ -30,7 +27,7 @@ describe('one rule says which URLs become links', () => {
       readListed(files)
         .filter(({ text }) => PATTERN.test(text))
         .map(({ path }) => path),
-    ).toEqual(NOT_YET);
+    ).toEqual([]);
     // A floor, so a glob that stops matching can't pass by reading nothing.
     expect(files.length).toBeGreaterThan(300);
   });

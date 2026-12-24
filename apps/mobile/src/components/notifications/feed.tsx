@@ -2,13 +2,13 @@ import {
   ApiError,
   getNotificationsControllerUnreadCountV1QueryKey,
   notificationsControllerListV1,
-  type NotificationResponseDto,
 } from '@synapsedesk/api-client';
 import {
-  dayHeading,
   NOTIFICATION_GROUPS,
   NOTIFICATION_TYPE_DISPLAY,
   typesFor,
+  byDay,
+  MAX_SELECTION,
 } from '@synapsedesk/client-logic';
 import type { NotificationType } from '@synapsedesk/contracts';
 import {
@@ -53,11 +53,6 @@ import { cn } from '@/lib/utils';
 import { NotificationItem } from './notification-item';
 
 const PAGE = 20;
-/**
- * The most a selection holds. There's no bulk archive, so archiving a
- * selection is one request per item.
- */
-export const MAX_SELECTION = 50;
 
 type Filters = {
   unreadOnly?: true;
@@ -438,23 +433,6 @@ export function NotificationFeed() {
 /** The type filter's value, as its trigger shows it. */
 function typeLabel(type: NotificationType | undefined): string {
   return type ? NOTIFICATION_TYPE_DISPLAY[type].label : 'All types';
-}
-
-/**
- * The notifications under their day headings, in the order they came.
- *
- * @example byDay(items) // [['Today', […]], ['Yesterday', […]]]
- */
-export function byDay(
-  items: NotificationResponseDto[],
-  now: Date = new Date(),
-): [string, NotificationResponseDto[]][] {
-  const days = new Map<string, NotificationResponseDto[]>();
-  for (const item of items) {
-    const day = dayHeading(item.createdAt, now);
-    days.set(day, [...(days.get(day) ?? []), item]);
-  }
-  return [...days];
 }
 
 /** The web's outline toggle: a check while on, a primary border. */

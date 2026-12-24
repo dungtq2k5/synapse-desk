@@ -1,4 +1,9 @@
-import { fileSize } from '@synapsedesk/client-logic';
+import {
+  fileSize,
+  FILE_HINT,
+  FILES_FULL_HINT,
+  overSizeText,
+} from '@synapsedesk/client-logic';
 import { getCameraPermissionsAsync } from 'expo-image-picker';
 import {
   CameraIcon,
@@ -44,13 +49,6 @@ export function useFileNameRoom() {
   // Android's one-line ellipsis draws past the width it measured, more as the font grows.
   return { marginRight: 6 * fontScale };
 }
-
-/** What a file may be, said where files are chosen. */
-export const FILE_HINT =
-  'PDF, Word, Excel, images, CSV or text. Up to 5 files, 10 MB each.';
-
-/** Said in place of the hint once a message holds five files. */
-export const FULL_HINT = '5 of 5 files. Remove one to attach another.';
 
 /**
  * Attaching files: the "Attach files" sheet (Files, Photos, Camera, with the
@@ -152,7 +150,7 @@ export function AttachButton({
       variant="ghost"
       size="icon"
       accessibilityLabel="Attach files"
-      accessibilityHint={full ? FULL_HINT : undefined}
+      accessibilityHint={full ? FILES_FULL_HINT : undefined}
       disabled={full || disabled}
       onPress={onPress}
     >
@@ -268,7 +266,7 @@ function Meta({ item }: { item: Attachment }) {
     case 'too-large':
       return (
         <Text className="text-xs text-destructive">
-          {fileSize(item.file.size)} is over the 10 MB limit.
+          {overSizeText(item.file.size)}
         </Text>
       );
     case 'unsupported':

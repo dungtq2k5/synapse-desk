@@ -37,11 +37,27 @@ describe('Markdown', () => {
     ['[click](javascript:alert(1))', 'click'],
     ['[data](data:text/html;base64,PHNjcmlwdD4=)', 'data'],
     ['[file](file:///etc/passwd)', 'file'],
+    ['[mixed](JaVaScRiPt:alert(1))', 'mixed'],
+    ['[space](< javascript:alert(1)>)', 'space'],
+    ['[coded](&#32;javascript:alert(1))', 'coded'],
+    ['<javascript:alert(1)>', 'javascript:alert(1)'],
+    ['[app](intent://scan/#Intent;scheme=zxing;end)', 'app'],
+    ['[here](/tickets/1)', 'here'],
+    ['[host](//evil.test/a)', 'host'],
   ])('keeps %s as text, never a link', async (source, text) => {
     await render(<Markdown>{source}</Markdown>);
 
     expect(screen.getByText(text)).toBeOnTheScreen();
     expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('links a mail address, and http in any case', async () => {
+    await render(
+      <Markdown>
+        {'[mail](mailto:help@example.com) [web](HTTPS://example.com)'}
+      </Markdown>,
+    );
+    expect(screen.getAllByRole('link')).toHaveLength(2);
   });
 
   it('shows an image as its alt text, loading nothing', async () => {

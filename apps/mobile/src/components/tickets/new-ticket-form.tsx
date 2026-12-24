@@ -1,5 +1,13 @@
 import { ticketsControllerCreateV1 } from '@synapsedesk/api-client';
-import { questionIds, sendQuestion } from '@synapsedesk/client-logic';
+import {
+  questionIds,
+  sendQuestion,
+  FILE_HINT,
+  FILES_FULL_HINT,
+  characterCount,
+  questionFailure,
+  type QuestionFailure,
+} from '@synapsedesk/client-logic';
 import {
   MAX_TICKET_DESCRIPTION_LENGTH,
   MAX_TICKET_TITLE_LENGTH,
@@ -8,19 +16,16 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
-import { CircleAlertIcon, InfoIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import {
   AttachButton,
   AttachmentList,
-  FILE_HINT,
-  FULL_HINT,
   useAttachPicker,
 } from '@/components/attachments';
 import { Field } from '@/components/auth/field';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { QuestionAlertView } from '@/components/question-alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
@@ -30,14 +35,6 @@ import {
   useAttachments,
 } from '@/lib/attachments';
 import { cn } from '@/lib/utils';
-
-type Failure =
-  | { kind: 'failed' }
-  | { kind: 'busy'; minutes: number }
-  /** No answer through every retry: it may arrive in My requests. */
-  | { kind: 'pending' };
-
-const number = (value: number) => value.toLocaleString('en-US');
 
 /**
  * "{n}/{max}" beside a field with a limit, as the web's: said once at 90% and
@@ -52,9 +49,8 @@ export function CharacterCount({
   length: number;
   max: number;
 }) {
-  const text = `${number(length)}/${number(max)}`;
-  const level = length >= max ? 2 : length >= max * 0.9 ? 1 : 0;
-  const said = useRef(level);
+  const { text, level } = characterCount(length, max);
+  const said = useRef<number>(level);
   useEffect(() => {
     if (level > said.current) AccessibilityInfo.announceForAccessibility(text);
     said.current = level;
@@ -87,7 +83,7 @@ export function NewTicketForm() {
     title?: string;
     description?: string;
   }>({});
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<QuestionFailure | null>(null);
   const [busy, setBusy] = useState(false);
   // One id per request, kept while its title, description and files stay the
   // same, so a retry (the person's, or `sendQuestion`'s own) never makes a
@@ -128,19 +124,7 @@ export function NewTicketForm() {
       router.replace(`/tickets/${created.id}`);
       return;
     }
-    setFailure(
-      outcome.kind === 'busy'
-        ? {
-            kind: 'busy',
-            minutes: Math.max(
-              1,
-              Math.ceil((outcome.retryAfterSeconds ?? 60) / 60),
-            ),
-          }
-        : outcome.kind === 'pending'
-          ? { kind: 'pending' }
-          : { kind: 'failed' },
-    );
+    setFailure(questionFailure(outcome));
     if (outcome.kind === 'pending') {
       AccessibilityInfo.announceForAccessibility(
         'Your request is still being sent',
@@ -164,42 +148,7 @@ export function NewTicketForm() {
         </Text>
       </View>
 
-      {failure?.kind === 'pending' && (
-        <Alert variant="info" icon={InfoIcon}>
-          <AlertTitle>Your request is still being sent</AlertTitle>
-          <AlertDescription>
-            It will appear in{' '}
-            <Text
-              role="link"
-              className="text-primary underline"
-              onPress={() => router.navigate('/requests')}
-            >
-              My requests
-            </Text>
-            . There’s no need to send it again.
-          </AlertDescription>
-        </Alert>
-      )}
-      {failure && failure.kind !== 'pending' && (
-        <Alert variant="destructive" icon={CircleAlertIcon}>
-          {failure.kind === 'busy' ? (
-            <>
-              <AlertTitle>Too many new tickets</AlertTitle>
-              <AlertDescription>
-                {`You’ve created several tickets in a short time. Try again in ${failure.minutes} ${failure.minutes === 1 ? 'minute' : 'minutes'}.`}
-              </AlertDescription>
-            </>
-          ) : (
-            <>
-              <AlertTitle>Couldn’t create your ticket</AlertTitle>
-              <AlertDescription>
-                Something went wrong on our side. Your text and files are still
-                here; try again.
-              </AlertDescription>
-            </>
-          )}
-        </Alert>
-      )}
+      {failure && <QuestionAlertView form="ticket" failure={failure} />}
 
       <Field
         announce
@@ -259,7 +208,7 @@ export function NewTicketForm() {
             onPress={attach.open}
           />
           <Text className="flex-1 text-xs text-muted-foreground">
-            {files.full ? FULL_HINT : FILE_HINT}
+            {files.full ? FILES_FULL_HINT : FILE_HINT}
           </Text>
         </View>
         <AttachmentList files={files} />

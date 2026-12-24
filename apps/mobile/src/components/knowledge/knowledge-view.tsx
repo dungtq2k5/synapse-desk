@@ -6,6 +6,8 @@ import {
   type KnowledgeAskResponseDto,
   type RetrievedChunkResponseDto,
 } from '@synapsedesk/api-client';
+import { matchParts } from '@synapsedesk/client-logic';
+import { MAX_KNOWLEDGE_QUERY_LENGTH } from '@synapsedesk/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
@@ -51,7 +53,6 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { ArticleRow } from './article-row';
 import { Citations, passageHref } from './citations';
-import { highlight } from './highlight';
 
 const ARTICLES_PAGE = 8;
 
@@ -141,7 +142,7 @@ export function KnowledgeView() {
                 : undefined
             }
             placeholder="Search the knowledge base"
-            maxLength={1000}
+            maxLength={MAX_KNOWLEDGE_QUERY_LENGTH}
             returnKeyType="search"
             submitBehavior="blurAndSubmit"
             value={typed}
@@ -332,7 +333,17 @@ function Passage({
       </View>
       <Text numberOfLines={4} className="text-sm">
         {/* One paragraph, as the web's shows it. */}
-        {highlight(chunk.contentText.replace(/\s+/g, ' '), query)}
+        {matchParts(chunk.contentText.replace(/\s+/g, ' '), query).map(
+          ({ text, marked }, index) =>
+            marked ? (
+              // Heavier and underlined, so it doesn't rely on color.
+              <Text key={index} className="text-sm font-semibold underline">
+                {text}
+              </Text>
+            ) : (
+              text
+            ),
+        )}
       </Text>
     </Pressable>
   );

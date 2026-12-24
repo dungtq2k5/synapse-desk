@@ -1,9 +1,16 @@
 import {
-  UpdateOwnProfileDtoGender,
   usersControllerUpdateOwnProfileV1,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
-import { isoDate, typedDate, usDate } from '@synapsedesk/client-logic';
+import {
+  fullNameNeeds,
+  isoDate,
+  typedDate,
+  usDate,
+  GENDERS,
+  genderOf,
+  type Gender,
+} from '@synapsedesk/client-logic';
 import { usePreventRemove } from 'expo-router';
 import {
   CheckIcon,
@@ -32,19 +39,12 @@ import { useAuth } from '@/lib/auth';
 import { PhoneDialog } from './phone-dialog';
 import { ProfilePhoto } from './profile-photo';
 
-const GENDERS = [
-  [UpdateOwnProfileDtoGender.FEMALE, 'Female'],
-  [UpdateOwnProfileDtoGender.MALE, 'Male'],
-  [UpdateOwnProfileDtoGender.OTHER, 'Other'],
-  [UpdateOwnProfileDtoGender.UNSPECIFIED, 'Prefer not to say'],
-] as const;
-
-type Draft = { fullName: string; dob: string; gender: string };
+type Draft = { fullName: string; dob: string; gender: Gender | '' };
 
 const draftOf = (user: UserResponseDto): Draft => ({
   fullName: user.fullName,
   dob: user.dob ? usDate(user.dob) : '',
-  gender: user.gender ?? '',
+  gender: genderOf(user.gender),
 });
 
 /** The profile form, once the signed-in person is known. */
@@ -86,10 +86,7 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
     if (!dirty) return;
     const dob = draft.dob.trim() ? isoDate(draft.dob) : null;
     const found = {
-      fullName:
-        draft.fullName.trim().length >= 2
-          ? undefined
-          : 'Enter your full name (at least 2 characters).',
+      fullName: fullNameNeeds(draft.fullName) ?? undefined,
       dob:
         draft.dob.trim() && !dob ? 'Enter a date like 03/14/1990.' : undefined,
     };
@@ -102,9 +99,7 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
       const answer = await usersControllerUpdateOwnProfileV1({
         fullName: draft.fullName.trim(),
         dob,
-        gender: draft.gender
-          ? (draft.gender as UpdateOwnProfileDtoGender)
-          : null,
+        gender: draft.gender || null,
       });
       const next = answer.data ? draftOf(answer.data) : draft;
       setSaved(next);

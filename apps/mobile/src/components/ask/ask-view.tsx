@@ -9,7 +9,6 @@ import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   ArrowRightIcon,
-  CircleAlertIcon,
   InfoIcon,
   MessageCircleIcon,
   SendIcon,
@@ -26,13 +25,13 @@ import { AccessibilityInfo, Pressable, TextInput, View } from 'react-native';
 import {
   AttachButton,
   AttachmentList,
-  FULL_HINT,
   useAttachPicker,
 } from '@/components/attachments';
 import { DictationAlertView, DictationFooter } from '@/components/dictation';
 import { ArticleRow } from '@/components/knowledge/article-row';
 import { StatusBadge, SourceLabel } from '@/components/tickets/badges';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { QuestionAlertView } from '@/components/question-alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -44,11 +43,13 @@ import {
 import { useAuth } from '@/lib/auth';
 import {
   isAgent,
-  minutesFrom,
   questionIds,
   relativeTime,
   sendQuestion,
   titleFrom,
+  FILES_FULL_HINT,
+  questionFailure,
+  type QuestionFailure,
 } from '@synapsedesk/client-logic';
 import { offerAfterQuestion } from '@/lib/push-offer';
 import {
@@ -57,12 +58,6 @@ import {
 } from '@synapsedesk/contracts';
 import { useDictation } from '@/lib/use-dictation';
 import { cn } from '@/lib/utils';
-
-type Failure =
-  | { kind: 'failed' }
-  | { kind: 'busy'; minutes: number }
-  /** No answer through every retry: it may arrive in My requests. */
-  | { kind: 'pending' };
 
 /**
  * Ask: one question, sent as a new conversation (`POST /chat/conversations`)
@@ -81,7 +76,7 @@ export function AskView() {
   const [question, setQuestion] = useState('');
   const [tooShort, setTooShort] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<QuestionFailure | null>(null);
   const box = useRef<ComponentRef<typeof TextInput>>(null);
   // One id per question, kept while its text and files stay the same, so a
   // retry (the person's, or `sendQuestion`'s own) never makes a second one.
@@ -157,16 +152,7 @@ export function AskView() {
       offerAfterQuestion();
       return;
     }
-    setFailure(
-      outcome.kind === 'busy'
-        ? {
-            kind: 'busy',
-            minutes: minutesFrom(outcome.retryAfterSeconds ?? 60),
-          }
-        : outcome.kind === 'pending'
-          ? { kind: 'pending' }
-          : { kind: 'failed' },
-    );
+    setFailure(questionFailure(outcome));
     if (outcome.kind === 'pending') {
       AccessibilityInfo.announceForAccessibility(
         'Your question is still being sent',
@@ -195,42 +181,7 @@ export function AskView() {
         </Alert>
       )}
 
-      {failure?.kind === 'pending' && (
-        <Alert variant="info" icon={InfoIcon}>
-          <AlertTitle>Your question is still being sent</AlertTitle>
-          <AlertDescription>
-            It will appear in{' '}
-            <Text
-              role="link"
-              className="text-primary underline"
-              onPress={() => router.navigate('/requests')}
-            >
-              My requests
-            </Text>
-            , with its answer. There’s no need to ask it again.
-          </AlertDescription>
-        </Alert>
-      )}
-      {failure && failure.kind !== 'pending' && (
-        <Alert variant="destructive" icon={CircleAlertIcon}>
-          {failure.kind === 'busy' ? (
-            <>
-              <AlertTitle>Too many questions</AlertTitle>
-              <AlertDescription>
-                {`You’ve asked several questions in a short time. Try again in ${failure.minutes} ${failure.minutes === 1 ? 'minute' : 'minutes'}.`}
-              </AlertDescription>
-            </>
-          ) : (
-            <>
-              <AlertTitle>Couldn’t send your question</AlertTitle>
-              <AlertDescription>
-                Something went wrong on our side. Your question is still here;
-                try again.
-              </AlertDescription>
-            </>
-          )}
-        </Alert>
-      )}
+      {failure && <QuestionAlertView form="question" failure={failure} />}
 
       <View className="gap-2">
         {attach.cameraOff}
@@ -271,7 +222,7 @@ export function AskView() {
                 />
                 {files.full && !dictation.active && (
                   <Text className="flex-1 text-xs text-muted-foreground">
-                    {FULL_HINT}
+                    {FILES_FULL_HINT}
                   </Text>
                 )}
               </>
