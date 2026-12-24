@@ -1,4 +1,6 @@
+import { Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
+import { defer, of, throwError } from 'rxjs';
 import { randomUUID } from 'node:crypto';
 import {
   BATCH_ID_LIMIT,
@@ -16,6 +18,7 @@ import { expectRpc, rpcCode } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import { faker } from '@faker-js/faker';
 import {
+  SortOrder,
   TicketPriority as ProtoTicketPriority,
   TicketSource as ProtoTicketSource,
   TicketStatus as ProtoTicketStatus,
@@ -680,6 +683,105 @@ describe('Tickets (e2e)', () => {
       expect(publish).toHaveBeenCalledWith(
         expect.objectContaining({ pattern: TICKET_PATTERNS.escalated }),
       );
+    });
+
+    describe('escalating a ticket no department holds', () => {
+      const OLDEST = '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a';
+      const listDepartments = jest.fn();
+      let original: unknown;
+
+      beforeAll(() => {
+        original = Reflect.get(authReference, 'departmentService');
+        Reflect.set(authReference, 'departmentService', { listDepartments });
+      });
+      afterAll(() => {
+        Reflect.set(authReference, 'departmentService', original);
+      });
+      beforeEach(() =>
+        listDepartments.mockReturnValue(
+          of({ items: [{ id: OLDEST, name: 'Support' }], meta: undefined }),
+        ),
+      );
+
+      /** Escalates as its requester, as "Ask a person" does. */
+      const escalate = async (over: Record<string, unknown> = {}) => {
+        const { id } = await createTicket(fx.prisma, tenant, over);
+        const answer = await tickets.escalateTicket({ ticketId: id }, member());
+        const event = publish.mock.calls
+          .map(([sent]) => sent as { pattern: string; departmentId?: string })
+          .find(({ pattern }) => pattern === TICKET_PATTERNS.escalated);
+        const row = await fx.prisma.ticket.findUniqueOrThrow({ where: { id } });
+        expect(row.status).toBe('ESCALATED');
+        return {
+          row: row.currentDepartmentId,
+          event: event!.departmentId,
+          answer: answer.currentDepartmentId,
+        };
+      };
+
+      it('**goes to the oldest active one, so somebody is told**', async () => {
+        await expect(escalate()).resolves.toEqual({
+          row: OLDEST,
+          event: OLDEST,
+          answer: OLDEST,
+        });
+        expect(listDepartments.mock.calls[0][0]).toEqual({
+          page: {
+            page: 1,
+            limit: 1,
+            searchTerm: '',
+            sortBy: 'createdAt',
+            sortOrder: SortOrder.SORT_ORDER_ASC,
+          },
+          includeDeleted: false,
+        });
+      });
+
+      it('stays with the department it has', async () => {
+        const theirs = randomUUID();
+        await expect(
+          escalate({ currentDepartmentId: theirs }),
+        ).resolves.toEqual({ row: theirs, event: theirs, answer: theirs });
+        expect(listDepartments).not.toHaveBeenCalled();
+      });
+
+      it('**keeps the department an agent gave it meanwhile**', async () => {
+        const theirs = randomUUID();
+        listDepartments.mockReturnValue(
+          defer(async () => {
+            await fx.prisma.ticket.updateMany({
+              data: { currentDepartmentId: theirs },
+            });
+            return { items: [{ id: OLDEST, name: 'Support' }] };
+          }),
+        );
+        await expect(escalate()).resolves.toEqual({
+          row: theirs,
+          event: theirs,
+          answer: theirs,
+        });
+      });
+
+      it('waits in the whole queue when the organization has none', async () => {
+        listDepartments.mockReturnValue(of({ items: [] }));
+        await expect(escalate()).resolves.toEqual({
+          row: null,
+          event: null,
+          answer: undefined,
+        });
+      });
+
+      it('**still escalates when auth-service is down**, and logs it', async () => {
+        const error = jest
+          .spyOn(Logger.prototype, 'error')
+          .mockImplementation(() => {});
+        listDepartments.mockReturnValue(throwError(() => new Error('down')));
+        await expect(escalate()).resolves.toMatchObject({ row: null });
+        expect(error).toHaveBeenCalledWith(
+          expect.stringContaining('escalated with no department'),
+        );
+        error.mockRestore();
+      });
     });
 
     it('6. reopen on CLOSED clears resolvedAt', async () => {

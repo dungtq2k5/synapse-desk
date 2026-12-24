@@ -537,11 +537,14 @@ export class TicketsService {
     request: TicketStatusActionRequest,
     context: CallerContext,
   ): Promise<TicketResponse> {
-    const ticket = await this.transition(
-      request.ticketId,
-      TicketStatus.ESCALATED,
+    const ticket = await this.routed(
+      await this.transition(
+        request.ticketId,
+        TicketStatus.ESCALATED,
+        context,
+        request.reason,
+      ),
       context,
-      request.reason,
     );
 
     this.events.publish({
@@ -563,6 +566,27 @@ export class TicketsService {
     inBackground(this.ai.generateSummaryOnEscalation(ticket.id, context));
 
     return this.respond(ticket, context);
+  }
+
+  /**
+   * The ticket in a department's queue, since an escalation is told to a
+   * department: its own, or the tenant's oldest active one. With no assignee
+   * there is no assignment to record, so only the ticket's column is set.
+   */
+  private async routed(
+    ticket: Ticket,
+    context: CallerContext,
+  ): Promise<Ticket> {
+    if (ticket.currentDepartmentId) return ticket;
+    const departmentId = await this.authReference.oldestDepartmentId(context);
+    if (!departmentId) return ticket;
+
+    // Only while it still has none: an agent may have assigned it meanwhile.
+    await this.prisma.scoped(context).ticket.updateMany({
+      where: { id: ticket.id, currentDepartmentId: null },
+      data: { currentDepartmentId: departmentId },
+    });
+    return this.load(ticket.id, context);
   }
 
   async resolveTicket(

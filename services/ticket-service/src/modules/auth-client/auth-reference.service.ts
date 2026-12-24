@@ -336,6 +336,41 @@ export class AuthReferenceService implements OnModuleInit {
   }
 
   /**
+   * The tenant's oldest active department: where an escalation goes when its
+   * ticket has none. `null` when the tenant has no department, and when
+   * auth-service can't say, which is logged: an escalation never fails for it.
+   */
+  async oldestDepartmentId(context: CallerContext): Promise<string | null> {
+    try {
+      // ponytail: the oldest one for every tenant; add the
+      // `default_department_id` setting (rdm-spec §1.14) when one asks to choose.
+      const { items } = await firstValueFrom(
+        this.departmentService
+          .listDepartments(
+            {
+              page: {
+                page: 1,
+                limit: 1,
+                searchTerm: '',
+                sortBy: 'createdAt',
+                sortOrder: SortOrder.SORT_ORDER_ASC,
+              },
+              includeDeleted: false,
+            },
+            packRequestContext(context),
+          )
+          .pipe(timeout(GRPC_DEADLINE_MS)),
+      );
+      return items[0]?.id ?? null;
+    } catch (error) {
+      this.logger.error(
+        `A ticket is escalated with no department in organization ${context.organizationId}, since its departments couldn't be read: ${formatErrorMsg(error)}`,
+      );
+      return null;
+    }
+  }
+
+  /**
    * Tenant timezones for a set of ids.
    *
    * Called by the daily rollup jobs, which run across every tenant that had

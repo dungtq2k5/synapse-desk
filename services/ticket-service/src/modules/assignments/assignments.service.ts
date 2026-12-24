@@ -40,9 +40,10 @@ const CURRENT_ASSIGNMENT_INDEX = 'ticket_assignments_current_key';
  * the query this service is most likely to be judged on — so the two must never
  * disagree.
  *
- * They are kept in step by construction, not by discipline: every mutation goes
- * through `writeAssignment`, one transaction, and there is no other path that
- * touches either representation.
+ * They are kept in step by construction, not by discipline: every assignment
+ * goes through `writeAssignment`, one transaction. The one other write is
+ * `TicketsService.escalateTicket`, which gives a ticket nobody holds a
+ * department and so has no assignment to record.
  */
 @Injectable()
 export class AssignmentsService {
