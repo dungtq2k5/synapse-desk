@@ -148,14 +148,17 @@ describe('PhoneDialog', () => {
   it('says why a number was refused', async () => {
     request.mockRejectedValue(
       new ApiError(400, {
-        error: 'phoneNumber must be a valid phone number!',
+        error:
+          'That phone number isn’t valid. Check the digits and the country code!',
       }),
     );
     await renderDialog();
     await send('+15550100199');
     expect(screen.getByText('Something went wrong')).toBeOnTheScreen();
     expect(
-      screen.getByText('phoneNumber must be a valid phone number!'),
+      screen.getByText(
+        'That phone number isn’t valid. Check the digits and the country code!',
+      ),
     ).toBeOnTheScreen();
     // Nothing is on its way any more: the line names the number instead.
     expect(screen.queryByText('Sending…')).toBeNull();
