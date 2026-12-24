@@ -1,8 +1,14 @@
 import { Logger } from '@nestjs/common';
-import { AnswerClaimsService } from './answer-claims.service';
+import { ANSWER_LOST_MS, GENERATION_DEADLINE_MS } from '@synapsedesk/contracts';
+import { AnswerClaimsService, WRITING_SECONDS } from './answer-claims.service';
 
 describe('AnswerClaimsService', () => {
   afterEach(() => jest.restoreAllMocks());
+
+  it('**an answer counts as lost only once no claim or generation can still hold it**', () => {
+    expect(ANSWER_LOST_MS).toBeGreaterThan(2 * WRITING_SECONDS * 1000);
+    expect(ANSWER_LOST_MS).toBeGreaterThan(GENERATION_DEADLINE_MS);
+  });
 
   it('**with Redis down, the assistant is still asked**, and it is logged', async () => {
     const error = jest

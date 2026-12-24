@@ -67436,6 +67436,7 @@
           "jobName": {
             "enum": [
               "analytics-daily",
+              "answer-handover",
               "auth-daily",
               "auth-hourly",
               "billing-snapshot",

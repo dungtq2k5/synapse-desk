@@ -131,7 +131,7 @@ docker compose up -d prometheus                     # naming it activates its pr
 docker compose --profile observability down         # the teardown; see below
 ```
 
-Then `http://localhost:9090` — `/targets`, `/rules` (18 today, 9 jobs x 2) and `/alerts`.
+Then `http://localhost:9090` — `/targets`, `/rules` (22 today, 11 jobs x 2) and `/alerts`.
 
 **Set `METRICS_HOST = 0.0.0.0` in `services/api-gateway/.env` first.** It defaults to `127.0.0.1` and should, but a container scraping the host then reaches a socket that is not listening for it: the target reads `DOWN` on `/targets` and nothing on that page points at a bind address. It is the one failure worth knowing in advance.
 

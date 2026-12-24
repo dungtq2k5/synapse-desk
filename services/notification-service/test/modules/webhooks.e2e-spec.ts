@@ -762,6 +762,42 @@ describe('Outbound webhooks (e2e)', () => {
     error.mockRestore();
   });
 
+  it('8i. **a delivery whose status this version does not know is not sent, and is left out of the list**, each named in an error', async () => {
+    openHatch();
+    const endpoint = await endpointAt();
+    await inApp.deliver(command());
+    const known = await lastDelivery();
+    await inApp.deliver(command());
+    const unknown = await lastDelivery();
+    expect(unknown.id).not.toBe(known.id);
+    await fx.prisma.webhookDelivery.update({
+      where: { id: unknown.id },
+      data: { status: 'PAUSED' },
+    });
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+
+    await runAttempt(unknown.id);
+    const { items } = await admin.listDeliveries(
+      { endpointId: endpoint.id, limit: 50 },
+      context,
+    );
+
+    expect(received).toHaveLength(0);
+    expect((await lastDelivery()).status).toBe('PAUSED');
+    expect(items.map(({ id }) => id)).toEqual([known.id]);
+    expect(error).toHaveBeenCalledWith(
+      `Webhook delivery ${unknown.id} not sent: this version doesn't know its status "PAUSED"`,
+    );
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `Left out webhook delivery ${unknown.id}: "PAUSED" is not one of`,
+      ),
+    );
+    error.mockRestore();
+  });
+
   it('8d. **an empty description on update clears it**: stored as null, read back as none', async () => {
     const created = await endpointAt();
     await admin.update(

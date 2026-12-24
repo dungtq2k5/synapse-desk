@@ -131,6 +131,13 @@ export const SCHEDULED_JOBS = {
    * `job_runs` table, the fourth `/platform/jobs` leg, the fourth queue.
    */
   WEBHOOK_RETENTION: 'webhook-retention',
+
+  /**
+   * ticket-service, every minute. Hands a question to a person when its answer
+   * was lost (a pod that died, a stop that cut it off), `ANSWER_LOST_MS`
+   * after it was asked. Someone is waiting on it, hence the cadence.
+   */
+  ANSWER_HANDOVER: 'answer-handover',
 } as const;
 
 export type ScheduledJobName =
@@ -164,6 +171,7 @@ export const SCHEDULE_CRON = {
   [SCHEDULED_JOBS.INGESTION_RECONCILE]: '*/10 * * * *',
   [SCHEDULED_JOBS.SCOPE_RECONCILE]: '0 * * * *',
   [SCHEDULED_JOBS.WEBHOOK_RETENTION]: '0 4 * * *',
+  [SCHEDULED_JOBS.ANSWER_HANDOVER]: '* * * * *',
 } as const satisfies Record<ScheduledJobName, string>;
 
 /**
@@ -200,6 +208,7 @@ export const JOB_SEQUENCES = {
   [SCHEDULED_JOBS.INGESTION_RECONCILE]: ['ingestion-reconcile'],
   [SCHEDULED_JOBS.SCOPE_RECONCILE]: ['scope-reconcile'],
   [SCHEDULED_JOBS.WEBHOOK_RETENTION]: ['webhook-retention'],
+  [SCHEDULED_JOBS.ANSWER_HANDOVER]: ['answer-handover'],
 } as const satisfies Record<ScheduledJobName, readonly string[]>;
 
 /** A step a scheduled job runs. */
@@ -297,6 +306,7 @@ export const JOB_SERVICE = {
   [SCHEDULED_JOBS.INGESTION_RECONCILE]: 'ingestion',
   [SCHEDULED_JOBS.SCOPE_RECONCILE]: 'ingestion',
   [SCHEDULED_JOBS.WEBHOOK_RETENTION]: 'notification',
+  [SCHEDULED_JOBS.ANSWER_HANDOVER]: 'ticket',
 } as const satisfies Record<ScheduledJobName, SchedulerService>;
 
 /**

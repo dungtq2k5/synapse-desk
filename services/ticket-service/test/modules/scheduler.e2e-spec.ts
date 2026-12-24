@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import {
@@ -14,6 +15,7 @@ import {
 } from '@synapsedesk/nest-common';
 import { E2eFixture, bootstrapE2eTest } from '../utils';
 import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
+import { MessagesService } from '../../src/modules/messages/messages.service';
 import { OutageRetries } from '../../src/modules/scheduler/outage-retries';
 import { StorageReferenceService } from '../../src/modules/storage-client/storage-reference.service';
 import { TicketRollupJob } from '../../src/modules/analytics/ticket-rollup.job';
@@ -112,6 +114,23 @@ describe('The scheduler (e2e)', () => {
     expect(days).toBeGreaterThan(1);
   });
 
+  it('**hands lost answers over every minute, under its own run record**', async () => {
+    const handOver = jest
+      .spyOn(fx.moduleRef.get(MessagesService), 'handOverLost')
+      .mockResolvedValueOnce(2)
+      .mockRejectedValueOnce(new Error('1 lost answer(s) not handed over'));
+    const record = () =>
+      fx.prisma.jobRun.findUniqueOrThrow({
+        where: { jobName: SCHEDULED_JOBS.ANSWER_HANDOVER },
+      });
+
+    await runJob(SCHEDULED_JOBS.ANSWER_HANDOVER);
+    expect((await record()).lastSucceededAt).not.toBeNull();
+    await expect(runJob(SCHEDULED_JOBS.ANSWER_HANDOVER)).rejects.toThrow();
+    expect((await record()).consecutiveFailures).toBe(1);
+    handOver.mockRestore();
+  });
+
   it('5. a failing run RETHROWS, so BullMQ retries and the state records it', async () => {
     // Unlike ingestion-service's multi-step sequence, there is nothing after
     // this to protect — so the honest thing is to fail loudly. A swallowed
@@ -138,9 +157,14 @@ describe('The scheduler (e2e)', () => {
     // was afraid of.
     const run = jest.spyOn(fx.moduleRef.get(TicketRollupJob), 'run');
 
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
     await expect(runJob('analytics-weekly-from-2024')).rejects.toThrow(
       "Unknown scheduled job 'analytics-weekly-from-2024'",
     );
+    expect(error).toHaveBeenCalledWith(
+      "Unknown scheduled job 'analytics-weekly-from-2024'",
+    );
+    error.mockRestore();
     expect(run).not.toHaveBeenCalled();
   });
 

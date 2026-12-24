@@ -1,7 +1,8 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { SCHEDULED_JOBS, SCHEDULER_QUEUE } from '@synapsedesk/contracts';
-import { JobRunRecorder } from '@synapsedesk/nest-common';
+import { JobRunRecorder, refuseUnknownJob } from '@synapsedesk/nest-common';
 import { WebhookRetentionJob } from '../webhooks/webhook-retention.job';
 
 /**
@@ -16,6 +17,8 @@ import { WebhookRetentionJob } from '../webhooks/webhook-retention.job';
  */
 @Processor(SCHEDULER_QUEUE.notification, { concurrency: 1 })
 export class SchedulerProcessor extends WorkerHost {
+  private readonly logger = new Logger(SchedulerProcessor.name);
+
   constructor(
     private readonly retention: WebhookRetentionJob,
     private readonly runs: JobRunRecorder,
@@ -28,7 +31,7 @@ export class SchedulerProcessor extends WorkerHost {
       case SCHEDULED_JOBS.WEBHOOK_RETENTION:
         return this.runs.track(job.name, () => this.retention.run());
       default:
-        throw new Error(`Unknown scheduled job '${job.name}'`);
+        return refuseUnknownJob(job.name, this.logger);
     }
   }
 }

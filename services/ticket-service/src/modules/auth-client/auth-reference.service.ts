@@ -336,6 +336,35 @@ export class AuthReferenceService implements OnModuleInit {
   }
 
   /**
+   * The tenant's oldest active department: where an escalation goes when its
+   * ticket has none. `null` when the tenant has no department.
+   *
+   * @throws when auth-service can't say.
+   */
+  async oldestDepartmentId(context: CallerContext): Promise<string | null> {
+    // ponytail: the oldest one for every tenant; add the
+    // `default_department_id` setting (rdm-spec §1.14) when one asks to choose.
+    const { items } = await firstValueFrom(
+      this.departmentService
+        .listDepartments(
+          {
+            page: {
+              page: 1,
+              limit: 1,
+              searchTerm: '',
+              sortBy: 'createdAt',
+              sortOrder: SortOrder.SORT_ORDER_ASC,
+            },
+            includeDeleted: false,
+          },
+          packRequestContext(context),
+        )
+        .pipe(timeout(GRPC_DEADLINE_MS)),
+    );
+    return items[0]?.id ?? null;
+  }
+
+  /**
    * Tenant timezones for a set of ids.
    *
    * Called by the daily rollup jobs, which run across every tenant that had

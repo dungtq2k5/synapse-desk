@@ -21,6 +21,7 @@ import {
   RequestContext,
   AT_CAP_REASON,
   UNSPECIFIED_FRAME_STATUS,
+  UNWATCHED_ANSWER_MS,
   type FrameAnswerStatus,
 } from '@synapsedesk/contracts';
 import { inBackground } from '@synapsedesk/nest-common';
@@ -64,6 +65,8 @@ type LiveStream = {
   /** The question's, whose claim is given back if the stream is cut off. */
   messageId: string;
   subscription: Subscription;
+  /** Nothing more of it is relayed; it is only stored. See {@link AiStreamService.detachAll}. */
+  unwatched?: true;
 };
 
 /**
@@ -252,6 +255,8 @@ export class AiStreamService implements OnModuleInit {
       messageId,
       subscription,
     });
+    // Dropped while the stream was being opened, before it could be detached.
+    if (client.disconnected) this.detachAll(client);
 
     return streamId;
   }
@@ -263,8 +268,8 @@ export class AiStreamService implements OnModuleInit {
    * the design rather than a limitation to route around. A socket lives on one
    * instance, so the in-flight gRPC call is reachable from the socket that
    * started it and from nowhere else. A client that reconnected to another
-   * instance cannot cancel; {@link cancelAll} covers the case that actually
-   * happens, which is the user closing the tab.
+   * instance cannot cancel, and its answer is written to the end
+   * ({@link detachAll}).
    *
    * **A stream this socket does not own is IGNORED**, not refused — the map is
    * per-socket, so an id belonging to somebody else simply is not in it. That is
@@ -288,11 +293,58 @@ export class AiStreamService implements OnModuleInit {
     return true;
   }
 
-  /** Every stream this socket owns — called on disconnect. */
-  cancelAll(client: Socket): void {
+  /**
+   * {@link cancel} by the person who asked. Recorded, so the question isn't
+   * taken for one whose answer was lost and handed to a person.
+   */
+  stop(client: Socket, streamId: string, context: RequestContext): boolean {
+    const stream = this.streamsOf(client).get(streamId);
+    if (!stream || !this.cancel(client, streamId)) return false;
+
+    inBackground(
+      this.messages.stopAnswer(stream.ticketId, stream.messageId, context),
+    );
+    return true;
+  }
+
+  /**
+   * The connection dropped, which nobody decided: each answer it was sent goes
+   * on being written and is stored, so its asker finds it in the thread.
+   */
+  detachAll(client: Socket): void {
     for (const streamId of this.streamsOf(client).keys()) {
-      this.cancel(client, streamId);
+      this.detach(client, streamId);
     }
+  }
+
+  /**
+   * Stops relaying a stream, which goes on to be stored. One still going after
+   * {@link UNWATCHED_ANSWER_MS} is cut off, and a shutdown waits for it no
+   * longer than for any background work; either way the question then goes to a
+   * person.
+   */
+  private detach(client: Socket, streamId: string): void {
+    const stream = this.streamsOf(client).get(streamId);
+    if (!stream || stream.unwatched) return;
+
+    stream.unwatched = true;
+    const { ticketId, messageId, subscription } = stream;
+    inBackground(
+      new Promise<void>((resolve) => {
+        const cap = setTimeout(() => {
+          this.cancel(client, streamId);
+          this.fail(client, streamId, ticketId, messageId, {
+            statusCode: 502,
+            error: 'The answer took too long',
+          });
+        }, UNWATCHED_ANSWER_MS);
+        // Runs however the stream ends: complete, an error, or the cap.
+        subscription.add(() => {
+          clearTimeout(cap);
+          resolve();
+        });
+      }),
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -304,14 +356,15 @@ export class AiStreamService implements OnModuleInit {
     messageId: string,
     token: string,
   ): void {
+    // Skipped for good once behind: a gap would read as the whole answer.
+    if (this.streamsOf(client).get(streamId)?.unwatched) return;
     if (this.isWedged(client)) {
       // The buffered frames are already unread; adding to them helps nobody.
-      // The stream is dropped, and the answer still lands as a message.
-      this.cancel(client, streamId);
-      this.fail(client, streamId, ticketId, messageId, {
-        statusCode: 502,
-        error: 'The stream fell too far behind',
-      });
+      // The answer is stored, and `done` replaces what was shown of it.
+      this.logger.warn(
+        `Stream ${streamId} is no longer relayed: too far behind`,
+      );
+      this.detach(client, streamId);
       return;
     }
 

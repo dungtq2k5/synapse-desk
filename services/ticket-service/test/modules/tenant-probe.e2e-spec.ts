@@ -300,6 +300,9 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
     'MessageService/AnswerMessage': {
       build: (a) => ({ ticketId: a.ticket, messageId: a.message }),
     },
+    'MessageService/StopAnswer': {
+      build: (a) => ({ ticketId: a.ticket, messageId: a.message }),
+    },
     'MessageService/UploadAttachment': {
       build: (a) => ({
         ticketId: a.ticket,
@@ -545,6 +548,7 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
     'MessageService/ListAttachments': 'refused FAILED_PRECONDITION',
     'MessageService/ListMessages': 'refused FAILED_PRECONDITION',
     'MessageService/RedactMessage': 'refused FAILED_PRECONDITION',
+    'MessageService/StopAnswer': 'refused FAILED_PRECONDITION',
     'MessageService/UpdateMessage': 'refused FAILED_PRECONDITION',
     'MessageService/UploadAttachment': 'refused FAILED_PRECONDITION',
     'TicketService/BulkChangeTicketPriority': 'refused FAILED_PRECONDITION',

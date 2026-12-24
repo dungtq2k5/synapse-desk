@@ -67,6 +67,10 @@ export type LiveTicketAction =
     }
   | { type: 'answer-failed'; streamId: string; at: string }
   | { type: 'answer-stopped'; streamId: string; at: string }
+  /** The socket dropped: whatever was streaming reaches this client no more. */
+  | { type: 'connection-lost'; at: string }
+  /** An interrupted answer's wait is over, with nothing stored. */
+  | { type: 'answer-overdue'; streamId: string }
   /** `until` null: they stopped. */
   | { type: 'typing'; userId: string; until: number | null }
   | { type: 'typing-expired'; now: number };
@@ -104,7 +108,9 @@ export function liveTicket(
           names: action.skippedAttachments,
         });
       }
-      return streamId ? withAnswer(next, streamId, action.at, {}) : next;
+      return streamId
+        ? withAnswer(next, streamId, action.at, { askedId: messageId })
+        : next;
     }
     case 'answer-skipped-files': {
       const streaming = state.answers
@@ -155,6 +161,34 @@ export function liveTicket(
       return withAnswer(state, action.streamId, action.at, {
         state: 'stopped',
       });
+    case 'connection-lost': {
+      const cut = state.answers.filter(({ state }) => state === 'streaming');
+      if (cut.length === 0) return state;
+      const asked = new Set(cut.map(({ askedId }) => askedId));
+      return {
+        ...state,
+        answers: state.answers.map((answer) =>
+          cut.includes(answer)
+            ? { ...answer, state: 'interrupted', interruptedAt: action.at }
+            : answer,
+        ),
+        // The server goes on writing it, so the thread is read until it's there.
+        pending: state.pending.map((send) =>
+          send.messageId && asked.has(send.messageId)
+            ? { ...send, unstreamed: true, cutOffAt: action.at }
+            : send,
+        ),
+      };
+    }
+    case 'answer-overdue':
+      return {
+        ...state,
+        answers: state.answers.map((answer) =>
+          answer.streamId === action.streamId && answer.state === 'interrupted'
+            ? { ...answer, state: 'failed' }
+            : answer,
+        ),
+      };
     case 'typing': {
       const typing = { ...state.typing };
       if (action.until === null) delete typing[action.userId];

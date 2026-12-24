@@ -141,6 +141,25 @@ describe('the onboarding panel', () => {
     expect(screen.getByRole('heading', { name: 'Tickets' })).toHaveFocus();
   });
 
+  it('says why finishing was refused, in the server’s words', async () => {
+    const { user } = wrap({
+      [ONBOARDING]: steps(true, true, true),
+      [COMPLETE]: fail(502, 'Contact support!'),
+    });
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Finish setup' }),
+    );
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Couldn’t finish setup',
+        expect.objectContaining({ description: 'Contact support!' }),
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Finish setup' })).toBeEnabled();
+  });
+
   it('someone else finished first: says so, and goes', async () => {
     let done = false;
     const { user } = wrap({

@@ -2,7 +2,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { SCHEDULED_JOBS, SCHEDULER_QUEUE } from '@synapsedesk/contracts';
-import { JobRunRecorder } from '@synapsedesk/nest-common';
+import { JobRunRecorder, refuseUnknownJob } from '@synapsedesk/nest-common';
 import { InvitationsService } from '../invitations/invitations.service';
 import { ExpiredLockSweep } from '../users/expired-lock.sweep';
 import { ExpiredRecordsPruner } from '../sessions/expired-records.job';
@@ -66,7 +66,7 @@ export class SchedulerProcessor extends WorkerHost {
         // Retrying cannot bury the real jobs: the repeat entry carries
         // `attempts: 3` with exponential backoff, so this exhausts and stops
         // rather than looping.
-        throw new Error(`Unknown scheduled job '${job.name}'`);
+        return refuseUnknownJob(job.name, this.logger);
     }
   }
 

@@ -326,6 +326,31 @@ describe('The notification feed (e2e)', () => {
       await expect(feed.unreadCount(me())).resolves.toMatchObject({ count: 3 });
     });
 
+    it.each([
+      ['type', { type: 'ticket.teleported' }],
+      ['priority', { priority: 'ABSURD' }],
+      ['resource type', { resourceType: 'PLANET' }],
+    ])(
+      '11a. **A row the feed leaves out for a retired %s isn’t counted either**',
+      async (_what, retired) => {
+        const error = jest
+          .spyOn(Logger.prototype, 'error')
+          .mockImplementation(() => {});
+        await seed(2);
+        await seed(1, { resourceType: 'TICKET' });
+        await seed(1, retired);
+
+        const { items } = await feed.list(
+          listRequest({ unreadOnly: true }),
+          me(),
+        );
+        const { count } = await feed.unreadCount(me());
+
+        expect([items.length, count]).toEqual([3, 3]);
+        error.mockRestore();
+      },
+    );
+
     it('11b. Each count carries when it was counted, later counts later', async () => {
       // The bell keeps the newest count it's given, so a count taken later
       // must say so, even a moment later: microseconds, in a form whose text

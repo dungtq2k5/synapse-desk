@@ -228,7 +228,12 @@ test.describe('an answer from the AI, live', () => {
       });
       server.onMessage((frame) => ws.send(frame));
     });
-    return async (event: string, data: unknown) => {
+    const drop = async () => {
+      // No way back: the page stays without a connection.
+      await page.routeWebSocket(/\/socket\.io\//, (ws) => void ws.close());
+      await socket!.close();
+    };
+    const play = async (event: string, data: unknown) => {
       // The page connects after it hydrates; play once it has.
       await expect.poll(() => socket !== undefined).toBe(true);
       await page.waitForTimeout(500);
@@ -236,11 +241,35 @@ test.describe('an answer from the AI, live', () => {
         `42/ws,${JSON.stringify([event, { success: true, message: 'OK', data }])}`,
       );
     };
+    return { play, drop };
   }
+
+  test('cut off by a dropped connection: still on its way', async ({
+    page,
+  }) => {
+    const { priya, tickets } = await tenant('thread');
+    const { play, drop } = await tap(page);
+    await open(page, priya, tickets.desk);
+    await play(REALTIME_EVENTS.aiStreamChunk, {
+      streamId: 'stream-4',
+      ticketId: tickets.desk,
+      token: 'Yes. The home-office allowance covers',
+    });
+    await expect(page.getByText('Writing an answer…')).toBeVisible();
+    await drop();
+    await expect(
+      page.getByText(
+        'Connection lost. The answer will show here when it’s ready.',
+      ),
+    ).toBeVisible();
+    // The shell says so too, a moment later.
+    await expect(page.getByText('Live updates paused')).toBeVisible();
+    await look(page, 'ticket-ai-interrupted');
+  });
 
   test('streaming, then stopped by the person who asked', async ({ page }) => {
     const { priya, tickets } = await tenant('thread');
-    const play = await tap(page);
+    const { play } = await tap(page);
     await open(page, priya, tickets.desk);
     await play(REALTIME_EVENTS.aiStreamChunk, {
       streamId: 'stream-1',
@@ -259,7 +288,7 @@ test.describe('an answer from the AI, live', () => {
 
   test('at the AI limit: the assistant isn’t available', async ({ page }) => {
     const { priya, tickets } = await tenant('thread');
-    const play = await tap(page);
+    const { play } = await tap(page);
     await open(page, priya, tickets.desk);
     await play(REALTIME_EVENTS.aiStreamDone, {
       streamId: 'stream-3',
@@ -275,7 +304,7 @@ test.describe('an answer from the AI, live', () => {
 
   test('broken off before it finished', async ({ page }) => {
     const { priya, tickets } = await tenant('thread');
-    const play = await tap(page);
+    const { play } = await tap(page);
     await open(page, priya, tickets.desk);
     await play(REALTIME_EVENTS.aiStreamChunk, {
       streamId: 'stream-2',

@@ -186,6 +186,19 @@ export class JobRunRecorder {
 }
 
 /**
+ * Refuses a scheduled job this build doesn't know (a repeat entry an older or
+ * newer deploy left): logged, since it fails before any run is recorded, and
+ * thrown, so BullMQ keeps it in `failed`.
+ *
+ * @example default: return refuseUnknownJob(job.name, this.logger)
+ */
+export function refuseUnknownJob(name: string, logger: Logger): never {
+  const message = `Unknown scheduled job '${name}'`;
+  logger.error(message);
+  throw new Error(message);
+}
+
+/**
  * Reads the heartbeat.
  *
  * **Every row, unfiltered.** The caller decides what is stale, because the

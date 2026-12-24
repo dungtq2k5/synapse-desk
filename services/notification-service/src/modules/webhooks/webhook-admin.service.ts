@@ -282,6 +282,10 @@ export class WebhookAdminService {
         };
   }
 
+  /**
+   * An endpoint's deliveries, newest first. One whose status this version
+   * doesn't know is left out and logged as an error naming its id and the value.
+   */
   async listDeliveries(
     request: ListWebhookDeliveriesRequest,
     context: CallerContext,

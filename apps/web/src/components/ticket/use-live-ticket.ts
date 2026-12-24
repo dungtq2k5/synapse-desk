@@ -33,6 +33,7 @@ import {
   EMPTY_LIVE_TICKET,
   liveTicket,
   skippedText,
+  whenOverdue,
   type PendingSend,
   type Skipped,
 } from '@synapsedesk/client-logic';
@@ -109,6 +110,20 @@ export function useLiveTicket(
       socket.emit(CLIENT_EVENTS.ticketLeave, { ticketId });
     };
   }, [socket, ready, ticketId]);
+
+  // What was streaming can't reach this tab any more; the server stores it.
+  useEffect(() => {
+    if (!ready) {
+      dispatch({ type: 'connection-lost', at: new Date().toISOString() });
+    }
+  }, [ready]);
+  useEffect(
+    () =>
+      whenOverdue(live.answers, (streamId) =>
+        dispatch({ type: 'answer-overdue', streamId }),
+      ),
+    [live.answers],
+  );
 
   const onMessage = useCallback(
     (event: TicketDomainEvent) => {

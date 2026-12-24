@@ -1,3 +1,4 @@
+import { UNWATCHED_ANSWER_MS } from '@synapsedesk/contracts';
 import type {
   MessageResponseDto,
   TicketResponseDto,
@@ -5,7 +6,10 @@ import type {
 } from '@synapsedesk/api-client';
 import { ANSWER_REFETCH_MS, OPENING_ANSWER_MS } from './realtime';
 import {
+  answerComing,
   awaitsAnswer,
+  whenOverdue,
+  type LiveAnswer,
   buildThread,
   lastNonAnswerId,
   readUntilAnswered,
@@ -67,6 +71,14 @@ describe('awaitsAnswer', () => {
     ['the ticket went to a person', { status: 'ESCALATED' }, false],
     ['the wait is over', { now: AT + OPENING_ANSWER_MS }, false],
     ['its answer streams', { send: { ...send, unstreamed: false } }, false],
+    [
+      'its answer was cut off a moment ago, long after it was asked',
+      {
+        send: { ...send, cutOffAt: new Date(AT + 200_000).toISOString() },
+        now: AT + 205_000,
+      },
+      true,
+    ],
     ['it isn’t sent', { send: { ...send, messageId: undefined } }, false],
   ] as [string, Partial<typeof waiting>, boolean][])(
     'when %s',
@@ -105,6 +117,43 @@ describe('readUntilAnswered', () => {
 
     jest.advanceTimersByTime(ANSWER_REFETCH_MS * 2);
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe('an interrupted answer', () => {
+  const answer = (over: Partial<LiveAnswer> = {}): LiveAnswer => ({
+    streamId: 's1',
+    text: 'Half',
+    startedAt: '2026-10-10T09:13:00Z',
+    state: 'interrupted',
+    interruptedAt: '2026-10-10T09:13:10Z',
+    ...over,
+  });
+
+  it('is on its way, as a streaming one is; one that ended is not', () => {
+    expect(answerComing([answer()])).toBe(true);
+    expect(answerComing([answer({ state: 'streaming' })])).toBe(true);
+    expect(answerComing([answer({ state: 'failed' })])).toBe(false);
+  });
+
+  it('**is overdue one wait after its connection dropped**, unless stopped', () => {
+    jest.useFakeTimers({ now: Date.parse('2026-10-10T09:13:20Z') });
+    const overdue = jest.fn();
+    whenOverdue(
+      [answer(), answer({ streamId: 's2', state: 'streaming' })],
+      overdue,
+    );
+    whenOverdue([answer({ streamId: 's3' })], overdue)();
+
+    jest.advanceTimersByTime(OPENING_ANSWER_MS - 10_001);
+    expect(overdue).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(overdue.mock.calls).toEqual([['s1']]);
+    jest.useRealTimers();
+  });
+
+  it('**the server has given up on it by then**, so asking again gets one answer', () => {
+    expect(OPENING_ANSWER_MS).toBeGreaterThan(UNWATCHED_ANSWER_MS + 10_000);
   });
 });
 
@@ -269,6 +318,48 @@ describe('buildThread', () => {
       'answer:s2',
     ]);
   });
+
+  describe.each(['interrupted', 'failed'] as const)(
+    'an answer %s here',
+    (state) => {
+      it.each([
+        ['stored since', '2026-10-10T09:13:05Z', ['asked', 'ai']],
+        [
+          'an earlier question’s',
+          '2026-10-10T09:12:00Z',
+          ['ai', 'asked', 'answer:s1'],
+        ],
+      ])('**gives way to one %s**', (_what, at, ids) => {
+        const entries = buildThread({
+          ...base,
+          viewerId: 'priya',
+          pending: [],
+          answers: [
+            {
+              streamId: 's1',
+              text: 'Half',
+              startedAt: '2026-10-10T09:13:01Z',
+              state,
+              askedId: 'asked',
+            },
+          ],
+          messages: [
+            message({ id: 'asked', createdAt: '2026-10-10T09:13:00Z' }),
+            message({
+              id: 'ai',
+              senderId: null,
+              isAiGenerated: true,
+              createdAt: at,
+            }),
+          ],
+        });
+        expect(entries.map((entry) => entry.id)).toEqual([
+          'description:t1',
+          ...ids,
+        ]);
+      });
+    },
+  );
 });
 
 describe('buildThread entries', () => {

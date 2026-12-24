@@ -9,7 +9,6 @@ import {
   systemContext,
   WebhookDeliveryStatus,
   WebhookDisabledCode,
-  asMember,
 } from '@synapsedesk/contracts';
 import {
   JetStreamPublisher,
@@ -21,6 +20,11 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { WebhookSenderService } from './webhook-sender.service';
 import type { WebhookJobData } from './webhook-dispatch.service';
+
+const isWebhookDeliveryStatus = (
+  value: string,
+): value is WebhookDeliveryStatus =>
+  (Object.values(WebhookDeliveryStatus) as string[]).includes(value);
 
 /**
  * One queued attempt: load the row, POST, record what happened.
@@ -59,15 +63,15 @@ export class WebhookDeliveryProcessor extends WorkerHost {
 
     // The row can be gone (retention swept it mid-retry) or already settled (a
     // duplicate job after a redeploy). Neither is work.
-    if (
-      !delivery ||
-      asMember(
-        Object.values(WebhookDeliveryStatus),
-        delivery.status,
-        'webhook delivery status',
-      ) !== WebhookDeliveryStatus.PENDING
-    )
+    if (!delivery) return;
+    if (!isWebhookDeliveryStatus(delivery.status)) {
+      // Logged and finished, not thrown: every attempt would read the same row.
+      this.logger.error(
+        `Webhook delivery ${delivery.id} not sent: this version doesn't know its status "${delivery.status}"`,
+      );
       return;
+    }
+    if (delivery.status !== WebhookDeliveryStatus.PENDING) return;
 
     const db = this.prisma.scoped(
       systemContext(delivery.endpoint.organizationId),

@@ -208,7 +208,8 @@ Socket.IO reconnects on its own. Your responsibilities on each reconnect:
 3. **Refetch what you missed.** The socket is a *delivery optimization, not a channel of record*: every event here has a REST equivalent, and rows are always written before the frame is emitted. After a gap, re-read the feed and the thread rather than assuming continuity.
 
    **Not everything has a REST equivalent.** `typing`, `presence:*` and the AI stream chunks are socket-only — there is no presence or typing controller in the gateway. Those are ephemeral by design: after a gap there is nothing to refetch and nothing was lost that matters. Everything durable — tickets, messages, notifications, documents — does have a REST read.
-4. **Re-authenticate first if the cookie expired.** A refused handshake is a hard disconnect; reconnect attempts against an expired cookie will keep failing until you refresh the session over REST.
+4. **An answer being written when the socket dropped is not lost, and is not yours to ask again.** A disconnect no longer cancels a stream; only `ai:stream:cancel` does. The server goes on writing for up to 65 seconds and stores the answer, so no further `ai:stream:*` frame arrives for it, and the refetch in step 3 finds it as a message. If no answer can be stored, a notice that a person will reply is posted to the thread instead, within about five minutes. Show the partial text as interrupted, read the thread until one of the two appears, and don't send the question again meanwhile: a second send is a second answer.
+5. **Re-authenticate first if the cookie expired.** A refused handshake is a hard disconnect; reconnect attempts against an expired cookie will keep failing until you refresh the session over REST.
 
 ---
 
