@@ -4,6 +4,7 @@ import {
   type UserResponseDto,
 } from '@synapsedesk/api-client';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import { ProfileForm } from './profile-view';
 
 jest.mock('@synapsedesk/api-client', () => ({
@@ -192,6 +193,9 @@ describe('ProfileForm', () => {
 
   it('says under the name why the server refused it, and saves once it’s changed', async () => {
     const words = 'A name can’t contain emoji!';
+    const announced = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
     update.mockRejectedValueOnce(
       new ApiError(400, { error: words, details: { fields: ['fullName'] } }),
     );
@@ -200,6 +204,7 @@ describe('ProfileForm', () => {
     await act(() => fireEvent.press(screen.getByTestId('save-profile')));
 
     expect(screen.getByText(words)).toBeOnTheScreen();
+    expect(announced.mock.calls).toEqual([[words]]);
     expect(screen.queryByText('Couldn’t save your profile')).toBeNull();
     expect(screen.queryByText('Saving…')).toBeNull();
     expect(screen.getByTestId('full-name')).toHaveProp('value', 'Priya 😀');
