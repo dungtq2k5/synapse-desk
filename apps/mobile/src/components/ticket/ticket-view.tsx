@@ -24,6 +24,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -45,6 +46,7 @@ import { cn } from '@/lib/utils';
 import { Sheet } from '@/components/ui/sheet';
 import {
   absoluteTime,
+  ANSWER_FOOTER,
   answerComing,
   awaitsAnswer,
   BEFORE_ESCALATION,
@@ -55,6 +57,7 @@ import {
   readUntilAnswered,
   settleAnswers,
   THREAD_PAGE,
+  type LiveAnswer,
   type Perspective,
   type Skipped,
 } from '@synapsedesk/client-logic';
@@ -124,6 +127,9 @@ export function TicketView({ ticketId }: { ticketId: string }) {
   );
 }
 
+/** Where the reply box stands among the thread's scrolled views: the last. */
+const REPLY_AREA = 1;
+
 function Loaded({ ticket }: { ticket: TicketResponseDto }) {
   const auth = useAuth();
   const me = auth.state.status === 'signed-in' ? auth.state.me : null;
@@ -162,6 +168,7 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
     [live.answers, items, dataUpdatedAt],
   );
   const interrupted = answers.some(({ state }) => state === 'interrupted');
+  useCutOffHeard({ live: live.answers, answers, items, perspective });
   useEffect(() => {
     const waits = () =>
       interrupted ||
@@ -277,20 +284,32 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
   // New entries scroll into view when the reader is at the bottom;
   // otherwise a pill counts them, as the web's.
   const scroll = useRef<KeyboardAwareScrollViewRef>(null);
-  const atBottom = useRef(true);
+  const [atEnd, setAtEnd] = useState(true);
+  const last = useRef({ y: 0, height: 0 });
   const seen = useRef(entries.length);
   const [unseen, setUnseen] = useState(0);
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-    atBottom.current =
+    const end =
       contentOffset.y + layoutMeasurement.height >= contentSize.height - 48;
-    if (atBottom.current) setUnseen(0);
+    if (end) {
+      setAtEnd(true);
+      setUnseen(0);
+    } else if (contentOffset.y < last.current.y) {
+      // Moved up: by the reader, who leaves the end, unless the thread got
+      // shorter. Android then moves it up twice, to the new end and by what the
+      // held reply box moved. Short of the end and not moved up, the thread
+      // grew or the view shrank, and the scroll hasn't caught up.
+      if (contentSize.height === last.current.height) setAtEnd(false);
+      else if (atEnd) scroll.current?.scrollToEnd({ animated: false });
+    }
+    last.current = { y: contentOffset.y, height: contentSize.height };
   };
   useEffect(() => {
     const added = entries.length - seen.current;
     seen.current = entries.length;
-    if (added > 0 && !atBottom.current) setUnseen((count) => count + added);
-  }, [entries.length]);
+    if (added > 0 && !atEnd) setUnseen((count) => count + added);
+  }, [entries.length, atEnd]);
   const [details, setDetails] = useState(false);
 
   return (
@@ -303,11 +322,21 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
         bottomOffset={24}
         onScroll={onScroll}
         scrollEventThrottle={100}
+        // At the end, an entry above the reply box moves the thread up and not
+        // the box. Off screen until a scroll caught up, it lost TalkBack's focus.
+        maintainVisibleContentPosition={
+          atEnd ? { minIndexForVisible: REPLY_AREA } : undefined
+        }
+        // A smaller view, as the "Live updates paused" banner leaves, is still
+        // read from the end.
+        onLayout={() => {
+          if (atEnd) scroll.current?.scrollToEnd({ animated: false });
+        }}
         onContentSizeChange={() => {
-          if (atBottom.current) scroll.current?.scrollToEnd({ animated: true });
+          if (atEnd) scroll.current?.scrollToEnd({ animated: true });
         }}
       >
-        <View className="gap-4 p-4">
+        <View className="gap-4 p-4 pb-0">
           <View className="gap-2">
             <Text
               role="heading"
@@ -357,10 +386,12 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
                       askAPerson={offerFor === entry.id ? askButton : undefined}
                       skipped={live.skipped[message.id]}
                       feedback={
-                        <AiFeedback
-                          messageId={message.id}
-                          cited={(message.citations ?? []).length > 0}
-                        />
+                        !entry.isNotice && (
+                          <AiFeedback
+                            messageId={message.id}
+                            cited={(message.citations ?? []).length > 0}
+                          />
+                        )
                       }
                     />
                   ) : (
@@ -435,7 +466,9 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
               {typers.join(', ')} {typers.length === 1 ? 'is' : 'are'} typing…
             </Text>
           )}
+        </View>
 
+        <View testID="reply-area" collapsable={false} className="gap-4 p-4">
           {deleted || closed || !(requester || holder) ? (
             <Text className="rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground">
               {deleted
@@ -650,6 +683,50 @@ function Description({
       />
     </>
   );
+}
+
+/**
+ * Tells a screen reader what becomes of the last answer cut off here, each step
+ * once: that it's still coming, then that it came, that a person has the
+ * question, or that it stopped. TalkBack doesn't read the thread's live region
+ * when an entry in it changes.
+ *
+ * @param live the answers as this screen saw them; `answers`, settled by what
+ *   the thread holds: one that is only in `live` was stored since.
+ */
+function useCutOffHeard({
+  live,
+  answers,
+  items = [],
+  perspective,
+}: {
+  live: LiveAnswer[];
+  answers: LiveAnswer[];
+  /** The stored messages, newest first. */
+  items?: MessageResponseDto[];
+  perspective: Perspective;
+}) {
+  const cutOff = live.findLast(({ state }) => state === 'interrupted');
+  const now = answers.find(({ streamId }) => streamId === cutOff?.streamId);
+  const stored = items.find((message) => message.isAiGenerated);
+  let words: string | undefined;
+  if (now) {
+    words =
+      ANSWER_FOOTER[now.state === 'failed' ? 'failed' : 'interrupted'][
+        perspective
+      ];
+  } else if (cutOff) {
+    // No status, no answer: the notice that a person has the question.
+    words = stored?.answerStatus ? 'The assistant answered.' : stored?.content;
+  }
+  // By step, not by words: they change once a person has the ticket.
+  const step = `${cutOff?.streamId} ${now?.state ?? 'stored'}`;
+  const said = useRef('');
+  useEffect(() => {
+    if (!words || said.current === step) return;
+    said.current = step;
+    AccessibilityInfo.announceForAccessibility(words);
+  }, [step, words]);
 }
 
 /**

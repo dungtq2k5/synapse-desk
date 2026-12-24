@@ -2,6 +2,7 @@ import {
   setDefaultFetcher,
   type MessageResponseDto,
   type TicketResponseDto,
+  type TicketStatusChangeResponseDto,
 } from '@synapsedesk/api-client';
 import {
   ANSWER_REFETCH_MS,
@@ -80,6 +81,7 @@ const messageOf = (over: Partial<MessageResponseDto>) =>
     isInternalNote: false,
     attachments: [],
     citations: [],
+    clientMessageId: null,
     createdAt: new Date().toISOString(),
     ...over,
   }) as MessageResponseDto;
@@ -87,6 +89,7 @@ const messageOf = (over: Partial<MessageResponseDto>) =>
 /** What the server holds. */
 let ticket: TicketResponseDto;
 let messages: MessageResponseDto[];
+let history: TicketStatusChangeResponseDto[];
 /** How many times the thread was read. */
 let reads: number;
 /** The phone has no network: every request fails. */
@@ -110,6 +113,7 @@ setDefaultFetcher(async <T,>(url: string, init: RequestInit): Promise<T> => {
     reads += 1;
     return { data: { items: [...messages].reverse() } } as T;
   }
+  if (path === '/api/v1/tickets/t1/history') return { data: [...history] } as T;
   if (path === '/api/v1/tickets/t1') return { data: { ...ticket } } as T;
   return { data: null } as T;
 });
@@ -165,6 +169,7 @@ beforeEach(() => {
   mockChanged = () => undefined;
   mockHandlers.clear();
   messages = [];
+  history = [];
   reads = 0;
   offline = false;
   ticket = {
@@ -299,23 +304,33 @@ describe('TicketView, a connection dropped while an answer is written', () => {
 
   /** Whether the send is acknowledged; if not, the connection drops first. */
   let acknowledged: boolean;
+  /** Fails the send, as its connection dropping does. */
+  let unacknowledged: () => void;
+  /** How far the server's clock is ahead of the phone's, in ms. */
+  let ahead: number;
   beforeEach(() => {
     acknowledged = true;
+    ahead = 0;
   });
   /** Keeps the question, as the server does, and says its answer streams. */
   const socket = {
     emit: jest.fn(),
     timeout: () => ({
-      emitWithAck: () => {
+      emitWithAck: (_event: string, sent: { clientMessageId: string }) => {
         messages.push(
           messageOf({
             id: 'asked',
+            createdAt: new Date(Date.now() + ahead).toISOString(),
+            clientMessageId: sent.clientMessageId,
             senderId: PRIYA.id,
             sender: PRIYA as MessageResponseDto['sender'],
             content: 'Where is my refund?',
           }),
         );
-        if (!acknowledged) return new Promise(() => undefined);
+        if (!acknowledged)
+          return new Promise((_resolve, reject) => {
+            unacknowledged = () => reject(new Error('disconnected'));
+          });
         return Promise.resolve({
           success: true,
           data: { messageId: 'asked', streamId: 's1', skippedAttachments: [] },
@@ -381,15 +396,20 @@ describe('TicketView, a connection dropped while an answer is written', () => {
     expect(screen.queryByText('Ask a person')).toBeNull();
   });
 
-  it('is heard once, in the conversation, and no longer as busy', async () => {
+  /** What a screen reader was told since the drop, in order. */
+  const heard = () =>
+    jest
+      .mocked(AccessibilityInfo.announceForAccessibility)
+      .mock.calls.map(([text]) => text);
+
+  it('is heard once, and is no longer busy', async () => {
     await dropped();
+    await looked();
     const thread = screen.getByLabelText('Conversation');
-    expect(thread).toHaveProp('accessibilityLiveRegion', 'polite');
     expect(within(thread).getAllByText(COMING)).toHaveLength(1);
     for (const frame of within(thread).getAllByLabelText('SynapseDesk AI'))
       expect(frame).not.toBeBusy();
-    // The region says it: announced as well, it would be heard twice.
-    expect(AccessibilityInfo.announceForAccessibility).not.toHaveBeenCalled();
+    expect(heard()).toEqual([COMING]);
   });
 
   it('shows the stored answer in its place, still without a connection', async () => {
@@ -400,8 +420,10 @@ describe('TicketView, a connection dropped while an answer is written', () => {
     expect(screen.queryByText('It was sent')).toBeNull();
     expect(screen.queryByText(COMING)).toBeNull();
     expect(screen.getAllByText('Where is my refund?')).toHaveLength(1);
+    expect(heard()).toEqual([COMING, 'The assistant answered.']);
     const read = reads;
     await wait(INTERRUPTED_ANSWER_MS);
+    expect(heard()).toHaveLength(2);
     expect(reads).toBe(read);
     expect(screen.queryByText(/stopped before it finished/)).toBeNull();
   });
@@ -417,6 +439,17 @@ describe('TicketView, a connection dropped while an answer is written', () => {
     expect(screen.queryByText(COMING)).toBeNull();
   });
 
+  it('comes after its question though the phone’s clock is behind', async () => {
+    ahead = 30_000;
+    await dropped();
+    await looked();
+    expect(
+      screen
+        .getAllByText(/^(Where is my refund\?|It was sent)$/)
+        .map((node) => String(node.props.children)),
+    ).toEqual(['Where is my refund?', 'It was sent']);
+  });
+
   it('gives way to the notice that a person has it', async () => {
     await dropped();
     messages.push(
@@ -427,9 +460,23 @@ describe('TicketView, a connection dropped while an answer is written', () => {
         content: HANDED_OVER,
       }),
     );
+    history = [
+      {
+        id: 'h1',
+        toStatus: 'ESCALATED',
+        changedAt: new Date().toISOString(),
+        noticeId: 'handed',
+      } as TicketStatusChangeResponseDto,
+    ];
     ticket.status = 'ESCALATED';
     await looked();
+    // It isn't an answer: only the earlier one can be rated. And it says the
+    // escalation itself.
+    expect(screen.getAllByText('Helpful?')).toHaveLength(1);
+    expect(screen.queryByText(/^Escalated to the support team/)).toBeNull();
     expect(screen.getAllByText(HANDED_OVER)).toHaveLength(1);
+    // Nobody answered: what it says instead is heard.
+    expect(heard()).toEqual([COMING, HANDED_OVER]);
     expect(screen.queryByText(COMING)).toBeNull();
     expect(screen.queryByText('It was sent')).toBeNull();
     expect(screen.queryByText('Ask a person')).toBeNull();
@@ -442,19 +489,44 @@ describe('TicketView, a connection dropped while an answer is written', () => {
     expect(screen.queryByText('Ask a person')).toBeNull();
     await looked();
     expectGivenUp();
+    const GIVEN_UP =
+      'The answer stopped before it finished. Ask again, or ask a person to take over.';
+    expect(heard()).toEqual([COMING, GIVEN_UP]);
 
     answer();
     await server(REALTIME_EVENTS.ticketJoined, { ticketId: 't1' });
     await wait(10);
     expect(screen.getAllByText('It was sent on Oct 9.')).toHaveLength(1);
     expect(screen.queryByText(/stopped before it finished/)).toBeNull();
+    expect(heard()).toEqual([COMING, GIVEN_UP, 'The assistant answered.']);
+  });
+
+  it('is heard to have stopped once, though its words change when a person has it', async () => {
+    await dropped();
+    await wait(INTERRUPTED_ANSWER_MS);
+    await looked();
+    expect(heard()).toHaveLength(2);
+    ticket.status = 'ESCALATED';
+    await server(REALTIME_EVENTS.ticketJoined, { ticketId: 't1' });
+    await wait(10);
+    expect(
+      screen.getByText(
+        'The answer stopped before it finished. The support team will reply here.',
+      ),
+    ).toBeOnTheScreen();
+    expect(heard()).toHaveLength(2);
   });
 
   it('shows the stored answer in its place when the drop came before the acknowledgment', async () => {
     acknowledged = false;
     await dropped();
+    await act(() => unacknowledged());
+    expect(screen.getByText('Not sent.')).toBeOnTheScreen();
     answer();
     await looked();
+    // The question it stored gives way too, though it was never acknowledged.
+    expect(screen.getAllByText('Where is my refund?')).toHaveLength(1);
+    expect(screen.queryByText('Not sent.')).toBeNull();
     expect(screen.getAllByText('It was sent on Oct 9.')).toHaveLength(1);
     expect(screen.queryByText('It was sent')).toBeNull();
     expect(screen.queryByText(COMING)).toBeNull();
