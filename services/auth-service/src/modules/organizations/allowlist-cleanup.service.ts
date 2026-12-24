@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AuditAction, AuditResourceType } from '@synapsedesk/contracts';
 import { extractEmailDomain } from '@synapsedesk/core';
+import { holdsPermission } from '../../common/utils';
 import { AuditPublisher } from '@synapsedesk/nest-common';
 import { PUBLIC_EMAIL_DOMAINS } from '../../common/configs/app.config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -57,11 +58,7 @@ export class AllowlistCleanup {
             where: {
               deletedAt: null,
               isEmailVerified: true,
-              roles: {
-                some: {
-                  permissions: { some: { code: 'organization.update' } },
-                },
-              },
+              ...holdsPermission('organization.update'),
             },
             select: { email: true },
           },

@@ -7,7 +7,6 @@ import {
   EmailTemplateName,
   NOTIFICATION_REALTIME_PATTERNS,
   NOTIFICATION_TYPES,
-  type PaymentFailedData,
   NotificationChannel,
   NotificationPriority,
   NotificationResourceType,
@@ -84,6 +83,7 @@ describe('In-app notification delivery (e2e)', () => {
     eventId: limitThresholdEventId(ORG, 'seats', threshold, 0),
     title: `Seats ${threshold}% used`,
     body: 'Inviting another teammate will be refused at 100%.',
+    data: { dimension: 'seats' as const, threshold },
   });
 
   /** `DunningService`'s command — always CRITICAL, retry date in `data`. */
@@ -98,7 +98,7 @@ describe('In-app notification delivery (e2e)', () => {
       amountDue: 4_900,
       currency: 'usd',
       attemptCount: 1,
-    } satisfies PaymentFailedData,
+    },
   });
 
   /**
@@ -117,6 +117,7 @@ describe('In-app notification delivery (e2e)', () => {
     eventId: planChangedEventId(ORG, 'evt_1'),
     title: 'Your plan was updated',
     body: 'The limits on your workspace have changed.',
+    data: undefined,
     priority: NotificationPriority.CRITICAL,
   });
 
@@ -131,6 +132,7 @@ describe('In-app notification delivery (e2e)', () => {
       eventId: quotaThresholdEventId(ORG, CYCLE_START, threshold),
       title: `AI budget ${threshold}% used`,
       body: 'At 100%, all self-service questions will route to your agents.',
+      data: { threshold },
       priority:
         threshold >= 100
           ? NotificationPriority.CRITICAL

@@ -9,6 +9,7 @@ import {
   FREE_PLAN_SEED,
   type OverLimitItem,
   overLimitText,
+  type PlanLimitDimension,
   systemContext,
 } from '@synapsedesk/contracts';
 import {
@@ -758,8 +759,8 @@ function planChangeFailure(error: Stripe.errors.StripeError): {
 function narrowedDimensions(
   organization: { maxStorageBytes: bigint; maxDocumentUploads: number },
   plan: { maxStorageBytes: bigint; maxDocumentUploads: number },
-): string[] {
-  const narrowed: string[] = [];
+): PlanLimitDimension[] {
+  const narrowed: PlanLimitDimension[] = [];
 
   if (plan.maxStorageBytes < organization.maxStorageBytes) {
     narrowed.push('storage');

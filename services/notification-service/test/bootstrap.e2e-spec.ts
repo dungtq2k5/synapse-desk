@@ -79,6 +79,7 @@ describe('Notification-service foundations (e2e)', () => {
       eventId: quotaThresholdEventId(ORG, new Date(), 80),
       title: 'AI budget 80% used',
       body: 'At 100%, questions route to your agents.',
+      data: { threshold: 80 },
       priority: NotificationPriority.NORMAL,
       occurredAt: new Date().toISOString(),
     });

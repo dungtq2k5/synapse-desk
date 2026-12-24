@@ -1058,6 +1058,19 @@ describe('Users (e2e)', () => {
       expect(items).toEqual([]);
     });
 
+    it('**refuses a code that does not exist**, rather than finding nobody', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+
+      await expect(
+        users.listPermissionHolders({
+          organizationId: t.org.id,
+          permissionCode: 'organization.updaet',
+        }),
+      ).rejects.toMatchObject({
+        error: { message: "Unknown permission code 'organization.updaet'" },
+      });
+    });
+
     it('narrows to a DEPARTMENT when asked, and to the tenant when not', async () => {
       // Absent means the whole tenant, which is right for a quota
       // alert — one budget per organization — and wrong for a ticket

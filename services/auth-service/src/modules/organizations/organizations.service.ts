@@ -75,6 +75,7 @@ import { Organization, Prisma } from '../../generated/prisma/client';
 import { planLabel } from '../billing/plan-assignment';
 import { PUBLIC_EMAIL_DOMAINS } from '../../common/configs/app.config';
 import {
+  holdsPermission,
   parseOrganizationDomain,
   parseOrganizationSlug,
 } from '../../common/utils';
@@ -1139,9 +1140,7 @@ export class OrganizationsService {
     const admins = await this.prisma.scoped(context).user.findMany({
       where: {
         deletedAt: null,
-        roles: {
-          some: { permissions: { some: { code: 'organization.update' } } },
-        },
+        ...holdsPermission('organization.update'),
       },
       select: { email: true, fullName: true },
     });

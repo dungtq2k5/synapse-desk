@@ -34,6 +34,7 @@ import {
   TicketStatus,
   webhookDisabledEventId,
   type CreateInAppNotificationCommand,
+  type NotificationData,
   WebhookDeliveryStatus,
   WebhookDisabledCode,
 } from '@synapsedesk/contracts';
@@ -88,8 +89,8 @@ describe('Outbound webhooks (e2e)', () => {
   });
 
   const command = (
-    overrides: Partial<CreateInAppNotificationCommand> = {},
-  ): CreateInAppNotificationCommand => ({
+    overrides: Partial<CreateInAppNotificationCommand<'ticket.assigned'>> = {},
+  ): CreateInAppNotificationCommand<'ticket.assigned'> => ({
     organizationId: ORG,
     type: NOTIFICATION_TYPES.ticketAssigned,
     audience: { kind: 'users', userIds: [randomUUID()] },
@@ -99,7 +100,7 @@ describe('Outbound webhooks (e2e)', () => {
     priority: NotificationPriority.HIGH,
     occurredAt: new Date().toISOString(),
     resourceId: randomUUID(),
-    data: { ticketNumber: 1042 },
+    data: { ticketId: randomUUID(), ticketNumber: 1042 },
     ...overrides,
   });
 
@@ -292,8 +293,19 @@ describe('Outbound webhooks (e2e)', () => {
       ticketNumber: 1042,
       occurredAt: new Date().toISOString(),
     };
-    const as = (type: NotificationType, eventId: NotificationEventId) => () =>
-      inApp.deliver(command({ type, eventId }));
+    const as =
+      <T extends NotificationType>(
+        type: T,
+        eventId: NotificationEventId,
+        data: NotificationData[T],
+      ) =>
+      () =>
+        inApp.deliver({
+          ...command(),
+          type,
+          eventId,
+          data,
+        } as CreateInAppNotificationCommand);
     return {
       [NOTIFICATION_TYPES.ticketAssigned]: () =>
         consumer.ticketAssigned({
@@ -347,22 +359,36 @@ describe('Outbound webhooks (e2e)', () => {
       [NOTIFICATION_TYPES.quotaThreshold]: as(
         NOTIFICATION_TYPES.quotaThreshold,
         quotaThresholdEventId(ORG, new Date(), 80),
+        { threshold: 80 },
       ),
       [NOTIFICATION_TYPES.limitThreshold]: as(
         NOTIFICATION_TYPES.limitThreshold,
         limitThresholdEventId(ORG, 'documents', 100, 12),
+        { dimension: 'documents', threshold: 100 },
       ),
       [NOTIFICATION_TYPES.paymentFailed]: as(
         NOTIFICATION_TYPES.paymentFailed,
         dunningEventId('evt_1Q2w3E4r5T6y7U8i9O0pAsDf'),
+        {
+          nextAttempt: null,
+          amountDue: 4_900,
+          currency: 'usd',
+          attemptCount: 4,
+        },
       ),
       [NOTIFICATION_TYPES.planChanged]: as(
         NOTIFICATION_TYPES.planChanged,
         planChangedEventId(ORG, randomUUID()),
+        undefined,
       ),
       [NOTIFICATION_TYPES.webhookEndpointDisabled]: as(
         NOTIFICATION_TYPES.webhookEndpointDisabled,
         webhookDisabledEventId(randomUUID(), randomUUID()),
+        {
+          endpointId: randomUUID(),
+          url: 'https://hooks.test',
+          reason: 'failed',
+        },
       ),
     };
   };

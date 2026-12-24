@@ -6,7 +6,6 @@ import {
   type PlanLimitDimension,
   OVER_LIMIT_DIMENSIONS,
   asMember,
-  PLAN_LIMIT_DIMENSIONS,
 } from '@synapsedesk/contracts';
 import { exceedsLimit } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
@@ -30,8 +29,36 @@ export type PlanChangeVerdict =
   | {
       allowed: false;
       reason: 'unverifiable';
-      dimensions: PlanLimitDimension[];
+      /** As auth named them: one may be a dimension this build doesn't know. */
+      dimensions: string[];
     };
+
+/** The dimensions ingestion answers for; auth checks seats before this runs. */
+type CheckedDimension = Exclude<PlanLimitDimension, 'seats'>;
+
+/** What the tenant uses of each dimension, against the target plan's grant. */
+const CHECKS: Readonly<
+  Record<
+    CheckedDimension,
+    (
+      usage: StorageUsageResponse,
+      preview: PlanChangePreviewResponse,
+    ) => OverLimitItem
+  >
+> = {
+  storage: (usage, preview) => ({
+    dimension: 'STORAGE',
+    inUse: Number(usage.usedBytes),
+    // The target plan's grant: `usage.limitBytes`, beside it, is the ceiling
+    // the tenant has now.
+    allowed: Number(preview.targetMaxStorageBytes),
+  }),
+  documents: (usage, preview) => ({
+    dimension: 'DOCUMENTS',
+    inUse: usage.documentCount,
+    allowed: preview.targetMaxDocumentUploads,
+  }),
+};
 
 /**
  * The half of the plan-change block that only the gateway can compute.
@@ -114,6 +141,22 @@ export class PlanChangeGuard {
       return { allowed: true };
     }
 
+    // Nothing below would look at such a dimension, so the change would be
+    // allowed over a limit nobody checked.
+    const unchecked = preview.narrowedDimensions.filter(
+      (dimension) => !Object.hasOwn(CHECKS, dimension),
+    );
+    if (unchecked.length > 0) {
+      this.logger.error(
+        `Refusing a plan change: no check for the narrowed ${unchecked.join(', ')}`,
+      );
+      return {
+        allowed: false,
+        reason: 'unverifiable',
+        dimensions: unchecked,
+      };
+    }
+
     let usage: StorageUsageResponse;
     try {
       // **The TENANT-SCOPED read**, not `GetPlatformUsage`. That one takes
@@ -132,39 +175,13 @@ export class PlanChangeGuard {
       return {
         allowed: false,
         reason: 'unverifiable',
-        dimensions: preview.narrowedDimensions.map((dimension) =>
-          asMember(PLAN_LIMIT_DIMENSIONS, dimension, 'plan limit dimension'),
-        ),
+        dimensions: preview.narrowedDimensions,
       };
     }
 
-    const overLimit: OverLimitItem[] = [];
-
-    // **`usage.limitBytes` is deliberately unread.** It is the tenant's CURRENT
-    // ceiling, resolved by ingestion calling back into auth. The comparison is
-    // against the TARGET plan's grant, and the field that means something
-    // adjacent is sitting right beside the one that is correct.
-    if (preview.narrowedDimensions.includes('storage')) {
-      const used = Number(usage.usedBytes);
-
-      if (exceedsLimit(used, Number(preview.targetMaxStorageBytes))) {
-        overLimit.push({
-          dimension: 'STORAGE',
-          inUse: used,
-          allowed: Number(preview.targetMaxStorageBytes),
-        });
-      }
-    }
-
-    if (preview.narrowedDimensions.includes('documents')) {
-      if (exceedsLimit(usage.documentCount, preview.targetMaxDocumentUploads)) {
-        overLimit.push({
-          dimension: 'DOCUMENTS',
-          inUse: usage.documentCount,
-          allowed: preview.targetMaxDocumentUploads,
-        });
-      }
-    }
+    const overLimit = preview.narrowedDimensions
+      .map((dimension) => CHECKS[dimension as CheckedDimension](usage, preview))
+      .filter(({ inUse, allowed }) => exceedsLimit(inUse, allowed));
 
     return overLimit.length > 0
       ? {

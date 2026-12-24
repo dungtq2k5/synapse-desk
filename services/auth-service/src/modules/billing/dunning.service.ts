@@ -7,7 +7,6 @@ import {
   NOTIFICATION_TYPES,
   NotificationPriority,
   NotificationResourceType,
-  type PaymentFailedData,
   WEB_ROUTES,
   dunningEventId,
 } from '@synapsedesk/contracts';
@@ -119,7 +118,7 @@ export class DunningService {
           amountDue: invoice.amount_due,
           currency: invoice.currency,
           attemptCount: invoice.attempt_count,
-        } satisfies PaymentFailedData,
+        },
       };
 
       this.jetstream.publish(
