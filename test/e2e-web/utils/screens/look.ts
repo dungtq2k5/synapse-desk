@@ -114,7 +114,7 @@ export async function look(
         // gray and the popover's for one color.
         expect(
           await page.evaluate(offSurface),
-          `${name} at ${width}, ${scheme}: dialogs and sheets not on popover`,
+          `${name} at ${width}, ${scheme}: what isn't the popover color`,
         ).toEqual([]);
         await page.evaluate(keepNormalized);
         // From the top: a full-page capture draws the fixed sidebar wherever the
@@ -218,9 +218,10 @@ function overflowing(): string[] {
 }
 
 /**
- * The open dialogs and sheets whose surface isn't the `popover` color, each by
- * its slot and the color it has. The phone's menu is its own `sidebar`, with a
- * slot of its own. Runs in the page.
+ * What should have the `popover` color and doesn't, each by its slot and the
+ * color it has: the open dialogs and sheets (the phone's menu is its own
+ * `sidebar`, with a slot of its own), and the round behind a notification's type
+ * icon. Runs in the page.
  */
 function offSurface(): string[] {
   const probe = document.createElement('div');
@@ -230,7 +231,7 @@ function offSurface(): string[] {
   probe.remove();
   return [
     ...document.querySelectorAll<HTMLElement>(
-      '[data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]',
+      '[data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-slot="type-icon"]',
     ),
   ]
     .map((surface) => ({

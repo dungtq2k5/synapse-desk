@@ -26,7 +26,9 @@ import { NOTIFICATION_ICONS } from './notification-icons';
 
 /**
  * Who it's from, with what happened on it: the actor's initials (a figure
- * when their name isn't known), or the system's mark; the type's icon on top.
+ * when their name isn't known), or the system's mark; the type's icon on top, on
+ * a round of the surface's color, so it reads as cut out of the avatar: `popover`
+ * on the bell and toasts, and the same as the feed's card.
  */
 export function NotificationAvatar({
   type,
@@ -63,8 +65,8 @@ export function NotificationAvatar({
         <UserAvatar name={actorName} className="size-8 text-xs" />
       )}
       <span
-        data-type-badge
-        className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-background text-foreground"
+        data-slot="type-icon"
+        className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-popover text-foreground"
       >
         <Icon className="size-3" />
       </span>
