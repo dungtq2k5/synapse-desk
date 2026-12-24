@@ -10,6 +10,7 @@ import {
   toProtoOrgStatus,
 } from '@synapsedesk/grpc-proto';
 import {
+  RefusalCode,
   EmailTemplateName,
   ORG_STATUS_TRANSITIONS,
   OrgStatus,
@@ -25,6 +26,7 @@ import {
   LimitAlertPublisher,
 } from '@synapsedesk/nest-common';
 import {
+  refusalOf,
   E2eFixture,
   bootstrapE2eTest,
   pageRequest,
@@ -351,13 +353,17 @@ describe('Platform (e2e)', () => {
           requestOrigin(),
         );
 
-      await expect(again({ slug: 'contoso' })).rejects.toMatchObject({
-        error: { code: status.ALREADY_EXISTS, message: SLUG_TAKEN_MESSAGE },
+      expect(await refusalOf(again({ slug: 'contoso' }))).toEqual({
+        code: status.ALREADY_EXISTS,
+        message: SLUG_TAKEN_MESSAGE,
+        details: { code: RefusalCode.SLUG_TAKEN },
       });
-      await expect(
-        again({ slug: 'contoso-2', domain: 'contoso.test' }),
-      ).rejects.toMatchObject({
-        error: { code: status.ALREADY_EXISTS, message: DOMAIN_TAKEN_MESSAGE },
+      expect(
+        await refusalOf(again({ slug: 'contoso-2', domain: 'contoso.test' })),
+      ).toEqual({
+        code: status.ALREADY_EXISTS,
+        message: DOMAIN_TAKEN_MESSAGE,
+        details: { code: RefusalCode.DOMAIN_TAKEN },
       });
     });
 
@@ -476,17 +482,21 @@ describe('Platform (e2e)', () => {
                 .then((row) => row.statusSource),
             ).resolves.toBe(OrgStatusSource.PLATFORM);
           } else {
-            await expectRpc(
-              platform.setOrganizationStatus(
-                {
-                  organizationId: org.id,
-                  status: toProtoOrgStatus(to),
-                  reason: 'matrix test',
-                },
-                ctx,
+            expect(
+              await refusalOf(
+                platform.setOrganizationStatus(
+                  {
+                    organizationId: org.id,
+                    status: toProtoOrgStatus(to),
+                    reason: 'matrix test',
+                  },
+                  ctx,
+                ),
               ),
-              status.ABORTED,
-            );
+            ).toMatchObject({
+              code: status.ABORTED,
+              details: { code: RefusalCode.STATUS_CHANGE_REFUSED },
+            });
             const unchanged = await fx.prisma.organization.findUniqueOrThrow({
               where: { id: org.id },
             });
@@ -756,12 +766,11 @@ describe('Platform (e2e)', () => {
         ctx,
       );
 
-      await expectRpc(update, status.ALREADY_EXISTS);
-      await update.catch((error: unknown) =>
-        expect((error as RpcException).getError()).toMatchObject({
-          message: DOMAIN_TAKEN_MESSAGE,
-        }),
-      );
+      expect(await refusalOf(update)).toEqual({
+        code: status.ALREADY_EXISTS,
+        message: DOMAIN_TAKEN_MESSAGE,
+        details: { code: RefusalCode.DOMAIN_TAKEN },
+      });
     });
 
     it('resetting the billing cycle moves the metering window forward', async () => {

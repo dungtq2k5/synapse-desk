@@ -55,11 +55,13 @@ import {
   systemContext,
   asDocumentFileType,
   asMember,
+  RefusalCode,
 } from '@synapsedesk/contracts';
 import {
   exceedsLimit,
   isUniqueConstraintViolation,
   withHttpStatus,
+  withRefusalCode,
 } from '@synapsedesk/core';
 import {
   formatErrorMsg,
@@ -179,7 +181,10 @@ export class DocumentsService {
     if (exceedsLimit(request.sizeBytes, sizeLimitBytes)) {
       throw new RpcException({
         code: status.INVALID_ARGUMENT,
-        message: `This workspace does not accept documents over ${sizeLimitBytes} bytes`,
+        message: withRefusalCode(
+          `This workspace does not accept documents over ${sizeLimitBytes} bytes`,
+          { code: RefusalCode.DOCUMENT_TOO_LARGE, limitBytes: sizeLimitBytes },
+        ),
       });
     }
 
@@ -190,7 +195,12 @@ export class DocumentsService {
       // and not 403, which would send an admin looking at role grants.
       throw new RpcException({
         code: status.RESOURCE_EXHAUSTED,
-        message: withHttpStatus(402, STORAGE_FULL_MESSAGE),
+        message: withHttpStatus(
+          402,
+          withRefusalCode(STORAGE_FULL_MESSAGE, {
+            code: RefusalCode.DOCUMENT_STORAGE_FULL,
+          }),
+        ),
       });
     }
 
@@ -207,7 +217,12 @@ export class DocumentsService {
       // 402, for the storage refusal's reasons above.
       throw new RpcException({
         code: status.RESOURCE_EXHAUSTED,
-        message: withHttpStatus(402, DOCUMENT_LIMIT_MESSAGE),
+        message: withHttpStatus(
+          402,
+          withRefusalCode(DOCUMENT_LIMIT_MESSAGE, {
+            code: RefusalCode.DOCUMENT_LIMIT_REACHED,
+          }),
+        ),
       });
     }
 

@@ -8,8 +8,12 @@ import {
   PermissionCode,
   ROLE_SORTABLE_FIELDS,
   SystemRoleName,
+  RefusalCode,
 } from '@synapsedesk/contracts';
-import { isUniqueConstraintViolation } from '@synapsedesk/core';
+import {
+  isUniqueConstraintViolation,
+  withRefusalCode,
+} from '@synapsedesk/core';
 import {
   AuditPublisher,
   requireActor,
@@ -762,8 +766,10 @@ export class RolesService {
     if (remaining === 0) {
       throw new RpcException({
         code: status.ABORTED,
-        message:
+        message: withRefusalCode(
           'This is the last active Org Admin. Promote another before removing this one.',
+          { code: RefusalCode.LAST_ORG_ADMIN },
+        ),
       });
     }
   }
@@ -877,7 +883,13 @@ export class RolesService {
     if (escalating.length > 0) {
       throw new RpcException({
         code: status.PERMISSION_DENIED,
-        message: `You cannot grant permission(s) you do not hold: ${escalating.join(', ')}`,
+        message: withRefusalCode(
+          `You cannot grant permission(s) you do not hold: ${escalating.join(', ')}`,
+          {
+            code: RefusalCode.PERMISSION_NOT_HELD,
+            permissions: escalating.filter(isPermissionCode),
+          },
+        ),
       });
     }
 

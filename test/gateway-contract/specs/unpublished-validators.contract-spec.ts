@@ -332,8 +332,10 @@ describe('a constraint the document does not publish', () => {
         const refused = await send(row.request, body, subject);
 
         expect(refused.status).toBe(400);
-        // Which refusal: this field's. The field name is promised; the wording is not.
-        expect(JSON.stringify(refused.body)).toContain(row.item.property);
+        // Which refusal: this field's. The field is promised; the sentence is not.
+        expect(refused.body).toMatchObject({
+          details: { fields: [[...row.path, row.item.property].join('.')] },
+        });
         expect(refused.asked).toEqual([]);
       },
     );

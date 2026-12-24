@@ -1,7 +1,7 @@
-import { RpcException } from '@nestjs/microservices';
-import { expectRpc, rpcCode } from '@synapsedesk/testing/rpc';
+import { expectRpc } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import {
+  refusalOf,
   E2eFixture,
   bootstrapE2eTest,
   memberContext,
@@ -16,7 +16,7 @@ import {
 } from '../factories';
 import { DepartmentsService } from '../../src/modules/departments/departments.service';
 import { randomUUID } from 'node:crypto';
-import { BATCH_ID_LIMIT } from '@synapsedesk/contracts';
+import { RefusalCode, BATCH_ID_LIMIT } from '@synapsedesk/contracts';
 
 describe('Departments (e2e)', () => {
   let fx: E2eFixture;
@@ -126,13 +126,12 @@ describe('Departments (e2e)', () => {
       await createUserDepartment(fx.prisma, one.id, dept.id);
       await createUserDepartment(fx.prisma, two.id, dept.id);
 
-      const error = await departments
-        .deleteDepartment({ id: dept.id }, ctx(t))
-        .catch((e: unknown) => e);
-
-      expect(rpcCode(error)).toBe(status.ABORTED);
-      expect((error as RpcException).getError()).toMatchObject({
+      expect(
+        await refusalOf(departments.deleteDepartment({ id: dept.id }, ctx(t))),
+      ).toEqual({
+        code: status.ABORTED,
         message: expect.stringContaining('2 member'),
+        details: { code: RefusalCode.DEPARTMENT_HAS_MEMBERS, memberCount: 2 },
       });
     });
 
@@ -259,13 +258,17 @@ describe('Departments (e2e)', () => {
       });
       await createUserDepartment(fx.prisma, member.id, secondary.id);
 
-      await expectRpc(
-        departments.removeDepartmentMember(
-          { departmentId: primary.id, userId: member.id },
-          ctx(t),
+      expect(
+        await refusalOf(
+          departments.removeDepartmentMember(
+            { departmentId: primary.id, userId: member.id },
+            ctx(t),
+          ),
         ),
-        status.ABORTED,
-      );
+      ).toMatchObject({
+        code: status.ABORTED,
+        details: { code: RefusalCode.PRIMARY_DEPARTMENT },
+      });
 
       const still = await fx.prisma.userDepartment.findUniqueOrThrow({
         where: {

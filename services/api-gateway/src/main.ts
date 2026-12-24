@@ -11,7 +11,7 @@ import { MetricsServer } from './modules/metrics/metrics.server';
 import { assertRealtimeAttached } from './modules/realtime/realtime-attached';
 import { setupSwagger } from './common/config/swagger.config';
 import { SECURITY_HEADERS } from './common/config/security-headers.config';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
@@ -26,7 +26,7 @@ import { AllHttpExceptionFilter } from './common/filters/all-http-exception.filt
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { RedisIoAdapter } from './common/adapters/redis-io.adapter';
-import { VALIDATION_PIPE_OPTIONS } from './common/config/validation.config';
+import { RequestValidationPipe } from './common/pipes/request-validation.pipe';
 import { recordHttpMetrics } from './modules/metrics/http-metrics.middleware';
 import { connectGatewayServers } from './modules/realtime/gateway-servers';
 import { isProduction } from './common/config/production';
@@ -120,7 +120,7 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TransformInterceptor(app.get(Reflector)));
 
   // Add validation pipe for all routes
-  app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
+  app.useGlobalPipes(new RequestValidationPipe());
 
   // Socket.IO over Redis pub/sub. Awaited BEFORE `useWebSocketAdapter`:
   // `createIOServer` runs synchronously the moment the first gateway

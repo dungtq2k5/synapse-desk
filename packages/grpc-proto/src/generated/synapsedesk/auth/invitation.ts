@@ -20,6 +20,18 @@ export enum InvitationStatus {
   UNRECOGNIZED = -1,
 }
 
+/**
+ * Mirrors `InvitationRefusalCode` in @synapsedesk/contracts: `reason` as data,
+ * for the reasons a screen says more about. UNSPECIFIED for any other.
+ */
+export enum InvitationRefusalCode {
+  INVITATION_REFUSAL_CODE_UNSPECIFIED = 0,
+  INVITATION_REFUSAL_CODE_ALREADY_PENDING = 1,
+  INVITATION_REFUSAL_CODE_ALREADY_HAS_ACCOUNT = 2,
+  INVITATION_REFUSAL_CODE_NO_SEATS = 3,
+  UNRECOGNIZED = -1,
+}
+
 export interface InviteUserInput {
   email: string;
   roleIds: string[];
@@ -55,6 +67,7 @@ export interface InvitationResponse {
 export interface FailedInvitation {
   email: string;
   reason: string;
+  code: InvitationRefusalCode;
 }
 
 export interface CreateInvitationsResponse {
@@ -161,6 +174,7 @@ export interface InvitationPreviewRow {
    */
   unknownRoleIds: string[];
   unknownDepartmentIds: string[];
+  code: InvitationRefusalCode;
 }
 
 export interface PreviewInvitationsResponse {

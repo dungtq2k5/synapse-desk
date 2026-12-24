@@ -46,8 +46,13 @@ import {
   FREE_TIER_ORGANIZATION_GRANTS,
   limitAlertStateKeys,
   asMember,
+  RefusalCode,
 } from '@synapsedesk/contracts';
-import { isUniqueConstraintViolation, normalizeEmail } from '@synapsedesk/core';
+import {
+  isUniqueConstraintViolation,
+  normalizeEmail,
+  withRefusalCode,
+} from '@synapsedesk/core';
 import { organizationConflict } from '../organizations/organizations.service';
 import {
   auditChanges,
@@ -467,7 +472,10 @@ export class PlatformService {
       throw new RpcException({
         // ABORTED -> 409: a conflict with the current state.
         code: status.ABORTED,
-        message: `Cannot move a workspace from ${from} to ${to}. Legal from ${from}: ${legal.join(', ') || 'none'}.`,
+        message: withRefusalCode(
+          `Cannot move a workspace from ${from} to ${to}. Legal from ${from}: ${legal.join(', ') || 'none'}.`,
+          { code: RefusalCode.STATUS_CHANGE_REFUSED },
+        ),
       });
     }
 

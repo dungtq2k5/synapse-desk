@@ -1,11 +1,16 @@
 import { OrganizationsService } from '../../src/modules/organizations/organizations.service';
 import { randomUUID } from 'node:crypto';
-import { BATCH_ID_LIMIT, SystemRoleName } from '@synapsedesk/contracts';
+import {
+  RefusalCode,
+  BATCH_ID_LIMIT,
+  SystemRoleName,
+} from '@synapsedesk/contracts';
 import { compareAlphabetically, withHttpStatus } from '@synapsedesk/core';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import { RpcException } from '@nestjs/microservices';
 import {
+  refusalOf,
   E2eFixture,
   bootstrapE2eTest,
   memberContext,
@@ -220,10 +225,12 @@ describe('Users (e2e)', () => {
         grantSystemRole: SystemRoleName.ORG_ADMIN,
       });
 
-      await expectRpc(
-        users.deleteUser({ id: onlyAdmin.id }, superuser(t)),
-        status.ABORTED,
-      );
+      expect(
+        await refusalOf(users.deleteUser({ id: onlyAdmin.id }, superuser(t))),
+      ).toMatchObject({
+        code: status.ABORTED,
+        details: { code: RefusalCode.LAST_ORG_ADMIN },
+      });
     });
 
     it('7b. with a second Org Admin present, the first can go', async () => {

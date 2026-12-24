@@ -48,11 +48,13 @@ import {
   systemContext,
   ORGANIZATION_DOMAIN_PATTERN,
   isOrgStatus,
+  RefusalCode,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
   isUniqueConstraintViolation,
   withHttpStatus,
+  withRefusalCode,
 } from '@synapsedesk/core';
 import {
   auditChanges,
@@ -100,8 +102,10 @@ export function organizationConflict(error: unknown): RpcException | null {
   return new RpcException({
     code: status.ALREADY_EXISTS,
     message: isUniqueConstraintViolation(error, 'organizations_domain_key')
-      ? DOMAIN_TAKEN_MESSAGE
-      : SLUG_TAKEN_MESSAGE,
+      ? withRefusalCode(DOMAIN_TAKEN_MESSAGE, {
+          code: RefusalCode.DOMAIN_TAKEN,
+        })
+      : withRefusalCode(SLUG_TAKEN_MESSAGE, { code: RefusalCode.SLUG_TAKEN }),
   });
 }
 

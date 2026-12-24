@@ -2,6 +2,7 @@ import { status } from '@grpc/grpc-js';
 import { RpcException } from '@nestjs/microservices';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import {
+  RefusalCode,
   PLAN_GRANT_FIELDS,
   AuditAction,
   FREE_TIER_ORGANIZATION_GRANTS,
@@ -11,6 +12,7 @@ import {
 import { AuditPublisher, JetStreamPublisher } from '@synapsedesk/nest-common';
 import { AiModelTier as ProtoAiModelTier } from '@synapsedesk/grpc-proto';
 import {
+  refusalOf,
   E2eFixture,
   bootstrapE2eTest,
   requestOrigin,
@@ -1224,18 +1226,16 @@ describe('The plan catalog (e2e)', () => {
     it('a price Stripe doesn’t know, or with no single amount, is refused', async () => {
       stripeAnswers();
 
-      await expectRpc(
-        pricedPlan({
-          prices: [{ stripePriceId: 'price_nope', interval: 'month' }],
-        }),
-        status.INVALID_ARGUMENT,
-      );
-      await expectRpc(
-        pricedPlan({
-          prices: [{ stripePriceId: 'price_tiered', interval: 'month' }],
-        }),
-        status.INVALID_ARGUMENT,
-      );
+      for (const stripePriceId of ['price_nope', 'price_tiered']) {
+        expect(
+          await refusalOf(
+            pricedPlan({ prices: [{ stripePriceId, interval: 'month' }] }),
+          ),
+        ).toMatchObject({
+          code: status.INVALID_ARGUMENT,
+          details: { code: RefusalCode.STRIPE_PRICE_UNKNOWN, stripePriceId },
+        });
+      }
     });
 
     it('a negotiated plan (no prices) reads nothing from Stripe', async () => {
@@ -1245,17 +1245,6 @@ describe('The plan catalog (e2e)', () => {
 
       expect(api).not.toHaveBeenCalled();
     });
-
-    /** The refusal's code and message. */
-    const refusal = async (promise: Promise<unknown>) => {
-      const error = (await promise.catch((caught: unknown) => caught)) as {
-        error: { code: number; message: string };
-      };
-      return {
-        code: error.error.code,
-        message: error.error.message.replace(/^\[http:\d+\] /, ''),
-      };
-    };
 
     const editPrices = (
       planId: string,
@@ -1287,11 +1276,15 @@ describe('The plan catalog (e2e)', () => {
         pricedPlan({ prices: other }),
         editPrices(plan.id, { addPrices: other }),
       ]) {
-        expect(await refusal(attempt)).toEqual({
+        expect(await refusalOf(attempt)).toEqual({
           code: status.INVALID_ARGUMENT,
           message: expect.stringMatching(
             /^price_other_product belongs to another Stripe product, not Plan \d+'s\.$/,
           ),
+          details: {
+            code: RefusalCode.STRIPE_PRICE_OTHER_PRODUCT,
+            stripePriceId: 'price_other_product',
+          },
         });
       }
     });
@@ -1304,9 +1297,10 @@ describe('The plan catalog (e2e)', () => {
         buildPlan({ prices: PRICES }),
         editPrices(negotiated.id, { addPrices: [PRICES[0]] }),
       ]) {
-        expect(await refusal(attempt)).toEqual({
+        expect(await refusalOf(attempt)).toEqual({
           code: status.INVALID_ARGUMENT,
           message: 'A plan with no Stripe product has no prices.',
+          details: null,
         });
       }
     });
@@ -1323,9 +1317,13 @@ describe('The plan catalog (e2e)', () => {
         buildPlan({ stripeProductId: 'prod_third', prices: held }),
         editPrices(plan.id, { addPrices: held }),
       ]) {
-        expect(await refusal(attempt)).toEqual({
+        expect(await refusalOf(attempt)).toEqual({
           code: status.ALREADY_EXISTS,
           message: `price_held is already on ${holder.name}. A price can belong to one plan only.`,
+          details: {
+            code: RefusalCode.STRIPE_PRICE_IN_USE,
+            stripePriceId: 'price_held',
+          },
         });
       }
     });
@@ -1339,11 +1337,14 @@ describe('The plan catalog (e2e)', () => {
       faults.replace(fx.prisma.subscriptionPlanPrice, 'findFirst', (() =>
         Promise.resolve(null)) as never);
 
-      expect(await refusal(editPrices(plan.id, { addPrices: held }))).toEqual({
-        code: status.ALREADY_EXISTS,
-        message:
-          'A price you added is already on a plan. A price can belong to one plan only.',
-      });
+      expect(await refusalOf(editPrices(plan.id, { addPrices: held }))).toEqual(
+        {
+          code: status.ALREADY_EXISTS,
+          message:
+            'A price you added is already on a plan. A price can belong to one plan only.',
+          details: { code: RefusalCode.STRIPE_PRICE_IN_USE },
+        },
+      );
     });
 
     it('adds a price with what Stripe charges, and a product change checks against the new product', async () => {
@@ -1370,17 +1371,21 @@ describe('The plan catalog (e2e)', () => {
       });
 
       expect(
-        await refusal(editPrices(plan.id, { removePrices: ['price_monthly'] })),
+        await refusalOf(
+          editPrices(plan.id, { removePrices: ['price_monthly'] }),
+        ),
       ).toEqual({
         code: status.FAILED_PRECONDITION,
         message:
           'Organizations are subscribed on price_monthly. Move them to another price in Stripe first.',
+        details: null,
       });
       expect(
-        await refusal(editPrices(plan.id, { removePrices: ['price_spare'] })),
+        await refusalOf(editPrices(plan.id, { removePrices: ['price_spare'] })),
       ).toEqual({
         code: status.INVALID_ARGUMENT,
         message: `price_spare isn't on ${plan.name}.`,
+        details: null,
       });
 
       const edited = await editPrices(plan.id, {

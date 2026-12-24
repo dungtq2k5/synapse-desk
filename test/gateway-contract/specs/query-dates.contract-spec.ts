@@ -121,7 +121,7 @@ describe('a date range in the query string', () => {
         const refused = await ask(path, param, value, subject);
 
         expect(refused.status).toBe(400);
-        expect(JSON.stringify(refused.body)).toContain(param);
+        expect(refused.body).toMatchObject({ details: { fields: [param] } });
         expect(refused.asked).toEqual([]);
 
         return;

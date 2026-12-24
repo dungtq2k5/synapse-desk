@@ -14,12 +14,14 @@ import {
   type AiModelTier,
   type OverLimitItem,
   overLimitText,
+  RefusalCode,
 } from '@synapsedesk/contracts';
 import Stripe from 'stripe';
 import {
   exceedsLimit,
   isUniqueConstraintViolation,
   withHttpStatus,
+  withRefusalCode,
 } from '@synapsedesk/core';
 import {
   AuditPublisher,
@@ -263,7 +265,10 @@ export class PlanAdminService {
           ) {
             throw new RpcException({
               code: status.INVALID_ARGUMENT,
-              message: `Stripe has no price ${stripePriceId}`,
+              message: withRefusalCode(`Stripe has no price ${stripePriceId}`, {
+                code: RefusalCode.STRIPE_PRICE_UNKNOWN,
+                stripePriceId,
+              }),
             });
           }
           this.logger.warn(
@@ -282,14 +287,21 @@ export class PlanAdminService {
         if (product !== plan.stripeProductId) {
           throw new RpcException({
             code: status.INVALID_ARGUMENT,
-            message: `${stripePriceId} belongs to another Stripe product, not ${plan.name}'s.`,
+            message: withRefusalCode(
+              `${stripePriceId} belongs to another Stripe product, not ${plan.name}'s.`,
+              { code: RefusalCode.STRIPE_PRICE_OTHER_PRODUCT, stripePriceId },
+            ),
           });
         }
-        // A tiered or metered price has no single amount to show.
+        // A tiered or metered price has no single amount to show. Its code is
+        // an unknown price's: the form says the same of both.
         if (price.unit_amount === null) {
           throw new RpcException({
             code: status.INVALID_ARGUMENT,
-            message: `Stripe price ${stripePriceId} has no single amount`,
+            message: withRefusalCode(
+              `Stripe price ${stripePriceId} has no single amount`,
+              { code: RefusalCode.STRIPE_PRICE_UNKNOWN, stripePriceId },
+            ),
           });
         }
         return { unitAmount: price.unit_amount, currency: price.currency };
@@ -315,7 +327,13 @@ export class PlanAdminService {
     if (taken) {
       throw new RpcException({
         code: status.ALREADY_EXISTS,
-        message: `${taken.stripePriceId} is already on ${taken.plan.name}. A price can belong to one plan only.`,
+        message: withRefusalCode(
+          `${taken.stripePriceId} is already on ${taken.plan.name}. A price can belong to one plan only.`,
+          {
+            code: RefusalCode.STRIPE_PRICE_IN_USE,
+            stripePriceId: taken.stripePriceId,
+          },
+        ),
       });
     }
   }
@@ -343,6 +361,8 @@ export class PlanAdminService {
           where: { stripePriceId },
         });
       if (subscribed > 0) {
+        // No `RefusalCode`: it's the only 409 a removal gets, so the client
+        // tells it by the status.
         throw new RpcException({
           code: status.FAILED_PRECONDITION,
           message: withHttpStatus(
@@ -1088,8 +1108,10 @@ function asTakenPrice(error: unknown): never {
   ) {
     throw new RpcException({
       code: status.ALREADY_EXISTS,
-      message:
+      message: withRefusalCode(
         'A price you added is already on a plan. A price can belong to one plan only.',
+        { code: RefusalCode.STRIPE_PRICE_IN_USE },
+      ),
     });
   }
   throw error;

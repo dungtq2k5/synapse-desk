@@ -45,9 +45,19 @@ message InvitationResponse {
   google.protobuf.Timestamp created_at = 11;
 }
 
+// Mirrors `InvitationRefusalCode` in @synapsedesk/contracts: `reason` as data,
+// for the reasons a screen says more about. UNSPECIFIED for any other.
+enum InvitationRefusalCode {
+  INVITATION_REFUSAL_CODE_UNSPECIFIED = 0;
+  INVITATION_REFUSAL_CODE_ALREADY_PENDING = 1;
+  INVITATION_REFUSAL_CODE_ALREADY_HAS_ACCOUNT = 2;
+  INVITATION_REFUSAL_CODE_NO_SEATS = 3;
+}
+
 message FailedInvitation {
   string email = 1;
   string reason = 2;
+  InvitationRefusalCode code = 3;
 }
 
 message CreateInvitationsResponse {
@@ -133,6 +143,7 @@ message InvitationPreviewRow {
   // caller can fix the mapping rather than guess which entry was wrong.
   repeated string unknown_role_ids = 4;
   repeated string unknown_department_ids = 5;
+  InvitationRefusalCode code = 6;
 }
 
 message PreviewInvitationsResponse {

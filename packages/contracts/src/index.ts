@@ -12,6 +12,7 @@ export * from './vocabulary';
 export * from './configs/identity.config';
 export * from './configs/auth.config';
 export * from './configs/mime.config';
+export * from './configs/refusal.config';
 export * from './configs/request-limits.config';
 export * from './configs/ticket.config';
 export * from './configs/limit-alerts.config';
