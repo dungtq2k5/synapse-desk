@@ -12,6 +12,9 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 - Voice input: `POST /api/v1/transcriptions` turns a recording of up to 60 seconds into text, which the client puts into the chat box unsent. A new service, `speech-service`, runs Whisper (`small`) on the CPU, detects the language itself, and never stores the audio or logs the words. Refusals carry `details.code` (`NO_SPEECH`, `AUDIO_UNREADABLE`, `TRANSCRIPTION_BUSY`, `TRANSCRIPTION_FAILED`, `AUDIO_TOO_LARGE`, `AUDIO_TYPE_UNSUPPORTED`).
 - Each transcription is recorded in `ai_transcriptions`, and `GET /api/v1/analytics/ai-usage` adds this cycle's `totalTranscriptions`, `totalTranscriptionMs` and `billingCycleStart`. Transcription is not charged to the AI allowance.
 - `POST /api/v1/tickets/:ticketId/messages` and `POST /api/v1/chat/conversations/:id/messages` take an optional `clientMessageId` (a UUID). The same id again answers the stored message, creates nothing and asks the assistant nothing more, so a retry after a lost reply is safe.
+- A refusal a client acts on carries `details.code`, a `RefusalCode`, with the data that code needs (a size limit, a member count, the permissions not held), and a 400 from validation names the refused fields in `details.fields`. Each invitation row that can't be sent carries a `code`. A client no longer has to read the sentence.
+- On the web, a link to another page asks before it discards a recording or a transcription in progress.
+- `ai:stream:chunk` carries `askedMessageId`, the message the answer is for.
 
 ### Changed
 
@@ -27,6 +30,17 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 - An analytics range the plan doesn't allow is a 400. It answered 200 with empty data, which was then cached.
 - A Gemini model that sends nothing for 55 seconds fails, for every model. The QUALITY model waited 120 seconds, longer than the services calling it.
 - Loading placeholders on the web are gray; they were the accent color.
+- A question the assistant never answers is handed to a person: after five minutes with no answer and no agent reply, the thread says "The assistant couldn’t answer this just now. A person from the support team will reply here." and the ticket is escalated. Stop never causes this.
+- A dropped connection no longer cancels an answer being written; only Stop does. The server finishes and stores it, and the thread shows "The full answer will show here when it’s ready." until it arrives.
+- An escalation of a ticket with no department goes to the organization's oldest active department, so its agents are notified. A failed answer, the AI allowance running out and "Ask a person" used to notify nobody for a conversation started from Ask.
+- Five ticket events (assigned, reassigned, escalated, message created, status changed) are delivered to notification-service durably, so a notification survives that service restarting. Their notifications and webhooks are keyed by the row they describe: the `id` of a `ticket.status_changed`, `ticket.assigned` or `ticket.reassigned` webhook payload is now `ticket.status_changed:<statusChangeId>` or `ticket.assigned:<assignmentId>`.
+- Two refusals are reworded: "That phone number isn’t valid. Check the digits and the country code!" and "A name can’t contain emoji!". The field's name is in `details.fields`, no longer in the sentence.
+- "Live updates paused" is a banner under the header on the web, shown after two seconds without a connection, in the app too. It was a toast on the web.
+- In dark mode, dialogs and side panels on the web use the popover color, as menus and toasts do.
+- A service's shutdown has one deadline, 40 seconds, under the 45 it is given: its steps close side by side, and a run that is cut logs which steps were unfinished and exits 1.
+- An organization or webhook delivery whose stored status this version doesn't know is refused or logged by name, where it was treated as not pending.
+- `REDIS_DB` must be a whole number of 0 or more in every service; ingestion-service and storage-service accepted `-1` and `1.5`.
+- The demo seeder's dry run prints exactly what `--apply` writes, so the same seed gives a different demo than before. It stops when the Stripe plans are missing, where it put every tenant on Free.
 
 ### Fixed
 
@@ -49,6 +63,16 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 - On the web and in the app: files the assistant couldn't read are never named on an answer that has ended; the reply and edit boxes stop at a message's limit; offline says "Check your connection and try again." where it showed the raw error; a two-step code isn't called wrong when it was never checked; the setup checklist's links work.
 - In the Android app, a phone's code field has as many slots as the server's code has digits.
 - The demo seeder gives a seeded tenant all eight plan grants; it copied three.
+- A tenant's webhook endpoint receives real events. None was ever sent: every event's id was refused by a column that took only a UUID, and the failure was logged and passed over. "Send test" was the only delivery that worked.
+- The nightly analytics rollups no longer erase part of a day. Each run deleted the whole first day of its window and counted back only what came after the hour it ran at, so every day older than the last few was short (by nine hours of activity at UTC+7), on Overview, Agents, AI usage, Knowledge and the exports. A backfill damaged the days just outside its range the same way.
+- A rollup run or backfilled by hand clears the analytics answers cached before it, and a range the nightly run still rewrites is cached for a minute, not a day.
+- A second "resolved", or a second assignment to the same person, is notified. The duplicate key was the ticket with its new status or assignee, so a repeat was dropped.
+- A notification or a webhook delivery that fails for one recipient is retried for that recipient; the failure used to be logged and the event counted as done. A durable message that was only waiting its turn is no longer redelivered and parked as failed.
+- A question retried over the socket, or sent again after a timeout over REST, gets one answer, including while a long answer is still being written.
+- A stored two-step secret with a shortened authentication tag is refused.
+- The plan-change guard refuses a change in a dimension it has no check for; it let seats, and any dimension it didn't know, through.
+- In dark mode, an outline button on the web shows it is hovered. Toasts are in the app's font. With "Live updates paused" showing, keyboard focus can't land on a control behind it.
+- A refusal with an empty message reads "The request was refused!", where it read "!" or nothing.
 
 ### Upgrading
 
@@ -58,6 +82,12 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 - Every environment needs speech-service running and the gateway's `SPEECH_SERVICE_URL` set.
 - rag-service's `GEMINI_THINKING_IDLE_TIMEOUT_MS` is gone, and `GEMINI_IDLE_TIMEOUT_MS` defaults to 55000. Remove the first from any environment; a stored value above 55000 for the second makes rag-service outwait its callers.
 - Tenants on Pro and Enterprise move to the QUALITY model, which costs more per answer against the same monthly AI allowance.
+- `npm run db:apply` applies ticket-service's and notification-service's new migrations (the lost-answer marks, a webhook delivery's event id as text).
+- Deploy ticket-service before notification-service, and the services and the gateway before the web. In between, an assignment, a reassignment or a status change can be notified twice, and the web shows a general refusal where it would show a specific one.
+- A tenant with a registered webhook endpoint starts receiving events. Events from before the deploy are not sent.
+- After the deploy, backfill both rollups from the console's Jobs page (`analytics-daily` and `ledger-daily`) to repair the stored days. A backfill counts from today's data: a ticket counts under its present department, deleted tickets drop out, and days follow the organization's present time zone.
+- The gateway's cache starts cold once: every key changed its form.
+- The broker gains a third stream, `TICKETS`, declared at boot; nothing to run.
 
 ## [2.0.0] - 2026-12-21
 
