@@ -1,5 +1,6 @@
 'use client';
 
+import { nameNeeds } from '@synapsedesk/client-logic';
 import {
   ApiError,
   rolesControllerCreateV1,
@@ -68,10 +69,11 @@ import {
   isPermissionCode,
   asMember,
   PERMISSION_CODES,
+  MAX_ROLE_DESCRIPTION_LENGTH,
+  MAX_ROLE_NAME_LENGTH,
+  MIN_ROLE_NAME_LENGTH,
 } from '@synapsedesk/contracts';
 
-const NAME_MAX = 100;
-const DESCRIPTION_MAX = 2000;
 const NOTHING = '__nothing__';
 
 /** How many of the catalog's permissions there are, retired ones aside. */
@@ -396,8 +398,10 @@ export function NewRoleDialog({
 
   const create = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const needs = nameNeeds(name, MIN_ROLE_NAME_LENGTH);
+    setNameError(needs);
+    if (needs) return;
     setBusy(true);
-    setNameError(null);
     setRefusal(null);
     const trimmed = name.trim();
     try {
@@ -467,13 +471,13 @@ export function NewRoleDialog({
             label="Name"
             error={nameError}
             announce
-            count={{ length: name.length, max: NAME_MAX }}
+            count={{ length: name.length, max: MAX_ROLE_NAME_LENGTH }}
           >
             {(aria) => (
               <Input
                 id="role-name"
                 value={name}
-                maxLength={NAME_MAX}
+                maxLength={MAX_ROLE_NAME_LENGTH}
                 onChange={(event) => setName(event.target.value)}
                 {...aria}
               />
@@ -484,7 +488,7 @@ export function NewRoleDialog({
               <Textarea
                 id="role-description"
                 value={description}
-                maxLength={DESCRIPTION_MAX}
+                maxLength={MAX_ROLE_DESCRIPTION_LENGTH}
                 placeholder="Who it’s for, in a sentence."
                 onChange={(event) => setDescription(event.target.value)}
                 {...aria}
@@ -520,7 +524,7 @@ export function NewRoleDialog({
             </DialogClose>
             <Button
               type="submit"
-              disabled={busy || name.trim().length < 2 || Boolean(startError)}
+              disabled={busy || Boolean(startError)}
               aria-describedby={startError ? 'role-start-error' : undefined}
             >
               Create role

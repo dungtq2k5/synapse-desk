@@ -128,6 +128,21 @@ describe('departments', () => {
     expect(await screen.findByText('Too long.')).toBeInTheDocument();
   });
 
+  it('a department’s name left empty is said, not sent', async () => {
+    const calls = stubApi({
+      ...viewer(DEPT),
+      'POST /api/v1/departments': ok(department()),
+    });
+    renderSettings(<DepartmentDialog open onOpenChange={() => undefined} />);
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Create department' }),
+    );
+    expect(
+      screen.getByText('Enter a name of at least 2 characters.'),
+    ).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
+  });
+
   const page = (extra: Record<string, unknown> = {}, codes = DEPT) =>
     stubApi({
       ...viewer(codes),

@@ -1,3 +1,4 @@
+import { status as GrpcStatus } from '@grpc/grpc-js';
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ClientGrpc } from '@nestjs/microservices';
 import {
@@ -31,8 +32,11 @@ import {
   VolumeResponse,
   type GrpcPeer,
 } from '@synapsedesk/grpc-proto';
-import { RequestContext } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import {
+  RequestContext,
+  resolveAnalyticsRangeDays,
+} from '@synapsedesk/contracts';
+import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
 
 /** What a failed leg reports back, so the caller can mark it unavailable. */
@@ -169,6 +173,18 @@ export class AnalyticsGrpcClient
     );
   }
 
+  /** The most days a range may span for this tenant: its plan's, or the platform's if shorter. */
+  async rangeDays(context: RequestContext): Promise<number> {
+    const organization = await this.call(
+      (metadata) =>
+        this.organizationService.getCurrentOrganization({}, metadata),
+      context,
+      undefined,
+      'auth-service',
+    );
+    return resolveAnalyticsRangeDays(organization.maxAnalyticsRangeDays);
+  }
+
   createExport(
     request: CreateExportRequest,
     context: RequestContext,
@@ -201,14 +217,25 @@ export class AnalyticsGrpcClient
    * metadata packing. What changes is what happens to the error: for a
    * single-service route it propagates and the exception filter turns it into a
    * status; here it is caught, and the request still answers 200.
+   *
+   * **A refused request is not an outage**: `INVALID_ARGUMENT` (a range wider
+   * than the plan's) propagates, unless `callersRange` says the caller didn't
+   * choose what was refused.
    */
   async tryLeg<T>(
     source: GrpcPeer,
     produce: () => Promise<T>,
+    { callersRange = true }: { callersRange?: boolean } = {},
   ): Promise<LegResult<T>> {
     try {
       return { value: await produce() };
     } catch (error) {
+      if (
+        callersRange &&
+        grpcStatusCodeOf(error) === GrpcStatus.INVALID_ARGUMENT
+      ) {
+        throw error;
+      }
       const reason = formatErrorMsg(error);
       this.logger.warn(`Analytics leg '${source}' unavailable: ${reason}`);
 

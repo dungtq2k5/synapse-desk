@@ -134,7 +134,7 @@ describe('presignOpening', () => {
       .mockResolvedValue({ success: true, data: SIGNED } as never);
     const file = {
       fileName: 'receipt.pdf',
-      mimeType: 'application/pdf',
+      mimeType: 'application/pdf' as const,
       fileSizeBytes: 2048,
     };
 

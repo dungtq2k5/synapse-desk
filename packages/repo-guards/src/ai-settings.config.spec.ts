@@ -11,6 +11,8 @@ import {
   OLLAMA_MODEL_DIGESTS,
   QDRANT_COLLECTION,
   QDRANT_MODEL_METADATA_KEY,
+  QDRANT_PAYLOAD_FIELDS,
+  EMBEDDING_DIMENSION,
   collectionAlias,
   resolveAiSettings,
   AI_MODELS,
@@ -52,6 +54,8 @@ describe('B AI settings (unit)', () => {
       collection: string;
       modelMetadataKey: string;
       aliases: Record<string, string>;
+      embeddingDimension: number;
+      payloadFields: Record<string, string>;
     };
     defaultTier: string;
     retrievalDefaults: Record<string, number>;
@@ -69,6 +73,8 @@ describe('B AI settings (unit)', () => {
       expect(MODEL_PRICING).toEqual(contract.modelPricing);
       expect(QDRANT_COLLECTION).toBe(contract.qdrant.collection);
       expect(QDRANT_MODEL_METADATA_KEY).toBe(contract.qdrant.modelMetadataKey);
+      expect(QDRANT_PAYLOAD_FIELDS).toEqual(contract.qdrant.payloadFields);
+      expect(EMBEDDING_DIMENSION).toBe(contract.qdrant.embeddingDimension);
       for (const [model, alias] of Object.entries(contract.qdrant.aliases)) {
         // A key the JSON adds must be a model this side knows.
         expect(AI_MODELS).toContain(model);

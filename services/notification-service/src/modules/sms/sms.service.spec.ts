@@ -93,5 +93,9 @@ describe('SmsService', () => {
       to: '+84900000000',
       body: '123456 is your SynapseDesk verification code. It expires in 10 minutes.',
     });
+    // The log names no whole number.
+    expect(Logger.prototype.log).toHaveBeenCalledWith(
+      'Sent PHONE_VERIFICATION SMS to +84******0000',
+    );
   });
 });

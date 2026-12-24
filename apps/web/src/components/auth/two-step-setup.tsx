@@ -1,3 +1,4 @@
+import { TOTP_CODE_LENGTH } from '@synapsedesk/contracts';
 import {
   ApiError,
   twoFactorAuthControllerActivateV1,
@@ -22,7 +23,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { announce } from '@/lib/toast';
 import { AuthCard } from './auth-card';
 import { CodeSlots } from './two-step-code';
-import { deviceName, manualKey } from '@synapsedesk/client-logic';
+import {
+  deviceName,
+  manualKey,
+  serverMessage,
+} from '@synapsedesk/client-logic';
 
 /**
  * The secret to enroll, asked for once: a second one would replace the secret
@@ -40,9 +45,7 @@ export function useSetupSecret() {
     started.current = true;
     twoFactorAuthControllerGenerateV1()
       .then((answer) => setSecret(answer.data ?? null))
-      .catch((error: unknown) =>
-        setFailed(error instanceof Error ? error.message : String(error)),
-      );
+      .catch((error: unknown) => setFailed(serverMessage(error)));
   }, []);
 
   return { secret, failed };
@@ -178,7 +181,7 @@ export function ScanAndConfirm({
 
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (code.length !== 6 || busy) return;
+    if (code.length !== TOTP_CODE_LENGTH || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -195,9 +198,7 @@ export function ScanAndConfirm({
       setError(
         failure instanceof ApiError && failure.status < 500
           ? 'That code didn’t match. Check the time on your phone is set automatically, then try the current code.'
-          : failure instanceof Error
-            ? failure.message
-            : 'Something went wrong.',
+          : serverMessage(failure),
       );
       setCode('');
       codeRef.current?.focus();
@@ -256,11 +257,11 @@ export function ScanAndConfirm({
       >
         <div className="flex flex-col gap-2">
           <Label htmlFor="setup-code">
-            Enter the 6-digit code from the app
+            Enter the {TOTP_CODE_LENGTH}-digit code from the app
           </Label>
           <CodeSlots
             id="setup-code"
-            label="Enter the 6-digit code from the app"
+            label={`Enter the ${TOTP_CODE_LENGTH}-digit code from the app`}
             inputRef={codeRef}
             value={code}
             onChange={setCode}

@@ -4,7 +4,6 @@ import {
   MAX_DEVICE_NAME_LENGTH,
   MAX_DEVICE_TOKEN_LENGTH,
   MAX_FEED_CURSOR_LENGTH,
-  NOTIFICATION_FEED_LIMIT,
 } from '../../../../common/config/dto.config';
 import { Type } from 'class-transformer';
 import {
@@ -30,6 +29,7 @@ import {
   PREFERENCE_WILDCARD_TYPE,
   type NotificationType,
   type PreferenceType,
+  NOTIFICATION_FEED_LIMIT,
 } from '@synapsedesk/contracts';
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
 import { PublishedDateTime } from '../../../../common/decorators/published-validators.decorator';

@@ -49,10 +49,12 @@ import { refusalText } from '../people/person-dialogs';
 import { useOrganizationName } from '../people/shared';
 import { LoadError, PageHeading, SettingsFrame } from '../settings-frame';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
-import { NOTIFICATION_TYPE_VALUES } from '@synapsedesk/contracts';
+import {
+  NOTIFICATION_TYPE_VALUES,
+  MAX_WEBHOOK_DESCRIPTION_LENGTH,
+  MAX_WEBHOOK_URL_LENGTH,
+} from '@synapsedesk/contracts';
 
-const URL_MAX = 2000;
-const DESCRIPTION_MAX = 500;
 /** Every event an endpoint can take, in the order a person reads them. */
 export const EVENT_TYPES: readonly EventType[] = NOTIFICATION_TYPE_VALUES;
 
@@ -257,8 +259,8 @@ export function EndpointDialog({
     const found: typeof errors = {};
     const trimmed = url.trim();
     if (!/^https:\/\//i.test(trimmed)) found.url = 'Use an https:// address.';
-    else if (trimmed.length > URL_MAX)
-      found.url = 'Use 2,000 characters or fewer.';
+    else if (trimmed.length > MAX_WEBHOOK_URL_LENGTH)
+      found.url = `Use ${MAX_WEBHOOK_URL_LENGTH.toLocaleString('en-US')} characters or fewer.`;
     if (events.size === 0) found.events = 'Choose at least one event.';
     return found;
   };
@@ -365,13 +367,16 @@ export function EndpointDialog({
             <Field
               id="endpoint-description"
               label="Description (optional)"
-              count={{ length: description.length, max: DESCRIPTION_MAX }}
+              count={{
+                length: description.length,
+                max: MAX_WEBHOOK_DESCRIPTION_LENGTH,
+              }}
             >
               {(aria) => (
                 <Textarea
                   id="endpoint-description"
                   value={description}
-                  maxLength={DESCRIPTION_MAX}
+                  maxLength={MAX_WEBHOOK_DESCRIPTION_LENGTH}
                   onChange={(event) => setDescription(event.target.value)}
                   {...aria}
                 />

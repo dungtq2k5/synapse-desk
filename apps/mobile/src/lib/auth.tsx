@@ -6,6 +6,7 @@ import {
   type CurrentUserResponseDto,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
+import { serverMessage } from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
@@ -158,7 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 /**
  * Who the cookie jar's session belongs to: signed in (keeping `warning`), signed
- * out on a 401, or unreachable with the error for anything else.
+ * out on a 401, or unreachable for anything else, with what to tell the person.
  */
 async function whoIsSignedIn(warning: string | null): Promise<AuthState> {
   try {
@@ -169,10 +170,7 @@ async function whoIsSignedIn(warning: string | null): Promise<AuthState> {
     if (error instanceof ApiError && error.status === 401) {
       return { status: 'signed-out', notice: null };
     }
-    return {
-      status: 'unreachable',
-      message: error instanceof Error ? error.message : String(error),
-    };
+    return { status: 'unreachable', message: serverMessage(error) };
   }
 }
 

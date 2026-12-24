@@ -338,6 +338,12 @@ describe('a refused socket call', () => {
       'isInternalNote must be a boolean value!',
     ],
     [
+      'an internal note that asks the assistant',
+      CLIENT_EVENTS.messageSend,
+      (base) => ({ ...base, isInternalNote: true, invokeAi: true }),
+      "An internal note can't ask the assistant!",
+    ],
+    [
       'too many attachments',
       CLIENT_EVENTS.messageSend,
       (base) => ({

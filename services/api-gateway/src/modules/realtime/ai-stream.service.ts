@@ -20,8 +20,6 @@ import {
   REALTIME_EVENTS,
   RequestContext,
   AT_CAP_REASON,
-  AI_TRANSCRIPT_TURNS,
-  transcriptRole,
   UNSPECIFIED_FRAME_STATUS,
   type FrameAnswerStatus,
 } from '@synapsedesk/contracts';
@@ -30,8 +28,8 @@ import type { ErrorResponse } from '../../common/interfaces/http-response.interf
 import { wsRefusal } from '../../common/filters/ws-refusal';
 import { WsResponse } from '../../common/interfaces/ws-response.interface';
 import { MessagesService } from '../tickets/messages.service';
+import { AnswerClaimsService } from '../tickets/answer-claims.service';
 import { TicketsService } from '../tickets/tickets.service';
-import { ListMessagesQueryDto } from '../tickets/dto/rest/message.dto';
 import { CitationResponseDto } from '../tickets/dto/rest/message-response.dto';
 import { toCitationResponseDto } from '../tickets/citation.mapper';
 import {
@@ -63,6 +61,8 @@ const MAX_BUFFERED_FRAMES = 512;
  */
 type LiveStream = {
   ticketId: string;
+  /** The question's, whose claim is given back if the stream is cut off. */
+  messageId: string;
   subscription: Subscription;
 };
 
@@ -95,6 +95,7 @@ export class AiStreamService implements OnModuleInit {
     @Inject(RAG_GRPC_CLIENT) private readonly client: ClientGrpc,
     private readonly messages: MessagesService,
     private readonly tickets: TicketsService,
+    private readonly answerClaims: AnswerClaimsService,
     configService: ConfigService,
   ) {
     this.isProduction =
@@ -114,36 +115,44 @@ export class AiStreamService implements OnModuleInit {
    * user's own write already satisfied. Awaiting the generation here would make
    * the ack take as long as the answer, which is the exact latency streaming
    * exists to hide.
+   *
+   * @param messageId The message this question was stored as.
+   * @returns the stream's id, or undefined when that message's answer is
+   * already being written or stored, and nothing is opened.
    */
   async start(
     client: Socket,
     ticketId: string,
     question: string,
     context: RequestContext,
-    /**
-     * The message this question was stored as.
-     *
-     * Optional so the one existing caller that has no message (a retry, a test)
-     * still compiles, and because a question with no attachments is the common
-     * case: an absent id and a message with no files produce the same empty
-     * list and the same zero downloads.
-     */
-    messageId?: string,
+    messageId: string,
+  ): Promise<string | undefined> {
+    if (!(await this.answerClaims.take(messageId))) return undefined;
+
+    try {
+      return await this.open(client, ticketId, question, context, messageId);
+    } catch (error) {
+      await this.answerClaims.release(messageId);
+      throw error;
+    }
+  }
+
+  private async open(
+    client: Socket,
+    ticketId: string,
+    question: string,
+    context: RequestContext,
+    messageId: string,
   ): Promise<string> {
-    // The thread so far, so the answer replies to the conversation rather than
-    // to its last line. Read through the same client the REST list route uses,
-    // so ticket-service applies the same visibility filter — an internal note
-    // the caller may not read is not in the transcript the caller's answer is
-    // generated from.
-    const history = await this.transcript(ticketId, context);
+    // Not the message list: that is what the CALLER may read, and an agent may
+    // read notes the posted answer must not repeat.
+    const history = await this.messages.aiTranscript(ticketId, context);
 
     // **Asked for, not fetched.** This service has no storage client, and
     // ticket-service already does the identical filter-and-fetch for its two
     // `Draft` call sites. Eligibility is decided from the row
     // there, so an attached zip never costs a download.
-    const attachments = messageId
-      ? await this.messages.aiAttachments(messageId, context)
-      : { parts: [], skipped: [] };
+    const attachments = await this.messages.aiAttachments(messageId, context);
 
     if (attachments.skipped.length > 0) {
       // **Told, not silently dropped**, the same rule
@@ -180,7 +189,7 @@ export class AiStreamService implements OnModuleInit {
         next: (chunk: ChatChunk) => {
           if (chunk.token) {
             tokens.push(chunk.token);
-            this.relayToken(client, streamId, ticketId, chunk.token);
+            this.relayToken(client, streamId, ticketId, messageId, chunk.token);
             return;
           }
 
@@ -222,7 +231,7 @@ export class AiStreamService implements OnModuleInit {
           // written as though it were complete is worse than no answer: it
           // enters the permanent thread, is indistinguishable from a finished
           // one, and the user reads a policy that stops mid-sentence.
-          this.fail(client, streamId, ticketId, error);
+          this.fail(client, streamId, ticketId, messageId, error);
         },
         complete: () => {
           this.forget(client, streamId);
@@ -230,7 +239,7 @@ export class AiStreamService implements OnModuleInit {
             // A stream that ended without a completion frame. Reachable if
             // rag-service dies mid-generation, and silent otherwise — the
             // client would sit on a pending stream forever.
-            this.fail(client, streamId, ticketId, {
+            this.fail(client, streamId, ticketId, messageId, {
               statusCode: 502,
               error: 'The answer stream ended unexpectedly',
             });
@@ -238,7 +247,11 @@ export class AiStreamService implements OnModuleInit {
         },
       });
 
-    this.streamsOf(client).set(streamId, { ticketId, subscription });
+    this.streamsOf(client).set(streamId, {
+      ticketId,
+      messageId,
+      subscription,
+    });
 
     return streamId;
   }
@@ -270,6 +283,7 @@ export class AiStreamService implements OnModuleInit {
     // would leave the generation running and unbilled, spending money nothing
     // is watching.
     stream.subscription.unsubscribe();
+    inBackground(this.answerClaims.release(stream.messageId));
 
     return true;
   }
@@ -287,13 +301,14 @@ export class AiStreamService implements OnModuleInit {
     client: Socket,
     streamId: string,
     ticketId: string,
+    messageId: string,
     token: string,
   ): void {
     if (this.isWedged(client)) {
       // The buffered frames are already unread; adding to them helps nobody.
       // The stream is dropped, and the answer still lands as a message.
       this.cancel(client, streamId);
-      this.fail(client, streamId, ticketId, {
+      this.fail(client, streamId, ticketId, messageId, {
         statusCode: 502,
         error: 'The stream fell too far behind',
       });
@@ -321,8 +336,8 @@ export class AiStreamService implements OnModuleInit {
       citations: Citation[];
       generationId?: string;
     },
-    /** The message that was asked — needed only on the refusal path. */
-    messageId?: string,
+    /** The message that was asked. */
+    messageId: string,
   ): Promise<void> {
     this.forget(client, streamId);
 
@@ -348,6 +363,7 @@ export class AiStreamService implements OnModuleInit {
           context,
         );
 
+        await this.answerClaims.keep(messageId);
         this.done(client, streamId, ticketId, {
           messageId: null,
           content: '',
@@ -368,10 +384,7 @@ export class AiStreamService implements OnModuleInit {
       //
       // Before the append, so a failure here surfaces through the same catch
       // rather than after a message the client has already been told about.
-      if (
-        completion.status === AnswerStatus.ANSWER_STATUS_REFUSED &&
-        messageId
-      ) {
+      if (completion.status === AnswerStatus.ANSWER_STATUS_REFUSED) {
         await this.messages.excludeFromAiContext(ticketId, messageId, context);
       }
 
@@ -393,6 +406,7 @@ export class AiStreamService implements OnModuleInit {
       // Carries the message id, which is the whole reason `done` and
       // `message:new` are both emitted: the requesting client already has the
       // text and reconciles the two frames on this id.
+      await this.answerClaims.keep(messageId);
       this.done(client, streamId, ticketId, {
         messageId: message.id,
         content: completion.content,
@@ -405,7 +419,7 @@ export class AiStreamService implements OnModuleInit {
       // because from the client's point of view that is what happened — there
       // is no message id to reconcile against and no row for the room to
       // announce.
-      this.fail(client, streamId, ticketId, error);
+      this.fail(client, streamId, ticketId, messageId, error);
     }
   }
 
@@ -435,13 +449,17 @@ export class AiStreamService implements OnModuleInit {
    * refusal and HTTP use: a peer that can't be reached is 503, an unexpected
    * failure HTTP's 500. The stream's own two conditions (it ended without a
    * completion, or the client fell too far behind) are a 502 in fixed words.
+   *
+   * The question may be asked again.
    */
   private fail(
     client: Socket,
     streamId: string,
     ticketId: string,
+    messageId: string,
     failure: unknown,
   ): void {
+    inBackground(this.answerClaims.release(messageId));
     const path = client.nsp?.name ?? '/';
     const envelope = isStreamCondition(failure)
       ? {
@@ -495,73 +513,6 @@ export class AiStreamService implements OnModuleInit {
       // `undefined` — a notice that is delivered and unreadable, which looks
       // exactly like a notice that was never sent.
     } satisfies WsResponse<AiStreamAttachmentsSkippedPayloadDto>);
-  }
-
-  /**
-   * The newest turns of the transcript, oldest first, in the roles rag-service
-   * expects.
-   *
-   * `senderId === null` means generated: the same rule ticket-service's unary
-   * path uses, kept identical so a streamed answer and a drafted one see the
-   * same conversation.
-   */
-  private async transcript(
-    ticketId: string,
-    context: RequestContext,
-  ): Promise<Array<{ role: string; content: string }>> {
-    const query: ListMessagesQueryDto = {
-      page: 1,
-      limit: AI_TRANSCRIPT_TURNS,
-      sortBy: 'createdAt',
-      // **NEWEST first, and it decides two things, not one.** `sortOrder` sets
-      // WHICH rows page 1 holds as well as their order: page 1 ascending is the
-      // OPENING of the thread, so a conversation past the window would send the
-      // model its first forty turns and never the one it is answering. Page 1
-      // has to be the tail — and the tail is then turned round below, because
-      // a model reading the newest turn first is answering the wrong one.
-      sortOrder: 'DESC',
-    };
-
-    const page = await this.messages.list(ticketId, query, context);
-    // The opening question is the description, which isn't a message: it
-    // leads the transcript, unless the thread has outgrown the window.
-    const opening =
-      page.items.length < AI_TRANSCRIPT_TURNS
-        ? [
-            {
-              role: 'user',
-              content: (await this.tickets.get(ticketId, context)).description,
-            },
-          ]
-        : [];
-
-    return [
-      ...opening,
-      // Back to reading order. Copied first: `reverse()` mutates in place.
-      ...[...page.items]
-        .reverse()
-        // **Filtered HERE, after the fetch — deliberately, and NOT the same
-        // rule as `isInternalNote`**.
-        //
-        // An internal note is filtered in ticket-service's `where` clause
-        // because those rows must never reach the caller at all; the internal-note leak
-        // found the leak that fetch-then-filter produces there.
-        //
-        // **A refused message is the opposite.** The caller may absolutely see
-        // it — it stays in the thread as the record of what somebody
-        // attempted. What it must not reach is a PROMPT. So the risks differ
-        // and the mechanisms differ with them.
-        //
-        // Moving this into a `where` clause would break the UI list, which is
-        // served by this same route, or force a `forAiContext` flag onto
-        // `ListMessagesRequest` — a proto field whose only job would be to make
-        // one caller's post-processing look like a query.
-        .filter((item) => !item.excludedFromAiContext)
-        .map((item) => ({
-          role: transcriptRole(item),
-          content: item.content,
-        })),
-    ];
   }
 
   /**

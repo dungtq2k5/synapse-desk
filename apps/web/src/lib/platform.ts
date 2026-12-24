@@ -6,6 +6,7 @@ import {
   RevenueUnavailableReason,
   SCHEDULED_JOBS,
   type ScheduledJobName,
+  type TrackedJobName,
   isAiModelTier,
   isOrgStatus,
   type AuditAction,
@@ -116,7 +117,7 @@ export function mrrReason(reason: string | null | undefined): string {
 }
 
 /** Each job and step in words, as the Jobs table names them. */
-export const JOB_WORDS: Record<string, string> = {
+export const JOB_WORDS: Record<TrackedJobName, string> = {
   [SCHEDULED_JOBS.ANALYTICS_DAILY]: 'Analytics rollup, daily',
   [SCHEDULED_JOBS.TICKET_HOURLY]: 'Ticket retries, hourly',
   [SCHEDULED_JOBS.LEDGER_DAILY]: 'Usage ledger, daily',
@@ -136,6 +137,7 @@ export const JOB_WORDS: Record<string, string> = {
   'chunk-usage-projection': 'Passage usage counts',
   'ai-generation-rollup': 'AI usage rollup',
   'document-flags': 'Document quality flags',
+  'conflict-sweep': 'Conflict checks between documents',
   'discarded-draft-sweep': 'Discarded drafts sweep',
   'quota-reconcile': 'AI allowance reconcile',
   'invitations-expiry': 'Invitation expiry',
@@ -144,7 +146,7 @@ export const JOB_WORDS: Record<string, string> = {
 
 /** A job or step in words; an unknown one reads as its code. */
 export function jobWords(name: string): string {
-  return JOB_WORDS[name] ?? name;
+  return isKeyOf(JOB_WORDS, name) ? JOB_WORDS[name] : name;
 }
 
 /** The two jobs a Super Admin can run now or backfill. */
@@ -186,10 +188,11 @@ export function jobsOf(service: string): ScheduledJobName[] {
 
 /** The job a step belongs to, or null for a job. */
 export function parentOf(step: string): ScheduledJobName | null {
-  const entry = (
-    Object.entries(JOB_SEQUENCES) as [ScheduledJobName, readonly string[]][]
-  ).find(([job, steps]) => job !== step && steps.includes(step));
-  return entry?.[0] ?? null;
+  const entry = Object.entries(JOB_SEQUENCES).find(
+    ([job, steps]) =>
+      job !== step && (steps as readonly string[]).includes(step),
+  );
+  return entry && isKeyOf(JOB_SEQUENCES, entry[0]) ? entry[0] : null;
 }
 
 export type Health =
@@ -346,7 +349,7 @@ export function jobDetails(
   const parts: string[] = [];
   if (typeof metadata?.from === 'string' && typeof metadata.to === 'string') {
     parts.push(
-      `${dateRangeText(metadata.from, metadata.to)}${organizationName ? `, ${organizationName}` : ''}`,
+      `${dateRangeText(metadata.from, metadata.to, 'UTC')}${organizationName ? `, ${organizationName}` : ''}`,
     );
   }
   if (typeof metadata?.tenants === 'number') {

@@ -2,7 +2,6 @@
 
 import {
   usersControllerUpdateOwnProfileV1,
-  UpdateOwnProfileDtoGender,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -43,23 +42,18 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { isoDate, typedDate, usDate } from '@synapsedesk/client-logic';
+import {
+  isoDate,
+  typedDate,
+  usDate,
+  fullNameNeeds,
+  genderOf,
+  GENDERS,
+  type Gender,
+} from '@synapsedesk/client-logic';
 import { PhoneDialog } from './phone-dialog';
 import { ProfilePhoto } from './profile-photo';
 import { useLeaveGuard } from './use-leave-guard';
-
-const GENDERS = [
-  [UpdateOwnProfileDtoGender.FEMALE, 'Female'],
-  [UpdateOwnProfileDtoGender.MALE, 'Male'],
-  [UpdateOwnProfileDtoGender.OTHER, 'Other'],
-  [UpdateOwnProfileDtoGender.UNSPECIFIED, 'Prefer not to say'],
-] as const;
-
-type Gender = (typeof GENDERS)[number][0];
-
-/** A gender this form offers, or '' for none (an unknown one included). */
-const genderOf = (value: string | null | undefined): Gender | '' =>
-  GENDERS.find(([gender]) => gender === value)?.[0] ?? '';
 
 type Draft = { fullName: string; dob: string; gender: Gender | '' };
 
@@ -101,10 +95,7 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
     if (!dirty) return;
     const dob = draft.dob.trim() ? isoDate(draft.dob) : null;
     const found = {
-      fullName:
-        draft.fullName.trim().length >= 2
-          ? undefined
-          : 'Enter your full name (at least 2 characters).',
+      fullName: fullNameNeeds(draft.fullName) ?? undefined,
       dob:
         draft.dob.trim() && !dob ? 'Enter a date like 03/14/1990.' : undefined,
     };

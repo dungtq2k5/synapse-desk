@@ -1,3 +1,4 @@
+import { requiredEnum } from '../../common/grpc/required-enum';
 import {
   CreatePlatformOrganizationResponse,
   fromProtoTimestamp,
@@ -24,7 +25,6 @@ import {
   type UpdatePlanRequest,
 } from '@synapsedesk/grpc-proto';
 import {
-  DEFAULT_AI_MODEL_TIER,
   UsageUnavailableReason,
   OVER_LIMIT_DIMENSIONS,
   asMember,
@@ -97,8 +97,10 @@ export function toPlatformOrganizationDetailResponseDto(
 export function toPlatformOrganizationResponseDto(
   row: PlatformOrganizationResponse,
 ): PlatformOrganizationResponseDto {
+  const organization = requireField(row.organization, 'organization');
+
   return {
-    organization: toOrganizationResponseDto(row.organization!),
+    organization: toOrganizationResponseDto(organization),
     userCount: row.userCount,
     pendingInvitationCount: row.pendingInvitationCount,
     departmentCount: row.departmentCount,
@@ -108,9 +110,11 @@ export function toPlatformOrganizationResponseDto(
     statusChangedAt: fromProtoTimestamp(row.statusChangedAt) ?? null,
     entitlementsPinned: row.entitlementsPinned,
     planAssigned: row.planAssigned,
-    aiModelTier:
-      fromProtoAiModelTier(row.organization?.aiModelTier) ??
-      DEFAULT_AI_MODEL_TIER,
+    aiModelTier: requiredEnum(
+      'aiModelTier',
+      organization.aiModelTier,
+      fromProtoAiModelTier,
+    ),
   };
 }
 
@@ -230,8 +234,11 @@ export function toSubscriptionPlanResponseDto(
     maxAgentSeats: plan.maxAgentSeats,
     maxStorageBytes: plan.maxStorageBytes,
     monthlyAiTokenBudget: plan.monthlyAiTokenBudget,
-    aiModelTier:
-      fromProtoAiModelTier(plan.aiModelTier) ?? DEFAULT_AI_MODEL_TIER,
+    aiModelTier: requiredEnum(
+      'aiModelTier',
+      plan.aiModelTier,
+      fromProtoAiModelTier,
+    ),
     maxDocumentBytes: plan.maxDocumentBytes,
     maxAttachmentBytes: plan.maxAttachmentBytes,
     maxDocumentUploads: plan.maxDocumentUploads,

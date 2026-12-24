@@ -1,4 +1,4 @@
-import { NoEmoji } from '../../../../common/decorators/no-emoji.decorator';
+import { FullName } from '../../../../common/decorators/full-name.decorator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
@@ -10,19 +10,15 @@ import {
   IsString,
   IsUUID,
   MaxLength,
-  MinLength,
   ValidateNested,
 } from 'class-validator';
 import {
   DEFAULT_SEARCH,
   USER_SORTABLE_FIELDS,
   type UserSortableField,
-} from '@synapsedesk/contracts';
-import {
-  MAX_FULL_NAME_LENGTH,
   MAX_LOCK_REASON_LENGTH,
-  MIN_FULL_NAME_LENGTH,
-} from '../../../../common/config/dto.config';
+  MAX_ROLES_PER_USER,
+} from '@synapsedesk/contracts';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
 import { IsFutureDate } from '../../../../common/decorators/is-future-date.decorator';
@@ -77,10 +73,7 @@ export class CreateUserDto {
   @PublishedEmail()
   readonly email!: string;
 
-  @IsString()
-  @MinLength(MIN_FULL_NAME_LENGTH)
-  @MaxLength(MAX_FULL_NAME_LENGTH)
-  @NoEmoji()
+  @FullName()
   readonly fullName!: string;
 
   @OptionalNonNull()
@@ -142,7 +135,7 @@ export class LockUserDto {
 
 export class SetUserRolesDto {
   @IsArray()
-  @ArrayMaxSize(50)
+  @ArrayMaxSize(MAX_ROLES_PER_USER)
   @IsUUID('all', { each: true })
   // Required, and NOT defaulted to `[]`: this route SETS the role list, so an
   // omitted body would read as "strip every role" rather than "change nothing".

@@ -19,18 +19,14 @@ import {
   maskedLabel,
   maskEmail,
   passwordNeeds,
+  serverMessage,
+  signedOutElsewhere,
 } from '@synapsedesk/client-logic';
 import { SectionCard } from './section-card';
 
 type Failure =
   | { kind: 'throttled'; seconds: number | null }
   | { kind: 'other'; message: string };
-
-/** "You were signed out on 2 other devices.", as a changed password says. */
-export function signedOutElsewhere(count: number): string {
-  if (count === 0) return 'No other devices were signed in.';
-  return `You were signed out on ${count === 1 ? '1 other device' : `${count} other devices`}.`;
-}
 
 /**
  * The password: change it, or, for someone who has only signed in with
@@ -113,8 +109,7 @@ function ChangePassword() {
       } else {
         setFailure({
           kind: 'other',
-          message:
-            failed instanceof Error ? failed.message : 'Something went wrong.',
+          message: serverMessage(failed),
         });
       }
     }
@@ -227,10 +222,7 @@ function SetPassword({ email }: { email: string }) {
           ? { kind: 'throttled', seconds: failed.retryAfterSeconds }
           : {
               kind: 'other',
-              message:
-                failed instanceof Error
-                  ? failed.message
-                  : 'Something went wrong.',
+              message: serverMessage(failed),
             },
       );
     }

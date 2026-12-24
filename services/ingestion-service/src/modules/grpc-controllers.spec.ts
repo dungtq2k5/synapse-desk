@@ -8,6 +8,7 @@ import {
   type CallerContext,
 } from '@synapsedesk/contracts';
 import {
+  AiModelTier as ProtoAiModelTier,
   AiGenerationOutcome as ProtoOutcome,
   DocumentFlagResolution as ProtoResolution,
   packRequestContext,
@@ -245,11 +246,12 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
     };
     afterEach(() => jest.restoreAllMocks());
 
-    it("**answers a background caller with the tenant's budget and cycle start**", async () => {
+    it("**answers a background caller with the tenant's budget, cycle start and tier**", async () => {
       const { controller, entitlement } = answering(
         Promise.resolve({
           budgetMicros: 5_000_000n,
           billingCycleStart: new Date('2026-11-17T09:30:00.000Z'),
+          aiModelTier: 'QUALITY',
         }),
       );
 
@@ -258,6 +260,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
       ).resolves.toEqual({
         budgetMicros: 5_000_000,
         billingCycleStart: { seconds: 1_794_907_800, nanos: 0 },
+        aiModelTier: ProtoAiModelTier.AI_MODEL_TIER_QUALITY,
       });
       expect(entitlement).toHaveBeenCalledWith('org-1');
     });
@@ -295,6 +298,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
       content: 'Reply',
       retrievedChunkIds: ['af3e4d5c-6b7a-4f8e-9d9c-2a3b4c5d6e7f'],
       citedChunkIds: ['af3e4d5c-6b7a-4f8e-9d9c-2a3b4c5d6e7f'],
+      attachmentCount: 2,
       generationId: GENERATION_ID,
       occurredAt: { seconds: 1_700_000_000, nanos: 5_000_000 },
     };
@@ -364,7 +368,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
               seconds: Math.floor(ahead.getTime() / 1000),
               nanos: 0,
             },
-          } as never,
+          },
           system,
         ),
       ).rejects.toThrow(
@@ -381,13 +385,13 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
         {
           ...generation,
           occurredAt: { seconds: slightlyAhead, nanos: 0 },
-        } as never,
+        },
         system,
       );
 
       // The fixture's own time is in 2023.
       expect(record).toHaveBeenCalledTimes(1);
-      await controller.recordGeneration(generation as never, system);
+      await controller.recordGeneration(generation, system);
       expect(record).toHaveBeenCalledTimes(2);
     });
 
@@ -396,7 +400,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
 
       await expect(
         controller.recordGeneration(
-          { ...generation, occurredAt: undefined } as never,
+          { ...generation, occurredAt: undefined },
           system,
         ),
       ).rejects.toThrow("Field 'occurred_at' is required");
@@ -412,7 +416,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
           userId: undefined,
           ticketId: undefined,
           content: undefined,
-        } as never,
+        },
         system,
       );
 
@@ -438,10 +442,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
       const { controller, record } = recording();
 
       await expect(
-        controller.recordGeneration(
-          { ...generation, status: 'DONE' } as never,
-          system,
-        ),
+        controller.recordGeneration({ ...generation, status: 'DONE' }, system),
       ).rejects.toThrow("Unknown generation status 'DONE' in field 'status'");
       expect(record).not.toHaveBeenCalled();
     });
@@ -453,7 +454,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
         .mockImplementation(() => {});
 
       await controller.recordGeneration(
-        { ...generation, purpose: 'POEM' } as never,
+        { ...generation, purpose: 'POEM' },
         system,
       );
 
@@ -464,7 +465,7 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
         `Unknown generation purpose 'POEM' for ${ORG_ID}; recorded as sent`,
       );
       error.mockClear();
-      await controller.recordGeneration(generation as never, system);
+      await controller.recordGeneration(generation, system);
       expect(error).not.toHaveBeenCalled();
     });
   });
@@ -620,6 +621,22 @@ describe('AiLedgerGrpcController: outcomes, the rollup and job health', () => {
       tenants: 2,
       rows: 5,
     });
+  });
+
+  it('**a day the calendar lacks, or a timestamp, is INVALID_ARGUMENT naming the field**', async () => {
+    for (const from of ['2026-02-30', '2026-03-01T00:00:00Z']) {
+      const { controller, rollup } = fakes();
+
+      await expect(
+        controller.runAiRollup({ from, to: '2026-03-04' } as never, metadata),
+      ).rejects.toMatchObject({
+        error: {
+          code: status.INVALID_ARGUMENT,
+          message: expect.stringContaining('`from`'),
+        },
+      });
+      expect(rollup.backfill).not.toHaveBeenCalled();
+    }
   });
 
   it('**without a whole range, it runs the daily sequence with the cursor seeded**', async () => {

@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { addDays, todayIso } from '@/lib/analytics';
 import { announce, toastError } from '@/lib/toast';
 import { dateRangeText } from '@synapsedesk/contracts';
 
@@ -71,8 +72,6 @@ function writeStored(started: Started | null) {
     // Storage can be unavailable; the dialog then starts fresh next time.
   }
 }
-
-const day = (date: Date) => date.toISOString().slice(0, 10);
 
 /**
  * Export, and the dialog behind it: a CSV of the tickets in a period. The
@@ -253,10 +252,8 @@ function ExportForm({
   departments: { id: string; name: string }[];
   onStarted: (started: Started) => void;
 }) {
-  const [from, setFrom] = useState(() =>
-    day(new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)),
-  );
-  const [to, setTo] = useState(() => day(new Date()));
+  const [from, setFrom] = useState(() => addDays(todayIso(), -14));
+  const [to, setTo] = useState(() => todayIso());
   const [departmentId, setDepartmentId] = useState(ALL);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

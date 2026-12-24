@@ -237,7 +237,9 @@ describe('global roles', () => {
     await user.click(
       screen.getByRole('button', { name: 'Create global role' }),
     );
-    expect(screen.getByText('Required.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Enter a name of at least 2 characters.'),
+    ).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Name'), 'Billing viewer');
     await user.type(screen.getByLabelText('What it’s for'), 'Sees billing.');

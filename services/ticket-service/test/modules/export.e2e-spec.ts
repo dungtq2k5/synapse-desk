@@ -634,6 +634,57 @@ describe('The analytics export (e2e)', () => {
       expect(csv).toContain('ticket_id,ticket_number,title,');
     });
 
+    it.each([
+      [
+        '=HYPERLINK("http://evil.test","Open")',
+        `"'=HYPERLINK(""http://evil.test"",""Open"")"`,
+      ],
+      ['+1 555 0100', "'+1 555 0100"],
+      ['-2+3', "'-2+3"],
+      ['@SUM(A1)', "'@SUM(A1)"],
+      ['\t=1+1', "'\t=1+1"],
+    ])(
+      '**2b. a title a spreadsheet would run is exported as text**: %j',
+      async (title, cell) => {
+        const ticket = await createTicket(fx.prisma, tenant, {
+          createdAt: at('2026-03-02T09:00:00.000Z'),
+          authorId: tenant.agentId,
+          title,
+        });
+
+        const created = await ticketExport();
+        await runWorker(created.id);
+
+        expect(uploadedBodies[0]).toContain(
+          `${ticket.id},${ticket.ticketNumber},${cell},`,
+        );
+      },
+    );
+
+    it('**2c. a negative number in a numeric column stays a number**', async () => {
+      await fx.prisma.agentDailyStat.create({
+        data: {
+          organizationId: tenant.organizationId,
+          day: new Date('2026-03-02T00:00:00.000Z'),
+          agentId: tenant.agentId,
+          resolutionSecondsSum: -5,
+        },
+      });
+
+      const created = await facade.create(
+        {
+          kind: toProtoExportKind(ExportKind.AGENT_DAILY),
+          from: '2026-03-01',
+          to: '2026-03-31',
+          filters: '',
+        },
+        caller(),
+      );
+      await runWorker(created.id);
+
+      expect(uploadedBodies[0]).toContain(`${tenant.agentId},0,0,0,-5,0`);
+    });
+
     it('**3. a range with more rows than the cap FAILS with the count**', async () => {
       // The refusal has to name the number, or "your export failed" is all the
       // caller gets from a limit they could have acted on.

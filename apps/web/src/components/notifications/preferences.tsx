@@ -34,11 +34,12 @@ import {
   NOTIFICATION_GROUPS,
   NOTIFICATION_TYPE_DISPLAY,
   typesFor,
+  DIGEST_LABEL,
+  PREFERENCE_SOURCE_LABEL,
 } from '@synapsedesk/client-logic';
 import type { NotificationType } from '@synapsedesk/contracts';
 import { toastError } from '@/lib/toast';
 import { cn, isKeyOf } from '@/lib/utils';
-import { type PreferenceSource } from '@synapsedesk/contracts';
 
 /** The channels shown. Push is out of scope, whatever the server lists. */
 const CHANNELS = [
@@ -52,14 +53,6 @@ const CHANNELS = [
 }[];
 type Channel = (typeof CHANNELS)[number]['channel'];
 type Row = NotificationType | '*';
-
-const DIGESTS = { IMMEDIATE: 'Right away', HOURLY: 'Hourly', DAILY: 'Daily' };
-
-const SOURCE: Record<`${PreferenceSource}`, string> = {
-  EXPLICIT: 'Set by you',
-  WILDCARD: 'From “All types”',
-  DEFAULT: 'Default',
-};
 
 const label = (row: Row) =>
   row === '*' ? 'All types' : NOTIFICATION_TYPE_DISPLAY[row].label;
@@ -393,10 +386,10 @@ function PreferenceCell({
         />
         {channel === 'EMAIL' && (
           <Select
-            value={value.digest in DIGESTS ? value.digest : 'IMMEDIATE'}
+            value={value.digest in DIGEST_LABEL ? value.digest : 'IMMEDIATE'}
             disabled={!value.isEnabled}
             onValueChange={(digest) => {
-              if (isKeyOf(DIGESTS, digest)) onSave({ digest });
+              if (isKeyOf(DIGEST_LABEL, digest)) onSave({ digest });
             }}
           >
             <SelectTrigger
@@ -407,7 +400,7 @@ function PreferenceCell({
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="shadow-md">
-              {Object.entries(DIGESTS).map(([digest, words]) => (
+              {Object.entries(DIGEST_LABEL).map(([digest, words]) => (
                 <SelectItem key={digest} value={digest}>
                   {words}
                 </SelectItem>
@@ -423,7 +416,7 @@ function PreferenceCell({
           value.source === 'EXPLICIT' && 'text-foreground',
         )}
       >
-        {SOURCE[value.source]}
+        {PREFERENCE_SOURCE_LABEL[value.source]}
       </span>
     </div>
   );

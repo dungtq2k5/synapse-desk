@@ -6,6 +6,8 @@ import {
 import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
   TranscriptionSurface,
+  MAX_MESSAGE_CONTENT_LENGTH,
+  MAX_DRAFT_INSTRUCTION_LENGTH,
 } from '@synapsedesk/contracts';
 import {
   CircleAlertIcon,
@@ -42,13 +44,13 @@ import {
   firstName,
   TYPING_IDLE_MS,
   TYPING_REFRESH_MS,
+  FILES_FULL_HINT,
 } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { AttachmentList, DropOverlay, useFileDrop } from './attachment-list';
 import { useAttachments, type Presign } from './use-attachments';
 
-const INSTRUCTION_MAX = 500;
 /** What goes with a message besides its text. */
 export type SendExtras = {
   attachments: NewAttachmentDto[];
@@ -405,6 +407,7 @@ export function Composer({
           aria-busy={writing || undefined}
           readOnly={writing || dictation.active}
           placeholder={placeholder}
+          maxLength={MAX_MESSAGE_CONTENT_LENGTH}
           value={content}
           rows={3}
           className={cn(
@@ -460,13 +463,7 @@ export function Composer({
               agent && 'max-sm:order-first max-sm:basis-full',
             )}
           >
-            {files.full ? (
-              <span id={limitId}>
-                5 of 5 files. Remove one to attach another.
-              </span>
-            ) : (
-              help
-            )}
+            {files.full ? <span id={limitId}>{FILES_FULL_HINT}</span> : help}
           </p>
           <div className="ml-auto flex items-center gap-2">
             {canRecord && (
@@ -581,13 +578,16 @@ function DraftPanel({
           <Field
             id="draft-instruction"
             label="Instruction (optional)"
-            count={{ length: instruction.length, max: INSTRUCTION_MAX }}
+            count={{
+              length: instruction.length,
+              max: MAX_DRAFT_INSTRUCTION_LENGTH,
+            }}
           >
             {(aria) => (
               <Input
                 id="draft-instruction"
                 autoFocus
-                maxLength={INSTRUCTION_MAX}
+                maxLength={MAX_DRAFT_INSTRUCTION_LENGTH}
                 placeholder="For example: make it shorter"
                 value={instruction}
                 onChange={(event) => onInstruction(event.target.value)}

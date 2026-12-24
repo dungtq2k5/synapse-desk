@@ -415,6 +415,26 @@ describe('Organizations (e2e)', () => {
       }
     });
 
+    it('5d. **an unknown stored status refuses finishing without naming it, and changes nothing**', async () => {
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { status: 'ARCHIVED' },
+      });
+
+      const finishing = organizations.completeOnboarding({}, ctx(t));
+      await expectRpc(finishing, status.UNAVAILABLE);
+      await finishing.catch((error: RpcException) =>
+        expect(error.getError()).toMatchObject({
+          message:
+            "[http:502] This workspace's status can't be read. Contact support",
+        }),
+      );
+
+      const unchanged = await fx.prisma.organization.findUniqueOrThrow({
+        where: { id: t.org.id },
+      });
+      expect(unchanged.status).toBe('ARCHIVED');
+    });
+
     it('5b. completing onboarding from PENDING_ONBOARDING with every step done activates the tenant', async () => {
       const t = await seedTenantWithUser(fx.prisma, {
         organization: { status: OrgStatus.PENDING_ONBOARDING },

@@ -24,7 +24,7 @@ export type StalenessVerdict = {
  * retry that took the whole window — does not page anybody, while two in a row
  * does.
  */
-const STALENESS_FACTOR = 2;
+export const STALENESS_FACTOR = 2;
 
 /**
  * Interval per cron pattern, in ms.

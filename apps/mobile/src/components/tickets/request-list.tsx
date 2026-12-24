@@ -1,12 +1,22 @@
 import {
+  ticketsControllerListV1,
   useTicketsControllerGetByNumberV1,
-  useTicketsControllerListV1,
   type TicketResponseDto,
   type TicketResponseDtoStatus,
   type TicketsControllerListV1SortBy,
 } from '@synapsedesk/api-client';
-import { relativeTime, STATUS_LABEL } from '@synapsedesk/client-logic';
-import { keepPreviousData } from '@tanstack/react-query';
+import {
+  relativeTime,
+  STATUS_LABEL,
+  TICKET_SORT_LABEL,
+  ticketNumberIn,
+} from '@synapsedesk/client-logic';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import { router } from 'expo-router';
 import {
   ArrowRightIcon,
@@ -41,20 +51,6 @@ import { LIST_PAGE } from '@/lib/tickets';
 import { SourceLabel, StatusBadge } from './badges';
 
 const SEARCH_DELAY_MS = 300;
-const PAGE = LIST_PAGE.limit ?? 20;
-
-/** "#1042" or "1042": a request number to go to, as the web reads it. */
-const NUMBER = /^#?(\d{1,9})$/;
-
-/** Each column the list sorts by, as design 02's phone Sort names it. */
-export const SORT_LABEL: Record<TicketsControllerListV1SortBy, string> = {
-  updatedAt: 'Last updated',
-  createdAt: 'Created',
-  resolvedAt: 'Resolved',
-  priority: 'Priority',
-  status: 'Status',
-  ticketNumber: 'Ticket number',
-};
 
 type Status = NonNullable<TicketResponseDtoStatus>;
 type Filters = { searchTerm?: string; status?: Status };
@@ -64,7 +60,7 @@ type Filters = { searchTerm?: string; status?: Status };
  * newest activity first. "New request" asks a question or (with
  * `ticket.create`) opens a ticket. Search narrows it, and a number finds that
  * request; Status filters it and Sort orders it, each in a sheet. Scrolling
- * to the end loads more; pulling down reads it again.
+ * to the end loads the next page; pulling down starts again from the first.
  */
 export function RequestList() {
   const auth = useAuth();
@@ -75,28 +71,75 @@ export function RequestList() {
   const [filters, setFilters] = useState<Filters>({});
   const [sortBy, setSortBy] =
     useState<TicketsControllerListV1SortBy>('updatedAt');
-  const [limit, setLimit] = useState(PAGE);
+  const [wanted, setWanted] = useState(1);
   const [sheet, setSheet] = useState<'new' | 'status' | 'sort' | null>(null);
-  const number = NUMBER.exec(typed.trim())?.[1];
+  const number = ticketNumberIn(typed);
 
-  const list = useTicketsControllerListV1(
-    { ...LIST_PAGE, limit, sortBy, ...filters },
-    { query: { placeholderData: keepPreviousData } },
-  );
-  const page = list.data?.data;
-  const total = page?.meta.totalItems ?? 0;
+  const queryClient = useQueryClient();
+  // Under the tickets' own key, so whatever makes a ticket's lists stale reads this one again.
+  const listKey = ['/api/v1/tickets', 'pages', { sortBy, ...filters }];
+  const list = useInfiniteQuery({
+    queryKey: listKey,
+    queryFn: async ({ pageParam, signal }) => {
+      const answer = await ticketsControllerListV1(
+        { ...LIST_PAGE, page: pageParam, sortBy, ...filters },
+        { signal },
+      );
+      if (!answer.data) throw new Error('No requests');
+      return answer.data;
+    },
+    initialPageParam: 1,
+    getNextPageParam: (last, _pages, page) =>
+      page < last.meta.totalPages ? page + 1 : undefined,
+    placeholderData: keepPreviousData,
+  });
+  const pages = list.data?.pages;
+  const loaded = pages?.length ?? 0;
+  // A request that moved down between two loads is on both pages; it's shown once.
+  const items = pages && [
+    ...new Map(
+      pages.flatMap((page) => page.items).map((item) => [item.id, item]),
+    ).values(),
+  ];
+  const total = pages?.at(-1)?.meta.totalItems ?? 0;
   const filtered = Object.values(filters).some((value) => value !== undefined);
 
   const change = (next: Filters) => {
     setFilters(next);
-    setLimit(PAGE);
+    setWanted(1);
+  };
+
+  // A page is asked for here, not as the scroll ends: a reread (a change on the
+  // socket) drops a page on its way, and the scroll's end isn't told twice.
+  const { fetchNextPage } = list;
+  const loadNext =
+    loaded > 0 &&
+    loaded < wanted &&
+    list.hasNextPage &&
+    !list.isFetching &&
+    !list.isFetchNextPageError;
+  useEffect(() => {
+    if (loadNext) void fetchNextPage();
+  }, [loadNext, fetchNextPage]);
+
+  const refresh = () => {
+    setWanted(1);
+    queryClient.setQueryData<InfiniteData<unknown, number>>(
+      listKey,
+      (data) =>
+        data && {
+          pages: data.pages.slice(0, 1),
+          pageParams: data.pageParams.slice(0, 1),
+        },
+    );
+    void list.refetch();
   };
 
   // The search is sent once typing pauses; a number is found, not searched.
   useEffect(() => {
     const timer = setTimeout(() => {
       const text = typed.trim();
-      const searchTerm = NUMBER.test(text) ? undefined : text || undefined;
+      const searchTerm = ticketNumberIn(text) ? undefined : text || undefined;
       if (searchTerm !== filters.searchTerm) change({ ...filters, searchTerm });
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
@@ -121,7 +164,7 @@ export function RequestList() {
             accessibilityLiveRegion="polite"
             className="text-sm text-muted-foreground"
           >
-            {page &&
+            {pages &&
               `${total} ${total === 1 ? 'request' : 'requests'}${filtered ? ' match' : ''}`}
           </Text>
         </View>
@@ -167,7 +210,7 @@ export function RequestList() {
           testID="sort"
           variant="outline"
           size="sm"
-          accessibilityLabel={`Sort: ${SORT_LABEL[sortBy]}`}
+          accessibilityLabel={`Sort: ${TICKET_SORT_LABEL[sortBy]}`}
           onPress={() => setSheet('sort')}
         >
           <Icon as={ArrowUpDownIcon} className="size-3.5" />
@@ -181,7 +224,7 @@ export function RequestList() {
   );
 
   const empty =
-    list.isError && !page ? (
+    list.isError && !pages ? (
       <Alert variant="destructive" icon={CircleAlertIcon}>
         <AlertTitle>Couldn’t load your requests</AlertTitle>
         <AlertDescription>
@@ -196,7 +239,7 @@ export function RequestList() {
           <Text>Try again</Text>
         </Button>
       </Alert>
-    ) : !page ? (
+    ) : !pages ? (
       <ActivityIndicator accessibilityLabel="Loading requests" />
     ) : filtered ? (
       <Empty
@@ -246,29 +289,43 @@ export function RequestList() {
     <>
       <FlatList
         testID="request-list"
-        data={page?.items ?? []}
+        data={items ?? []}
         keyExtractor={(ticket) => ticket.id}
         renderItem={({ item }) => <RequestCard ticket={item} />}
         ItemSeparatorComponent={() => <View className="h-2" />}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         ListFooterComponent={
-          page && page.items.length < total ? (
+          list.isFetchNextPageError && !list.isFetchingNextPage ? (
+            <View className="items-center gap-2 py-4">
+              <Text
+                role="alert"
+                accessibilityLiveRegion="polite"
+                className="text-center text-sm text-destructive"
+              >
+                Couldn’t load more requests. Try again in a moment.
+              </Text>
+              <Button
+                variant="outline"
+                size="sm"
+                onPress={() => void fetchNextPage()}
+              >
+                <Text>Try again</Text>
+              </Button>
+            </View>
+          ) : list.hasNextPage ? (
             <ActivityIndicator className="py-4" />
           ) : undefined
         }
         contentContainerClassName="px-4 py-6"
         keyboardShouldPersistTaps="handled"
-        // ponytail: each scroll refetches one longer page; page by page (an infinite query) when lists get long.
         onEndReached={() => {
-          if (page && page.items.length < total && !list.isFetching) {
-            setLimit((current) => current + PAGE);
-          }
+          if (!list.isPlaceholderData) setWanted(loaded + 1);
         }}
         refreshControl={
           <RefreshControl
             refreshing={list.isRefetching && !list.isPlaceholderData}
-            onRefresh={() => void list.refetch()}
+            onRefresh={refresh}
           />
         }
       />
@@ -316,21 +373,21 @@ export function RequestList() {
         open={sheet === 'sort'}
         onClose={() => setSheet(null)}
       >
-        {(Object.keys(SORT_LABEL) as TicketsControllerListV1SortBy[]).map(
-          (column) => (
-            <SheetOption
-              key={column}
-              label={SORT_LABEL[column]}
-              checked={sortBy === column}
-              onPress={() =>
-                go(() => {
-                  setSortBy(column);
-                  setLimit(PAGE);
-                })
-              }
-            />
-          ),
-        )}
+        {(
+          Object.keys(TICKET_SORT_LABEL) as TicketsControllerListV1SortBy[]
+        ).map((column) => (
+          <SheetOption
+            key={column}
+            label={TICKET_SORT_LABEL[column]}
+            checked={sortBy === column}
+            onPress={() =>
+              go(() => {
+                setSortBy(column);
+                setWanted(1);
+              })
+            }
+          />
+        ))}
       </Sheet>
     </>
   );

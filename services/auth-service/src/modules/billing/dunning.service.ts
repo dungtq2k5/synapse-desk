@@ -2,10 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import Stripe from 'stripe';
 import {
   CreateInAppNotificationCommand,
+  dateText,
   NOTIFICATION_PATTERNS,
   NOTIFICATION_TYPES,
   NotificationPriority,
   NotificationResourceType,
+  type PaymentFailedData,
   WEB_ROUTES,
 } from '@synapsedesk/contracts';
 import { JetStreamPublisher, formatErrorMsg } from '@synapsedesk/nest-common';
@@ -101,7 +103,7 @@ export class DunningService {
         eventId,
         title: 'A payment did not go through',
         body: nextAttempt
-          ? `We could not take payment for your subscription. Stripe will try again on ${nextAttempt}. Updating your payment method before then avoids any interruption.`
+          ? `We could not take payment for your subscription. Stripe will try again on ${dateText(nextAttempt, 'UTC')}. Updating your payment method before then avoids any interruption.`
           : 'We could not take payment for your subscription, and this was the final attempt. Your workspace may be suspended until a working payment method is added.',
         // **Always CRITICAL**, unlike the threshold alerts where only 100% is.
         // Every one of these has a deadline attached, and a dunning notice
@@ -116,7 +118,7 @@ export class DunningService {
           amountDue: invoice.amount_due,
           currency: invoice.currency,
           attemptCount: invoice.attempt_count,
-        },
+        } satisfies PaymentFailedData,
       };
 
       this.jetstream.publish(

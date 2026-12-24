@@ -510,8 +510,17 @@ function newest(dates: Date[]): Date | null {
  * A ticket subject and an audit `metadata` blob both routinely contain commas,
  * quotes and newlines, any of which shifts every field after it in a reader
  * that is not told otherwise. RFC 4180: wrap in quotes, double the quotes.
+ *
+ * For TEXT columns only: a value a spreadsheet would run as a formula (it
+ * starts with `=`, `+`, `-`, `@`, a tab or a carriage return) is prefixed with
+ * `'`, which makes it text. A negative number would become text too.
+ *
+ * @example
+ * csvCell('=1+1');        // '=1+1
+ * csvCell('a, b');        // "a, b"
  */
-function csvCell(value: string): string {
+function csvCell(text: string): string {
+  const value = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   if (!/[",\n\r]/.test(value)) return value;
 
   // `replaceAll`, not `replace(/"/g, …)`: the `/g` is the only thing making

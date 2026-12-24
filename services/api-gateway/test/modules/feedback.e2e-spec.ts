@@ -284,6 +284,16 @@ describe('AI feedback at the HTTP boundary (e2e)', () => {
       expect(request.rating).toBe(0);
     });
 
+    it('**a `from` or `to` that isn’t a date is refused**, before any call', async () => {
+      for (const query of ['from=garbage', 'to=2026-13-45']) {
+        const res = await authenticatedAgent(fx.app, {
+          permissionCodes: ['analytics.read'],
+        }).get(`${API}/feedback?${query}`);
+        expect(res.status).toBe(400);
+        expect(res.body.error).toMatch(/must be a date or a date-time/);
+      }
+    });
+
     it('4. forwards a rating filter as the number, not a string', async () => {
       fx.stubs.feedback.listFeedback.mockReturnValue(
         of({ items: [], meta: wirePage([]).meta }),

@@ -7,6 +7,7 @@ import {
   useMessageFeedbackControllerOwnV1,
   type MessageResponseDto,
 } from '@synapsedesk/api-client';
+import { MAX_MESSAGE_CONTENT_LENGTH } from '@synapsedesk/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
@@ -19,7 +20,6 @@ import type { ReactNode } from 'react';
 import {
   AiFeedback,
   DeleteFileSheet,
-  editWindow,
   Editor,
   useBefore,
   useDeleteFile,
@@ -84,17 +84,6 @@ describe('useBefore', () => {
   });
 });
 
-describe('editWindow', () => {
-  it.each([
-    ['2026-10-10T09:15:00Z', '15 minutes'],
-    ['2026-10-10T09:01:00Z', '1 minute'],
-  ])('reads a window ending %s as %s', (editableUntil, words) => {
-    expect(
-      editWindow({ createdAt: '2026-10-10T09:00:00Z', editableUntil }),
-    ).toBe(words);
-  });
-});
-
 describe('Editor', () => {
   async function renderEditor(over: Partial<MessageResponseDto> = {}) {
     const { invalidate, wrapper } = cache();
@@ -128,6 +117,14 @@ describe('Editor', () => {
       queryKey: ['/api/v1/tickets/t1/messages'],
     });
     expect(onDone).toHaveBeenCalled();
+  });
+
+  it('takes no more than a message holds', async () => {
+    await renderEditor();
+    expect(screen.getByTestId('edit-box')).toHaveProp(
+      'maxLength',
+      MAX_MESSAGE_CONTENT_LENGTH,
+    );
   });
 
   it('saves nothing empty', async () => {

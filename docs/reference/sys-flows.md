@@ -220,13 +220,13 @@ flowchart LR
   HIT[Layer A or B hit] --> CANNED[Canned refusal<br/>returned to the caller]
   CANNED --> WB[ticket-service marks<br/>the turn]
   WB --> FLAG[["excludedFromAiContext = true<br/>on the newest user message"]]
-  FLAG --> TXT[Three transcript builders<br/>drop its content]
+  FLAG --> TXT[Both transcript builders<br/>drop its content]
   FLAG --> FILES[Attachment selection<br/>drops its files]
   TXT --> NEXT([Next AI call on this ticket])
   FILES --> NEXT
 ```
 
-The flag is written on the **message**, which is why one boolean removes both the sentence and the screenshot. The three transcript builders and two of the three attachment selectors read it; `Classify`'s selector deliberately does not (§3).
+The flag is written on the **message**, which is why one boolean removes both the sentence and the screenshot. Both transcript builders, each in ticket-service, and two of the three attachment selectors read it. One builder writes the transcript of every answer posted to the thread, for the REST answer and, through `GetAiTranscript`, for the gateway's streamed one: it also leaves out internal notes, whoever asks. The other is the co-pilot's, which keeps an agent's notes because its output goes to the agent; `Classify`'s selector deliberately does not (§3).
 
 A refused message is still visible to humans. Unlike an internal note — which is stripped before serialization, [ADR 0023](../decisions/0023-internal-notes-are-stripped-before-serialization.md) — a refusal is the customer's own text and hiding it from them would be a different product decision than the one that was made. The exclusion is from the **model's** context only.
 

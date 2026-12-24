@@ -4,6 +4,7 @@ import {
   organizationsControllerIssueInboundTokenV1,
   organizationsControllerRevokeInboundTokenV1,
 } from '@synapsedesk/api-client';
+import { serverMessage } from '@synapsedesk/client-logic';
 import {
   CircleCheckIcon,
   CircleDashedIcon,
@@ -12,7 +13,6 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { SectionCard } from '@/components/account/section-card';
-import { serverMessage } from '@/components/ticket/use-directory';
 import {
   AlertDialog,
   AlertDialogCancel,

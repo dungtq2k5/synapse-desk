@@ -724,6 +724,25 @@ describe('Platform (e2e)', () => {
       expect(() => JSON.stringify(event)).not.toThrow();
     });
 
+    it('**refuses what is not a domain**, as the tenant’s own update does, and keeps the old one', async () => {
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { domain: 'kept.example.test' },
+      });
+
+      await expectRpc(
+        platform.updateOrganization(
+          { organizationId: t.org.id, domain: 'not a domain' },
+          ctx,
+        ),
+        status.INVALID_ARGUMENT,
+      );
+
+      const { domain } = await fx.prisma.organization.findUniqueOrThrow({
+        where: { id: t.org.id },
+      });
+      expect(domain).toBe('kept.example.test');
+    });
+
     it('a taken domain names the domain, as the tenant’s own update does', async () => {
       const other = await seedTenantWithUser(fx.prisma);
       await fx.prisma.organization.update({

@@ -142,11 +142,7 @@ def select_providers(config: Config) -> tuple[EmbeddingClient, ProviderClient]:
             config.ollama_base_url, config.ollama_num_ctx, config.ollama_idle_timeout_s
         )
         if config.generation_provider == "ollama"
-        else GeminiGenerator(
-            config.gemini_api_key,
-            config.gemini_idle_timeout_s,
-            config.gemini_thinking_idle_timeout_s,
-        )
+        else GeminiGenerator(config.gemini_api_key, config.gemini_idle_timeout_s)
     )
     return embeddings, generator
 

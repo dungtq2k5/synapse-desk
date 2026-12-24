@@ -1,5 +1,6 @@
 'use client';
 
+import { MAX_MESSAGE_CONTENT_LENGTH } from '@synapsedesk/contracts';
 import {
   ApiError,
   attachmentsControllerRemoveV1,
@@ -45,10 +46,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useViewer } from '@/hooks/use-viewer';
 import { announce, toastError } from '@/lib/toast';
-import { AiMessage, PersonEntry, type Skipped } from './entries';
-import { serverMessage } from './use-directory';
+import { AiMessage, PersonEntry } from './entries';
 import { useOpeningSkipped } from './use-attachments';
-import { type Perspective } from '@synapsedesk/client-logic';
+import {
+  type Perspective,
+  serverMessage,
+  type Skipped,
+  editWindow,
+} from '@synapsedesk/client-logic';
 
 /** Past this, a timer can't wait (setTimeout's limit is about 24.8 days). */
 const LONGEST_WAIT = 2 ** 31 - 1;
@@ -338,22 +343,6 @@ function ModeratorMenu({
   );
 }
 
-/**
- * How long a message stays editable, from its own window (the server's
- * `MESSAGE_EDIT_WINDOW_MINUTES`, which the client is never sent).
- *
- * @example editWindow({ createdAt: '2026-10-10T09:00:00Z', editableUntil: '2026-10-10T09:15:00Z' }) // '15 minutes'
- */
-function editWindow(
-  message: Pick<MessageResponseDto, 'createdAt' | 'editableUntil'>,
-): string {
-  const minutes = Math.round(
-    (Date.parse(message.editableUntil!) - Date.parse(message.createdAt)) /
-      60_000,
-  );
-  return minutes === 1 ? '1 minute' : `${minutes} minutes`;
-}
-
 /** The message's text as a box: Save, or Cancel (Esc) back to Edit. */
 function Editor({
   ticketId,
@@ -397,6 +386,7 @@ function Editor({
     <div className="flex flex-col gap-2">
       <Textarea
         aria-label="Message"
+        maxLength={MAX_MESSAGE_CONTENT_LENGTH}
         autoFocus
         onFocus={(event) =>
           event.currentTarget.setSelectionRange(

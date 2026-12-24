@@ -2,16 +2,20 @@ import {
   ticketsControllerConfirmAttachmentUploadV1,
   ticketsControllerPresignOpeningAttachmentV1,
   type PresignAttachmentResponseDto,
-  type UploadAttachmentDtoMimeType,
 } from '@synapsedesk/api-client';
 import {
   attachmentRoom,
   refusal,
   storedName,
+  isAttachmentMimeType,
   type AttachmentFile,
+  type AttachmentRefusal,
   uploadRefusalReason,
 } from '@synapsedesk/client-logic';
-import { ALLOWED_ATTACHMENT_MIME_TYPES } from '@synapsedesk/contracts';
+import {
+  ALLOWED_ATTACHMENT_MIME_TYPES,
+  type AllowedAttachmentMimeType,
+} from '@synapsedesk/contracts';
 import {
   getDocumentAsync,
   type DocumentPickerAsset,
@@ -34,7 +38,7 @@ export type Attachment = {
   file: Picked;
   /** The name it's stored under: the file's, shortened to the limit. */
   name: string;
-  state: 'uploading' | 'done' | 'failed' | 'too-large' | 'unsupported';
+  state: 'uploading' | 'done' | 'failed' | AttachmentRefusal;
   percent: number;
   objectPath?: string;
   /** Why the server refused it, for a failed one; absent when retrying may help. */
@@ -44,7 +48,7 @@ export type Attachment = {
 /** What the server asks for a file, and how a presign is had for it. */
 export type Presign = (file: {
   fileName: string;
-  mimeType: string;
+  mimeType: AllowedAttachmentMimeType;
   fileSizeBytes: number;
 }) => Promise<PresignAttachmentResponseDto | null | undefined>;
 
@@ -53,13 +57,7 @@ export type Presign = (file: {
  * New ticket send with the create.
  */
 export const presignOpening: Presign = async (file) =>
-  (
-    await ticketsControllerPresignOpeningAttachmentV1({
-      ...file,
-      // Checked against the allowlist before any upload (`refusal`).
-      mimeType: file.mimeType as UploadAttachmentDtoMimeType,
-    })
-  ).data;
+  (await ticketsControllerPresignOpeningAttachmentV1(file)).data;
 
 /**
  * Sends a file's bytes as the raw body to a presigned storage URL, with the
@@ -197,9 +195,14 @@ export function useAttachments(presign: Presign) {
     async (item: Attachment) => {
       patch(item.key, { state: 'uploading', percent: 0, reason: undefined });
       try {
+        // `refusal` kept every other type from reaching an upload.
+        const mimeType = item.file.type;
+        if (!isAttachmentMimeType(mimeType)) {
+          throw new Error(`Not an attachment type: ${mimeType}`);
+        }
         const signed = await presign({
           fileName: item.name,
-          mimeType: item.file.type,
+          mimeType,
           fileSizeBytes: item.file.size,
         });
         if (!signed) throw new Error('No upload URL');

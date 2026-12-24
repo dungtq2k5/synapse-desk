@@ -27,7 +27,6 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text, TextClassContext } from '@/components/ui/text';
 import {
-  andList,
   ANSWER_FOOTER,
   clockTime,
   fileSize,
@@ -36,6 +35,9 @@ import {
   type Notice,
   type PendingSend,
   type Perspective,
+  skippedText,
+  type Skipped,
+  noticeText,
 } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 
@@ -196,9 +198,6 @@ export function PersonEntry({
   );
 }
 
-/** Files a message went without, and who did. */
-export type Skipped = { by: 'send' | 'assistant'; names: string[] };
-
 /**
  * A notice inside an entry about files it went without: files that failed to
  * attach when it was sent, or files attached that the assistant didn't read.
@@ -211,17 +210,6 @@ function SkippedNotice({ skipped }: { skipped?: Skipped }) {
       <Text className="min-w-0 flex-1 text-xs">{skippedText(skipped)}</Text>
     </View>
   );
-}
-
-/**
- * @example skippedText({ by: 'assistant', names: ['invoice.heic'] }) // 'The assistant couldn’t read invoice.heic; the support team can still see it.'
- */
-export function skippedText({ by, names }: Skipped): string {
-  const files = andList(names);
-  const one = names.length === 1;
-  return by === 'send'
-    ? `We couldn’t attach ${files}, so the answer doesn’t use ${one ? 'it' : 'them'}. You can attach ${one ? 'it' : 'them'} again below.`
-    : `The assistant couldn’t read ${files}; the support team can still see ${one ? 'it' : 'them'}.`;
 }
 
 function Removed() {
@@ -508,15 +496,6 @@ export function NoticeEntry({
   notice: Notice;
   perspective: Perspective;
 }) {
-  const agent = perspective === 'agent';
-  const text =
-    notice.kind === 'escalated'
-      ? agent
-        ? 'Escalated to the support team.'
-        : 'Escalated to the support team. A person will reply here.'
-      : agent
-        ? 'The assistant wasn’t available: the AI limit is reached.'
-        : 'The assistant isn’t available right now.';
   return (
     <View className="flex-row justify-center">
       <View
@@ -527,7 +506,9 @@ export function NoticeEntry({
           as={notice.kind === 'escalated' ? UsersIcon : ZapOffIcon}
           className="size-3.5 text-muted-foreground"
         />
-        <Text className="shrink text-xs text-muted-foreground">{text}</Text>
+        <Text className="shrink text-xs text-muted-foreground">
+          {noticeText(notice.kind, perspective)}
+        </Text>
         <Time at={notice.at} />
       </View>
     </View>

@@ -1,5 +1,6 @@
+import { trimIfString } from '@synapsedesk/core';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -15,6 +16,7 @@ import {
   MAX_MESSAGE_CONTENT_LENGTH,
 } from '@synapsedesk/contracts';
 import { NewAttachmentDto } from '../../tickets/dto/rest/message.dto';
+import { NotFromInternalNote } from '../../../common/decorators/not-from-internal-note.decorator';
 import { OptionalNonNull } from '../../../common/decorators/optional.decorator';
 
 /**
@@ -31,6 +33,7 @@ export class MessageSendDto {
   @IsString()
   @MinLength(1)
   @MaxLength(MAX_MESSAGE_CONTENT_LENGTH)
+  @Transform(trimIfString)
   readonly content!: string;
 
   /**
@@ -58,6 +61,7 @@ export class MessageSendDto {
 
   @OptionalNonNull()
   @IsBoolean()
+  @NotFromInternalNote()
   readonly invokeAi?: boolean;
 
   /**

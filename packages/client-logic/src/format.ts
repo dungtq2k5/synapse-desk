@@ -45,7 +45,7 @@ export function calendarDay(date: Date, timeZone?: string): number {
 }
 
 /** Whole calendar days between two moments, in the viewer's zone. */
-function calendarDays(from: Date, to: Date, timeZone?: string): number {
+export function calendarDays(from: Date, to: Date, timeZone?: string): number {
   return Math.round(
     (calendarDay(to, timeZone) - calendarDay(from, timeZone)) / DAY,
   );
@@ -116,6 +116,28 @@ export function fileSize(bytes: number): string {
   const mb = (bytes / 1024 ** 2).toFixed(1);
   if (Number(mb) < 1024) return `${mb} MB`;
   return `${Number((bytes / 1024 ** 3).toFixed(1))} GB`;
+}
+
+/** A size limit in words, whole megabytes as written. @example limitSize(10 * 1024 ** 2) // '10 MB' */
+export function limitSize(bytes: number): string {
+  return `${bytes / 1024 ** 2} MB`;
+}
+
+/**
+ * "{n}/{max}" beside a field with a limit. A screen reader hears it once each
+ * time `level` rises: 1 at 90% of the limit, 2 at the limit.
+ *
+ * @example characterCount(1_800, 2_000) // { text: '1,800/2,000', level: 1 }
+ */
+export function characterCount(
+  length: number,
+  max: number,
+): { text: string; level: 0 | 1 | 2 } {
+  const number = (value: number) => value.toLocaleString('en-US');
+  return {
+    text: `${number(length)}/${number(max)}`,
+    level: length >= max ? 2 : length >= max * 0.9 ? 1 : 0,
+  };
 }
 
 /**

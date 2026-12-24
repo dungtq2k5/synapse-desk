@@ -2,6 +2,7 @@ import {
   TYPING_IDLE_MS,
   TYPING_REFRESH_MS,
   type PendingSend,
+  FILES_FULL_HINT,
 } from '@synapsedesk/client-logic';
 import {
   MAX_MESSAGE_CONTENT_LENGTH,
@@ -13,7 +14,6 @@ import { TextInput, View } from 'react-native';
 import {
   AttachButton,
   AttachmentList,
-  FULL_HINT,
   useAttachPicker,
 } from '@/components/attachments';
 import { DictationAlertView, DictationFooter } from '@/components/dictation';
@@ -125,7 +125,7 @@ export function Composer({
               />
               {files.full && !dictation.active && (
                 <Text className="flex-1 text-xs text-muted-foreground">
-                  {FULL_HINT}
+                  {FILES_FULL_HINT}
                 </Text>
               )}
             </>

@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  ApiError,
   getTicketsControllerGetV1QueryKey,
   getTicketsControllerListAssignmentsV1QueryKey,
   getTicketsControllerListStatusChangesV1QueryKey,
@@ -94,9 +93,3 @@ export function useTicketCache(ticketId: string) {
     [queryClient, ticketId],
   );
 }
-
-/** The server's own words for a refusal, or a generic line without any. */
-export const serverMessage = (error: unknown): string =>
-  error instanceof ApiError
-    ? error.message
-    : 'Check your connection and try again.';

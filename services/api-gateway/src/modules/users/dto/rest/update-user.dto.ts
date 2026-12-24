@@ -1,23 +1,11 @@
-import { NoEmoji } from '../../../../common/decorators/no-emoji.decorator';
-import {
-  IsEnum,
-  IsPhoneNumber,
-  IsString,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
-import { Transform } from 'class-transformer';
+import { FullName } from '../../../../common/decorators/full-name.decorator';
+import { IsEnum, IsPhoneNumber } from 'class-validator';
 import { Gender } from '@synapsedesk/contracts';
-import { trimIfString } from '@synapsedesk/core';
-import {
-  MAX_FULL_NAME_LENGTH,
-  MIN_FULL_NAME_LENGTH,
-} from '../../../../common/config/dto.config';
 import {
   OptionalNonNull,
   OptionalNullable,
 } from '../../../../common/decorators/optional.decorator';
-import { PublishedISO8601 } from '../../../../common/decorators/published-validators.decorator';
+import { PublishedIsoDay } from '../../../../common/decorators/published-validators.decorator';
 
 // Declared field by field: a request class never derives from a response class,
 // which carries no validators (Conventions 12.1).
@@ -29,11 +17,7 @@ import { PublishedISO8601 } from '../../../../common/decorators/published-valida
 /** The fields an administrator may change on another user. */
 export class UpdateUserDto {
   @OptionalNonNull()
-  @IsString()
-  @MinLength(MIN_FULL_NAME_LENGTH)
-  @MaxLength(MAX_FULL_NAME_LENGTH)
-  @Transform(trimIfString)
-  @NoEmoji()
+  @FullName()
   readonly fullName?: string;
 
   /**
@@ -50,7 +34,7 @@ export class UpdateUserDto {
 
   /** Date of birth as ISO `YYYY-MM-DD` — a calendar date, no time, no zone. */
   @OptionalNullable()
-  @PublishedISO8601({ strict: true })
+  @PublishedIsoDay()
   readonly dob?: string | null;
 }
 
@@ -67,11 +51,7 @@ export class UpdateUserDto {
  */
 export class UpdateOwnProfileDto {
   @OptionalNonNull()
-  @IsString()
-  @MinLength(MIN_FULL_NAME_LENGTH)
-  @MaxLength(MAX_FULL_NAME_LENGTH)
-  @Transform(trimIfString)
-  @NoEmoji()
+  @FullName()
   readonly fullName?: string;
 
   @OptionalNullable()
@@ -80,6 +60,6 @@ export class UpdateOwnProfileDto {
 
   /** Date of birth as ISO `YYYY-MM-DD` — a calendar date, no time, no zone. */
   @OptionalNullable()
-  @PublishedISO8601({ strict: true })
+  @PublishedIsoDay()
   readonly dob?: string | null;
 }

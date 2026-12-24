@@ -2,9 +2,24 @@ import type {
   MessageResponseDto,
   TicketResponseDto,
 } from '@synapsedesk/api-client';
-import { CLIENT_EVENTS, REALTIME_EVENTS } from '@synapsedesk/contracts';
+import {
+  CLIENT_EVENTS,
+  MAX_MESSAGE_CONTENT_LENGTH,
+  REALTIME_EVENTS,
+} from '@synapsedesk/contracts';
+import {
+  ANSWER_REFETCH_MS,
+  OPENING_ANSWER_MS,
+} from '@synapsedesk/client-logic';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
@@ -16,9 +31,10 @@ import { TicketView } from './ticket-view';
 jest.mock('socket.io-client', () => jest.requireActual('@/test/socket'));
 const push = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+let mockTicketsCrumb = { label: 'Tickets', href: '/tickets' };
 // The header needs the sidebar's provider; its crumbs are all this page sets.
 jest.mock('@/components/shell/app-header', () => ({
-  useTicketsCrumb: () => ({ label: 'Tickets', href: '/tickets' }),
+  useTicketsCrumb: () => mockTicketsCrumb,
   AppHeader: ({ crumbs }: { crumbs: { label: string }[] }) => (
     <nav aria-label="Breadcrumb">
       {crumbs.map((crumb) => crumb.label).join(' / ')}
@@ -94,6 +110,8 @@ type Setup = {
   ticket?: TicketResponseDto;
   messages?: MessageResponseDto[];
   routes?: Parameters<typeof stubApi>[0];
+  /** Whether the socket gets through. */
+  connected?: boolean;
 };
 
 function setup({
@@ -103,6 +121,7 @@ function setup({
   ticket = ticketOf(),
   messages = [],
   routes = {},
+  connected = true,
 }: Setup = {}) {
   const state = { ticket: ok(ticket), messages };
   const calls = stubApi({
@@ -130,7 +149,7 @@ function setup({
     </QueryClientProvider>,
   );
   const socket = lastSocket();
-  act(() => socket.receive(REALTIME_EVENTS.connectionReady));
+  if (connected) act(() => socket.receive(REALTIME_EVENTS.connectionReady));
   return { socket, calls, state, user: userEvent.setup() };
 }
 
@@ -151,7 +170,10 @@ beforeAll(() => {
   // jsdom lays nothing out, so it has no scrolling.
   Element.prototype.scrollIntoView = jest.fn();
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
 
 describe('the ticket page', () => {
   it('shows a placeholder while the ticket loads, then the ticket', async () => {
@@ -182,11 +204,126 @@ describe('the ticket page', () => {
     },
   );
 
+  it('leads an end user whose ticket can’t be found back to their requests', async () => {
+    const agents = mockTicketsCrumb;
+    mockTicketsCrumb = { label: 'My requests', href: '/requests' };
+    setup({ routes: { 'GET /api/v1/tickets/t1': fail(404, 'Nope') } });
+
+    expect(
+      await screen.findByRole('link', { name: 'Back to my requests' }),
+    ).toHaveAttribute('href', '/requests');
+    mockTicketsCrumb = agents;
+  });
+
+  it('without a socket, shows the assistant’s answer once it is stored, and stops looking', async () => {
+    jest.useFakeTimers();
+    const asked = () =>
+      messageOf({
+        id: 'asked',
+        senderId: PRIYA.id,
+        sender: PRIYA,
+        content: 'Where is my refund?',
+      });
+    const { calls, state } = setup({
+      connected: false,
+      routes: {
+        'POST /api/v1/tickets/t1/messages': () => {
+          state.messages = [asked()];
+          return ok(
+            { message: state.messages[0], skippedAttachments: [] },
+            201,
+          );
+        },
+      },
+    });
+    const reads = () =>
+      calls.filter(
+        ({ method, url }) =>
+          method === 'GET' && url.startsWith('/api/v1/tickets/t1/messages'),
+      ).length;
+    await loaded();
+    fireEvent.change(screen.getByRole('textbox', { name: /reply|message/i }), {
+      target: { value: 'Where is my refund?' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('Where is my refund?');
+    await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS));
+    expect(screen.queryByText('It was sent on Oct 9.')).toBeNull();
+
+    state.messages = [
+      ...state.messages,
+      messageOf({
+        senderId: null,
+        sender: null,
+        isAiGenerated: true,
+        content: 'It was sent on Oct 9.',
+      }),
+    ];
+    await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS));
+    expect(
+      await screen.findByText('It was sent on Oct 9.'),
+    ).toBeInTheDocument();
+
+    const before = reads();
+    await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS * 3));
+    expect(reads()).toBe(before);
+  });
+
+  it('**without a socket, an answer stored while the tab slept through the wait is still shown**', async () => {
+    jest.useFakeTimers();
+    const asked = () =>
+      messageOf({
+        id: 'asked',
+        senderId: PRIYA.id,
+        sender: PRIYA,
+        content: 'Where is my refund?',
+      });
+    const { state } = setup({
+      connected: false,
+      routes: {
+        'POST /api/v1/tickets/t1/messages': () => {
+          state.messages = [asked()];
+          return ok(
+            { message: state.messages[0], skippedAttachments: [] },
+            201,
+          );
+        },
+      },
+    });
+    await loaded();
+    fireEvent.change(screen.getByRole('textbox', { name: /reply|message/i }), {
+      target: { value: 'Where is my refund?' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('Where is my refund?');
+    // The reads that follow the post itself, done before the answer exists.
+    await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS / 2));
+    // Asleep: the clock moves on, and no timer runs.
+    jest.setSystemTime(Date.now() + OPENING_ANSWER_MS);
+    state.messages = [
+      ...state.messages,
+      messageOf({
+        senderId: null,
+        sender: null,
+        isAiGenerated: true,
+        content: 'It was sent on Oct 9.',
+      }),
+    ];
+    await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS));
+    expect(
+      await screen.findByText('It was sent on Oct 9.'),
+    ).toBeInTheDocument();
+  });
+
   describe('who may write', () => {
     it('gives the requester a composer', async () => {
       setup();
       await loaded();
 
+      // Longer than the server stores can never be sent, however often retried.
+      expect(
+        screen.getByRole('textbox', { name: /reply|message/i }),
+      ).toHaveAttribute('maxlength', String(MAX_MESSAGE_CONTENT_LENGTH));
       expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
     });
 
@@ -323,6 +460,35 @@ describe('the ticket page', () => {
         await within(log).findByText('It resets in January.'),
       ).toBeInTheDocument();
       expect(within(log).queryByText('Writing an answer…')).toBeNull();
+    });
+
+    it('**without a socket, the first answer is shown once it is stored**, though the tab slept through the wait', async () => {
+      jest.useFakeTimers();
+      const { state } = setup({
+        connected: false,
+        ticket: ticketOf({
+          source: 'CHAT',
+          createdAt: new Date().toISOString(),
+        }),
+      });
+      await loaded();
+      await screen.findByText('Writing an answer…');
+      const answer = messageOf({
+        isAiGenerated: true,
+        senderId: null,
+        sender: null,
+        content: 'It resets in January.',
+        answerStatus: 'DOC_ANSWER',
+      });
+
+      state.messages = [answer];
+      jest.setSystemTime(Date.now() + OPENING_ANSWER_MS);
+      await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS));
+
+      expect(
+        await screen.findByText('It resets in January.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Writing an answer…')).toBeNull();
     });
 
     it('once the wait is over with no answer, it says the assistant couldn’t be reached and offers a person', async () => {
@@ -469,6 +635,10 @@ describe('the ticket page', () => {
       const log = await screen.findByRole('log', { name: 'Conversation' });
 
       await user.click(within(log).getByRole('button', { name: /Edit/ }));
+      expect(within(log).getByLabelText('Message')).toHaveAttribute(
+        'maxlength',
+        String(MAX_MESSAGE_CONTENT_LENGTH),
+      );
       // The window closes: the page's own timer hides Edit as it passes.
       await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
       await user.click(screen.getByRole('button', { name: /^Save/ }));

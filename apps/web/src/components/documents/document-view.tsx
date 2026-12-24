@@ -41,7 +41,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { openOriginal } from '@/components/knowledge/article-reader';
 import { AppHeader } from '@/components/shell/app-header';
-import { serverMessage, usePeople } from '@/components/ticket/use-directory';
+import { usePeople } from '@/components/ticket/use-directory';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -98,6 +98,7 @@ import {
   dayDate,
   fileSize,
   andList,
+  serverMessage,
 } from '@synapsedesk/client-logic';
 import { announce, toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';

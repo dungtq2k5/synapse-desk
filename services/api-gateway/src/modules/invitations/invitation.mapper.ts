@@ -1,3 +1,4 @@
+import { requiredEnum } from '../../common/grpc/required-enum';
 import {
   AcceptInvitationResponse,
   CreateInvitationsResponse,
@@ -28,7 +29,6 @@ import {
   PreviewInvitationResponseDto,
   PreviewInvitationsResponseDto,
 } from './dto/rest/invitation-response.dto';
-import { InvitationStatus } from '@synapsedesk/contracts';
 
 /** Accepting signs the invitee in, so the controller needs the raw tokens. */
 export type AcceptInvitationResult = {
@@ -55,9 +55,12 @@ export function toInvitationResponseDto(
     id: invitation.id,
     email: invitation.email,
     // The proto enum is numeric; the REST contract exposes the readable domain
-    // value. `?? PENDING` covers UNSPECIFIED, which the service never emits.
-    status:
-      fromProtoInvitationStatus(invitation.status) ?? InvitationStatus.PENDING,
+    // value.
+    status: requiredEnum(
+      'status',
+      invitation.status,
+      fromProtoInvitationStatus,
+    ),
     roleIds: invitation.roleIds,
     departmentIds: invitation.departmentIds,
     // protobuf has no null; unset arrives as undefined and REST commits to null.

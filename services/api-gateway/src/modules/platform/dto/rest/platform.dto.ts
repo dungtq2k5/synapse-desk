@@ -1,28 +1,17 @@
+import { FullName } from '../../../../common/decorators/full-name.decorator';
 import { NoEmoji } from '../../../../common/decorators/no-emoji.decorator';
 import { MARKDOWN_FIELD_CONTRACT } from '../../../../common/config/markdown-contract.config';
 import {
-  MAX_ADMIN_REASON_LENGTH,
   MAX_ALLOWED_EMAIL_DOMAINS,
-  MAX_FULL_NAME_LENGTH,
-  MAX_ORGANIZATION_DOMAIN_LENGTH,
-  MAX_ORGANIZATION_NAME_LENGTH,
-  MAX_ORGANIZATION_SLUG_LENGTH,
+  ORGANIZATION_DOMAIN_OR_EMPTY,
   ORGANIZATION_SLUG_PATTERN,
-  MAX_ROLE_DESCRIPTION_LENGTH,
-  MAX_ROLE_NAME_LENGTH,
   MIN_AGENT_SEATS,
   MIN_AI_TOKEN_BUDGET,
-  MIN_FULL_NAME_LENGTH,
-  MIN_ORGANIZATION_NAME_LENGTH,
-  MIN_ORGANIZATION_SLUG_LENGTH,
   MIN_STORAGE_BYTES,
   MAX_PLAN_NAME_LENGTH,
-  MAX_PLAN_PRICES,
   MAX_STRIPE_ID_LENGTH,
   MIN_PLAN_NAME_LENGTH,
-  PLAN_BILLING_INTERVALS,
   STRIPE_ID_PATTERN,
-  type PlanBillingInterval,
 } from '../../../../common/config/dto.config';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -60,6 +49,17 @@ import {
   type UserSortableField,
   ROLE_SORTABLE_FIELDS,
   type RoleSortableField,
+  MAX_ADMIN_REASON_LENGTH,
+  MAX_ORGANIZATION_DOMAIN_LENGTH,
+  MAX_ORGANIZATION_NAME_LENGTH,
+  MAX_ORGANIZATION_SLUG_LENGTH,
+  MAX_PLAN_PRICES,
+  MAX_ROLE_DESCRIPTION_LENGTH,
+  MAX_ROLE_NAME_LENGTH,
+  MIN_ORGANIZATION_NAME_LENGTH,
+  MIN_ORGANIZATION_SLUG_LENGTH,
+  PLAN_BILLING_INTERVALS,
+  type PlanBillingInterval,
 } from '@synapsedesk/contracts';
 import { lowerIfString, trimIfString } from '@synapsedesk/core';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
@@ -164,6 +164,8 @@ export class CreatePlatformOrganizationDto {
   @OptionalNonNull()
   @IsString()
   @MaxLength(MAX_ORGANIZATION_DOMAIN_LENGTH)
+  @PublishedMatches(ORGANIZATION_DOMAIN_OR_EMPTY)
+  @Transform(lowerIfString)
   @Transform(trimIfString)
   readonly domain?: string;
 
@@ -177,10 +179,7 @@ export class CreatePlatformOrganizationDto {
   @PublishedEmail()
   readonly adminEmail!: string;
 
-  @IsString()
-  @MinLength(MIN_FULL_NAME_LENGTH)
-  @MaxLength(MAX_FULL_NAME_LENGTH)
-  @Transform(trimIfString)
+  @FullName()
   readonly adminFullName!: string;
 
   @OptionalNonNull()
@@ -246,6 +245,8 @@ export class UpdatePlatformOrganizationDto {
   @OptionalNonNull()
   @IsString()
   @MaxLength(MAX_ORGANIZATION_DOMAIN_LENGTH)
+  @PublishedMatches(ORGANIZATION_DOMAIN_OR_EMPTY)
+  @Transform(lowerIfString)
   @Transform(trimIfString)
   readonly domain?: string;
 

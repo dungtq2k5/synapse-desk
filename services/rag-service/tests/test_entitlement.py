@@ -32,8 +32,13 @@ NEXT_CYCLE = datetime(2026, 12, 17, 9, 30, tzinfo=UTC)
 TICKET_ID = "77777777-7777-4777-8777-777777777777"
 
 
-def answer(cycle: datetime, budget: int) -> ledger_pb2.AiEntitlementResponse:
-    response = ledger_pb2.AiEntitlementResponse(budget_micros=budget)
+def answer(
+    cycle: datetime, budget: int, tier: str = "FAST"
+) -> ledger_pb2.AiEntitlementResponse:
+    response = ledger_pb2.AiEntitlementResponse(
+        budget_micros=budget,
+        ai_model_tier=f"AI_MODEL_TIER_{tier}",
+    )
     response.billing_cycle_start.FromDatetime(cycle)
     return response
 
@@ -99,7 +104,9 @@ class TestTheReader:
         second = await reader.entitlement(ORG)
 
         assert (
-            first == second == Entitlement(cycle_start=CYCLE, budget_micros=5_000_000)
+            first
+            == second
+            == Entitlement(cycle_start=CYCLE, budget_micros=5_000_000, tier="FAST")
         )
         assert len(ingestion.calls) == 1
 
@@ -111,8 +118,28 @@ class TestTheReader:
         clock["now"] = T0 + 60.0
         changed = await reader.entitlement(ORG)
 
-        assert changed == Entitlement(cycle_start=NEXT_CYCLE, budget_micros=9_000_000)
+        assert changed == Entitlement(
+            cycle_start=NEXT_CYCLE, budget_micros=9_000_000, tier="FAST"
+        )
         assert len(ingestion.calls) == 2
+
+    @pytest.mark.parametrize("sent", [0, 99])
+    async def test_a_tier_it_cannot_read_is_FAST_and_an_error_naming_the_tenant(
+        self, caplog, sent
+    ):
+        response = answer(CYCLE, 1)
+        response.ai_model_tier = sent
+        reader, _ = reader_of(Ingestion(response))
+
+        with caplog.at_level(logging.ERROR):
+            entitlement = await reader.entitlement(ORG)
+            await reader.entitlement(ORG)
+
+        assert entitlement.tier == "FAST"
+        # Once per reading, not once per request.
+        assert caplog.messages == [
+            f"Answering {ORG} with the FAST model: its AI model tier arrived as {sent}"
+        ]
 
     async def test_asks_for_the_tenant_as_a_system_caller(self):
         ingestion = Ingestion(answer(CYCLE, 1))
@@ -134,7 +161,9 @@ class TestTheReader:
         with caplog.at_level(logging.WARNING):
             stale = await reader.entitlement(ORG)
 
-        assert stale == Entitlement(cycle_start=CYCLE, budget_micros=5_000_000)
+        assert stale == Entitlement(
+            cycle_start=CYCLE, budget_micros=5_000_000, tier="FAST"
+        )
         assert caplog.messages == [
             f"Serving the AI allowance of {ORG} from a value 660 s old; "
             "the lookup failed: UNAVAILABLE ingestion is down"
@@ -190,7 +219,7 @@ class TestTheReader:
             await reader.entitlement(ORG)
 
         assert await reader.entitlement(ORG) == Entitlement(
-            cycle_start=CYCLE, budget_micros=1
+            cycle_start=CYCLE, budget_micros=1, tier="FAST"
         )
 
 
@@ -201,7 +230,7 @@ class RealCycle:
         self.budget = budget
 
     async def entitlement(self, _organization_id: str) -> Entitlement:
-        return Entitlement(cycle_start=CYCLE, budget_micros=self.budget)
+        return Entitlement(cycle_start=CYCLE, budget_micros=self.budget, tier="FAST")
 
 
 class Refusing:

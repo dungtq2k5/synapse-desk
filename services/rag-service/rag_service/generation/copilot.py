@@ -262,7 +262,7 @@ class CopilotService:
 
         return ConflictVerdict(
             conflicting=conflicting,
-            confidence=_clamp_unit(parsed.get("confidence")) if conflicting else 0.0,
+            confidence=_confidence(parsed.get("confidence")) if conflicting else 0.0,
             detail=detail[:CONFLICT_DETAIL_MAX_CHARS] if conflicting else "",
         )
 
@@ -543,15 +543,6 @@ class CopilotService:
         generation_id = entry.generation_id
 
         return content, generation_id
-
-
-def _clamp_unit(value: object) -> float:
-    """A model's 0-1 number, or 0 when it isn't one."""
-    try:
-        number = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return 0.0
-    return min(max(number, 0.0), 1.0)
 
 
 def _json_object(text: str) -> dict:

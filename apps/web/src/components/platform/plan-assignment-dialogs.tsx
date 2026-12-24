@@ -15,7 +15,6 @@ import {
   ConfirmDialog,
   type Refusal,
 } from '@/components/settings/confirm-dialog';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -25,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { andList } from '@synapsedesk/client-logic';
+import { andList, serverMessage } from '@synapsedesk/client-logic';
 import { changeLines, overLimitLine } from '@/lib/platform';
 import { ReasonField } from './fields';
 import { awaitNewAct } from './recent-acts';

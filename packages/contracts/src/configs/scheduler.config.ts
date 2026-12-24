@@ -27,9 +27,6 @@ export const SCHEDULER_QUEUE = {
   notification: 'scheduler-notification',
 } as const;
 
-export type SchedulerQueueName =
-  (typeof SCHEDULER_QUEUE)[keyof typeof SCHEDULER_QUEUE];
-
 /** Which service owns a queue — the key side of {@link SCHEDULER_QUEUE}. */
 export type SchedulerService = keyof typeof SCHEDULER_QUEUE;
 

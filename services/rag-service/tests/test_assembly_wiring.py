@@ -43,7 +43,6 @@ def online(config):
         ollama_num_ctx=12_288,
         gemini_embed_timeout_s=7.0,
         gemini_idle_timeout_s=8.0,
-        gemini_thinking_idle_timeout_s=9.0,
         ollama_embed_timeout_s=11.0,
         ollama_idle_timeout_s=13.0,
     )
@@ -126,7 +125,7 @@ def test_on_gemini_each_client_gets_the_key_and_its_own_timeouts(online):
     assert options.timeout == 7_000
     assert isinstance(generator, GeminiGenerator)
     assert generator._client._api_client.api_key == "key-for-the-test"
-    assert (generator._idle, generator._thinking_idle) == (8.0, 9.0)
+    assert generator._idle == 8.0
 
 
 def test_on_ollama_each_client_gets_the_url_context_and_its_own_timeout(online):

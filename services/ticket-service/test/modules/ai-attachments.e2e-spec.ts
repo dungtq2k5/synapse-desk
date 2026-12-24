@@ -1,3 +1,4 @@
+import { backgroundWorkDone } from '@synapsedesk/nest-common';
 import { faker } from '@faker-js/faker';
 import { requireField } from '@synapsedesk/grpc-proto';
 import {
@@ -408,7 +409,9 @@ describe('Attachments as model input (e2e)', () => {
       senderId: null,
     });
 
-    const result = await service.forLastUserMessage(ticket.id, caller());
+    const result = await service.forLastUserMessage(ticket.id, caller(), {
+      includeNotes: true,
+    });
 
     expect(result.parts.map((part) => part.fileName)).toEqual(['customer.png']);
   });
@@ -492,6 +495,7 @@ describe('Attachments as model input (e2e)', () => {
             },
             caller(),
           );
+          await backgroundWorkDone();
         },
       },
     ];
@@ -647,7 +651,9 @@ describe('Attachments as model input (e2e)', () => {
       {
         name: '`forLastUserMessage` — both Draft paths',
         run: (ticketId: string) =>
-          service.forLastUserMessage(ticketId, caller()),
+          service.forLastUserMessage(ticketId, caller(), {
+            includeNotes: true,
+          }),
       },
       {
         name: '`forEarliestMessage` — Classify',
@@ -691,7 +697,9 @@ describe('Attachments as model input (e2e)', () => {
       });
       await attach(refused.id, 'image/png', 512, 'payload.png');
 
-      const result = await service.forLastUserMessage(ticket.id, caller());
+      const result = await service.forLastUserMessage(ticket.id, caller(), {
+        includeNotes: true,
+      });
 
       expect(result.parts.map((part) => part.fileName)).toEqual([
         'legitimate.png',
@@ -736,7 +744,7 @@ describe('Attachments as model input (e2e)', () => {
       });
 
       await expect(
-        service.lastUserMessageId(ticket.id, caller()),
+        service.lastUserMessageId(ticket.id, caller(), { includeNotes: true }),
       ).resolves.toBe(refused.id);
     });
   });

@@ -3,8 +3,9 @@ import {
   NOTIFICATION_TYPE_VALUES,
   type NotificationType,
   shortDayText,
+  type PreferenceSource,
 } from '@synapsedesk/contracts';
-import { calendarDay } from './format';
+import { calendarDays } from './format';
 
 /** The groups the screens sort notification types into, in their order. */
 export const NOTIFICATION_GROUPS = [
@@ -121,10 +122,9 @@ export function dayHeading(
   now: Date = new Date(),
   timeZone?: string,
 ): string {
-  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const day = calendarDay(new Date(at), timeZone);
-  if (day === calendarDay(now, timeZone)) return 'Today';
-  if (day === calendarDay(yesterday, timeZone)) return 'Yesterday';
+  const days = calendarDays(new Date(at), now, timeZone);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
   return shortDayText(at, timeZone);
 }
 
@@ -145,3 +145,41 @@ export function newer(
   // One fixed-width UTC form, so text order is time order.
   return incoming > held;
 }
+
+/**
+ * The notifications under their day headings, in the order they came.
+ *
+ * @example byDay(items) // [['Today', […]], ['Yesterday', […]]]
+ */
+export function byDay(
+  items: NotificationResponseDto[],
+  now: Date = new Date(),
+): [string, NotificationResponseDto[]][] {
+  const days = new Map<string, NotificationResponseDto[]>();
+  for (const item of items) {
+    const day = dayHeading(item.createdAt, now);
+    days.set(day, [...(days.get(day) ?? []), item]);
+  }
+  return [...days];
+}
+
+/**
+ * The most notifications a selection holds. There's no bulk archive, so
+ * archiving a selection is one request per item.
+ */
+// ponytail: 50 at a time; a bulk-archive route when people need more.
+export const MAX_SELECTION = 50;
+
+/** How often emails go out, as the preferences offer it. */
+export const DIGEST_LABEL = {
+  IMMEDIATE: 'Right away',
+  HOURLY: 'Hourly',
+  DAILY: 'Daily',
+} as const;
+
+/** Where a preference's value comes from. */
+export const PREFERENCE_SOURCE_LABEL: Record<`${PreferenceSource}`, string> = {
+  EXPLICIT: 'Set by you',
+  WILDCARD: 'From “All types”',
+  DEFAULT: 'Default',
+};

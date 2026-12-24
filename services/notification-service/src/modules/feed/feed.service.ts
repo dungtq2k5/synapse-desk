@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
 import {
   CallerContext,
   NotificationReadPayload,
   NotificationStateChange,
+  NOTIFICATION_FEED_LIMIT,
 } from '@synapsedesk/contracts';
 import { requireActor, requireTenant } from '@synapsedesk/nest-common';
 import {
@@ -20,22 +21,11 @@ import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationRealtimePublisher } from '../realtime/notification-realtime.publisher';
 import { cursorPredicate, decodeCursor, encodeCursor } from './feed.cursor';
+import { mapKnownRows } from '../../common/utils/known-rows';
 import { toNotificationResponse } from './feed.mapper';
 
 /** An unread total, and the database's time of the statement that counted it. */
 export type UnreadCount = { count: number; countedAt: string };
-
-/** api-endpoints-plan §4b: 20 a page. */
-const DEFAULT_PAGE_SIZE = 20;
-
-/**
- * A ceiling, because the limit arrives from a client.
- *
- * Not a paranoid one: the feed is ordered by `created_at DESC` over a partial
- * index, and a request for 10,000 rows is a query that succeeds slowly and
- * serializes a response nobody renders.
- */
-const MAX_PAGE_SIZE = 100;
 
 /** How far ahead of this process's clock a mark-all `before` may be. */
 const MAX_BEFORE_SKEW_MS = 60_000;
@@ -54,6 +44,8 @@ const MAX_BEFORE_SKEW_MS = 60_000;
  */
 @Injectable()
 export class FeedService {
+  private readonly logger = new Logger(FeedService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: NotificationRealtimePublisher,
@@ -88,7 +80,12 @@ export class FeedService {
     const last = items.at(-1);
 
     return {
-      items: items.map(toNotificationResponse),
+      items: mapKnownRows(
+        items,
+        toNotificationResponse,
+        this.logger,
+        'notification',
+      ),
       // Absent on the last page, so a client stops rather than polling a
       // cursor that returns nothing forever.
       nextCursor:
@@ -373,9 +370,9 @@ export class FeedService {
 
 /** Bounded, and defaulted when a client sends 0 — proto3 has no "absent" int. */
 function clampLimit(limit: number | undefined): number {
-  if (!limit || limit <= 0) return DEFAULT_PAGE_SIZE;
+  if (!limit || limit <= 0) return NOTIFICATION_FEED_LIMIT.DEFAULT;
 
-  return Math.min(limit, MAX_PAGE_SIZE);
+  return Math.min(limit, NOTIFICATION_FEED_LIMIT.MAX);
 }
 
 export { type NotificationResponse } from '@synapsedesk/grpc-proto';

@@ -32,6 +32,7 @@ import type { Queue } from 'bullmq';
       useFactory: (configService: ConfigService) => ({
         connection: {
           url: configService.getOrThrow<string>('REDIS_URL'),
+          db: configService.get<number>('REDIS_DB') ?? 0,
         },
       }),
     }),

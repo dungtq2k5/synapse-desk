@@ -30,14 +30,16 @@ import {
 } from '@/components/ui/tooltip';
 import {
   absoluteTime,
-  andList,
   clockTime,
   fileSize,
+  skippedText,
+  type Skipped,
   type LiveAnswer,
   type Notice,
   type PendingSend,
   ANSWER_FOOTER,
   type Perspective,
+  noticeText,
 } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -266,9 +268,6 @@ function AttachmentChip({ attachment }: { attachment: AttachmentResponseDto }) {
   );
 }
 
-/** Files a message went without, and who did. */
-export type Skipped = { by: 'send' | 'assistant'; names: string[] };
-
 /**
  * A notice inside an entry about files it went without: files that failed to
  * attach when it was sent, or files attached that the assistant didn't read.
@@ -281,17 +280,6 @@ export function SkippedNotice({ skipped }: { skipped?: Skipped }) {
       <span className="min-w-0 wrap-anywhere">{skippedText(skipped)}</span>
     </p>
   );
-}
-
-/**
- * @example skippedText({ by: 'assistant', names: ['invoice.heic'] }) // 'The assistant couldn’t read invoice.heic; the support team can still see it.'
- */
-export function skippedText({ by, names }: Skipped): string {
-  const files = andList(names);
-  const one = names.length === 1;
-  return by === 'send'
-    ? `We couldn’t attach ${files}, so the answer doesn’t use ${one ? 'it' : 'them'}. You can attach ${one ? 'it' : 'them'} again below.`
-    : `The assistant couldn’t read ${files}; the support team can still see ${one ? 'it' : 'them'}.`;
 }
 
 /** The AI's frame: left, the AI surface and its teal rule, the AI label. */
@@ -533,15 +521,6 @@ export function NoticeEntry({
   perspective: Perspective;
   focusRef?: React.Ref<HTMLDivElement>;
 }) {
-  const agent = perspective === 'agent';
-  const text =
-    notice.kind === 'escalated'
-      ? agent
-        ? 'Escalated to the support team.'
-        : 'Escalated to the support team. A person will reply here.'
-      : agent
-        ? 'The assistant wasn’t available: the AI limit is reached.'
-        : 'The assistant isn’t available right now.';
   const Icon = notice.kind === 'escalated' ? UsersIcon : ZapOffIcon;
   return (
     <div className="flex justify-center">
@@ -551,7 +530,7 @@ export function NoticeEntry({
         className="inline-flex items-center gap-2 rounded-md bg-muted px-3 py-1.5 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Icon aria-hidden className="size-3.5" />
-        <span>{text}</span>
+        <span>{noticeText(notice.kind, perspective)}</span>
         <Time at={notice.at} />
       </div>
     </div>

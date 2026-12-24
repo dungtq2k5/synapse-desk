@@ -1,3 +1,4 @@
+import { BUILD_INFO_ENV_KEYS } from '@synapsedesk/contracts';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -457,7 +458,7 @@ describe('the manifest contract', () => {
      * the manifest. Because the ConfigMaps are GENERATED from `.env.example`,
      * the three close the drift class between all four value-sets.
      */
-    const BUILD_INJECTED = new Set(['APP_VERSION', 'BUILD_SHA', 'BUILD_TIME']);
+    const BUILD_INJECTED = new Set<string>(BUILD_INFO_ENV_KEYS);
 
     /**
      * Documented and deliberately absent from the cluster, mirroring

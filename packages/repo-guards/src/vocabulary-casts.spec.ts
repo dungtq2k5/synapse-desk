@@ -10,7 +10,12 @@ import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
  * union of string literals or of other names, an indexed `typeof` of a const
  * list, a `keyof typeof`, a template literal or an `Uppercase<…>`. A new type
  * written in one of those shapes is covered the day it lands; row 4 holds the
- * derivation to names it must find.
+ * derivation to names it must find. A cast to `keyof typeof X` is refused too:
+ * `isKeyOf` or `asMember` checks the key.
+ *
+ * A stored string compared with `String(Enum.X)` is the same shortcut taken the
+ * other way: a value the enum doesn't know quietly compares unequal. Parse the
+ * value first. A role's name is the exception, being any text a tenant writes.
  *
  * Specs are out of scope: a spec feeds out-of-vocabulary values on purpose.
  */
@@ -60,31 +65,40 @@ describe('no cast to a vocabulary type', () => {
     'apps/web/src/lib/platform.ts: Object.keys(JOB_SERVICE) as ScheduledJobName[]',
   ]);
 
-  /** A line that is a comment or an import/export specifier, never a cast. */
+  /** A comment line, or the whole of an `import {…}` or `export {…}`. */
   const NOT_CODE =
-    /^\s*(\/\/|\*|\/\*|import\b|export \{|\}\s*from\b|(type\s+)?\w+\s+as\s+\w+,?\s*$)/;
+    /^\s*(?:\/\/|\*|\/\*).*$|^(?:import|export)\b(?: type)?\s*(?:[\w*]+,?\s*)?\{[^}]*\}.*$/gm;
 
   const castsIn = (
     path: string,
     text: string,
     vocabulary: ReadonlySet<string>,
   ): string[] => {
+    const names = [...vocabulary].join('|');
     const cast = new RegExp(
-      `(\\b[\\w.]+(?:\\([^()]*\\))?\\s+)?\\bas\\s+(?:readonly\\s+)?(${[...vocabulary].join('|')})\\b(\\[\\])?`,
+      `(\\b[\\w.]+(?:\\([^()]*\\))?\\s+)?\\bas\\s+(?:readonly\\s+)?(?:\\[[^\\]]*?)?(${names}|keyof typeof \\w+)\\b(\\[\\])?`,
       'g',
     );
-    return text
-      .split('\n')
-      .filter((line) => !NOT_CODE.test(line))
-      .flatMap((line) =>
-        [...line.matchAll(cast)].map(([found]) => `${path}: ${found.trim()}`),
-      );
+    const compared = new RegExp(
+      `[!=]==\\s*String\\(\\s*(?!SystemRoleName\\b)(?:${names})\\.\\w+`,
+      'g',
+    );
+    const code = text.replace(NOT_CODE, '');
+    return [...code.matchAll(cast), ...code.matchAll(compared)].map(
+      ([found]) => `${path}: ${found.trim().replaceAll(/\s+/g, ' ')}`,
+    );
   };
 
   const corpus = (): string[] =>
-    repoFiles('services', 'packages', 'apps/web/src', 'apps/mobile/src').filter(
+    repoFiles(
+      'services',
+      'packages',
+      'apps/web/src',
+      'apps/mobile/src',
+      'scripts',
+    ).filter(
       (path) =>
-        /^(services|packages)\/[^/]+\/src\/|^apps\/(web|mobile)\/src\//.test(
+        /^(services|packages)\/[^/]+\/src\/|^apps\/(web|mobile)\/src\/|^scripts\//.test(
           path,
         ) &&
         /\.tsx?$/.test(path) &&
@@ -115,16 +129,34 @@ describe('no cast to a vocabulary type', () => {
       'const status = row.status as OrgStatus;',
       'const codes = raw as readonly PermissionCode[];',
       '// a comment saying `as OrgStatus` is not a cast',
-      '  type RoleResponseDtoPermissionCodesItem as PermissionCode,',
       "import { thing as OrgStatus } from 'x';",
       'const fine = values as const;',
+      'import {',
+      '  other as OrgStatus,',
+      '  type RoleResponseDtoPermissionCodesItem as PermissionCode,',
+      "} from 'x';",
+      'call(',
+      '  status as OrgStatus,',
+      ');',
+      'const words = WORDS[type as keyof typeof WORDS];',
+      'const jobs = entries as [PermissionCode, string][];',
+      'if (row.status !== String(OrgStatus.ACTIVE)) return;',
+      'role.name === String(SystemRoleName.ORG_ADMIN)',
     ].join('\n');
 
     expect(
-      castsIn('sample.ts', sample, new Set(['OrgStatus', 'PermissionCode'])),
+      castsIn(
+        'sample.ts',
+        sample,
+        new Set(['OrgStatus', 'PermissionCode', 'SystemRoleName']),
+      ),
     ).toEqual([
       'sample.ts: row.status as OrgStatus',
       'sample.ts: raw as readonly PermissionCode[]',
+      'sample.ts: status as OrgStatus',
+      'sample.ts: type as keyof typeof WORDS',
+      'sample.ts: entries as [PermissionCode',
+      'sample.ts: !== String(OrgStatus.ACTIVE',
     ]);
   });
 

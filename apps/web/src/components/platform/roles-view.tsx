@@ -1,5 +1,6 @@
 'use client';
 
+import { nameNeeds } from '@synapsedesk/client-logic';
 import {
   ApiError,
   platformControllerCreateGlobalRoleV1,
@@ -50,6 +51,7 @@ import {
   isPermissionCode,
   asMember,
   PERMISSION_CODES,
+  MIN_ROLE_NAME_LENGTH,
 } from '@synapsedesk/contracts';
 
 /**
@@ -184,8 +186,9 @@ function NewGlobalRoleDialog({
 
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (name.trim().length < 2) {
-      setError('Required.');
+    const needs = nameNeeds(name, MIN_ROLE_NAME_LENGTH);
+    if (needs) {
+      setError(needs);
       document.getElementById('global-role-name')?.focus();
       return;
     }

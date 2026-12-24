@@ -14,6 +14,7 @@ import {
   type AllowedDocumentMimeType,
   type OcrLanguage,
   isOcrLanguage,
+  MAX_DOCUMENT_BYTES,
 } from '@synapsedesk/contracts';
 import {
   CircleAlertIcon,
@@ -50,7 +51,7 @@ import {
   ocrLanguageAllowed,
   DOCUMENT_ACCEPT,
 } from '@/lib/documents';
-import { fileExtension, fileSize } from '@synapsedesk/client-logic';
+import { fileExtension, fileSize, limitSize } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { sendFile } from '@/lib/upload';
 import { cn } from '@/lib/utils';
@@ -259,7 +260,7 @@ function UploadForm({ onClose }: { onClose: () => void }) {
         const problem = !title
           ? 'Enter a title.'
           : title.length > MAX_DOCUMENT_TITLE_LENGTH
-            ? 'Keep it under 255 characters.'
+            ? `Keep it under ${MAX_DOCUMENT_TITLE_LENGTH} characters.`
             : null;
         return problem ? [[row.key, problem]] : [];
       }),
@@ -315,8 +316,8 @@ function UploadForm({ onClose }: { onClose: () => void }) {
       <DialogHeader>
         <DialogTitle>Upload documents</DialogTitle>
         <DialogDescription>
-          PDF, Word, Markdown or text, up to 100 MB each. Several at once is
-          fine.
+          PDF, Word, Markdown or text, up to {limitSize(MAX_DOCUMENT_BYTES)}{' '}
+          each. Several at once is fine.
         </DialogDescription>
       </DialogHeader>
 
@@ -366,7 +367,8 @@ function UploadForm({ onClose }: { onClose: () => void }) {
           )}
           {!rows.length && !dragging && (
             <p className="text-muted-foreground">
-              PDF, Word, Markdown or text, up to 100 MB each.
+              PDF, Word, Markdown or text, up to {limitSize(MAX_DOCUMENT_BYTES)}{' '}
+              each.
             </p>
           )}
           <input

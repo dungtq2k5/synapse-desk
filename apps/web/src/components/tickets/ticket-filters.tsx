@@ -30,6 +30,8 @@ import {
   PRIORITY_LABEL,
   SOURCE_LABEL,
   STATUS_LABEL,
+  ticketNumberIn,
+  TICKET_SORT_LABEL,
 } from '@synapsedesk/client-logic';
 import { DEFAULT_SEARCH } from '@synapsedesk/contracts';
 import { isKeyOf } from '@/lib/utils';
@@ -46,20 +48,7 @@ export type Filters = Pick<
   | 'includeDeleted'
 >;
 
-/** "#1042" or "1042": a ticket number to go to. */
-const NUMBER = /^#?(\d{1,9})$/;
-
 const ALL = 'all';
-
-/** Each column the list sorts by, as the phone's Sort select names it. */
-const SORT_LABEL: Record<TicketsControllerListV1SortBy, string> = {
-  updatedAt: 'Last updated',
-  createdAt: 'Created',
-  resolvedAt: 'Resolved',
-  priority: 'Priority',
-  status: 'Status',
-  ticketNumber: 'Ticket number',
-};
 
 /**
  * The list's toolbar: search, "Assigned to me" and the filters. An end user
@@ -81,13 +70,13 @@ export function TicketFilters({
 }) {
   const { user, isAgent, can } = useViewer();
   const [search, setSearch] = useState(filters.searchTerm ?? '');
-  const number = NUMBER.exec(search.trim())?.[1];
+  const number = ticketNumberIn(search);
 
   // The search is sent once typing pauses.
   useEffect(() => {
     const timer = globalThis.setTimeout(() => {
       // A ticket number is found by number, not searched for as text.
-      const searchTerm = NUMBER.test(search.trim())
+      const searchTerm = ticketNumberIn(search)
         ? undefined
         : search.trim() || undefined;
       if (searchTerm !== filters.searchTerm)
@@ -204,18 +193,18 @@ function SortSelect({
     <Select
       value={value}
       onValueChange={(next) => {
-        if (isKeyOf(SORT_LABEL, next)) onValue(next);
+        if (isKeyOf(TICKET_SORT_LABEL, next)) onValue(next);
       }}
     >
       <SelectTrigger
         size="sm"
-        aria-label={`Sort: ${SORT_LABEL[value]}`}
+        aria-label={`Sort: ${TICKET_SORT_LABEL[value]}`}
         className="w-auto md:hidden"
       >
         <ArrowUpDownIcon aria-hidden />
       </SelectTrigger>
       <SelectContent className="shadow-md">
-        {Object.entries(SORT_LABEL).map(([column, text]) => (
+        {Object.entries(TICKET_SORT_LABEL).map(([column, text]) => (
           <SelectItem key={column} value={column}>
             {text}
           </SelectItem>

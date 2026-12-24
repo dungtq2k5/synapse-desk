@@ -55,6 +55,7 @@ import {
   weekdayDateTimeText,
 } from '@synapsedesk/contracts';
 import {
+  exceedsLimit,
   extractEmailDomain,
   extractEmailLocalPart,
   isUniqueConstraintViolation,
@@ -477,8 +478,11 @@ export class UsersService {
           // extracted so a create rejected here cannot contradict what the usage
           // page reports.
           if (
-            (await this.organizationsService.seatsInUse(tx, organizationId)) >=
-            organization.maxAgentSeats
+            exceedsLimit(
+              (await this.organizationsService.seatsInUse(tx, organizationId)) +
+                1,
+              organization.maxAgentSeats,
+            )
           ) {
             throw noSeats(NO_SEATS_MESSAGE);
           }
@@ -526,25 +530,7 @@ export class UsersService {
         include: USER_SUMMARY_INCLUDE,
       });
 
-      // **The seat alarm, at the second enforcement point.** Direct creation
-      // takes a seat exactly as an invitation does — the refusal ten lines up
-      // is the same comparison — so a tenant filling seats this way has to hear
-      // the same thing a tenant filling them by invitation hears.
-      //
-      // Fired after the transaction commits, so the count includes the user
-      // just created: the crossing is what the tenant needs told.
-      //
-      // In the background: an alarm must never fail the create, and a failure
-      // names the organization.
-      inBackground(
-        this.organizationsService
-          .alertOnSeats(organizationId, organization.maxAgentSeats)
-          .catch((error: unknown) =>
-            this.logger.warn(
-              `Could not evaluate the seat alarm for ${organizationId}: ${formatErrorMsg(error)}`,
-            ),
-          ),
-      );
+      this.fireSeatAlarm(organizationId, organization.maxAgentSeats);
 
       this.audit.record(context, {
         action: AuditAction.USER_CREATED,
@@ -667,6 +653,25 @@ export class UsersService {
     return { revokedSessionCount };
   }
 
+  /**
+   * The seat alarm, for a user who just took a seat. Called after the
+   * transaction commits, so the count includes them.
+   *
+   * In the background: an alarm must never fail the write, and a failure names
+   * the organization.
+   */
+  private fireSeatAlarm(organizationId: string, maxAgentSeats: number): void {
+    inBackground(
+      this.organizationsService
+        .alertOnSeats(organizationId, maxAgentSeats)
+        .catch((error: unknown) =>
+          this.logger.warn(
+            `Could not evaluate the seat alarm for ${organizationId}: ${formatErrorMsg(error)}`,
+          ),
+        ),
+    );
+  }
+
   /** Restored users get NO sessions back — they sign in again. */
   async restoreUser(
     request: UserIdRequest,
@@ -694,7 +699,7 @@ export class UsersService {
       // does NOT carry the include: its relation loads would run concurrently
       // on the transaction's single connection, the pg deprecation. The read
       // below is its own statement.
-      const user = await this.prisma
+      const { user, maxAgentSeats } = await this.prisma
         .scoped(context)
         .$transaction(async (tx) => {
           const organization = await tx.organization.findUniqueOrThrow({
@@ -702,17 +707,26 @@ export class UsersService {
             select: { maxAgentSeats: true },
           });
           if (
-            (await this.organizationsService.seatsInUse(tx, organizationId)) >=
-            organization.maxAgentSeats
+            exceedsLimit(
+              (await this.organizationsService.seatsInUse(tx, organizationId)) +
+                1,
+              organization.maxAgentSeats,
+            )
           ) {
             throw noSeats(NO_SEATS_MESSAGE);
           }
-          return tx.user.update({
+          const restoredUser = await tx.user.update({
             where: { id: existing.id },
             data: restoreData(),
             select: { id: true, email: true },
           });
+          return {
+            user: restoredUser,
+            maxAgentSeats: organization.maxAgentSeats,
+          };
         });
+
+      this.fireSeatAlarm(organizationId, maxAgentSeats);
 
       this.audit.record(context, {
         action: AuditAction.USER_RESTORED,

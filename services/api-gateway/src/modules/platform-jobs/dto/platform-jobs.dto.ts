@@ -1,8 +1,8 @@
+import { MAX_ADMIN_REASON_LENGTH } from '@synapsedesk/contracts';
 import { ApiProperty } from '@nestjs/swagger';
-import { MAX_ADMIN_REASON_LENGTH } from '../../../common/config/dto.config';
 import { IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
 import { OptionalNonNull } from '../../../common/decorators/optional.decorator';
-import { PublishedISO8601 } from '../../../common/decorators/published-validators.decorator';
+import { PublishedIsoDay } from '../../../common/decorators/published-validators.decorator';
 
 /**
  * A run by hand. It does work across every organization, so it says why, as
@@ -24,10 +24,10 @@ export class RunJobDto {
  * which is the property that makes re-running a correction possible at all.
  */
 export class BackfillJobDto {
-  @PublishedISO8601({ strict: true }, { message: 'from must be YYYY-MM-DD' })
+  @PublishedIsoDay()
   from!: string;
 
-  @PublishedISO8601({ strict: true }, { message: 'to must be YYYY-MM-DD' })
+  @PublishedIsoDay()
   to!: string;
 
   /**

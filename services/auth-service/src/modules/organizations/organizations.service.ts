@@ -47,8 +47,7 @@ import {
   UsageUnavailableReason,
   systemContext,
   ORGANIZATION_DOMAIN_PATTERN,
-  asMember,
-  AI_MODEL_TIERS,
+  isOrgStatus,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -73,8 +72,12 @@ import { LIMIT_ALERT_REDIS } from '../limit-alerts/limit-alerts.module';
 import { SessionsService } from '../sessions/sessions.service';
 import { NotificationPublisher } from '../notifications/notification-publisher.service';
 import { Organization, Prisma } from '../../generated/prisma/client';
+import { planLabel } from '../billing/plan-assignment';
 import { PUBLIC_EMAIL_DOMAINS } from '../../common/configs/app.config';
-import { parseOrganizationSlug } from '../../common/utils';
+import {
+  parseOrganizationDomain,
+  parseOrganizationSlug,
+} from '../../common/utils';
 import { toOrganizationResponse } from './organization.mapper';
 import { OrganizationStatusPublisher } from './organization-status.publisher';
 
@@ -433,14 +436,7 @@ export class OrganizationsService {
     // Empty clears it. `domain` is globally unique, so two tenants cannot claim
     // one — hence the conflict handling below rather than a pre-check.
     if (request.domain !== undefined) {
-      const domain = request.domain.trim().toLowerCase();
-      if (domain && !ORGANIZATION_DOMAIN_PATTERN.test(domain)) {
-        throw new RpcException({
-          code: status.INVALID_ARGUMENT,
-          message: `'${domain}' is not a valid domain`,
-        });
-      }
-      data.domain = domain || null;
+      data.domain = parseOrganizationDomain(request.domain);
     }
 
     const organization = await this.conflictOnDuplicate(() =>
@@ -582,7 +578,9 @@ export class OrganizationsService {
 
   /** The meters for one organization: its own usage page, or the platform's. */
   async usageOf(
-    organization: Organization & { plan: { name: string } | null },
+    organization: Organization & {
+      plan: { name: string; stripeProductId: string | null } | null;
+    },
   ): Promise<OrganizationUsageResponse> {
     const seatsUsed = await this.seatsInUse(
       this.prisma.scoped(systemContext(organization.id)),
@@ -596,7 +594,7 @@ export class OrganizationsService {
       // upgraded", and answering it on a different page means a second load at
       // the moment someone is already blocked.
       aiModelTier: toProtoAiModelTier(organization.aiModelTier),
-      planName: planLabelFor(organization),
+      planName: planLabel(organization),
       // Kept on the row by the webhook; absent for a tenant no event has named.
       currentPeriodEnd: organization.currentPeriodEnd
         ? toProtoTimestamp(organization.currentPeriodEnd)
@@ -786,11 +784,8 @@ export class OrganizationsService {
     return {
       steps,
       // Only from PENDING_ONBOARDING, and only once every step is done.
-      // `String(...)` because `organizations.status` is a plain VarChar while
-      // OrgStatus is a TS enum — the enum's VALUE is deliberately the column's
-      // contents, but comparing them directly is an unsafe-enum comparison.
       canComplete:
-        organization.status === String(OrgStatus.PENDING_ONBOARDING) &&
+        this.statusOf(organization) === OrgStatus.PENDING_ONBOARDING &&
         steps.every((step) => step.complete),
       status: toProtoOrgStatus(organization.status),
     };
@@ -848,7 +843,7 @@ export class OrganizationsService {
   ): Promise<OrganizationResponse> {
     const existing = await this.load(context);
 
-    if (existing.status !== String(OrgStatus.PENDING_ONBOARDING)) {
+    if (this.statusOf(existing) !== OrgStatus.PENDING_ONBOARDING) {
       throw new RpcException({
         code: status.ABORTED,
         message: `This workspace is ${existing.status}, not pending onboarding`,
@@ -1165,20 +1160,40 @@ export class OrganizationsService {
     }
   }
 
+  /**
+   * The organization's status. One this version doesn't know is refused as a
+   * 502, as the gateway refuses an enum value it doesn't know; the value goes
+   * to the log, not to the caller.
+   */
+  private statusOf(organization: Organization): OrgStatus {
+    if (isOrgStatus(organization.status)) return organization.status;
+
+    this.logger.error(
+      `Organization ${organization.id} has a status this version doesn't know: "${organization.status}"`,
+    );
+    throw new RpcException({
+      code: status.UNAVAILABLE,
+      message: withHttpStatus(
+        502,
+        "This workspace's status can't be read. Contact support",
+      ),
+    });
+  }
+
   /** Always the caller's own tenant, resolved from the verified context. */
-  private async load(
-    context: CallerContext,
-  ): Promise<Organization & { plan: { name: string } | null }> {
+  private async load(context: CallerContext): Promise<
+    Organization & {
+      plan: { name: string; stripeProductId: string | null } | null;
+    }
+  > {
     const organizationId = requireTenant(context);
 
     const organization = await this.prisma
       .scoped(context)
       .organization.findFirst({
         where: { id: organizationId, deletedAt: null },
-        // The plan's name rides along for `planLabelFor`. One join, and it
-        // replaces a reverse-lookup by tier that could not tell two plans on the
-        // same tier apart.
-        include: { plan: { select: { name: true } } },
+        // For `planLabel`.
+        include: { plan: { select: { name: true, stripeProductId: true } } },
       });
     if (!organization) {
       throw new RpcException({
@@ -1197,32 +1212,6 @@ export class OrganizationsService {
       throw organizationConflict(error) ?? error;
     }
   }
-}
-
-/**
- * A display label derived from the TIER, never stored.
- *
- * Storing a plan name would be the mirroring RDM §1.15 refuses: it diverges the
- * first time someone renames a product in the Stripe dashboard, silently,
- * because both sides keep answering confidently. Deriving it is approximate —
- * two plans can share a tier — and that is fine for a LABEL. It would not be
- * fine for anything that made a decision, and nothing does.
- */
-function planLabelFor(organization: {
-  aiModelTier: string;
-  stripeSubscriptionId: string | null;
-  plan?: { name: string } | null;
-}): string {
-  if (!organization.stripeSubscriptionId) return 'Free';
-
-  // The plan's OWN name, not a guess from the tier. The code catalog had to
-  // reverse the label out of `aiModelTier`, which collapsed every QUALITY plan
-  // into whichever one it found first — so two tenants on different plans could
-  // read the same label. The row knows.
-  return (
-    organization.plan?.name ??
-    asMember(AI_MODEL_TIERS, organization.aiModelTier, 'AI model tier')
-  );
 }
 
 /**

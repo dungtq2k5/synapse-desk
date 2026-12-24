@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
@@ -11,14 +11,14 @@ import {
   type NotificationType,
   type NodeEnv,
   isNotificationType,
+  MAX_WEBHOOK_URL_LENGTH,
+  WEBHOOK_DELIVERY_LIMIT,
+  WEBHOOK_ROTATION_OVERLAP_HOURS,
 } from '@synapsedesk/contracts';
 import {
   auditChanges,
   AuditPublisher,
   MAX_WEBHOOK_ENDPOINTS,
-  MAX_WEBHOOK_URL_LENGTH,
-  WEBHOOK_DELIVERY_LIMIT,
-  WEBHOOK_ROTATION_OVERLAP_HOURS,
   deniedLiteral,
   privateTargetsAllowed,
   requireTenant,
@@ -42,6 +42,7 @@ import type {
 } from '@synapsedesk/grpc-proto';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { mapKnownRows } from '../../common/utils/known-rows';
 import { WebhookSenderService } from './webhook-sender.service';
 import {
   toWebhookDeliveryResponse,
@@ -58,6 +59,8 @@ import {
  */
 @Injectable()
 export class WebhookAdminService {
+  private readonly logger = new Logger(WebhookAdminService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly sender: WebhookSenderService,
@@ -279,6 +282,10 @@ export class WebhookAdminService {
         };
   }
 
+  /**
+   * An endpoint's deliveries, newest first. One whose status this version
+   * doesn't know is left out and logged as an error naming its id and the value.
+   */
   async listDeliveries(
     request: ListWebhookDeliveriesRequest,
     context: CallerContext,
@@ -300,7 +307,14 @@ export class WebhookAdminService {
       take: limit,
     });
 
-    return { items: rows.map(toWebhookDeliveryResponse) };
+    return {
+      items: mapKnownRows(
+        rows,
+        toWebhookDeliveryResponse,
+        this.logger,
+        'webhook delivery',
+      ),
+    };
   }
 
   /**

@@ -11,7 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { PASSWORD_RULES } from '@synapsedesk/client-logic';
+import { PASSWORD_RULES, serverMessage } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { AuthCard } from './auth-card';
@@ -116,8 +116,7 @@ function NewPasswordForm({
       } else {
         setFailure({
           kind: 'other',
-          message:
-            failed instanceof Error ? failed.message : 'Something went wrong.',
+          message: serverMessage(failed),
         });
       }
     }

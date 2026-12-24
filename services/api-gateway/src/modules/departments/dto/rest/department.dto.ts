@@ -19,15 +19,13 @@ import {
   DEPARTMENT_SORTABLE_FIELDS,
   type DepartmentMemberSortableField,
   type DepartmentSortableField,
+  MAX_DEPARTMENT_DESCRIPTION_LENGTH,
+  MAX_DEPARTMENT_NAME_LENGTH,
+  MIN_DEPARTMENT_NAME_LENGTH,
 } from '@synapsedesk/contracts';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
 import { ToBoolean } from '../../../../common/decorators/to-boolean.decorator';
-import {
-  MAX_DEPARTMENT_DESCRIPTION_LENGTH,
-  MAX_DEPARTMENT_MEMBERS_PER_BATCH,
-  MAX_DEPARTMENT_NAME_LENGTH,
-  MIN_DEPARTMENT_NAME_LENGTH,
-} from '../../../../common/config/dto.config';
+import { MAX_DEPARTMENT_MEMBERS_PER_BATCH } from '../../../../common/config/dto.config';
 import { trimIfString } from '@synapsedesk/core';
 import {
   OptionalNonNull,

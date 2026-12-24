@@ -8,6 +8,7 @@ import {
   AiEntitlementResponse,
   toProtoAiGenerationOutcome,
   AiJobHealthResponse,
+  toProtoAiModelTier,
   toProtoTimestamp,
   AiLedgerServiceController,
   AiLedgerServiceControllerMethods,
@@ -41,6 +42,7 @@ import {
   AuditPublisher,
   formatErrorMsg,
   JobHealthService,
+  parseDay,
   requireSystem,
   inBackground,
 } from '@synapsedesk/nest-common';
@@ -170,6 +172,7 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
       content: request.content ?? null,
       retrievedChunkIds: request.retrievedChunkIds,
       citedChunkIds: request.citedChunkIds,
+      attachmentCount: request.attachmentCount,
     };
 
     let generationId: string;
@@ -282,13 +285,13 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
     metadata?: Metadata,
   ): Promise<AiEntitlementResponse> {
     requireSystem(unpackCallerContext(metadata));
-    const { budgetMicros, billingCycleStart } = await this.ledger.entitlement(
-      request.organizationId,
-    );
+    const { budgetMicros, billingCycleStart, aiModelTier } =
+      await this.ledger.entitlement(request.organizationId);
 
     return {
       budgetMicros: Number(budgetMicros),
       billingCycleStart: toProtoTimestamp(billingCycleStart),
+      aiModelTier: toProtoAiModelTier(aiModelTier),
     };
   }
 
@@ -399,8 +402,8 @@ export class AiLedgerGrpcController implements AiLedgerServiceController {
       // A backfill is the rollup's alone: the projection ADDS and can't
       // recompute a range, and flags are a judgment on today's counters.
       const outcome = await this.rollup.backfill(
-        new Date(`${request.from}T00:00:00.000Z`),
-        new Date(`${request.to}T00:00:00.000Z`),
+        parseDay(request.from, 'from'),
+        parseDay(request.to, 'to'),
         request.organizationId,
       );
       return { tenants: outcome.tenants, rows: outcome.rows };

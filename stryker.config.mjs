@@ -1142,6 +1142,8 @@ const PACKAGES = {
       'modules/ai-client/ledger-client.service.ts',
       // tickets.e2e-spec.
       'modules/tickets/tickets.service.ts',
+      // opening-attachments.e2e-spec, "a retried create".
+      'modules/tickets/create-claims.ts',
       // tickets, messages and assignments e2e specs.
       'modules/events/ticket-event.publisher.ts',
       // export.e2e-spec, tenant-probe.e2e-spec.

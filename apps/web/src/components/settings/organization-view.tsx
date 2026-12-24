@@ -14,16 +14,19 @@ import { useState, type SubmitEvent } from 'react';
 import { ClosingActions } from '@/components/closing-actions';
 import { Field } from '@/components/auth/field';
 import { SectionCard } from '@/components/account/section-card';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
 import { asSentence } from '@/lib/documents';
-import { dayDate } from '@synapsedesk/client-logic';
+import { dayDate, serverMessage, nameNeeds } from '@synapsedesk/client-logic';
 import {
   ORGANIZATION_SLUG_PATTERN,
   ORGANIZATION_DOMAIN_PATTERN,
+  MAX_ORGANIZATION_NAME_LENGTH,
+  MAX_ORGANIZATION_SLUG_LENGTH,
+  MAX_ORGANIZATION_DOMAIN_LENGTH,
+  MIN_ORGANIZATION_NAME_LENGTH,
 } from '@synapsedesk/contracts';
 import { toast } from 'sonner';
 import { toastError } from '@/lib/toast';
@@ -106,7 +109,7 @@ function SettingsCards({
   );
 }
 
-function ProfileCard({
+export function ProfileCard({
   organization,
 }: {
   organization: OrganizationResponseDto;
@@ -118,6 +121,7 @@ function ProfileCard({
   const [slug, setSlug] = useState(organization.slug);
   const [domain, setDomain] = useState(organization.domain ?? '');
   const [errors, setErrors] = useState<{
+    name?: string;
     slug?: string;
     domain?: string;
   }>({});
@@ -129,7 +133,9 @@ function ProfileCard({
 
   const save = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const found: typeof errors = {};
+    const found: typeof errors = {
+      name: nameNeeds(name, MIN_ORGANIZATION_NAME_LENGTH) ?? undefined,
+    };
     if (!ORGANIZATION_SLUG_PATTERN.test(slug)) {
       found.slug = 'Use lowercase letters, numbers and single hyphens.';
     }
@@ -137,7 +143,7 @@ function ProfileCard({
       found.domain = `“${domain}” isn’t a valid domain.`;
     }
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (found.name || found.slug || found.domain) return;
 
     setSaving(true);
     try {
@@ -176,14 +182,14 @@ function ProfileCard({
         onSubmit={(event) => void save(event)}
         noValidate
       >
-        <Field id="organization-name" label="Name">
+        <Field id="organization-name" label="Name" error={errors.name} announce>
           {(aria) => (
             <Input
               id="organization-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
               readOnly={!editable}
-              maxLength={255}
+              maxLength={MAX_ORGANIZATION_NAME_LENGTH}
               {...aria}
             />
           )}
@@ -201,7 +207,7 @@ function ProfileCard({
               value={slug}
               onChange={(event) => setSlug(event.target.value)}
               readOnly={!editable}
-              maxLength={100}
+              maxLength={MAX_ORGANIZATION_SLUG_LENGTH}
               {...aria}
             />
           )}
@@ -219,17 +225,14 @@ function ProfileCard({
               value={domain}
               onChange={(event) => setDomain(event.target.value)}
               readOnly={!editable}
-              maxLength={255}
+              maxLength={MAX_ORGANIZATION_DOMAIN_LENGTH}
               {...aria}
             />
           )}
         </Field>
         {editable && (
           <ClosingActions>
-            <Button
-              type="submit"
-              disabled={!changed || saving || name.trim().length < 2}
-            >
+            <Button type="submit" disabled={!changed || saving}>
               Save changes
             </Button>
           </ClosingActions>

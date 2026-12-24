@@ -57,13 +57,17 @@ describe('The scheduler (e2e)', () => {
   it('1. registers the daily rollup on boot', async () => {
     await registrar.onApplicationBootstrap();
 
-    const [scheduler] = await queue.getJobSchedulers();
-
-    expect(scheduler.name).toBe(SCHEDULED_JOBS.ANALYTICS_DAILY);
-    expect(scheduler.pattern).toBe(
-      SCHEDULE_CRON[SCHEDULED_JOBS.ANALYTICS_DAILY],
+    // By name: the list is ordered by next run, which the time of day decides.
+    const daily = (await queue.getJobSchedulers()).filter(
+      ({ name }) => name === SCHEDULED_JOBS.ANALYTICS_DAILY,
     );
-    expect(scheduler.key).toBe(repeatJobId(SCHEDULED_JOBS.ANALYTICS_DAILY));
+
+    expect(daily).toEqual([
+      expect.objectContaining({
+        key: repeatJobId(SCHEDULED_JOBS.ANALYTICS_DAILY),
+        pattern: SCHEDULE_CRON[SCHEDULED_JOBS.ANALYTICS_DAILY],
+      }),
+    ]);
   });
 
   it('2. **restarting does not create a duplicate schedule**', async () => {
@@ -180,6 +184,26 @@ describe('The scheduler (e2e)', () => {
       });
       expect(row.lastSucceededAt).not.toBeNull();
       expect(row.consecutiveFailures).toBe(0);
+    });
+
+    it('**7c. a step that fails doesn’t stop the ones after it**, and the run is a failure naming it', async () => {
+      const retries = fx.moduleRef.get(OutageRetries);
+      jest
+        .spyOn(retries, 'retryExtractions')
+        .mockRejectedValue(new Error('ingestion is down'));
+      const outcomes = jest
+        .spyOn(retries, 'retryOutcomes')
+        .mockResolvedValue(0);
+      const sweep = jest
+        .spyOn(fx.moduleRef.get(StorageReferenceService), 'sweepPendingUploads')
+        .mockResolvedValue(0);
+
+      await expect(runJob(SCHEDULED_JOBS.TICKET_HOURLY)).rejects.toThrow(
+        'Failed: attachment-extraction',
+      );
+
+      expect(outcomes).toHaveBeenCalledTimes(1);
+      expect(sweep).toHaveBeenCalledTimes(1);
     });
 
     it('8. **a failure records the error and KEEPS the previous success**', async () => {

@@ -90,8 +90,9 @@ export class AnalyticsCacheService {
     input: CacheKeyInput,
     ttlSeconds: number,
     produce: () => Promise<T>,
+    keep?: (value: T) => boolean,
   ): Promise<T> {
-    return this.cache.wrap(this.toCacheKey(input), ttlSeconds, produce);
+    return this.cache.wrap(this.toCacheKey(input), ttlSeconds, produce, keep);
   }
 
   /**

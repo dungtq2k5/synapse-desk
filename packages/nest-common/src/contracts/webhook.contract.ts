@@ -138,34 +138,5 @@ export const WEBHOOK_TIMEOUT_MS = 10_000;
  */
 export const WEBHOOK_MAX_RESPONSE_BYTES = 16_384;
 
-/**
- * How long a rotated-out secret keeps verifying.
- *
- * Rotation without an overlap is an outage the customer schedules: the moment
- * the secret changes, every in-flight and queued delivery signs with a key the
- * receiver no longer has. Both signatures are sent during the window.
- */
-export const WEBHOOK_ROTATION_OVERLAP_HOURS = 24;
-
 /** Endpoints per tenant. A cap, not a plan dimension — abuse, not billing. */
 export const MAX_WEBHOOK_ENDPOINTS = 10;
-
-/** The URL column's width (`VarChar(2000)`) and the DTO's bound, one number. */
-export const MAX_WEBHOOK_URL_LENGTH = 2_000;
-
-/** The description's bound. Webhook-owned — NOT one of the 500-character audit
- * reasons (`MAX_ADMIN_REASON_LENGTH`, `MAX_LOCK_REASON_LENGTH`), which happen
- * to share the value and mean something else.
- */
-export const MAX_WEBHOOK_DESCRIPTION_LENGTH = 500;
-
-/**
- * The deliveries listing's page bound and REST default.
- *
- * One object, because the two numbers move together — and it lives HERE
- * rather than in the gateway's `dto.config.ts` because `MAX` is enforced on
- * BOTH sides of the wire: the gateway's query DTO and the notification
- * service's own clamp. Split across the boundary they drift; imported from
- * one place they cannot.
- */
-export const WEBHOOK_DELIVERY_LIMIT = { DEFAULT: 50, MAX: 100 } as const;

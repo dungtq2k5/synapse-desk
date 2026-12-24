@@ -1,4 +1,5 @@
 import {
+  requireField,
   GetKnowledgeArticleRequest,
   KnowledgeArticleDetailResponse,
   KnowledgeArticleResponse,
@@ -77,17 +78,15 @@ export function toKnowledgeArticlePageDto(
 }
 
 /**
- * @throws Error if the peer sent no `article`, which the proto requires.
+ * @throws PeerContractError if the peer sent no `article`, which the proto requires.
  */
 export function toKnowledgeArticleDetailResponseDto(
   response: KnowledgeArticleDetailResponse,
 ): KnowledgeArticleDetailResponseDto {
-  if (!response.article) {
-    throw new Error('The peer returned an article detail with no article');
-  }
-
   return {
-    article: toKnowledgeArticleResponseDto(response.article),
+    article: toKnowledgeArticleResponseDto(
+      requireField(response.article, 'article'),
+    ),
     blocks: response.blocks.map((block) => ({
       chunkIndex: block.chunkIndex,
       // '' would be a block with no text; absent is a format with no pages.

@@ -288,6 +288,19 @@ describe('Ticket messages at the HTTP boundary (e2e)', () => {
       expect(request.invokeAi).toBe(false);
     });
 
+    it('**3b. carries the client’s own id for the message**, so a retry is one message', async () => {
+      fx.stubs.message.createMessage.mockReturnValue(of(wireCreatedMessage()));
+      const clientMessageId = faker.string.uuid();
+
+      await authenticatedAgent(fx.app)
+        .post(`${API}/tickets/${ticketId}/messages`)
+        .send({ content: 'Plain reply', clientMessageId })
+        .expect(201);
+
+      const [request] = fx.stubs.message.createMessage.mock.calls[0];
+      expect(request.clientMessageId).toBe(clientMessageId);
+    });
+
     it('4. rejects empty content before any call', async () => {
       const res = await authenticatedAgent(fx.app)
         .post(`${API}/tickets/${ticketId}/messages`)

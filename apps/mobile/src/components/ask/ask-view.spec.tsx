@@ -258,6 +258,11 @@ describe('AskView', () => {
       expect(
         screen.getByText('Your question is still being sent'),
       ).toBeOnTheScreen();
+      expect(
+        screen.getByText(
+          /, with its answer\. There’s no need to ask it again\./,
+        ),
+      ).toBeOnTheScreen();
       expect(screen.queryByText('Couldn’t send your question')).toBeNull();
       expect(
         jest.mocked(AccessibilityInfo.announceForAccessibility),

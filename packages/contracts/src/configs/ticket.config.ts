@@ -228,14 +228,6 @@ export const TICKET_MESSAGE_SORTABLE_FIELDS = ['createdAt'] as const;
 export type TicketMessageSortableField =
   (typeof TICKET_MESSAGE_SORTABLE_FIELDS)[number];
 
-export const TICKET_ASSIGNMENT_SORTABLE_FIELDS = [
-  'createdAt',
-  'assignedAt',
-  'unassignedAt',
-] as const;
-export type TicketAssignmentSortableField =
-  (typeof TICKET_ASSIGNMENT_SORTABLE_FIELDS)[number];
-
 export const AUDIT_LOG_SORTABLE_FIELDS = ['createdAt', 'action'] as const;
 export type AuditLogSortableField = (typeof AUDIT_LOG_SORTABLE_FIELDS)[number];
 
@@ -439,6 +431,14 @@ export const INGEST_TIMEOUT_MS = 20_000;
  * @example INGEST_TIMEOUT_MS < INGEST_DEADLINE_MS < INGEST_DEADLINE_MS + 5_000 // 20 s < 30 s < 35 s
  */
 export const INGEST_DEADLINE_MS = 30_000;
+
+/**
+ * The deadline ticket-service puts on a draft, summary, suggestion or
+ * classification from rag-service: generation is slow, and a draft with a
+ * review pass is three model calls. The gateway allows five seconds more around
+ * it, for the reason {@link INGEST_DEADLINE_MS} gives.
+ */
+export const GENERATION_DEADLINE_MS = 60_000;
 
 /**
  * The longest attachment file name a DTO accepts.

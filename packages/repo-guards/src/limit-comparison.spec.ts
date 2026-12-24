@@ -36,6 +36,14 @@ describe('Size comparisons go through the guard', () => {
     /(?:^|[\s(!])([A-Za-z_][A-Za-z0-9_.]*(?:[sS]izeBytes|[bB]ytes|\.length))\s*>=?\s*([A-Za-z_][A-Za-z0-9_.]*(?:Limit|LimitBytes|maxBytes|maxSizeBytes|maxPerMessage|MAX_[A-Z_]+))/;
 
   /**
+   * A bare comparison against the seat grant, on either side. Tested on the
+   * whole file, since Prettier puts the count and the ceiling on two lines.
+   * `=>` is not a comparison.
+   */
+  const BARE_SEATS =
+    /(?<!=)[<>]=?\s*[A-Za-z_.]*maxAgentSeats\b|maxAgentSeats\s*[<>]/;
+
+  /**
    * Comparisons that are NOT a tenant limit check.
    *
    * Each is a bare comparison whose right-hand side is a compile-time constant
@@ -88,6 +96,18 @@ describe('Size comparisons go through the guard', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('2b. **no service compares seats with a bare operator**', () => {
+    const files = sources().filter(({ text }) =>
+      text.includes('maxAgentSeats'),
+    );
+
+    // The floor: the invitation, user and plan services all read the grant.
+    expect(files.length).toBeGreaterThan(5);
+    expect(
+      files.filter(({ text }) => BARE_SEATS.test(text)).map(({ path }) => path),
+    ).toEqual([]);
+  });
+
   it('3. and the sanctioned list has not gone stale', () => {
     // A sanctioned path that no longer exists is a reader being told a rule has
     // an exception it does not have.
@@ -114,7 +134,18 @@ describe('Size comparisons go through the guard', () => {
     expect(
       DANGEROUS.test('if (request.sizeBytes > policy.maxSizeBytes) {'),
     ).toBe(true);
+    expect(
+      BARE_SEATS.test('seatsInUse(tx, id)) >=\n  organization.maxAgentSeats'),
+    ).toBe(true);
+    expect(BARE_SEATS.test('if (seatsInUse <= plan.maxAgentSeats) {')).toBe(
+      true,
+    );
+    expect(BARE_SEATS.test('if (org.maxAgentSeats < used) {')).toBe(true);
     // …and does NOT fire on the guarded form that replaced them.
+    expect(BARE_SEATS.test('exceedsLimit(used + 1, org.maxAgentSeats)')).toBe(
+      false,
+    );
+    expect(BARE_SEATS.test('(org) => org.maxAgentSeats')).toBe(false);
     expect(
       DANGEROUS.test('if (exceedsLimit(request.sizeBytes, sizeLimitBytes)) {'),
     ).toBe(false);

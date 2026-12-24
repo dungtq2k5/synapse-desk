@@ -103,7 +103,8 @@ const MATCHES: Record<string, Sample> = {
   stripeProductId: { valid: 'prod_123', invalid: 'bad id!' },
   // A list of ids, each matched: the invalid list holds one bad id.
   removePrices: { valid: ['price_123'], invalid: ['bad id!'] },
-  // The exports' day ranges: a timestamp is the value the day pattern refuses.
+  dob: { valid: '1990-03-14', invalid: '1990-03-14T00:00:00Z' },
+  // The day ranges: a timestamp is the value the day pattern refuses.
   from: { valid: '2026-01-01', invalid: '2026-01-01T00:00:00Z' },
   to: { valid: '2026-01-31', invalid: '2026-01-31T00:00:00Z' },
 };
@@ -235,21 +236,21 @@ const keyOf = (row: Row) =>
   `${row.request.method} ${row.request.path} ${row.item.property} ${row.item.kind}`;
 
 describe('the scan itself', () => {
-  it('finds at least the 22 fields measured when this was written, across at least 6 kinds', () => {
+  it('finds at least the 22 fields measured when this was written, across at least 5 kinds', () => {
     // A result of 19 is a finding about the scan, not a tidier number.
     const fields = new Set(unpublished.map((u) => `${u.schema}.${u.property}`));
     const kinds = new Set(unpublished.map((u) => u.kind));
 
     expect(fields.size).toBeGreaterThanOrEqual(22);
-    expect(kinds.size).toBeGreaterThanOrEqual(6);
+    expect(kinds.size).toBeGreaterThanOrEqual(5);
   });
 
   it('names the unpublished validators on fields these rows cannot send, so they are not mistaken for covered', () => {
     // Query-string and inbound-mail DTOs. Each is a real instance of the same gap.
     expect(NOT_A_BODY.length).toBeGreaterThan(0);
     expect(NOT_A_BODY.sort()).toEqual([
-      'AnalyticsRangeQueryDto.from (IsISO8601)',
-      'AnalyticsRangeQueryDto.to (IsISO8601)',
+      'AnalyticsRangeQueryDto.from (Matches)',
+      'AnalyticsRangeQueryDto.to (Matches)',
       'FinanceEventsQueryDto.from (Matches)',
       'FinanceEventsQueryDto.to (Matches)',
       'InboundEmailDto.messageId (Matches)',

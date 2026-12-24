@@ -92,6 +92,18 @@ describe('a role', () => {
     });
   });
 
+  it('a one-letter name is said, not sent', async () => {
+    const calls = page({ 'PATCH /api/v1/roles/r1': ok(role()) });
+    const name = await screen.findByLabelText('Name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'F');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      screen.getByText('Enter a name of at least 2 characters.'),
+    ).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === 'PATCH')).toEqual([]);
+  });
+
   it('a taken name is named; another refusal is in the server’s words', async () => {
     page({
       'PATCH /api/v1/roles/r1': fail(
@@ -413,6 +425,20 @@ describe('the list, New role and Delete', () => {
     expect(
       await screen.findByText('You can’t grant permissions you don’t hold'),
     ).toBeInTheDocument();
+  });
+
+  it('New role: a name left empty is said, not sent', async () => {
+    const calls = stubApi({
+      ...viewer(ADMIN),
+      'GET /api/v1/roles': paged([]),
+      'POST /api/v1/roles': ok(role()),
+    });
+    renderSettings(<NewRoleDialog open onOpenChange={() => undefined} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Create role' }));
+    expect(
+      screen.getByText('Enter a name of at least 2 characters.'),
+    ).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
   });
 
   it('New role: any other refusal', async () => {

@@ -41,6 +41,8 @@ async def deps(qdrant, pool, redis_client, embeddings, reranker, ledger, generat
     from rag_service.settings import AiSettingsResolver
     from tests.conftest import FixedEntitlements
 
+    entitlements = FixedEntitlements(lambda: 2**62)
+
     return Dependencies(
         qdrant=qdrant,
         pool=pool,
@@ -49,8 +51,8 @@ async def deps(qdrant, pool, redis_client, embeddings, reranker, ledger, generat
         reranker=reranker,
         generator=generator,
         ledger=ledger,
-        settings=AiSettingsResolver(),
-        entitlements=FixedEntitlements(lambda: 2**62),  # type: ignore[bad-argument-type]
+        settings=AiSettingsResolver(entitlements),  # type: ignore[bad-argument-type]
+        entitlements=entitlements,  # type: ignore[bad-argument-type]
     )
 
 

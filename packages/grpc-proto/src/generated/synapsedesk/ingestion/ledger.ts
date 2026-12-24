@@ -212,7 +212,14 @@ export interface AiEntitlementRequest {
 
 export interface AiEntitlementResponse {
   budgetMicros: number;
-  billingCycleStart: Timestamp | undefined;
+  billingCycleStart:
+    | Timestamp
+    | undefined;
+  /**
+   * The plan's model tier: which generation model answers. UNSPECIFIED when
+   * auth-service sent none; the reader then uses the cheaper one.
+   */
+  aiModelTier: AiModelTier;
 }
 
 export interface RecordGenerationOutcomeRequest {

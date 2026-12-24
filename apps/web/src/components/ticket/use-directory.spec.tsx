@@ -1,9 +1,7 @@
-import { ApiError } from '@synapsedesk/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { ok, stubApi, type Call } from '@/test/api';
 import {
-  serverMessage,
   useDepartments,
   usePeople,
   usePeopleIn,
@@ -120,14 +118,5 @@ describe('the directory', () => {
       '/api/v1/tickets/t1/assignments',
       '/api/v1/tickets',
     ]);
-  });
-
-  it('says the server’s words for its refusal, and to check the connection otherwise', () => {
-    expect(
-      serverMessage(new ApiError(409, { error: 'Already assigned!' })),
-    ).toBe('Already assigned!');
-    expect(serverMessage(new TypeError('Failed to fetch'))).toBe(
-      'Check your connection and try again.',
-    );
   });
 });

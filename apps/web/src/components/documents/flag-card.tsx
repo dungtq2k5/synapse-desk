@@ -22,7 +22,6 @@ import Link from 'next/link';
 import { useRef, useState, type SubmitEvent } from 'react';
 import { toast } from 'sonner';
 import { Field } from '@/components/auth/field';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { usePeople } from '@/components/ticket/use-directory';
 import {
   AlertDialog,
@@ -52,7 +51,11 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useViewer } from '@/hooks/use-viewer';
 import { FLAG_TYPE } from '@/lib/documents';
-import { dayDate, relativeTime } from '@synapsedesk/client-logic';
+import {
+  dayDate,
+  relativeTime,
+  serverMessage,
+} from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { SeverityBadge } from './badges';

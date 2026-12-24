@@ -9,6 +9,8 @@ import {
   type AttachmentResponseDto,
   type MessageResponseDto,
 } from '@synapsedesk/api-client';
+import { serverMessage, editWindow } from '@synapsedesk/client-logic';
+import { MAX_MESSAGE_CONTENT_LENGTH } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   PencilIcon,
@@ -41,28 +43,6 @@ export function useBefore(until: string | null): boolean {
     return () => clearTimeout(timer);
   }, [deadline]);
   return deadline > now;
-}
-
-/** The server's own words for a refusal, or the web's line without any. */
-export const serverMessage = (error: unknown): string =>
-  error instanceof ApiError
-    ? error.message
-    : 'Check your connection and try again.';
-
-/**
- * How long a message stays editable, from its own window (the server's
- * `MESSAGE_EDIT_WINDOW_MINUTES`, which the client is never sent).
- *
- * @example editWindow({ createdAt: '2026-10-10T09:00:00Z', editableUntil: '2026-10-10T09:15:00Z' }) // '15 minutes'
- */
-export function editWindow(
-  message: Pick<MessageResponseDto, 'createdAt' | 'editableUntil'>,
-): string {
-  const minutes = Math.round(
-    (Date.parse(message.editableUntil!) - Date.parse(message.createdAt)) /
-      60_000,
-  );
-  return minutes === 1 ? '1 minute' : `${minutes} minutes`;
 }
 
 /** "Edit" on the person's own message, while the server lets them. */
@@ -136,6 +116,7 @@ export function Editor({
         autoFocus
         multiline
         editable={!busy}
+        maxLength={MAX_MESSAGE_CONTENT_LENGTH}
         value={content}
         onChangeText={setContent}
         textAlignVertical="top"

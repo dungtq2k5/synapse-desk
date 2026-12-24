@@ -1,6 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  ApiError,
+  twoFactorAuthControllerAuthenticateV1,
+} from '@synapsedesk/api-client';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { TwoStepCode } from './two-step-code';
 
+jest.mock('@synapsedesk/api-client', () => ({
+  ...jest.requireActual<object>('@synapsedesk/api-client'),
+  twoFactorAuthControllerAuthenticateV1: jest.fn(),
+}));
 jest.mock('@/components/brand/lockup', () => ({ Lockup: () => null }));
 
 type Element = ReturnType<typeof screen.getByTestId>;
@@ -66,5 +74,55 @@ describe('TwoStepCode', () => {
     await lay(screen.getByTestId('verify'), 150, 40);
 
     expect(bottomOffset()).toBe(24 + 112);
+  });
+
+  const authenticate = jest.mocked(twoFactorAuthControllerAuthenticateV1);
+
+  it('says a refused code is wrong, and empties the field', async () => {
+    authenticate.mockRejectedValue(
+      new ApiError(401, { error: 'Invalid code!' }),
+    );
+    await renderCode();
+    await act(() => fireEvent.changeText(screen.getByTestId('code'), '123456'));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'That code is wrong or has expired. Enter the current code from your app.',
+    );
+    expect(screen.getByTestId('code')).toHaveProp('value', '');
+  });
+
+  describe.each([
+    [
+      'no answer',
+      new TypeError('Network request failed'),
+      'Check your connection and try again.',
+    ],
+    [
+      'a server error',
+      new ApiError(503, { error: 'Try again later!' }),
+      'Try again later!',
+    ],
+  ])('%s', (_, failure, words) => {
+    it('isn’t called a wrong code, and the code stays', async () => {
+      authenticate.mockRejectedValue(failure);
+      await renderCode();
+      await act(() =>
+        fireEvent.changeText(screen.getByTestId('code'), '123456'),
+      );
+      expect(screen.getByRole('alert')).toHaveTextContent(words);
+      expect(screen.getByTestId('code')).toHaveProp('value', '123456');
+    });
+
+    it('isn’t called a wrong backup code either', async () => {
+      authenticate.mockRejectedValue(failure);
+      await renderCode();
+      await fireEvent.press(screen.getByText('Use a backup code instead'));
+      await fireEvent.changeText(
+        screen.getByTestId('backup-code'),
+        'ABCDE-12345',
+      );
+      await act(() => fireEvent.press(screen.getByTestId('verify')));
+      expect(screen.getByText(words)).toBeOnTheScreen();
+      expect(screen.queryByText(/wrong or has already been used/)).toBeNull();
+    });
   });
 });

@@ -11,7 +11,7 @@ import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
  */
 describe('email addresses normalize through normalizeEmail', () => {
   const HAND_ROLLED =
-    /\b\w*(?:email|sender)\??\.(?:trim\(\)\??\.toLowerCase\(\)|toLowerCase\(\)(?:\??\.trim\(\))?)/gi;
+    /\b\w*(?:email|sender)\s*\??\.(?:trim\(\)\s*\??\.toLowerCase\(\)|toLowerCase\(\)(?:\s*\??\.trim\(\))?)/gi;
 
   const HOME = 'packages/contracts/src/configs/email.config.ts';
 
@@ -45,10 +45,11 @@ describe('email addresses normalize through normalizeEmail', () => {
       'email: decoded.email.toLowerCase(),',
       'const sender = event?.sender?.trim().toLowerCase();',
       'const a = adminEmail.toLowerCase().trim();',
+      'const long = request.email\n  .trim()\n  .toLowerCase();',
       'const slug = request.slug.trim().toLowerCase();',
     ].join('\n');
 
-    expect([...source.matchAll(HAND_ROLLED)]).toHaveLength(4);
+    expect([...source.matchAll(HAND_ROLLED)]).toHaveLength(5);
   });
 
   it('**3. the scan reaches real files, and contracts is the one home**', () => {

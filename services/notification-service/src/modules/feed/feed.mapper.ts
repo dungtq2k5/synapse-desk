@@ -23,10 +23,8 @@ export function toNotificationResponse(
   return {
     id: notification.id,
     organizationId: notification.organizationId,
-    // `type`, `priority` and `resource_type` are all `VarChar` columns, so each
-    // arrives as a plain string and each crosses through its bridge. An
-    // unrecognized value answers `UNSPECIFIED` rather than throwing: a single
-    // malformed row must not take the whole page down.
+    // `type`, `priority` and `resource_type` are `VarChar` columns: one this
+    // build doesn't know throws, naming it, and the feed leaves the row out.
     type: toProtoNotificationType(notification.type),
     priority: toProtoNotificationPriority(notification.priority),
     title: notification.title,

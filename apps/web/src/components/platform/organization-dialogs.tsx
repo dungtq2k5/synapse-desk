@@ -6,6 +6,7 @@ import {
   platformControllerRestoreV1,
   platformControllerSetStatusV1,
 } from '@synapsedesk/api-client';
+import { serverMessage } from '@synapsedesk/client-logic';
 import { OrgStatus, isOrgStatus } from '@synapsedesk/contracts';
 import { CircleAlertIcon, LockIcon, TriangleAlertIcon } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -16,7 +17,6 @@ import {
   ConfirmDialog,
   type Refusal,
 } from '@/components/settings/confirm-dialog';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

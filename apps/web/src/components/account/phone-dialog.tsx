@@ -1,5 +1,6 @@
 'use client';
 
+import { phoneNumberFrom } from '@synapsedesk/client-logic';
 import {
   otpControllerRequestPhoneVerificationV1,
   otpControllerVerifyPhoneV1,
@@ -21,9 +22,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { CodeEntry, SentTo } from './code-entry';
 import { useCodeChallenge } from './use-code-challenge';
-
-/** A number with its country code: `+`, then 7 to 15 digits. */
-const PHONE = /^\+[1-9]\d{6,14}$/;
 
 /**
  * Add or change the phone number: the number, then the texted code, in one
@@ -75,8 +73,8 @@ function NumberStep({
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const number = value.replaceAll(/[\s()-]/g, '');
-    if (!PHONE.test(number)) {
+    const number = phoneNumberFrom(value);
+    if (!number) {
       return setError('Enter the number with its country code, like +1.');
     }
     onSend(number);
@@ -91,7 +89,7 @@ function NumberStep({
         <DialogDescription>
           {current
             ? 'Your current number stays until the new one is verified.'
-            : 'We’ll text a 6-digit code to confirm it.'}
+            : 'We’ll text a code to confirm it.'}
         </DialogDescription>
       </DialogHeader>
       {current && (
@@ -165,6 +163,8 @@ function CodeStep({
         <DialogDescription>
           {state.challenge ? (
             <SentTo challenge={state.challenge} digits={false} />
+          ) : state.phase === 'ready' ? (
+            number
           ) : (
             'Sending…'
           )}

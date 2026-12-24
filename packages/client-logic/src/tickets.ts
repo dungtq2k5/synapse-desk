@@ -5,6 +5,7 @@ import type {
   TicketResponseDtoSource,
   TicketResponseDtoStatus,
   TicketsControllerListV1Params,
+  TicketsControllerListV1SortBy,
 } from '@synapsedesk/api-client';
 import {
   holdsAgentPermission,
@@ -229,4 +230,24 @@ function cutAtWord(text: string, max: number): string {
   const cut = text.slice(0, max + 1);
   const space = cut.lastIndexOf(' ');
   return (space > 0 ? cut.slice(0, space) : text.slice(0, max)).trim();
+}
+
+/** Each column the ticket list sorts by, as its Sort control names it. */
+export const TICKET_SORT_LABEL: Record<TicketsControllerListV1SortBy, string> =
+  {
+    updatedAt: 'Last updated',
+    createdAt: 'Created',
+    resolvedAt: 'Resolved',
+    priority: 'Priority',
+    status: 'Status',
+    ticketNumber: 'Ticket number',
+  };
+
+/**
+ * The ticket number a search asks for, or null when it's words to look for.
+ *
+ * @example ticketNumberIn(' #1042 ') // '1042'
+ */
+export function ticketNumberIn(search: string): string | null {
+  return /^#?(\d{1,9})$/.exec(search.trim())?.[1] ?? null;
 }

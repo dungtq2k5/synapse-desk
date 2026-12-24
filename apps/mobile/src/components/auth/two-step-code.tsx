@@ -2,6 +2,8 @@ import {
   ApiError,
   twoFactorAuthControllerAuthenticateV1,
 } from '@synapsedesk/api-client';
+import { TOTP_CODE_LENGTH } from '@synapsedesk/contracts';
+import { serverMessage } from '@synapsedesk/client-logic';
 import { CircleCheckIcon } from 'lucide-react-native';
 import { type ComponentRef, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
@@ -65,6 +67,11 @@ export function TwoStepCode({
         setThrottled({ seconds: failure.retryAfterSeconds });
         return;
       }
+      // Only a refusal says the code is wrong; otherwise nobody checked it.
+      if (!(failure instanceof ApiError) || failure.status >= 500) {
+        setError(serverMessage(failure));
+        return;
+      }
       setError(
         mode === 'code'
           ? 'That code is wrong or has expired. Enter the current code from your app.'
@@ -76,7 +83,8 @@ export function TwoStepCode({
   };
 
   const submit = () => {
-    if (mode === 'code' && code.length === 6) void verify({ code });
+    if (mode === 'code' && code.length === TOTP_CODE_LENGTH)
+      void verify({ code });
     if (mode === 'backup' && backupCode.trim())
       void verify({ backupCode: backupCode.trim() });
   };
@@ -92,7 +100,7 @@ export function TwoStepCode({
       reach={reach}
       lead={
         mode === 'code'
-          ? 'Enter the 6-digit code from your authenticator app.'
+          ? `Enter the ${TOTP_CODE_LENGTH}-digit code from your authenticator app.`
           : 'Enter one of the backup codes you saved when you set up two-step verification.'
       }
     >

@@ -297,6 +297,9 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
       build: (a) => ({ ticketId: a.ticket, messageId: a.message }),
     },
     'MessageService/AnswerOpening': { build: ticketId },
+    'MessageService/AnswerMessage': {
+      build: (a) => ({ ticketId: a.ticket, messageId: a.message }),
+    },
     'MessageService/UploadAttachment': {
       build: (a) => ({
         ticketId: a.ticket,
@@ -328,6 +331,9 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
     },
     'MessageService/GetAiAttachments': {
       build: (a) => ({ messageId: a.message }),
+    },
+    'MessageService/GetAiTranscript': {
+      build: (a) => ({ ticketId: a.ticket }),
     },
     'MessageService/DeleteAttachment': {
       build: (a) => ({ attachmentId: a.attachment }),
@@ -525,6 +531,7 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
     'FeedbackService/GetFeedback': 'refused FAILED_PRECONDITION',
     'FeedbackService/SubmitFeedback': 'refused FAILED_PRECONDITION',
     'FeedbackService/WithdrawFeedback': 'refused FAILED_PRECONDITION',
+    'MessageService/AnswerMessage': 'refused FAILED_PRECONDITION',
     'MessageService/AnswerOpening': 'refused FAILED_PRECONDITION',
     'MessageService/AppendAiMessage': 'refused FAILED_PRECONDITION',
     'MessageService/ConfirmAttachment': 'refused FAILED_PRECONDITION',
@@ -533,6 +540,7 @@ describe('Cross-tenant probe: ticket-service (e2e)', () => {
     'MessageService/DownloadAttachment': 'refused FAILED_PRECONDITION',
     'MessageService/ExcludeFromAiContext': 'refused FAILED_PRECONDITION',
     'MessageService/GetAiAttachments': 'refused FAILED_PRECONDITION',
+    'MessageService/GetAiTranscript': 'refused FAILED_PRECONDITION',
     'MessageService/IngestAttachment': 'refused FAILED_PRECONDITION',
     'MessageService/ListAttachments': 'refused FAILED_PRECONDITION',
     'MessageService/ListMessages': 'refused FAILED_PRECONDITION',

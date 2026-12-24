@@ -18,6 +18,8 @@ import {
   deviceName,
   signInStep,
   type SignInStep,
+  serverMessage,
+  fullNameNeeds,
 } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { AuthCard } from './auth-card';
@@ -109,10 +111,7 @@ function JoinForm({
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const found = {
-      fullName:
-        fullName.trim().length >= 2
-          ? undefined
-          : 'Enter your full name (at least 2 characters).',
+      fullName: fullNameNeeds(fullName) ?? undefined,
       password: passwordNeeds(password) ?? undefined,
     };
     setErrors(found);
@@ -149,10 +148,7 @@ function JoinForm({
       } else {
         setFailure({
           kind: 'other',
-          message:
-            error instanceof ApiError
-              ? error.message
-              : 'Check your connection and try again.',
+          message: serverMessage(error),
         });
       }
     }

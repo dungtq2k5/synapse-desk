@@ -58,6 +58,18 @@ describe('the profile form', () => {
     });
   });
 
+  it('a name longer than the server takes is said here, not sent', async () => {
+    const { calls, user } = wrap(<ProfileForm user={USER} />);
+    await user.clear(screen.getByLabelText('Full name'));
+    await user.type(screen.getByLabelText('Full name'), 'a'.repeat(151));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(
+      screen.getByText('Use 150 characters or fewer.'),
+    ).toBeInTheDocument();
+    expect(calls).toEqual([]);
+  });
+
   it('keeps the changes when saving fails', async () => {
     const { user } = wrap(<ProfileForm user={USER} />, {
       [PATCH]: fail(500, 'Internal server error!'),
@@ -200,5 +212,27 @@ describe('the phone dialog', () => {
       await screen.findByRole('heading', { name: 'Enter the code' }),
     ).toBeInTheDocument();
     expect(calls[0].body).toEqual({ phoneNumber: '+447700901234' });
+  });
+
+  it('**refused, it no longer says a code is being sent**: it names the number, and why', async () => {
+    const { user } = wrap(
+      <PhoneDialog open onOpenChange={() => undefined} current={null} />,
+      {
+        'POST /api/v1/auth/phone/verify/request': fail(
+          400,
+          'That number can’t receive texts.',
+        ),
+      },
+    );
+    await user.type(screen.getByLabelText('Phone number'), '+44 7700 901234');
+    await user.click(screen.getByRole('button', { name: 'Send code' }));
+
+    expect(
+      await screen.findByText('That number can’t receive texts.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Sending…')).toBeNull();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      '+447700901234',
+    );
   });
 });

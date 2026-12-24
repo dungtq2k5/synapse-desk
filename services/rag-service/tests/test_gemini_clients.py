@@ -137,7 +137,7 @@ def _usage(prompt, answer, thoughts=None):
     )
 
 
-def _generator(frames=(), *, hang=False, idle=60.0, thinking_idle=120.0):
+def _generator(frames=(), *, hang=False, idle=60.0):
     calls: list[dict] = []
 
     async def stream():
@@ -153,7 +153,6 @@ def _generator(frames=(), *, hang=False, idle=60.0, thinking_idle=120.0):
     # Built without __init__: no real SDK client to leave open.
     generator = GeminiGenerator.__new__(GeminiGenerator)
     generator._idle = idle
-    generator._thinking_idle = thinking_idle
     generator._client = SimpleNamespace(  # type: ignore[bad-assignment]
         aio=SimpleNamespace(
             models=SimpleNamespace(generate_content_stream=generate_content_stream)
@@ -246,8 +245,8 @@ async def test_a_stream_that_goes_quiet_fails_naming_its_deadline_and_model():
         await _collect(generator, model=PLAIN)
 
 
-async def test_a_thinking_model_waits_on_its_own_longer_deadline():
-    generator, _ = _generator([], hang=True, idle=0.01, thinking_idle=0.05)
+async def test_a_thinking_model_that_says_nothing_fails_at_the_same_deadline():
+    generator, _ = _generator([], hang=True, idle=0.05)
 
     with pytest.raises(TimeoutError, match=f"for 0.05 s on {THINKING}"):
         await _collect(generator, model=THINKING)

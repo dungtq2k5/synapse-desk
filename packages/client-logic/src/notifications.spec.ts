@@ -5,6 +5,7 @@ import {
   notificationHref,
   priorityLabel,
   typesFor,
+  byDay,
 } from './notifications';
 
 describe('notificationHref', () => {
@@ -35,6 +36,15 @@ describe('dayHeading', () => {
     ['2026-10-14T09:00:00Z', 'Oct 14'],
   ])('%s → %s', (at, heading) => {
     expect(dayHeading(at, now, 'UTC')).toBe(heading);
+  });
+
+  it('says Yesterday late on the 25-hour day the clocks go back', () => {
+    // 11:30 PM on Nov 1 in New York; noon on Oct 31 there.
+    const late = new Date('2026-11-02T04:30:00Z');
+
+    expect(dayHeading('2026-10-31T16:00:00Z', late, 'America/New_York')).toBe(
+      'Yesterday',
+    );
   });
 });
 
@@ -71,5 +81,22 @@ describe('priorityLabel', () => {
     expect(critical).not.toBe(high);
     expect(priorityLabel('NORMAL')).toBeNull();
     expect(priorityLabel('LOW')).toBeNull();
+  });
+});
+
+describe('byDay', () => {
+  it('groups under day headings, keeping the order they came in', () => {
+    // Local times: the headings follow the reader's own calendar.
+    const at = (day: number, hour: number) =>
+      ({
+        id: `${day}-${hour}`,
+        createdAt: new Date(2026, 9, day, hour).toISOString(),
+      }) as never;
+    const items = [at(16, 11), at(16, 9), at(15, 20)];
+
+    expect(byDay(items, new Date(2026, 9, 16, 12))).toEqual([
+      ['Today', [items[0], items[1]]],
+      ['Yesterday', [items[2]]],
+    ]);
   });
 });

@@ -27,8 +27,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { PRIORITY_LABEL } from '@synapsedesk/client-logic';
-import { serverMessage } from './use-directory';
+import { PRIORITY_LABEL, serverMessage } from '@synapsedesk/client-logic';
 import {
   MIN_TICKET_TITLE_LENGTH,
   MAX_TICKET_TITLE_LENGTH,
@@ -92,11 +91,11 @@ function EditForm({
     const next = {
       title:
         title.trim().length < MIN_TICKET_TITLE_LENGTH
-          ? 'Enter a title of at least 3 characters.'
+          ? `Enter a title of at least ${MIN_TICKET_TITLE_LENGTH} characters.`
           : undefined,
       description:
         description.length > MAX_TICKET_DESCRIPTION_LENGTH
-          ? 'Shorten the description to 20,000 characters or fewer.'
+          ? `Shorten the description to ${MAX_TICKET_DESCRIPTION_LENGTH.toLocaleString('en-US')} characters or fewer.`
           : !description.trim()
             ? 'Describe what you need.'
             : undefined,

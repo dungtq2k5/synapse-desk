@@ -1,4 +1,8 @@
-import { RevenueUnavailableReason } from '@synapsedesk/contracts';
+import {
+  dateRangeText,
+  JOB_SEQUENCES,
+  RevenueUnavailableReason,
+} from '@synapsedesk/contracts';
 import {
   aboutOf,
   changedFields,
@@ -20,6 +24,13 @@ import {
   reasonOf,
   statusAction,
 } from './platform';
+
+jest.mock('@synapsedesk/contracts', () => {
+  const actual = jest.requireActual<typeof import('@synapsedesk/contracts')>(
+    '@synapsedesk/contracts',
+  );
+  return { ...actual, dateRangeText: jest.fn(actual.dateRangeText) };
+});
 
 const GIB = 1024 ** 3;
 
@@ -107,6 +118,27 @@ describe('jobs', () => {
       'Oct 1\u2009–\u200921, 2026, Northwind Health · 1 organization, 1 row',
     );
     expect(jobDetails(null)).toBe('');
+  });
+
+  it('says a range’s days as the server names them, west of UTC too', () => {
+    jobDetails({ from: '2026-10-01', to: '2026-10-21' });
+
+    // The days are UTC days, whatever zone the reader's browser is in.
+    expect(dateRangeText).toHaveBeenLastCalledWith(
+      '2026-10-01',
+      '2026-10-21',
+      'UTC',
+    );
+  });
+
+  it('names every tracked job and step in words', () => {
+    const names: string[] = Object.entries(JOB_SEQUENCES).flatMap(
+      ([job, steps]) => [job, ...steps],
+    );
+
+    expect(
+      names.filter((name) => !jobWords(name) || jobWords(name) === name),
+    ).toEqual([]);
   });
 });
 

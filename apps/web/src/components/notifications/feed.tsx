@@ -3,7 +3,6 @@
 import {
   ApiError,
   notificationsControllerListV1,
-  type NotificationResponseDto,
 } from '@synapsedesk/api-client';
 import {
   keepPreviousData,
@@ -39,10 +38,11 @@ import { Toggle } from '@/components/ui/toggle';
 import { usePeople } from '@/components/ticket/use-directory';
 import { useViewer } from '@/hooks/use-viewer';
 import {
-  dayHeading,
   NOTIFICATION_GROUPS,
   NOTIFICATION_TYPE_DISPLAY,
   typesFor,
+  byDay,
+  MAX_SELECTION,
 } from '@synapsedesk/client-logic';
 import type { NotificationType } from '@synapsedesk/contracts';
 import { announce, toastError } from '@/lib/toast';
@@ -53,13 +53,6 @@ import { isNotificationType } from '@synapsedesk/contracts';
 
 const PAGE = 20;
 const ALL = 'all';
-/**
- * The most a selection holds. There's no bulk archive, so archiving a
- * selection is one request per item.
- */
-// ponytail: 50 at a time; a bulk-archive route when people need more.
-export const MAX_SELECTION = 50;
-
 type Filters = {
   unreadOnly?: true;
   includeArchived?: true;
@@ -125,9 +118,10 @@ export function NotificationFeed() {
             pageParams: data.pageParams.slice(0, 1),
           },
       );
-      await feed.refetch();
-      announce('The list was out of date, so it was reloaded from the top');
-      return;
+      if (!(await feed.refetch()).isError) {
+        announce('The list was out of date, so it was reloaded from the top');
+        return;
+      }
     }
     toastError('Couldn’t load more notifications', 'Try again in a moment.', {
       label: 'Try again',
@@ -401,18 +395,6 @@ export function NotificationFeed() {
       )}
     </div>
   );
-}
-
-/** The notifications under their day headings, in the order they came. */
-function byDay(
-  items: NotificationResponseDto[],
-): [string, NotificationResponseDto[]][] {
-  const days = new Map<string, NotificationResponseDto[]>();
-  for (const item of items) {
-    const day = dayHeading(item.createdAt);
-    days.set(day, [...(days.get(day) ?? []), item]);
-  }
-  return [...days];
 }
 
 function Empty({

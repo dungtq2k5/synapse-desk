@@ -3,7 +3,17 @@ import type {
   TicketResponseDto,
   TicketStatusChangeResponseDto,
 } from '@synapsedesk/api-client';
-import { buildThread, lastNonAnswerId, type Entry } from './thread';
+import { ANSWER_REFETCH_MS, OPENING_ANSWER_MS } from './realtime';
+import {
+  awaitsAnswer,
+  buildThread,
+  lastNonAnswerId,
+  readUntilAnswered,
+  type Entry,
+  type PendingSend,
+  editWindow,
+  noticeText,
+} from './thread';
 
 const ticket = {
   id: 't1',
@@ -24,6 +34,79 @@ const message = (over: Partial<MessageResponseDto>): MessageResponseDto =>
 
 const kinds = (entries: Entry[]) =>
   entries.map((entry) => `${entry.kind}:${entry.mine ? 'right' : 'left'}`);
+
+describe('awaitsAnswer', () => {
+  const AT = Date.parse('2026-10-10T09:13:00Z');
+  const send: PendingSend = {
+    clientMessageId: 'c1',
+    content: 'Where is it?',
+    isInternalNote: false,
+    createdAt: new Date(AT).toISOString(),
+    state: 'sending',
+    messageId: 'asked',
+    unstreamed: true,
+  };
+  const asked = message({ id: 'asked' });
+  const answer = (createdAt: string) =>
+    message({ id: 'ai', senderId: null, isAiGenerated: true, createdAt });
+  const waiting = { send, status: 'OPEN', messages: [asked], now: AT + 5_000 };
+
+  it.each([
+    ['its reply is stored and no answer is', {}, true],
+    ['the thread hasn’t its reply yet', { messages: [] }, true],
+    [
+      'the only answer is an earlier one',
+      { messages: [answer('2026-10-10T09:12:30Z'), asked] },
+      true,
+    ],
+    [
+      'an answer came after it',
+      { messages: [asked, answer('2026-10-10T09:13:04Z')] },
+      false,
+    ],
+    ['the ticket went to a person', { status: 'ESCALATED' }, false],
+    ['the wait is over', { now: AT + OPENING_ANSWER_MS }, false],
+    ['its answer streams', { send: { ...send, unstreamed: false } }, false],
+    ['it isn’t sent', { send: { ...send, messageId: undefined } }, false],
+  ] as [string, Partial<typeof waiting>, boolean][])(
+    'when %s',
+    (_, over, expected) => {
+      expect(
+        awaitsAnswer({ ...waiting, ...over } as Parameters<
+          typeof awaitsAnswer
+        >[0]),
+      ).toBe(expected);
+    },
+  );
+});
+
+describe('readUntilAnswered', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('**reads while it waits, and once more when the wait has ended**', () => {
+    let waiting = true;
+    const read = jest.fn();
+    readUntilAnswered(() => waiting, read);
+    expect(read).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(ANSWER_REFETCH_MS * 2);
+    expect(read).toHaveBeenCalledTimes(2);
+
+    waiting = false;
+    jest.advanceTimersByTime(ANSWER_REFETCH_MS * 5);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads nothing when nothing waits, or once stopped', () => {
+    const read = jest.fn();
+    readUntilAnswered(() => false, read)();
+    readUntilAnswered(() => true, read)();
+
+    jest.advanceTimersByTime(ANSWER_REFETCH_MS * 2);
+    expect(read).not.toHaveBeenCalled();
+  });
+});
 
 describe('buildThread', () => {
   const base = {
@@ -385,5 +468,39 @@ describe('lastNonAnswerId', () => {
         thread([message({ id: 'person', answerStatus: 'REFUSED' })]),
       ),
     ).toBeNull();
+  });
+});
+
+describe('noticeText', () => {
+  it.each([
+    ['escalated', 'agent', 'Escalated to the support team.'],
+    [
+      'escalated',
+      'requester',
+      'Escalated to the support team. A person will reply here.',
+    ],
+    [
+      'ai-unavailable',
+      'agent',
+      'The assistant wasn’t available: the AI limit is reached.',
+    ],
+    [
+      'ai-unavailable',
+      'requester-escalated',
+      'The assistant isn’t available right now.',
+    ],
+  ] as const)('%s, to the %s', (kind, perspective, words) => {
+    expect(noticeText(kind, perspective)).toBe(words);
+  });
+});
+
+describe('editWindow', () => {
+  it.each([
+    ['2026-10-10T09:15:00Z', '15 minutes'],
+    ['2026-10-10T09:01:00Z', '1 minute'],
+  ])('until %s is %s', (editableUntil, words) => {
+    expect(
+      editWindow({ createdAt: '2026-10-10T09:00:00Z', editableUntil }),
+    ).toBe(words);
   });
 });

@@ -4,7 +4,10 @@
 
 import { status } from '@grpc/grpc-js';
 import { RpcException } from '@nestjs/microservices';
-import { ORGANIZATION_SLUG_PATTERN } from '@synapsedesk/contracts';
+import {
+  ORGANIZATION_DOMAIN_PATTERN,
+  ORGANIZATION_SLUG_PATTERN,
+} from '@synapsedesk/contracts';
 import { extractEmailDomain } from '@synapsedesk/core';
 
 /**
@@ -54,6 +57,26 @@ export function parseOrganizationSlug(requested: string): string {
   }
 
   return slug;
+}
+
+/**
+ * A requested organization domain, trimmed and lowercased, or `null` for the
+ * empty string, which clears it.
+ *
+ * @throws RpcException `INVALID_ARGUMENT` when it isn't a domain.
+ * @example parseOrganizationDomain(' Acme.com ') // 'acme.com'
+ */
+export function parseOrganizationDomain(requested: string): string | null {
+  const domain = requested.trim().toLowerCase();
+  if (!domain) return null;
+  if (!ORGANIZATION_DOMAIN_PATTERN.test(domain)) {
+    throw new RpcException({
+      code: status.INVALID_ARGUMENT,
+      message: `'${domain}' is not a valid domain`,
+    });
+  }
+
+  return domain;
 }
 
 /**

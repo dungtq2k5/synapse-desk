@@ -8,13 +8,13 @@ import {
   documentsControllerUpdateV1,
   type DocumentResponseDto,
 } from '@synapsedesk/api-client';
+import { serverMessage } from '@synapsedesk/client-logic';
 import { MAX_DOCUMENT_TITLE_LENGTH } from '@synapsedesk/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { CircleAlertIcon, Trash2Icon } from 'lucide-react';
 import { useCallback, useState, type SubmitEvent } from 'react';
 import { toast } from 'sonner';
 import { Field } from '@/components/auth/field';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   AlertDialog,

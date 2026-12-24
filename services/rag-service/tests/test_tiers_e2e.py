@@ -30,6 +30,14 @@ from rag_service.settings import (
     AiSettingsResolver,
     resolve_ai_settings,
 )
+from tests.conftest import FakeServicerContext
+from tests.test_entitlement import (
+    ORG,
+    Ingestion,
+    answer,
+    reader_of,
+    summary_request,
+)
 
 CYCLE = datetime(2026, 8, 1, tzinfo=timezone.utc)
 
@@ -243,58 +251,32 @@ class TestTheCommercialConsequence:
         assert results["QUALITY"] < results["FAST"]
 
 
-class TestDowngrade:
-    async def test_5_the_NEXT_request_uses_the_FAST_model_after_a_downgrade(self):
-        # Invalidation, end to end on the Python side. Without it a
-        # downgraded tenant keeps the premium model for the whole cache TTL —
-        # the system giving away the exact thing it just stopped being paid for,
-        # in the direction that costs money rather than the one someone
-        # complains about.
-        resolver = AiSettingsResolver()
-        tier = {"value": "QUALITY"}
+class TestThePlanDecidesTheModel:
+    @pytest.mark.parametrize("tier", ["FAST", "QUALITY"])
+    async def test_5_a_summary_is_written_by_the_model_of_the_tenant_s_plan(
+        self, servicer, tenant_a, generator, tier
+    ):
+        servicer._deps.entitlements.tier = tier
 
-        async def resolve_tier(_organization_id: str):
-            return tier["value"]
-
-        resolver._resolve_tier = resolve_tier  # type: ignore[method-assign]
-
-        before = await resolver.settings_for("org-a")
-        assert (
-            before.generation_model == resolve_ai_settings("QUALITY").generation_model
+        await servicer.Summarize(
+            summary_request(), FakeServicerContext(tenant_a.outsider())
         )
 
-        # The webhook writes the column and emits `billing.entitlements_changed`.
-        tier["value"] = "FAST"
+        assert [model for _, model in generator.calls] == [
+            resolve_ai_settings(tier).generation_model
+        ]
 
-        # WITHOUT the invalidation the cache still serves the premium model —
-        # asserted, because that is the failure the event exists to prevent.
-        assert (
-            await resolver.settings_for("org-a")
-        ).generation_model == before.generation_model
+    async def test_5b_a_downgrade_reaches_the_next_request_after_60_seconds(self):
+        # The tier and the budget are one cached reading, so a tenant is never
+        # answered by the dearer model against the cheaper plan's budget.
+        reader, clock = reader_of(
+            Ingestion(answer(CYCLE, 9, "QUALITY"), answer(CYCLE, 1, "FAST"))
+        )
+        resolver = AiSettingsResolver(reader)
 
-        resolver.invalidate("org-a")
+        before = await resolver.settings_for(ORG)
+        clock["now"] += 60.0
+        after = await resolver.settings_for(ORG)
 
-        after = await resolver.settings_for("org-a")
-        assert after.generation_model == resolve_ai_settings("FAST").generation_model
-
-    async def test_5b_an_invalidation_touches_only_the_named_tenant(self):
-        # A global flush on every webhook is a thundering herd, and webhooks
-        # arrive in bursts — a plan change, an invoice and a subscription update
-        # within seconds of each other.
-        resolver = AiSettingsResolver()
-        calls: list[str] = []
-
-        async def resolve_tier(organization_id: str):
-            calls.append(organization_id)
-            return "FAST"
-
-        resolver._resolve_tier = resolve_tier  # type: ignore[method-assign]
-
-        await resolver.settings_for("org-a")
-        await resolver.settings_for("org-b")
-        calls.clear()
-
-        resolver.invalidate("org-a")
-
-        await resolver.settings_for("org-b")
-        assert calls == []
+        assert before == resolve_ai_settings("QUALITY")
+        assert after == resolve_ai_settings("FAST")

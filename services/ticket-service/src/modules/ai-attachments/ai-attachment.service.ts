@@ -30,6 +30,13 @@ export type AiAttachments = {
 };
 
 /**
+ * Whether internal notes count as messages the prompt answers. It must match
+ * the transcript: the co-pilot's draft reads them, an answer posted to the
+ * thread never does.
+ */
+export type NoteRule = { includeNotes: boolean };
+
+/**
  * Attachments as model input.
  *
  * **One implementation for three call sites.** `Chat` is the gateway's,
@@ -238,6 +245,7 @@ export class AiAttachmentService {
   async forLastUserMessage(
     ticketId: string,
     context: CallerContext,
+    { includeNotes }: NoteRule,
   ): Promise<AiAttachments> {
     // **Excluding refused ones**, which is what makes this differ from
     // `lastUserMessageId` below. A refused turn is not in the transcript this
@@ -246,9 +254,7 @@ export class AiAttachmentService {
     // describe the same exchange.
     const messageId = await this.newestUserMessageId(
       ticketId,
-      {
-        excludingRefused: true,
-      },
+      { excludingRefused: true, includeNotes },
       context,
     );
     // **No user message left: the opening's files.** That is the first
@@ -330,8 +336,12 @@ export class AiAttachmentService {
    * The opening's DESCRIPTION still leads the transcript: only its files are
    * excluded here.
    */
-  async markRefused(ticketId: string, context: CallerContext): Promise<void> {
-    const messageId = await this.lastUserMessageId(ticketId, context);
+  async markRefused(
+    ticketId: string,
+    context: CallerContext,
+    rule: NoteRule,
+  ): Promise<void> {
+    const messageId = await this.lastUserMessageId(ticketId, context, rule);
     if (messageId) {
       await this.prisma.scoped(context).ticketMessage.update({
         where: { id: messageId },
@@ -358,6 +368,7 @@ export class AiAttachmentService {
   async lastUserMessageId(
     ticketId: string,
     context: CallerContext,
+    { includeNotes }: NoteRule,
   ): Promise<string | null> {
     // **Includes refused ones, deliberately** — the opposite of what
     // `forLastUserMessage` wants, which is why the two ask separately rather
@@ -368,7 +379,7 @@ export class AiAttachmentService {
     // wants is precisely the one a previous attempt already flagged.
     return this.newestUserMessageId(
       ticketId,
-      { excludingRefused: false },
+      { excludingRefused: false, includeNotes },
       context,
     );
   }
@@ -384,7 +395,10 @@ export class AiAttachmentService {
    */
   private async newestUserMessageId(
     ticketId: string,
-    { excludingRefused }: { excludingRefused: boolean },
+    {
+      excludingRefused,
+      includeNotes,
+    }: NoteRule & { excludingRefused: boolean },
     context: CallerContext,
   ): Promise<string | null> {
     const message = await this.prisma.scoped(context).ticketMessage.findFirst({
@@ -392,6 +406,7 @@ export class AiAttachmentService {
         ticketId,
         isAiGenerated: false,
         ...(excludingRefused ? { excludedFromAiContext: false } : {}),
+        ...(includeNotes ? {} : { isInternalNote: false }),
       },
       orderBy: { createdAt: 'desc' },
       select: { id: true },

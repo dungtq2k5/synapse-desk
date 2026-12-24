@@ -10,7 +10,10 @@ import {
   SearchResponse,
 } from '@synapsedesk/grpc-proto';
 import { RequestContext } from '@synapsedesk/contracts';
-import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
+import {
+  BaseGrpcClient,
+  GENERATION_CALL_DEADLINE_MS,
+} from '../../common/grpc/base-grpc.client';
 
 /**
  * The gateway's adapter for `rag-service`.
@@ -21,15 +24,6 @@ import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
  * search was merely working.
  */
 const RETRIEVAL_DEADLINE_MS = 20_000;
-
-/**
- * Longer still for `ask`, which RETRIEVES AND THEN GENERATES.
- *
- * A deadline sized for retrieval alone would cut off the generation it was
- * waiting for, and the caller would be billed for a `ai_generations` row whose
- * answer never reached them.
- */
-const GENERATION_DEADLINE_MS = 45_000;
 
 @Injectable()
 export class KnowledgeGrpcClient
@@ -53,7 +47,8 @@ export class KnowledgeGrpcClient
     return this.call(
       (metadata) => this.ragService.ask(request, metadata),
       context,
-      GENERATION_DEADLINE_MS,
+      // Retrieves, then generates.
+      GENERATION_CALL_DEADLINE_MS,
     );
   }
 

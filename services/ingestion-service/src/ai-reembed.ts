@@ -1,3 +1,4 @@
+import { PAYLOAD_INDEXES } from './modules/qdrant/payload-indexes';
 /**
  * @file `npm run ai:reembed -- --model <gemini|ollama>`: builds or updates one
  * embedding model's Qdrant collection from `document_chunks`, then points the
@@ -305,15 +306,7 @@ class Reembed {
       vectors: { size: EMBEDDING_DIMENSION, distance: 'Cosine' },
       metadata: { [QDRANT_MODEL_METADATA_KEY]: model },
     });
-    const indexes: Array<[string, 'keyword' | 'bool']> = [
-      [QDRANT_PAYLOAD_FIELDS.organizationId, 'keyword'],
-      [QDRANT_PAYLOAD_FIELDS.isDeleted, 'bool'],
-      [QDRANT_PAYLOAD_FIELDS.departmentIds, 'keyword'],
-      [QDRANT_PAYLOAD_FIELDS.isOrganizationWide, 'bool'],
-      [QDRANT_PAYLOAD_FIELDS.documentId, 'keyword'],
-      [QDRANT_PAYLOAD_FIELDS.isStaged, 'bool'],
-    ];
-    for (const [field, schema] of indexes) {
+    for (const [field, schema] of PAYLOAD_INDEXES) {
       await this.qdrant.createPayloadIndex(name, {
         field_name: field,
         field_schema: schema,

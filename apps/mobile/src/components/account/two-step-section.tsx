@@ -6,6 +6,7 @@ import {
   twoFactorAuthControllerRegenerateBackupCodesV1,
   useTwoFactorAuthControllerGetBackupCodesStatusV1,
 } from '@synapsedesk/api-client';
+import { TOTP_CODE_LENGTH } from '@synapsedesk/contracts';
 import { dayDate } from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
@@ -404,7 +405,10 @@ function TurnOffDialog({
   const submit = async () => {
     const found = {
       password: password ? undefined : 'Enter your password.',
-      code: code.length === 6 ? undefined : 'Enter the 6-digit code.',
+      code:
+        code.length === TOTP_CODE_LENGTH
+          ? undefined
+          : `Enter the ${TOTP_CODE_LENGTH}-digit code.`,
     };
     setError(found);
     if (found.password || found.code) return;

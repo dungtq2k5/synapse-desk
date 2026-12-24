@@ -1,6 +1,8 @@
 import { Controller } from '@nestjs/common';
 import type { Metadata } from '@grpc/grpc-js';
 import {
+  AnswerMessageRequest,
+  AnswerMessageResponse,
   AnswerOpeningRequest,
   AnswerOpeningResponse,
   AppendAiMessageRequest,
@@ -32,6 +34,8 @@ import {
   UploadAttachmentRequest,
   GetAiAttachmentsRequest,
   GetAiAttachmentsResponse,
+  GetAiTranscriptRequest,
+  GetAiTranscriptResponse,
 } from '@synapsedesk/grpc-proto';
 import { MessagesService } from './messages.service';
 import { AiAttachmentService } from '../ai-attachments/ai-attachment.service';
@@ -58,6 +62,13 @@ export class MessagesGrpcController implements MessageServiceController {
     metadata?: Metadata,
   ): Promise<AnswerOpeningResponse> {
     return this.messages.answerOpening(request, unpackCallerContext(metadata));
+  }
+
+  answerMessage(
+    request: AnswerMessageRequest,
+    metadata?: Metadata,
+  ): Promise<AnswerMessageResponse> {
+    return this.messages.answerMessage(request, unpackCallerContext(metadata));
   }
 
   appendAiMessage(
@@ -186,6 +197,16 @@ export class MessagesGrpcController implements MessageServiceController {
    * identical filter-and-fetch for its two `Draft` call sites. One
    * implementation of the eligibility rule beats three.
    */
+  getAiTranscript(
+    request: GetAiTranscriptRequest,
+    metadata?: Metadata,
+  ): Promise<GetAiTranscriptResponse> {
+    return this.messages.getAiTranscript(
+      request,
+      unpackCallerContext(metadata),
+    );
+  }
+
   getAiAttachments(
     request: GetAiAttachmentsRequest,
     metadata?: Metadata,

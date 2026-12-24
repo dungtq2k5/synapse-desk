@@ -1,3 +1,4 @@
+import { parseEnv } from 'node:util';
 /**
  * @file The gateway as the Super Admin, for the steps (and the load tests'
  * seed) that act through it rather than on a database.
@@ -22,7 +23,7 @@ function authEnv(key: string): string | undefined {
   } catch {
     return undefined;
   }
-  return new RegExp(`^${key}\\s*=\\s*(.+)$`, 'm').exec(text)?.[1]?.trim();
+  return parseEnv(text)[key] || undefined;
 }
 
 export type Call = (path: string, body?: unknown) => Promise<unknown>;

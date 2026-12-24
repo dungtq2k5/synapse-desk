@@ -26,7 +26,11 @@ import { RagClientService } from '../../src/modules/ai-client/rag-client.service
 import { StorageReferenceService } from '../../src/modules/storage-client/storage-reference.service';
 import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
 import { PrismaService } from '../../src/modules/prisma/prisma.service';
-import { sweepClaims } from '../../src/modules/tickets/create-claims';
+import {
+  sweepClaims,
+  takeClaim,
+  type ClaimKey,
+} from '../../src/modules/tickets/create-claims';
 import {
   AttachmentBinder,
   sweepConfirmed,
@@ -524,6 +528,7 @@ describe('Files on the opening (e2e)', () => {
       const { parts } = await aiAttachments.forLastUserMessage(
         ticket!.id,
         requester(),
+        { includeNotes: true },
       );
 
       expect(parts).toEqual([]);
@@ -770,6 +775,124 @@ describe('Files on the opening (e2e)', () => {
       expect(confirmUpload).not.toHaveBeenCalled();
     }, 15_000);
 
+    it('**a client id that is no UUID is refused**, and makes no ticket', async () => {
+      await expectRpc(asked('question-1', files()), status.INVALID_ARGUMENT);
+      expect(await ticketCount()).toBe(0);
+    });
+
+    it('**a takeover is of its own claim only**: another tenant’s, person’s or question’s stays as it was', async () => {
+      confirmOnce();
+      const id = faker.string.uuid();
+      const stale = new Date(Date.now() - CREATE_CLAIM_STALE_MS - 1_000);
+      const own = {
+        organizationId: tenant.organizationId,
+        authorId: tenant.userId,
+        clientRequestId: id,
+      };
+      const others = [
+        { ...own, organizationId: faker.string.uuid() },
+        { ...own, authorId: faker.string.uuid() },
+        { ...own, clientRequestId: faker.string.uuid() },
+      ];
+      await fx.prisma.ticketCreateClaim.createMany({
+        data: [own, ...others].map((key) => ({ ...key, claimedAt: stale })),
+      });
+
+      const made = await asked(id, files());
+
+      const claimOf = (key: ClaimKey) =>
+        fx.prisma.ticketCreateClaim.findUniqueOrThrow({
+          where: { organizationId_authorId_clientRequestId: key },
+        });
+      const taken = await claimOf(own);
+      expect(taken.ticketId).toBe(made.ticket?.id);
+      // Fresh again, so a third try doesn't find it stale too.
+      expect(taken.claimedAt.getTime()).toBeGreaterThan(stale.getTime());
+      for (const key of others) {
+        const { ticketId, claimedAt } = await claimOf(key);
+        expect({ ticketId, claimedAt }).toEqual({
+          ticketId: null,
+          claimedAt: stale,
+        });
+      }
+    });
+
+    it('**a create whose claim was taken over and finished answers with that ticket**, and keeps none of its own', async () => {
+      const { ticket: winner } = await open([]);
+      let release!: () => void;
+      confirmOnce(new Promise<void>((resolve) => (release = resolve)));
+      const id = faker.string.uuid();
+
+      const slow = asked(id, files());
+      while (confirmUpload.mock.calls.length === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      await fx.prisma.ticketCreateClaim.updateMany({
+        where: { clientRequestId: id },
+        data: { ticketId: winner!.id },
+      });
+      release();
+
+      expect((await slow).ticket?.id).toBe(winner!.id);
+      expect(await ticketCount()).toBe(1);
+      const claim = await fx.prisma.ticketCreateClaim.findFirstOrThrow({
+        where: { clientRequestId: id },
+      });
+      expect(claim.ticketId).toBe(winner!.id);
+    });
+
+    describe('a claim that changes between the insert and the read', () => {
+      const setup = () => {
+        const db = fx.moduleRef.get(PrismaService).scoped({
+          sub: tenant.userId,
+          organizationId: tenant.organizationId,
+        } as never);
+        const key = {
+          organizationId: tenant.organizationId,
+          authorId: tenant.userId,
+          clientRequestId: faker.string.uuid(),
+        };
+        /** The real client, but for the first insert or read. */
+        const first = (over: { inserted?: object; read?: object }) => {
+          const claims = db.ticketCreateClaim;
+          const createMany = jest.fn((args) => claims.createMany(args));
+          const findUnique = jest.fn((args) => claims.findUnique(args));
+          if (over.inserted)
+            createMany.mockResolvedValueOnce(over.inserted as never);
+          if (over.read) findUnique.mockResolvedValueOnce(over.read as never);
+          return {
+            ticketCreateClaim: { createMany, findUnique },
+            $executeRaw: db.$executeRaw.bind(db),
+          } as never;
+        };
+        return { key, first };
+      };
+
+      it('**swept: the insert is tried again**, and the claim is this create’s', async () => {
+        const { key, first } = setup();
+
+        await expect(
+          takeClaim(first({ inserted: { count: 0 } }), key),
+        ).resolves.toEqual({ mine: true });
+      });
+
+      it('**finished: it is not taken over**, however old, and its ticket is the answer', async () => {
+        const { key, first } = setup();
+        const ticketId = faker.string.uuid();
+        await fx.prisma.ticketCreateClaim.create({
+          data: {
+            ...key,
+            ticketId,
+            claimedAt: new Date(Date.now() - CREATE_CLAIM_STALE_MS - 1_000),
+          },
+        });
+
+        await expect(
+          takeClaim(first({ read: { ticketId: null } }), key),
+        ).resolves.toEqual({ mine: false, ticketId });
+      });
+    });
+
     it('**the sweep deletes claims a day old and keeps a recent one**', async () => {
       const claim = (clientRequestId: string, claimedAt: Date) =>
         fx.prisma.ticketCreateClaim.create({
@@ -785,10 +908,11 @@ describe('Files on the opening (e2e)', () => {
       await claim(old, new Date(Date.now() - 25 * 60 * 60 * 1000));
       await claim(recent, new Date());
 
-      await sweepClaims(
+      const swept = await sweepClaims(
         fx.moduleRef.get(PrismaService).unscoped('cross-tenant job'),
       );
 
+      expect(swept).toBe(1);
       const left = await fx.prisma.ticketCreateClaim.findMany({
         select: { clientRequestId: true },
       });

@@ -10,6 +10,8 @@ import {
   passwordNeeds,
   EMAIL,
   type SignInStep,
+  serverMessage,
+  fullNameNeeds,
 } from '@synapsedesk/client-logic';
 import { cn } from '@/lib/utils';
 import { AuthCard } from './auth-card';
@@ -61,10 +63,7 @@ export function SignUpForm({
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const found: Errors = {
-      fullName:
-        fullName.trim().length >= 2
-          ? undefined
-          : 'Enter your full name (at least 2 characters).',
+      fullName: fullNameNeeds(fullName) ?? undefined,
       email: EMAIL.test(email.trim())
         ? undefined
         : 'Enter an email address like name@company.com.',
@@ -91,10 +90,7 @@ export function SignUpForm({
           ? { kind: 'throttled', seconds: error.retryAfterSeconds }
           : {
               kind: 'other',
-              message:
-                error instanceof ApiError
-                  ? error.message
-                  : 'Check your connection and try again.',
+              message: serverMessage(error),
             },
       );
     }

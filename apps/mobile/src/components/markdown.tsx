@@ -1,3 +1,4 @@
+import { isLinkable } from '@synapsedesk/client-logic';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm as gfmSyntax } from 'micromark-extension-gfm';
@@ -10,9 +11,6 @@ import { cn } from '@/lib/utils';
 type Block = ReturnType<typeof fromMarkdown>['children'][number];
 type Inline = Extract<Block, { type: 'paragraph' }>['children'][number];
 
-/** The only URLs that become links; anything else stays as its text. */
-const LINKABLE = /^(https?:|mailto:)/i;
-
 /**
  * Markdown as the web renders it, on React Native: agents' replies and the
  * AI's messages. End users' messages are never passed here; they stay plain
@@ -21,7 +19,8 @@ const LINKABLE = /^(https?:|mailto:)/i;
  *
  * **No raw HTML, ever:** HTML in a message shows as the text it is. No images
  * either (an image is its alt text), and links only to `http(s)` and
- * `mailto`, opened outside the app. Headings read as strong body text.
+ * `mailto` (`isLinkable`), opened outside the app: nothing after it checks a
+ * URL again. Headings read as strong body text.
  *
  * With `gfm`, as the web's article reader has it: tables (scrolling sideways,
  * each column one width), strikethrough and task lists.
@@ -179,7 +178,7 @@ function inline(node: Block | Inline, key: number): ReactNode {
       return '\n';
     case 'link': {
       const url = node.url;
-      if (!LINKABLE.test(url)) return <Text key={key}>{inlines(node)}</Text>;
+      if (!isLinkable(url)) return <Text key={key}>{inlines(node)}</Text>;
       return (
         <Text
           key={key}

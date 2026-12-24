@@ -7,7 +7,6 @@ import {
   sessionsControllerRevokeTrustV1,
   sessionsControllerRevokeV1,
   useSessionsControllerListV1,
-  type SessionResponseDto,
 } from '@synapsedesk/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -33,23 +32,26 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { dayDate, absoluteTime, deviceName } from '@synapsedesk/client-logic';
+import {
+  dayDate,
+  absoluteTime,
+  serverMessage,
+  deviceKind,
+  sessionName,
+} from '@synapsedesk/client-logic';
 import { leaveFor } from '@/lib/leave';
-import { serverMessage } from '@/components/ticket/use-directory';
 import { toastError } from '@/lib/toast';
 import { SectionCard } from './section-card';
 
-/** The name a session goes by: the one given at sign-in, or its browser's. */
-export const sessionName = (session: SessionResponseDto): string =>
-  session.deviceName ?? deviceName(session.userAgent);
+const DEVICE_ICON = {
+  phone: SmartphoneIcon,
+  laptop: LaptopIcon,
+  desktop: MonitorIcon,
+};
 
 /** A session's device, by its browser's user agent. */
 export function DeviceIcon({ userAgent }: { userAgent: string }) {
-  const Icon = /iPhone|iPad|Android/.test(userAgent)
-    ? SmartphoneIcon
-    : /Mac OS X|Macintosh/.test(userAgent)
-      ? LaptopIcon
-      : MonitorIcon;
+  const Icon = DEVICE_ICON[deviceKind(userAgent)];
   return <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />;
 }
 

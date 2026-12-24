@@ -73,6 +73,17 @@ describe('accepting an invitation', () => {
     expect(onAnswer).toHaveBeenCalledWith({ kind: 'signed-in' });
   });
 
+  it('a name longer than the server takes is said here, not sent', async () => {
+    const { calls, user } = setup({ [PREVIEW]: VALID });
+
+    await join(user, 'a'.repeat(151), 'Northwind-26');
+
+    expect(
+      screen.getByText('Use 150 characters or fewer.'),
+    ).toBeInTheDocument();
+    expect(calls).toHaveLength(1);
+  });
+
   it('says what the name and password need before sending', async () => {
     const { calls, user } = setup({ [PREVIEW]: VALID });
 

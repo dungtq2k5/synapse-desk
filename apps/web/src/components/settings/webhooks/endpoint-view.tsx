@@ -1,5 +1,7 @@
 'use client';
 
+import { isKeyOf } from '@/lib/utils';
+import { WEBHOOK_ROTATION_OVERLAP_HOURS } from '@synapsedesk/contracts';
 import {
   webhookEndpointsControllerDeleteV1,
   webhookEndpointsControllerRotateSecretV1,
@@ -63,9 +65,13 @@ import {
 } from './webhooks-view';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
 
+/** An event type in words, or as stored when this version doesn't know it. */
+const eventWords = (type: string) =>
+  isKeyOf(EVENT_TYPE_WORDS, type) ? EVENT_TYPE_WORDS[type] : type;
+
 const DELIVERIES_SHOWN = 50;
 /** How long the old secret keeps signing after a rotation (the server's rule). */
-const ROTATION_OVERLAP_MS = 24 * 60 * 60 * 1000;
+const ROTATION_OVERLAP_MS = WEBHOOK_ROTATION_OVERLAP_HOURS * 60 * 60 * 1000;
 
 /** A delivery's time: relative today, then the log's day and time. */
 function deliveredWhen(at: string): string {
@@ -345,7 +351,7 @@ function Endpoint({ endpoint }: { endpoint: WebhookEndpointResponseDto }) {
         open={dialog === 'rotate'}
         onOpenChange={(open) => setDialog(open ? 'rotate' : null)}
         title="Rotate the signing secret?"
-        description="You get a new secret now. The old one keeps working for 24 hours, so update the receiver before then."
+        description={`You get a new secret now. The old one keeps working for ${WEBHOOK_ROTATION_OVERLAP_HOURS} hours, so update the receiver before then.`}
         confirmLabel="Rotate secret"
         icon={KeyRoundIcon}
         destructive={false}
@@ -460,11 +466,7 @@ function Deliveries({ endpointId }: { endpointId: string }) {
               <TableBody>
                 {items.map((delivery) => (
                   <TableRow key={delivery.id}>
-                    <TableCell>
-                      {EVENT_TYPE_WORDS[
-                        delivery.eventType as keyof typeof EVENT_TYPE_WORDS
-                      ] ?? delivery.eventType}
-                    </TableCell>
+                    <TableCell>{eventWords(delivery.eventType)}</TableCell>
                     <TableCell>
                       <DeliveryStatus status={delivery.status} />
                     </TableCell>
@@ -491,9 +493,7 @@ function Deliveries({ endpointId }: { endpointId: string }) {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium">
-                    {EVENT_TYPE_WORDS[
-                      delivery.eventType as keyof typeof EVENT_TYPE_WORDS
-                    ] ?? delivery.eventType}
+                    {eventWords(delivery.eventType)}
                   </span>
                   <DeliveryStatus status={delivery.status} />
                 </div>

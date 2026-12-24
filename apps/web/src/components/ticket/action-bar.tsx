@@ -44,12 +44,16 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useViewer } from '@/hooks/use-viewer';
-import { statusMoves, type StatusMove } from '@synapsedesk/client-logic';
+import {
+  statusMoves,
+  type StatusMove,
+  serverMessage,
+} from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { AssignDialog } from './assign-dialog';
 import { EditDialog } from './edit-dialog';
 import { StatusDialog } from './status-dialog';
-import { serverMessage, useDepartments, useTicketCache } from './use-directory';
+import { useDepartments, useTicketCache } from './use-directory';
 
 /**
  * What an agent can do to a ticket, as one toolbar: Tab enters it once and

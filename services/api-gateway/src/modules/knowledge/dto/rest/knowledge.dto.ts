@@ -15,12 +15,12 @@ import {
   DEFAULT_SEARCH,
   KNOWLEDGE_ARTICLE_SORTABLE_FIELDS,
   type KnowledgeArticleSortableField,
+  MAX_KNOWLEDGE_QUERY_LENGTH,
 } from '@synapsedesk/contracts';
 import { trimIfString } from '@synapsedesk/core';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
 import {
   DEFAULT_KNOWLEDGE_SEARCH_LIMIT,
-  MAX_KNOWLEDGE_QUERY_LENGTH,
   MAX_KNOWLEDGE_QUESTION_LENGTH,
   MAX_KNOWLEDGE_SEARCH_LIMIT,
 } from '../../../../common/config/dto.config';

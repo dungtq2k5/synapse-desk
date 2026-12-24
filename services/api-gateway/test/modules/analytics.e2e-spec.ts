@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import {
+  type OrganizationResponse,
   AiModelTier as ProtoAiModelTier,
   ExportKind as ProtoExportKind,
   ExportStatus as ProtoExportStatus,
@@ -83,6 +84,12 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
       permissionCodes: ['analytics.read'],
     });
 
+  /** The tenant's plan: how many days a range may span. */
+  const stubRangeDays = (maxAnalyticsRangeDays: number) =>
+    fx.stubs.organization.getCurrentOrganization.mockReturnValue(
+      of({ maxAnalyticsRangeDays } as OrganizationResponse),
+    );
+
   beforeAll(async () => {
     fx = await bootstrapE2eTest();
   });
@@ -92,6 +99,7 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
     // flush between tests is what keeps one test's answer out of the next.
     await flushTestRedis();
     jest.clearAllMocks();
+    stubRangeDays(400);
   });
 
   afterAll(async () => {
@@ -456,6 +464,60 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
       ]);
     });
 
+    it('**15b. an answer with a service missing is never cached**: the next one is whole', async () => {
+      stubAgentStats();
+      stubNames();
+      fx.stubs.ledger.getAiUsage.mockReturnValue(
+        throwError(() => grpcError(GrpcStatus.UNAVAILABLE, 'down')),
+      );
+      const path = `${API}/analytics/agents?${CLOSED_RANGE}`;
+      const during = await agent().get(path);
+      stubLedgerUsage();
+
+      const after = await agent().get(path);
+
+      expect(during.body.data.unavailable).toHaveLength(1);
+      expect(after.body.data.unavailable).toEqual([]);
+    });
+
+    it.each(['agents', 'knowledge-gaps'])(
+      '**15c. a range the plan refuses is a 400 on `%s`**, not an empty page',
+      async (page) => {
+        const refused = () =>
+          throwError(() =>
+            grpcError(
+              GrpcStatus.INVALID_ARGUMENT,
+              'Range is 90 days; the maximum is 30',
+            ),
+          );
+        fx.stubs.analytics.getAgentStats.mockReturnValue(refused());
+        fx.stubs.ledger.getAiUsage.mockReturnValue(refused());
+        fx.stubs.ledger.getKnowledgeGaps.mockReturnValue(refused());
+
+        const res = await agent().get(
+          `${API}/analytics/${page}?${CLOSED_RANGE}`,
+        );
+
+        expect(res.status).toBe(400);
+        expect(res.body.error).toContain('the maximum is 30');
+      },
+    );
+
+    it('15d. `documents` keeps its lists when the range behind citation accuracy is refused', async () => {
+      fx.stubs.ledger.getDocumentAnalytics.mockReturnValue(
+        of({ mostCited: [], neverRetrieved: [], retrievedNeverCited: [] }),
+      );
+      fx.stubs.analytics.getSatisfaction.mockReturnValue(
+        throwError(() => grpcError(GrpcStatus.INVALID_ARGUMENT, 'too wide')),
+      );
+
+      const res = await agent().get(`${API}/analytics/documents?limit=7`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.citationAccuracy).toBeNull();
+      expect(res.body.data.unavailable).toHaveLength(1);
+    });
+
     it('16. A failed NAME lookup costs the names, not the numbers', async () => {
       // A display name is decoration. Losing it must not empty the figures
       // somebody is actually reading.
@@ -499,6 +561,34 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
       expect(res.body.data.flags).toEqual([]);
       expect(res.body.data.unavailable).toHaveLength(1);
     });
+
+    it.each([
+      ['a 30-day plan', 30, 30],
+      ['the widest plan', 400, 365],
+    ])(
+      '**15e. `documents` rates citations over what %s may read**, up to a year',
+      async (_, granted, days) => {
+        stubRangeDays(granted);
+        fx.stubs.ledger.getDocumentAnalytics.mockReturnValue(
+          of({ mostCited: [], neverRetrieved: [], retrievedNeverCited: [] }),
+        );
+        fx.stubs.analytics.getSatisfaction.mockReturnValue(
+          of({
+            points: [],
+            csatTotal: wireRate(0, 0),
+            citationAccuracyTotal: wireRate(8, 10),
+          }),
+        );
+
+        const res = await agent().get(`${API}/analytics/documents`);
+
+        expect(res.body.data.citationAccuracy.denominator).toBe(10);
+        const [{ from, to }] = fx.stubs.analytics.getSatisfaction.mock.calls[0];
+        expect(
+          (Date.parse(to) - Date.parse(from)) / (24 * 60 * 60 * 1000) + 1,
+        ).toBe(days);
+      },
+    );
 
     it('19. `documents` keeps UNRETRIEVED and UNCITED as separate lists', async () => {
       // **Two DIFFERENT findings** (RDM Table 27). A document nobody's question

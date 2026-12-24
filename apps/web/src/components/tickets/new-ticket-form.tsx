@@ -4,7 +4,15 @@ import {
   ticketsControllerCreateV1,
   useUserAdminControllerListV1,
 } from '@synapsedesk/api-client';
-import { questionIds, sendQuestion } from '@synapsedesk/client-logic';
+import {
+  questionIds,
+  sendQuestion,
+  FILES_FULL_HINT,
+  FILE_HINT,
+  questionFailure,
+  type QuestionFailure,
+  questionAlert,
+} from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ChevronsUpDownIcon,
@@ -22,7 +30,6 @@ import { Field } from '@/components/auth/field';
 import {
   AttachmentList,
   DropOverlay,
-  FILE_HINT,
   useFileDrop,
 } from '@/components/ticket/attachment-list';
 import {
@@ -47,12 +54,6 @@ import {
 } from '@synapsedesk/contracts';
 
 type Person = { id: string; fullName: string; email: string };
-type Failure =
-  | { kind: 'failed' }
-  | { kind: 'busy'; minutes: number }
-  /** No answer through every retry: it may arrive in My requests. */
-  | { kind: 'pending' };
-
 /** The bar above the form, hanging from the queue or the person's requests. */
 export function NewTicketHeader() {
   return <AppHeader crumbs={[useTicketsCrumb(), { label: 'New ticket' }]} />;
@@ -74,7 +75,8 @@ export function NewTicketForm() {
     title?: string;
     description?: string;
   }>({});
-  const [failure, setFailure] = useState<Failure | null>(null);
+  const [failure, setFailure] = useState<QuestionFailure | null>(null);
+  const alert = failure && questionAlert('ticket', failure);
   const [busy, setBusy] = useState(false);
   // One id per submission, kept while its fields and files stay the same, so a
   // retry (the person's, or `sendQuestion`'s own) never makes a second ticket.
@@ -90,7 +92,7 @@ export function NewTicketForm() {
     const next = {
       title:
         title.trim().length < MIN_TICKET_TITLE_LENGTH
-          ? 'Enter a title of at least 3 characters.'
+          ? `Enter a title of at least ${MIN_TICKET_TITLE_LENGTH} characters.`
           : undefined,
       description: !description.trim() ? 'Describe what you need.' : undefined,
     };
@@ -100,13 +102,14 @@ export function NewTicketForm() {
     setFailure(null);
     const authorId =
       requester && requester.id !== user?.id ? requester.id : undefined;
+    // Trimmed first: the id must not change with a space the server never sees.
+    const text = { title: title.trim(), description: description.trim() };
     const body = {
-      title: title.trim(),
-      description: description.trim(),
+      ...text,
       authorId,
       attachments: files.ready,
       clientRequestId: ids.current.for(
-        JSON.stringify([title, description, authorId ?? null]),
+        JSON.stringify([text.title, text.description, authorId ?? null]),
         files.ready.map((file) => file.objectPath),
       ),
     };
@@ -119,22 +122,11 @@ export function NewTicketForm() {
       router.push(`/tickets/${created.id}`);
       return;
     }
-    const failed: Failure =
-      outcome.kind === 'busy'
-        ? {
-            kind: 'busy',
-            minutes: Math.max(
-              1,
-              Math.ceil((outcome.retryAfterSeconds ?? 60) / 60),
-            ),
-          }
-        : outcome.kind === 'pending'
-          ? { kind: 'pending' }
-          : { kind: 'failed' };
+    const failed = questionFailure(outcome);
     setFailure(failed);
     setBusy(false);
     if (failed.kind === 'pending') {
-      announce('Your request is still being sent', 'polite');
+      announce(questionAlert('ticket', failed).title, 'polite');
     }
   };
 
@@ -154,40 +146,26 @@ export function NewTicketForm() {
         aria-busy={busy || undefined}
         className="flex w-full max-w-160 flex-col gap-4 rounded-lg border bg-card p-4 md:p-6"
       >
-        {failure?.kind === 'pending' && (
+        {alert && failure?.kind === 'pending' && (
           <Alert>
             <InfoIcon aria-hidden />
-            <AlertTitle>Your request is still being sent</AlertTitle>
+            <AlertTitle>{alert.title}</AlertTitle>
             <AlertDescription>
               <p>
-                It will appear in{' '}
+                {alert.text}
                 <Link href={list.href} className="underline underline-offset-4">
                   {list.label}
                 </Link>
-                . There’s no need to send it again.
+                {alert.afterLink}
               </p>
             </AlertDescription>
           </Alert>
         )}
-        {failure && failure.kind !== 'pending' && (
+        {alert && failure?.kind !== 'pending' && (
           <Alert variant="destructive">
             <CircleAlertIcon aria-hidden />
-            {failure.kind === 'busy' ? (
-              <>
-                <AlertTitle>Too many new tickets</AlertTitle>
-                <AlertDescription>
-                  {`You’ve created several tickets in a short time. Try again in ${failure.minutes} ${failure.minutes === 1 ? 'minute' : 'minutes'}.`}
-                </AlertDescription>
-              </>
-            ) : (
-              <>
-                <AlertTitle>Couldn’t create your ticket</AlertTitle>
-                <AlertDescription>
-                  Something went wrong on our side. Your text and files are
-                  still here; try again.
-                </AlertDescription>
-              </>
-            )}
+            <AlertTitle>{alert.title}</AlertTitle>
+            <AlertDescription>{alert.text}</AlertDescription>
           </Alert>
         )}
         {chooses && user && (
@@ -319,9 +297,7 @@ function AttachmentsField({
           </Button>
         </p>
         <p id={hintId} className="text-xs">
-          {files.full
-            ? '5 of 5 files. Remove one to attach another.'
-            : FILE_HINT}
+          {files.full ? FILES_FULL_HINT : FILE_HINT}
         </p>
         {drop.dragging && <DropOverlay />}
       </div>

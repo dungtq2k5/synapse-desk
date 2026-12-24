@@ -12,7 +12,10 @@ import {
   ListSimilarTicketsResponse,
 } from '@synapsedesk/grpc-proto';
 import { RequestContext } from '@synapsedesk/contracts';
-import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
+import {
+  BaseGrpcClient,
+  GENERATION_CALL_DEADLINE_MS,
+} from '../../common/grpc/base-grpc.client';
 
 @Injectable()
 export class AiGrpcClient extends BaseGrpcClient implements OnModuleInit {
@@ -46,6 +49,7 @@ export class AiGrpcClient extends BaseGrpcClient implements OnModuleInit {
     return this.call(
       (metadata) => this.aiGrpcService.generateSummary({ ticketId }, metadata),
       context,
+      GENERATION_CALL_DEADLINE_MS,
     );
   }
 
@@ -56,6 +60,7 @@ export class AiGrpcClient extends BaseGrpcClient implements OnModuleInit {
     return this.call(
       (metadata) => this.aiGrpcService.generateDraft(request, metadata),
       context,
+      GENERATION_CALL_DEADLINE_MS,
     );
   }
 
@@ -66,6 +71,7 @@ export class AiGrpcClient extends BaseGrpcClient implements OnModuleInit {
     return this.call(
       (metadata) => this.aiGrpcService.getSuggestions({ ticketId }, metadata),
       context,
+      GENERATION_CALL_DEADLINE_MS,
     );
   }
 
@@ -76,6 +82,7 @@ export class AiGrpcClient extends BaseGrpcClient implements OnModuleInit {
     return this.call(
       (metadata) => this.aiGrpcService.classifyTicket({ ticketId }, metadata),
       context,
+      GENERATION_CALL_DEADLINE_MS,
     );
   }
 

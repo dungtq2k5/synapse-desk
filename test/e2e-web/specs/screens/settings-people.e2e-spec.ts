@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '../../utils/coverage';
 import { look } from '../../utils/screens/look';
 import {
+  NOW,
   USAGE,
   failed,
   hang,
@@ -29,6 +30,7 @@ async function open(
   const people = await tenant('settings');
   await signInAs(page, people[who]);
   await settings(page, people.maya.id, overrides);
+  await page.clock.setFixedTime(NOW);
   await page.goto(path);
   return people;
 }
@@ -157,7 +159,14 @@ test.describe('a person', () => {
         'No seats left. Revoke a pending invitation or change the plan to add people!',
       ),
     });
-    await page.getByRole('button', { name: 'Restore' }).click();
+    // The refusal counts the seats known when Restore is pressed, and nothing
+    // on the page shows when they have loaded: press until it counts them.
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Restore' }).click();
+      await expect(page.getByText('All 20 seats are taken.')).toBeVisible({
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 20_000 });
     await expect(
       page.getByText('No free seat to restore Chris Park'),
     ).toBeVisible();

@@ -1,8 +1,6 @@
+import { TOTP_CODE_LENGTH } from '@synapsedesk/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  MAX_DEVICE_NAME_LENGTH,
-  TOTP_CODE_LENGTH,
-} from '../../../../common/config/dto.config';
+import { MAX_DEVICE_NAME_LENGTH } from '../../../../common/config/dto.config';
 import {
   IsBoolean,
   IsNotEmpty,

@@ -410,8 +410,9 @@ function Volume({
     (total, period) => total + (period.noData ? 0 : period.days),
     0,
   );
+  // Days not computed yet are the chart's "No data", not a period without tickets.
   const nothing =
-    periods.every((period) => period.noData) ||
+    periods.some((period) => !period.noData) &&
     series.every((one) => one.values.every((v) => !v));
   const summary = [
     `Over ${days} days: ${count(sum('created'))} created, ${count(sum('resolved'))} resolved, ${count(sum('escalated'))} escalated.`,
@@ -469,7 +470,7 @@ function Deflection({
   const summary =
     total.rate == null
       ? 'No chats in this period.'
-      : `${percent(total.rate)} across the period (${count(total.numerator)} of ${count(total.denominator)} chats); between ${percent(Math.min(...rates))} and ${percent(Math.max(...rates))} a ${UNIT[by]}.`;
+      : `${percent(total.rate)} across the period (${count(total.numerator)} of ${count(total.denominator)} chats)${rates.length > 0 ? `; between ${percent(Math.min(...rates))} and ${percent(Math.max(...rates))} a ${UNIT[by]}` : ''}.`;
   return (
     <ChartCard
       title="Deflection"

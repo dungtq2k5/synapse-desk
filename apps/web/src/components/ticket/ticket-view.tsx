@@ -26,10 +26,12 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
 import {
+  awaitsAnswer,
   BEFORE_ESCALATION,
   buildThread,
   type Entry,
   lastNonAnswerId,
+  readUntilAnswered,
   PRIORITY_LABEL,
   STATUS_LABEL,
   THREAD_PAGE,
@@ -136,6 +138,23 @@ function Loaded({
   const history = useTicketsControllerListStatusChangesV1(ticket.id);
   const live = useLiveTicket(ticket.id, { invokeAi: requester && open });
 
+  const { pending, refetch } = live;
+  const items = messages.data?.data?.items;
+  useEffect(() => {
+    const waits = () =>
+      pending.some((send) =>
+        awaitsAnswer({
+          send,
+          status: ticket.status,
+          messages: items ?? [],
+          now: Date.now(),
+        }),
+      );
+    return readUntilAnswered(waits, () =>
+      refetch({ messages: true, ticket: true }),
+    );
+  }, [pending, items, ticket.status, refetch]);
+
   const entries = useMemo(
     () =>
       buildThread({
@@ -212,6 +231,7 @@ function Loaded({
       messages.data?.data?.items.length === 0 &&
       live.answers.length === 0,
     ticket.createdAt,
+    refetch,
   );
   const offerFor =
     requester && open && !streaming ? lastNonAnswerId(entries) : null;
@@ -481,10 +501,14 @@ function Thread({
  * `timed-out` once the wait is over with no answer and no word of one. `null`
  * otherwise: the answer (or the server's hand-over) arrived, or the ticket
  * escalated (the allowance used up).
+ *
+ * While it waits, the thread and the ticket are read again: with no socket,
+ * nothing else says the answer is stored.
  */
 function useOpeningAnswer(
   waiting: boolean,
   createdAt: string,
+  refetch: ReturnType<typeof useLiveTicket>['refetch'],
 ): 'waiting' | 'timed-out' | null {
   const [expired, setExpired] = useState<string | null>(null);
   useEffect(() => {
@@ -495,6 +519,14 @@ function useOpeningAnswer(
     );
     return () => globalThis.clearTimeout(timer);
   }, [waiting, createdAt]);
+  useEffect(
+    () =>
+      readUntilAnswered(
+        () => waiting && Date.now() < Date.parse(createdAt) + OPENING_ANSWER_MS,
+        () => refetch({ messages: true, ticket: true }),
+      ),
+    [waiting, createdAt, refetch],
+  );
   if (!waiting) return null;
   return expired === createdAt ? 'timed-out' : 'waiting';
 }
@@ -544,9 +576,10 @@ export function TicketNotFound({
 }: {
   fromNotification?: boolean;
 }) {
+  const tickets = useTicketsCrumb();
   return (
     <>
-      <AppHeader crumbs={[useTicketsCrumb(), { label: 'Not found' }]} />
+      <AppHeader crumbs={[tickets, { label: 'Not found' }]} />
       <main id="main" tabIndex={-1} className="p-4 outline-none md:p-6">
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-16 text-center">
           <h1 className="text-lg font-semibold">We can’t find that ticket</h1>
@@ -563,10 +596,10 @@ export function TicketNotFound({
               </Link>
             )}
             <Link
-              href="/tickets"
+              href={tickets.href}
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
             >
-              Back to tickets
+              Back to {tickets.label.toLowerCase()}
             </Link>
           </div>
         </div>

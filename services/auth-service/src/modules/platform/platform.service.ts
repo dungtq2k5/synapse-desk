@@ -72,7 +72,10 @@ import { isAssignedPlan } from '../billing/plan-assignment';
 import { toUserResponse } from '../users/user.mapper';
 import { ROLE_INCLUDE, toRoleResponse } from '../roles/role.mapper';
 import { Organization, Prisma } from '../../generated/prisma/client';
-import { parseOrganizationSlug } from '../../common/utils';
+import {
+  parseOrganizationDomain,
+  parseOrganizationSlug,
+} from '../../common/utils';
 
 /** The rollups every tenant row carries. */
 const ORGANIZATION_COUNTS = {
@@ -207,7 +210,7 @@ export class PlatformService {
       .unscoped('platform')
       .organization.findUnique({
         where: { id: request.organizationId },
-        include: { plan: { select: { name: true } } },
+        include: { plan: { select: { name: true, stripeProductId: true } } },
       });
     if (!organization) {
       throw new RpcException({
@@ -266,7 +269,7 @@ export class PlatformService {
               ...FREE_TIER_ORGANIZATION_GRANTS,
               name: request.name.trim(),
               slug,
-              domain: request.domain?.trim().toLowerCase() || null,
+              domain: parseOrganizationDomain(request.domain ?? ''),
               status: OrgStatus.PENDING_ONBOARDING,
               // Absent keeps the free-tier value rather than 0 — a tenant created
               // with zero seats could never be used.
@@ -385,7 +388,7 @@ export class PlatformService {
     if (request.slug !== undefined)
       data.slug = parseOrganizationSlug(request.slug);
     if (request.domain !== undefined) {
-      data.domain = request.domain.trim().toLowerCase() || null;
+      data.domain = parseOrganizationDomain(request.domain);
     }
     if (request.maxAgentSeats !== undefined) {
       data.maxAgentSeats = request.maxAgentSeats;

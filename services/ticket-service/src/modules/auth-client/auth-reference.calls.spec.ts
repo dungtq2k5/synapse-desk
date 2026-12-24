@@ -2,9 +2,15 @@ import { status } from '@grpc/grpc-js';
 import type { Metadata } from '@grpc/grpc-js';
 import { Logger } from '@nestjs/common';
 import { Observable, of, throwError } from 'rxjs';
-import { MAX_ATTACHMENT_BYTES } from '@synapsedesk/contracts';
+import { DEFAULT_SEARCH, MAX_ATTACHMENT_BYTES } from '@synapsedesk/contracts';
 import type { CallerContext } from '@synapsedesk/contracts';
-import { SortOrder, unpackCallerContext } from '@synapsedesk/grpc-proto';
+import {
+  clampLimit,
+  type PageRequest,
+  SortOrder,
+  toPageMeta,
+  unpackCallerContext,
+} from '@synapsedesk/grpc-proto';
 import { AuthReferenceService } from './auth-reference.service';
 
 /** What each lookup asks auth-service, and how a missing or failed answer reads. */
@@ -62,27 +68,60 @@ describe('AuthReferenceService: the lookups', () => {
     });
   });
 
-  it('**lists the first 200 live departments for classification**', async () => {
-    const listDepartments = jest.fn(() =>
-      of({ items: [{ id: 'd-1', name: 'IT', extra: 1 }] }),
+  /** auth-service's list: pages of at most `MAX_LIMIT`, whatever is asked. */
+  const departmentPages = (total: number) =>
+    jest.fn(({ page }: { page: PageRequest }) => {
+      const limit = clampLimit(page.limit);
+      const items = Array.from({ length: total }, (_, index) => ({
+        id: `d-${index}`,
+        name: `Team ${index}`,
+        extra: 1,
+      })).slice((page.page - 1) * limit, page.page * limit);
+      return of({ items, meta: toPageMeta(page, total, items.length) });
+    });
+
+  it('**lists every live department for classification**, past the page cap', async () => {
+    const listDepartments = departmentPages(250);
+
+    const options = await build({ listDepartments }).listDepartments(context);
+
+    expect(options).toHaveLength(250);
+    expect(options[249]).toEqual({ id: 'd-249', name: 'Team 249' });
+    expect(listDepartments.mock.calls.map(([request]) => request)).toEqual(
+      [1, 2, 3].map((page) => ({
+        page: {
+          page,
+          limit: DEFAULT_SEARCH.MAX_LIMIT,
+          searchTerm: '',
+          sortBy: 'name',
+          sortOrder: SortOrder.SORT_ORDER_ASC,
+        },
+        includeDeleted: false,
+      })),
     );
+  });
+
+  it('a workspace with no departments is one call and no options', async () => {
+    const listDepartments = departmentPages(0);
 
     await expect(
       build({ listDepartments }).listDepartments(context),
-    ).resolves.toEqual([{ id: 'd-1', name: 'IT' }]);
-    expect(listDepartments).toHaveBeenCalledWith(
-      {
-        page: {
-          page: 1,
-          limit: 200,
-          searchTerm: '',
-          sortBy: '',
-          sortOrder: SortOrder.SORT_ORDER_UNSPECIFIED,
-        },
-        includeDeleted: false,
-      },
-      expect.anything(),
-    );
+    ).resolves.toEqual([]);
+    expect(listDepartments).toHaveBeenCalledTimes(1);
+  });
+
+  it('**a later page that fails classifies without departments**, never with some of them', async () => {
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    const listDepartments = departmentPages(250)
+      .mockImplementationOnce(departmentPages(250))
+      .mockImplementationOnce(() => throwError(() => new Error('down')));
+
+    await expect(
+      build({ listDepartments }).listDepartments(context),
+    ).resolves.toEqual([]);
+    expect(error).toHaveBeenCalledTimes(1);
   });
 
   it('**a failed department list classifies without departments, and logs an error naming the tenant**', async () => {

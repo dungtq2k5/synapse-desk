@@ -63,10 +63,6 @@ export function toMessageResponse(
     attachments: (message.attachments ?? []).map((attachment) =>
       toAttachmentResponse(attachment, message.ticketId),
     ),
-    // **On the read shape so the gateway can filter after fetching**
-    // Its transcript builder drops these rows itself rather than asking for
-    // a filtered list, because the same route serves the UI where a refused
-    // message must stay visible.
     excludedFromAiContext: message.excludedFromAiContext,
     answerStatus: toProtoMessageAnswerStatus(message.answerStatus),
     citations: fromStoredCitations(message.citations, message.id),

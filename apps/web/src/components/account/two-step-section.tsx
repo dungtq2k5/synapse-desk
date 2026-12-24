@@ -1,5 +1,6 @@
 'use client';
 
+import { TOTP_CODE_LENGTH } from '@synapsedesk/contracts';
 import {
   ApiError,
   getSessionsControllerListV1QueryKey,
@@ -50,7 +51,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { dayDate } from '@synapsedesk/client-logic';
+import { dayDate, serverMessage } from '@synapsedesk/client-logic';
 import { SectionCard } from './section-card';
 
 /** What the server's refusal says, for a dialog's alert. */
@@ -63,8 +64,7 @@ const refusalOf = (failed: unknown): Refusal =>
     ? { kind: 'throttled', seconds: failed.retryAfterSeconds }
     : {
         kind: 'other',
-        message:
-          failed instanceof Error ? failed.message : 'Something went wrong.',
+        message: serverMessage(failed),
       };
 
 /**
@@ -472,7 +472,10 @@ function TurnOffDialog({
     event.preventDefault();
     const found = {
       password: password ? undefined : 'Enter your password.',
-      code: code.length === 6 ? undefined : 'Enter the 6-digit code.',
+      code:
+        code.length === TOTP_CODE_LENGTH
+          ? undefined
+          : `Enter the ${TOTP_CODE_LENGTH}-digit code.`,
     };
     setError(found);
     if (found.password) return passwordRef.current?.focus();

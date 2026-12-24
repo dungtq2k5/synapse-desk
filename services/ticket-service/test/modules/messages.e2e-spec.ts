@@ -1,3 +1,4 @@
+import { backgroundWorkDone } from '@synapsedesk/nest-common';
 import { Logger } from '@nestjs/common';
 import { expectRpc } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
@@ -602,6 +603,90 @@ describe('Ticket messages & attachments (e2e)', () => {
       expect(a.id).not.toBe(b.id);
     });
 
+    it('**23b. a question posted again with its id is one message and one answer**', async () => {
+      isAvailable.mockReturnValue(true);
+      generateReplyDraft.mockResolvedValue({
+        content: 'An answer',
+        modelName: 'test-model-v1',
+        promptTokens: 10,
+        completionTokens: 20,
+        generationId: 'gen-auto-reply',
+        citations: [],
+      });
+      const ticket = await createTicket(fx.prisma, tenant);
+      const clientMessageId = faker.string.uuid();
+      const post = async () => {
+        const message = await createTestMessage(
+          messages,
+          {
+            ticketId: ticket.id,
+            content: 'Please help',
+            isInternalNote: false,
+            invokeAi: true,
+            clientMessageId,
+          },
+          author(),
+        );
+        await backgroundWorkDone();
+        return message.id;
+      };
+
+      expect(await post()).toBe(await post());
+      await expect(
+        fx.prisma.ticketMessage.count({ where: { ticketId: ticket.id } }),
+      ).resolves.toBe(2);
+    });
+
+    it('**23c. a stored question can be answered again**, and only a message its caller sent', async () => {
+      isAvailable.mockReturnValue(true);
+      generateReplyDraft.mockRejectedValueOnce(new Error('cut off'));
+      const ticket = await createTicket(fx.prisma, tenant);
+      const request = {
+        ticketId: ticket.id,
+        content: 'Please help',
+        isInternalNote: false,
+        invokeAi: true,
+        clientMessageId: faker.string.uuid(),
+        attachments: [],
+      };
+      const first = await messages.createMessage(request, author());
+      const again = await messages.createMessage(request, author());
+      await backgroundWorkDone();
+      expect([first.alreadyStored, again.alreadyStored]).toEqual([false, true]);
+      const messageId = again.message!.id;
+
+      generateReplyDraft.mockResolvedValue({
+        content: 'An answer',
+        modelName: 'test-model-v1',
+        promptTokens: 10,
+        completionTokens: 20,
+        generationId: 'gen-auto-reply',
+        citations: [],
+      });
+      await messages.answerMessage(
+        { ticketId: ticket.id, messageId },
+        author(),
+      );
+      await backgroundWorkDone();
+      const thread = await fx.prisma.ticketMessage.findMany({
+        where: { ticketId: ticket.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(thread.map(({ content }) => content)).toEqual([
+        'Please help',
+        'An answer',
+      ]);
+
+      // The assistant's own message is nobody's question.
+      await expectRpc(
+        messages.answerMessage(
+          { ticketId: ticket.id, messageId: thread[1].id },
+          author(),
+        ),
+        status.NOT_FOUND,
+      );
+    });
+
     it('24. an HTTP-style call with NO clientMessageId is never deduped', async () => {
       // The column is NULL for every HTTP message, and the partial index
       // excludes NULLs — otherwise two ordinary replies would collide.
@@ -642,6 +727,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         },
         author(),
       );
+      await backgroundWorkDone();
 
       const rows = await fx.prisma.ticketMessage.findMany({
         where: { ticketId: ticket.id },
@@ -695,6 +781,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         },
         author(),
       );
+      await backgroundWorkDone();
 
       const rows = await fx.prisma.ticketMessage.findMany({
         where: { ticketId: ticket.id },
@@ -734,11 +821,53 @@ describe('Ticket messages & attachments (e2e)', () => {
         },
         author(),
       );
+      await backgroundWorkDone();
 
       expect(publish).toHaveBeenCalledTimes(2);
       expect(publish).toHaveBeenLastCalledWith(
         expect.objectContaining({ isAiGenerated: true, senderId: null }),
       );
+    });
+
+    it('**4b. posting returns before the answer exists**, and the answer follows', async () => {
+      isAvailable.mockReturnValue(true);
+      let answer!: (draft: object) => void;
+      generateReplyDraft.mockReturnValue(
+        new Promise((resolve) => (answer = resolve)),
+      );
+      const ticket = await createTicket(fx.prisma, tenant);
+
+      const posted = await createTestMessage(
+        messages,
+        {
+          ticketId: ticket.id,
+          content: 'Please help',
+          isInternalNote: false,
+          invokeAi: true,
+        },
+        author(),
+      );
+      const thread = () =>
+        fx.prisma.ticketMessage.findMany({
+          where: { ticketId: ticket.id },
+          orderBy: { createdAt: 'asc' },
+        });
+      expect((await thread()).map(({ id }) => id)).toEqual([posted.id]);
+
+      answer({
+        content: 'A slow answer',
+        modelName: 'test-model-v1',
+        promptTokens: 10,
+        completionTokens: 20,
+        generationId: 'gen-auto-reply',
+        citations: [],
+      });
+      await backgroundWorkDone();
+
+      expect((await thread()).map(({ content }) => content)).toEqual([
+        'Please help',
+        'A slow answer',
+      ]);
     });
 
     it('5. SKIPS the AI call entirely when rag-service is unconfigured', async () => {
@@ -757,6 +886,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         },
         author(),
       );
+      await backgroundWorkDone();
 
       expect(generateReplyDraft).not.toHaveBeenCalled();
       expect(
