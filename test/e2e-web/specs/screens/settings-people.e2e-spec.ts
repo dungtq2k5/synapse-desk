@@ -159,14 +159,8 @@ test.describe('a person', () => {
         'No seats left. Revoke a pending invitation or change the plan to add people!',
       ),
     });
-    // The refusal counts the seats known when Restore is pressed, and nothing
-    // on the page shows when they have loaded: press until it counts them.
-    await expect(async () => {
-      await page.getByRole('button', { name: 'Restore' }).click();
-      await expect(page.getByText('All 20 seats are taken.')).toBeVisible({
-        timeout: 2_000,
-      });
-    }).toPass({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Restore' }).click();
+    await expect(page.getByText('All 20 seats are taken.')).toBeVisible();
     await expect(
       page.getByText('No free seat to restore Chris Park'),
     ).toBeVisible();
