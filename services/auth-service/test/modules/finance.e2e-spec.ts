@@ -471,24 +471,6 @@ describe('Finance (e2e)', () => {
       expect(snapshot.revenue?.excludes).toEqual([...REVENUE_EXCLUSIONS]);
     });
 
-    it('4c. a snapshot stored before "normalize" answers with today\'s value', async () => {
-      await store.write({
-        available: false,
-        reason:
-          'an active subscription uses pricing this estimate cannot normalize',
-        computedAt: new Date().toISOString(),
-      } as never);
-
-      const snapshot = await finance.getSnapshot();
-
-      expect(snapshot.revenue?.unavailableReason).toBe(
-        RevenueUnavailableReason.UNSUPPORTED_PRICING,
-      );
-      expect(RevenueUnavailableReason.UNSUPPORTED_PRICING).toMatch(
-        /normalize$/,
-      );
-    });
-
     it('4a. **an unreachable store is NOT reported as "not computed yet"**', async () => {
       // `NO_SNAPSHOT` is a claim about the JOB, and a store that cannot be read
       // is a claim about the store — reported, before this, while

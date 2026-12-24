@@ -26,9 +26,6 @@ export const BILLING_PATTERNS = {
   entitlementsChanged: 'billing.entitlements_changed',
 } as const;
 
-export type BillingPattern =
-  (typeof BILLING_PATTERNS)[keyof typeof BILLING_PATTERNS];
-
 export type EntitlementsChangedEvent = {
   pattern: typeof BILLING_PATTERNS.entitlementsChanged;
   /**

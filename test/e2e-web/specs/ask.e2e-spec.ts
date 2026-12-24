@@ -1,3 +1,4 @@
+import { TICKET_URL } from '../utils/urls';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '../utils/coverage';
@@ -36,7 +37,7 @@ test('an end user asks; the answer comes, they hand over, and an agent replies i
     .getByRole('textbox', { name: 'Your question' })
     .fill('Is a standing desk covered by the home-office allowance?');
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page).toHaveURL(/\/tickets\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(TICKET_URL);
   const ticketId = page.url().split('/').at(-1)!;
   await expect(
     page.getByRole('link', { name: 'My requests' }).first(),
@@ -95,7 +96,7 @@ test('a member opens a ticket from New request', async ({ page }) => {
   await page.getByLabel('Title').fill('Badge doesn’t open the side door');
   await page.getByLabel('Description').fill('It beeps red since Monday.');
   await page.getByRole('button', { name: 'Create ticket' }).click();
-  await expect(page).toHaveURL(/\/tickets\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(TICKET_URL);
   await expect(
     page.getByRole('heading', { name: 'Badge doesn’t open the side door' }),
   ).toBeVisible();
@@ -127,7 +128,7 @@ test('**an end user asks with a screenshot**: the answer comes, and the file is 
   await expect(files.getByText('avatar.png')).toBeVisible();
   await expect(files.getByText('Uploading…', { exact: false })).toHaveCount(0);
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page).toHaveURL(/\/tickets\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(TICKET_URL);
 
   const question = opening(page, 'Why does the expenses page show this error?');
   await expect(
@@ -159,7 +160,7 @@ test('**a member opens a ticket with a file**, it is under the description, and 
     page.getByText('Wait for your files to finish uploading.'),
   ).toHaveCount(0);
   await page.getByRole('button', { name: 'Create ticket' }).click();
-  await expect(page).toHaveURL(/\/tickets\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(TICKET_URL);
 
   const description = opening(page, 'See the photo of the dock.');
   await expect(
@@ -233,7 +234,7 @@ test('an agent asks from Ask, and finds it under their latest questions', async 
     .getByRole('textbox', { name: 'Your question' })
     .fill('Which VPN client do we support on Linux?');
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page).toHaveURL(/\/tickets\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(TICKET_URL);
   // An agent's ticket hangs from the queue.
   await expect(
     page.getByRole('link', { name: 'Tickets' }).first(),

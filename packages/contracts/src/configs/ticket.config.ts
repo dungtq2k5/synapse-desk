@@ -228,14 +228,6 @@ export const TICKET_MESSAGE_SORTABLE_FIELDS = ['createdAt'] as const;
 export type TicketMessageSortableField =
   (typeof TICKET_MESSAGE_SORTABLE_FIELDS)[number];
 
-export const TICKET_ASSIGNMENT_SORTABLE_FIELDS = [
-  'createdAt',
-  'assignedAt',
-  'unassignedAt',
-] as const;
-export type TicketAssignmentSortableField =
-  (typeof TICKET_ASSIGNMENT_SORTABLE_FIELDS)[number];
-
 export const AUDIT_LOG_SORTABLE_FIELDS = ['createdAt', 'action'] as const;
 export type AuditLogSortableField = (typeof AUDIT_LOG_SORTABLE_FIELDS)[number];
 

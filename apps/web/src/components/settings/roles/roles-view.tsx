@@ -1,5 +1,6 @@
 'use client';
 
+import { nameNeeds } from '@synapsedesk/client-logic';
 import {
   ApiError,
   rolesControllerCreateV1,
@@ -397,8 +398,10 @@ export function NewRoleDialog({
 
   const create = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const needs = nameNeeds(name, MIN_ROLE_NAME_LENGTH);
+    setNameError(needs);
+    if (needs) return;
     setBusy(true);
-    setNameError(null);
     setRefusal(null);
     const trimmed = name.trim();
     try {
@@ -521,11 +524,7 @@ export function NewRoleDialog({
             </DialogClose>
             <Button
               type="submit"
-              disabled={
-                busy ||
-                name.trim().length < MIN_ROLE_NAME_LENGTH ||
-                Boolean(startError)
-              }
+              disabled={busy || Boolean(startError)}
               aria-describedby={startError ? 'role-start-error' : undefined}
             >
               Create role

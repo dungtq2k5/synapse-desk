@@ -1,3 +1,4 @@
+import { BUILD_INFO_ENV_KEYS } from '@synapsedesk/contracts';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,9 +34,7 @@ describe('the environment contract', () => {
    * pattern, so a hole in the comparison cannot dress up as an exemption.
    */
   const BUILD_INJECTED: ReadonlySet<string> = new Set([
-    'APP_VERSION',
-    'BUILD_SHA',
-    'BUILD_TIME',
+    ...BUILD_INFO_ENV_KEYS,
     // The stock Resend SDK reads this itself, so the gateway has no code to
     // validate it; the contract suite points it at a fake with it.
     'RESEND_BASE_URL',

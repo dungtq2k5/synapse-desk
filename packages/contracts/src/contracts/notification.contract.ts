@@ -387,8 +387,6 @@ export enum DevicePlatform {
   WEB = 'WEB',
 }
 
-export const DEVICE_PLATFORMS = Object.values(DevicePlatform);
-
 export type SendPushCommand = {
   title: string;
   body: string;

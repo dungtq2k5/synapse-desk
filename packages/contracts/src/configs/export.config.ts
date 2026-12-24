@@ -55,14 +55,6 @@ export enum ExportKind {
   AUDIT_LOG = 'AUDIT_LOG',
 }
 
-/** The kinds that read LIVE tables rather than rollups. */
-// They have no `rollupComputedAt` to disclaim and no recomputation to warn
-// about, and they are the two the row cap exists for.
-export const ROW_EXPORT_KINDS = [
-  ExportKind.TICKET,
-  ExportKind.AUDIT_LOG,
-] as const satisfies readonly ExportKind[];
-
 export const EXPORT_KINDS = Object.values(ExportKind);
 
 /** Where an export is in its life. */
@@ -140,7 +132,7 @@ export const MAX_EXPORT_SPAN_DAYS = 92;
  * docblock says it is — a bug bound — because the row cap is what limits the
  * product.
  *
- * Applies to {@link ROW_EXPORT_KINDS} only. A rollup export is one row per day
+ * Applies to the kinds that read live tables: tickets and the audit log. A rollup export is one row per day
  * per dimension and cannot approach it.
  */
 export const MAX_EXPORT_ROWS = 100_000;

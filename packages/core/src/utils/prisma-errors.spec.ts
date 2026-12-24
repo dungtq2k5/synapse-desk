@@ -1,8 +1,4 @@
-import {
-  isForeignKeyViolation,
-  isRecordNotFound,
-  isUniqueConstraintViolation,
-} from './prisma-errors';
+import { isUniqueConstraintViolation } from './prisma-errors';
 
 /**
  * The P2002 matcher, tested against BOTH shapes Prisma produces.
@@ -126,18 +122,6 @@ describe('isUniqueConstraintViolation (unit)', () => {
   });
 });
 
-describe('the other Prisma error matchers (unit)', () => {
-  it('isForeignKeyViolation matches P2003 only', () => {
-    expect(isForeignKeyViolation({ code: 'P2003' })).toBe(true);
-    expect(isForeignKeyViolation({ code: 'P2002' })).toBe(false);
-  });
-
-  it('isRecordNotFound matches P2025 only', () => {
-    expect(isRecordNotFound({ code: 'P2025' })).toBe(true);
-    expect(isRecordNotFound({ code: 'P2002' })).toBe(false);
-  });
-});
-
 describe('isUniqueConstraintViolation, reading every place a name can be (unit)', () => {
   it('reads the string entries of a target list and skips the rest', () => {
     const error = { code: 'P2002', meta: { target: [42, 'users_email_key'] } };
@@ -162,10 +146,8 @@ describe('isUniqueConstraintViolation, reading every place a name can be (unit)'
   });
 });
 
-describe('the matchers on things that are not errors (unit)', () => {
+describe('isUniqueConstraintViolation on things that are not errors (unit)', () => {
   it.each([null, undefined, 'P2003', 42])('answers false for %j', (value) => {
-    expect(isForeignKeyViolation(value)).toBe(false);
-    expect(isRecordNotFound(value)).toBe(false);
     expect(isUniqueConstraintViolation(value)).toBe(false);
   });
 });

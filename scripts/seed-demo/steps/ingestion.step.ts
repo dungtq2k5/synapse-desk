@@ -19,6 +19,7 @@ import {
   DocumentStatus,
   EMBEDDING_MODEL,
   GENERATION_MODEL_BY_TIER,
+  asMember,
 } from '@synapsedesk/contracts';
 import {
   buildTenant,
@@ -360,7 +361,11 @@ async function writeGenerations(
     const day = new Date();
     day.setUTCDate(day.getUTCDate() - back);
     for (const [name, call] of Object.entries(CALLS)) {
-      const purpose = name as AiGenerationPurpose;
+      const purpose = asMember(
+        Object.values(AiGenerationPurpose),
+        name,
+        'AI generation purpose',
+      );
       const count = faker.number.int({ min: call.per[0], max: call.per[1] });
       for (let index = 0; index < count; index++) {
         const at = new Date(

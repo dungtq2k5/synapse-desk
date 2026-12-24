@@ -9,6 +9,7 @@ import {
   systemContext,
   WebhookDeliveryStatus,
   WebhookDisabledCode,
+  asMember,
 } from '@synapsedesk/contracts';
 import {
   JetStreamPublisher,
@@ -58,7 +59,14 @@ export class WebhookDeliveryProcessor extends WorkerHost {
 
     // The row can be gone (retention swept it mid-retry) or already settled (a
     // duplicate job after a redeploy). Neither is work.
-    if (!delivery || delivery.status !== String(WebhookDeliveryStatus.PENDING))
+    if (
+      !delivery ||
+      asMember(
+        Object.values(WebhookDeliveryStatus),
+        delivery.status,
+        'webhook delivery status',
+      ) !== WebhookDeliveryStatus.PENDING
+    )
       return;
 
     const db = this.prisma.scoped(

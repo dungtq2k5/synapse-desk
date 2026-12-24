@@ -23,3 +23,15 @@ export function fullNameNeeds(
     ? `Use ${MAX_FULL_NAME_LENGTH} characters or fewer.`
     : null;
 }
+
+/**
+ * What the name of an organization, a department or a role still needs, or
+ * null when it may be sent. Its longest is the box's own `maxLength`.
+ *
+ * @example nameNeeds('S', MIN_ROLE_NAME_LENGTH) // 'Enter a name of at least 2 characters.'
+ */
+export function nameNeeds(name: string, shortest: number): string | null {
+  return name.trim().length < shortest
+    ? `Enter a name of at least ${shortest} characters.`
+    : null;
+}

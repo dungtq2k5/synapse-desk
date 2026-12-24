@@ -11,6 +11,7 @@ import {
   FILE_HINT,
   questionFailure,
   type QuestionFailure,
+  questionAlert,
 } from '@synapsedesk/client-logic';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -75,6 +76,7 @@ export function NewTicketForm() {
     description?: string;
   }>({});
   const [failure, setFailure] = useState<QuestionFailure | null>(null);
+  const alert = failure && questionAlert('ticket', failure);
   const [busy, setBusy] = useState(false);
   // One id per submission, kept while its fields and files stay the same, so a
   // retry (the person's, or `sendQuestion`'s own) never makes a second ticket.
@@ -124,7 +126,7 @@ export function NewTicketForm() {
     setFailure(failed);
     setBusy(false);
     if (failed.kind === 'pending') {
-      announce('Your request is still being sent', 'polite');
+      announce(questionAlert('ticket', failed).title, 'polite');
     }
   };
 
@@ -144,40 +146,26 @@ export function NewTicketForm() {
         aria-busy={busy || undefined}
         className="flex w-full max-w-160 flex-col gap-4 rounded-lg border bg-card p-4 md:p-6"
       >
-        {failure?.kind === 'pending' && (
+        {alert && failure?.kind === 'pending' && (
           <Alert>
             <InfoIcon aria-hidden />
-            <AlertTitle>Your request is still being sent</AlertTitle>
+            <AlertTitle>{alert.title}</AlertTitle>
             <AlertDescription>
               <p>
-                It will appear in{' '}
+                {alert.text}
                 <Link href={list.href} className="underline underline-offset-4">
                   {list.label}
                 </Link>
-                . There’s no need to send it again.
+                {alert.afterLink}
               </p>
             </AlertDescription>
           </Alert>
         )}
-        {failure && failure.kind !== 'pending' && (
+        {alert && failure?.kind !== 'pending' && (
           <Alert variant="destructive">
             <CircleAlertIcon aria-hidden />
-            {failure.kind === 'busy' ? (
-              <>
-                <AlertTitle>Too many new tickets</AlertTitle>
-                <AlertDescription>
-                  {`You’ve created several tickets in a short time. Try again in ${failure.minutes} ${failure.minutes === 1 ? 'minute' : 'minutes'}.`}
-                </AlertDescription>
-              </>
-            ) : (
-              <>
-                <AlertTitle>Couldn’t create your ticket</AlertTitle>
-                <AlertDescription>
-                  Something went wrong on our side. Your text and files are
-                  still here; try again.
-                </AlertDescription>
-              </>
-            )}
+            <AlertTitle>{alert.title}</AlertTitle>
+            <AlertDescription>{alert.text}</AlertDescription>
           </Alert>
         )}
         {chooses && user && (

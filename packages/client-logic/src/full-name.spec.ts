@@ -1,4 +1,4 @@
-import { fullNameNeeds } from './full-name';
+import { fullNameNeeds, nameNeeds } from './full-name';
 
 describe('fullNameNeeds', () => {
   const short = 'Enter your full name (at least 2 characters).';
@@ -18,5 +18,15 @@ describe('fullNameNeeds', () => {
     expect(fullNameNeeds('S', 'their')).toBe(
       'Enter their full name (at least 2 characters).',
     );
+  });
+});
+
+describe('nameNeeds', () => {
+  it.each([
+    ['', 'Enter a name of at least 2 characters.'],
+    [' S ', 'Enter a name of at least 2 characters.'],
+    [' IT ', null],
+  ])('%j → %j', (name, words) => {
+    expect(nameNeeds(name, 2)).toBe(words);
   });
 });

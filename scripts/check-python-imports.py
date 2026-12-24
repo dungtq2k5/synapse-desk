@@ -1,30 +1,13 @@
 #!/usr/bin/env python
-"""Every third-party import is declared in a requirements file.
+"""Every third-party import of a Python service is declared in a requirements file.
 
-**Written after two undeclared dependencies shipped.** `google-genai` and
-`flashrank` were imported by `rag_service/` and named in nothing:
-`requirements.txt` did not list them, `pyproject.toml` declares no
-`dependencies`, and `pip show` reported `Required-by: []` for both — so a
-from-scratch resolve produced 26 packages with neither in it. They worked only
-because they sat in a developer's venv. `docker/rag-service.Dockerfile` installs
-exactly `requirements.txt`, so the image shipped without them.
+The service's package must be satisfied by `requirements.txt` alone, the one
+file its image installs; tests, scripts and evals may also draw on
+`requirements-dev.txt`. It walks the AST, so imports inside functions count too.
 
-The two failed differently, and the second is why this check exists rather than
-a note in a README:
-
-  - `google-genai` is imported by `GeminiEmbeddingClient.__init__`, which
-    `build_dependencies` calls at boot — a missing package is an ImportError on
-    startup. Loud, immediate, obvious.
-  - `flashrank` is imported inside `FlashRankReranker.load()`, which boot
-    calls: a missing package stops the service at startup too. It was once
-    imported behind a broad `except` that served the fused order instead, and
-    the process booted rerank-less; that fallback is gone.
-
-The lazy-import style is also what makes a grep-based check useless: the
-imports sit inside functions, not at module top.
-This walks the AST, so nesting is irrelevant.
-
-Run: `npm run lint:py` (chained), or `.venv/bin/python scripts/check-imports.py`.
+Run from the service's directory, with its venv:
+`.venv/bin/python ../../scripts/check-python-imports.py rag_service`
+(chained into `npm run lint:py`).
 """
 
 from __future__ import annotations
@@ -35,43 +18,31 @@ import pathlib
 import sys
 from importlib.metadata import distributions
 
-SERVICE_ROOT = pathlib.Path(__file__).resolve().parents[1]
+SERVICE_ROOT = pathlib.Path.cwd()
 
-#: Modules that are ours, so no distribution owns them. `eval` is the eval
-#: scripts' shared helpers (`eval/paths.py`), imported by the scripts and tests.
-FIRST_PARTY = {"rag_service", "tests", "eval"}
+#: Modules that are ours beside the service's package, so no distribution owns them.
+FIRST_PARTY = {"tests", "eval"}
 
 #: Never scanned. `generated/` is protoc output, rewritten on every
 #: `npm run proto:generate`, and its imports are the protobuf runtime's problem.
 EXCLUDED_PARTS = {"generated", "__pycache__", ".venv"}
 
-#: The file `docker/rag-service.Dockerfile` installs — and the only one.
+#: The file the service's Dockerfile installs, and the only one.
 RUNTIME_REQUIREMENTS = "requirements.txt"
 
-#: Checkers, stubs and the eval harness's YAML reader. Never in the image.
+#: Checkers, stubs and test tools. Never in the image.
 DEV_REQUIREMENTS = "requirements-dev.txt"
 
 #: What a DEV tree may draw on: both files, because it runs on a machine where
 #: both are installed.
 DEV_AVAILABLE = (RUNTIME_REQUIREMENTS, DEV_REQUIREMENTS)
 
-#: Which requirements file each source tree must be satisfied by.
-#:
-#: `rag_service/` is checked against the RUNTIME file alone, and that asymmetry
-#: is the whole point rather than an oversight: the Dockerfile installs only
-#: `requirements.txt`, so a runtime import satisfied by a dev dependency passes
-#: every local check and is absent from the image — which is exactly the bug
-#: that shipped.
-SCOPES: list[tuple[str, tuple[str, ...]]] = [
-    ("rag_service", (RUNTIME_REQUIREMENTS,)),
-    ("tests", DEV_AVAILABLE),
-    ("eval", DEV_AVAILABLE),
-    ("scripts", DEV_AVAILABLE),
-]
+#: Source trees beside the package; a service without one has nothing to check.
+DEV_TREES = ("tests", "scripts", "eval")
 
 
 def normalize(name: str) -> str:
-    """PEP 503 normalization — `FlashRank` and `flashrank` are one package."""
+    """PEP 503 normalization: `Faster_Whisper` and `faster-whisper` are one package."""
     return name.lower().replace("_", "-").replace(".", "-")
 
 
@@ -93,20 +64,17 @@ def declared_in(*filenames: str) -> set[str]:
                     line = line.split(separator, 1)[0]
                     break
 
-            names.add(normalize(line.strip()))
+            # Extras (`python-dotenv[cli]`) install the same distribution.
+            names.add(normalize(line.split("[", 1)[0].strip()))
 
     return names
 
 
 def build_owner_index() -> dict[str, str]:
-    """Every installed FILE mapped to the distribution that owns it.
+    """Every installed file mapped to the distribution that owns it.
 
-    **Paths rather than `packages_distributions()`**, which maps only top-level
-    names — and `google` maps to three distributions at once (`google-genai`,
-    `google-auth`, `protobuf`). That ambiguity is precisely what let
-    `google-genai` hide: a top-level check sees `google` as covered because
-    `protobuf` is installed. Resolving the full dotted path to a file, and the
-    file to its owner, tells the three apart.
+    By file, not by top-level name: one top-level package (`google`) can belong
+    to several distributions, and only the file tells them apart.
     """
     owner: dict[str, str] = {}
 
@@ -126,12 +94,8 @@ def build_owner_index() -> dict[str, str]:
 
 
 def imported_modules(tree: ast.AST) -> set[str]:
-    """Every module this file imports, however deeply nested.
-
-    `ast.walk` rather than reading `tree.body`: both undeclared packages were
-    imported INSIDE a method, which a top-level scan would have missed entirely
-    — and the lazy style is deliberate elsewhere too, because the reranker's
-    model is tens of megabytes.
+    """Every module this file imports, however deeply nested: an import inside
+    a function counts.
 
     Relative imports are skipped: `from .x import y` names no distribution.
     """
@@ -178,11 +142,20 @@ def source_files(directory: str) -> list[pathlib.Path]:
 
 
 def main() -> int:  # NOSONAR
+    if len(sys.argv) != 2 or not (SERVICE_ROOT / sys.argv[1]).is_dir():
+        print(f"Name the service's package, a directory of {SERVICE_ROOT}.")
+        return 2
+
+    package = sys.argv[1]
+    first_party = FIRST_PARTY | {package}
+    scopes = [(package, (RUNTIME_REQUIREMENTS,))]
+    scopes += [(tree, DEV_AVAILABLE) for tree in DEV_TREES]
+
     owner = build_owner_index()
     failures: list[str] = []
     checked = 0
 
-    for directory, requirement_files in SCOPES:
+    for directory, requirement_files in scopes:
         declared = declared_in(*requirement_files)
 
         for path in source_files(directory):
@@ -194,7 +167,7 @@ def main() -> int:  # NOSONAR
 
             for module in sorted(imported_modules(tree)):
                 top = module.split(".")[0]
-                if top in sys.stdlib_module_names or top in FIRST_PARTY:
+                if top in sys.stdlib_module_names or top in first_party:
                     continue
 
                 # Longest match first: `google.genai` before `google`, so the

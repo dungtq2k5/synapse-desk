@@ -15,9 +15,6 @@ export const ORGANIZATION_PATTERNS = {
   statusChanged: 'organization.status_changed',
 } as const;
 
-export type OrganizationPattern =
-  (typeof ORGANIZATION_PATTERNS)[keyof typeof ORGANIZATION_PATTERNS];
-
 export type OrganizationStatusChangedEvent = {
   pattern: typeof ORGANIZATION_PATTERNS.statusChanged;
   organizationId: string;

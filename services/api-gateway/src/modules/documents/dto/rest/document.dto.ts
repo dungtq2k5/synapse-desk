@@ -39,6 +39,7 @@ import {
   DEFAULT_SEARCH,
   DOCUMENT_FLAG_SORTABLE_FIELDS,
   type DocumentFlagSortableField,
+  type DocumentChunkSortableField,
 } from '@synapsedesk/contracts';
 import {
   normalizeStringArray,
@@ -369,7 +370,7 @@ export class ListDocumentChunksQueryDto extends PaginationDto {
     enum: DOCUMENT_CHUNK_SORTABLE_FIELDS,
     default: 'chunkIndex',
   })
-  override readonly sortBy: string = 'chunkIndex';
+  override readonly sortBy: DocumentChunkSortableField = 'chunkIndex';
 
   /** Ascending by default: the passages in the order they read. */
   @ApiPropertyOptional({ enum: SORT_ORDER_OPTIONS, default: 'ASC' })

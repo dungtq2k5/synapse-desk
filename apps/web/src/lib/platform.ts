@@ -188,10 +188,11 @@ export function jobsOf(service: string): ScheduledJobName[] {
 
 /** The job a step belongs to, or null for a job. */
 export function parentOf(step: string): ScheduledJobName | null {
-  const entry = (
-    Object.entries(JOB_SEQUENCES) as [ScheduledJobName, readonly string[]][]
-  ).find(([job, steps]) => job !== step && steps.includes(step));
-  return entry?.[0] ?? null;
+  const entry = Object.entries(JOB_SEQUENCES).find(
+    ([job, steps]) =>
+      job !== step && (steps as readonly string[]).includes(step),
+  );
+  return entry && isKeyOf(JOB_SEQUENCES, entry[0]) ? entry[0] : null;
 }
 
 export type Health =
