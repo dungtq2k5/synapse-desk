@@ -53,7 +53,7 @@ import {
 } from '@synapsedesk/client-logic';
 import { PhoneDialog } from './phone-dialog';
 import { ProfilePhoto } from './profile-photo';
-import { useLeaveGuard } from './use-leave-guard';
+import { useLeaveGuard } from '@/hooks/use-leave-guard';
 
 type Draft = { fullName: string; dob: string; gender: Gender | '' };
 

@@ -117,10 +117,34 @@ describe('the profile form', () => {
     expect(calls).toEqual([]);
   });
 
-  it('asks before leaving with unsaved changes, and stays when told', async () => {
+  it('**a link within the page doesn’t ask**: “Skip to content” leaves nothing', async () => {
     const { user } = wrap(
       <>
-        <a href="/tickets">Tickets</a>
+        <a href="#main">Skip to content</a>
+        <ProfileForm user={USER} />
+      </>,
+    );
+
+    await user.type(screen.getByLabelText('Full name'), 'x');
+    await user.click(screen.getByRole('link', { name: 'Skip to content' }));
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('asks before leaving with unsaved changes, and stays when told', async () => {
+    // What the link does itself: go there, and close the phone's menu.
+    const closeMenu = jest.fn();
+    const { user } = wrap(
+      <>
+        <a
+          href="/tickets"
+          onClick={(event) => {
+            event.preventDefault();
+            closeMenu();
+          }}
+        >
+          Tickets
+        </a>
         <ProfileForm user={USER} />
       </>,
     );
@@ -135,8 +159,10 @@ describe('the profile form', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Keep editing' })).toHaveFocus();
 
+    expect(closeMenu).not.toHaveBeenCalled();
+
     await user.click(screen.getByRole('button', { name: 'Discard changes' }));
-    expect(push).toHaveBeenCalledWith('/tickets');
+    expect(closeMenu).toHaveBeenCalledTimes(1);
   });
 
   it('marks an unverified email, and links to verifying it', () => {

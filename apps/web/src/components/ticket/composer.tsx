@@ -33,6 +33,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Citations } from '@/components/knowledge/citations';
 import {
   DictationAlertView,
+  LeaveDictationDialog,
   MicButton,
   VoiceBar,
 } from '@/components/dictation/dictation';
@@ -391,6 +392,7 @@ export function Composer({
       )}
 
       <DictationAlertView dictation={dictation} />
+      <LeaveDictationDialog dictation={dictation} />
 
       {preview ? (
         <div
