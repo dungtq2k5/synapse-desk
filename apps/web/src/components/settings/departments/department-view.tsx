@@ -1,5 +1,6 @@
 'use client';
 
+import { RefusalCode } from '@synapsedesk/contracts';
 import {
   ApiError,
   departmentsControllerAddMembersV1,
@@ -310,8 +311,7 @@ function RemoveButton({
     } catch (error) {
       onRefusal(
         error instanceof ApiError &&
-          error.status === 409 &&
-          /primary/i.test(error.message)
+          error.refusal?.code === RefusalCode.PRIMARY_DEPARTMENT
           ? primaryRefusal(department.name, person)
           : serverRefusal('Couldn’t remove them', error),
       );

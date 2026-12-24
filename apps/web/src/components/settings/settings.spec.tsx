@@ -1,3 +1,5 @@
+import { OrganizationView } from './organization-view';
+import { type RefusalDetails, RefusalCode } from '@synapsedesk/contracts';
 import { ApiError } from '@synapsedesk/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -6,6 +8,7 @@ import type { ReactNode } from 'react';
 import { roleDescription } from '@/lib/administration';
 import { logTime, absoluteTime } from '@synapsedesk/client-logic';
 import { fail, ok, stubApi } from '@/test/api';
+import { ORGANIZATION, renderSettings } from '@/test/settings';
 import { changes, rangeBounds, rangeLabel } from './audit/audit-view';
 import { DepartmentView } from './departments/department-view';
 import { PersonView } from './people/person-view';
@@ -42,8 +45,8 @@ beforeAll(() => {
   })) as unknown as typeof window.matchMedia;
 });
 
-const apiError = (status: number, message: string) =>
-  new ApiError(status, { error: message });
+const apiError = (status: number, message: string, details?: RefusalDetails) =>
+  new ApiError(status, { error: message, details });
 
 function wrap(children: ReactNode) {
   const client = new QueryClient({
@@ -88,21 +91,38 @@ describe('the words', () => {
   it('says how many members block a delete', () => {
     const refusal = stillHasMembers(
       { name: 'HR' },
-      apiError(
-        409,
-        'This department still has 6 member(s). Reassign them before deleting it!',
-      ),
+      apiError(409, 'Reworded!', {
+        code: RefusalCode.DEPARTMENT_HAS_MEMBERS,
+        memberCount: 6,
+      }),
     );
     expect(refusal?.title).toBe('HR still has 6 members');
     expect(stillHasMembers({ name: 'HR' }, apiError(500, 'Down!'))).toBeNull();
   });
 
+  it('**reads neither from a sentence with no code**', () => {
+    expect(
+      stillHasMembers(
+        { name: 'HR' },
+        apiError(409, 'This department still has 6 member(s)!'),
+      ),
+    ).toBeNull();
+    expect(
+      escalationRefusal(
+        apiError(
+          403,
+          'You cannot grant permission(s) you do not hold: audit.export!',
+        ),
+      ),
+    ).toBeNull();
+  });
+
   it('names what isn’t the viewer’s to give, in words', () => {
     const refusal = escalationRefusal(
-      apiError(
-        403,
-        'You cannot grant permission(s) you do not hold: audit.export, user.lock!',
-      ),
+      apiError(403, 'Reworded!', {
+        code: RefusalCode.PERMISSION_NOT_HELD,
+        permissions: ['audit.export', 'user.lock'],
+      }),
     );
     expect(refusal?.title).toBe('You can’t grant permissions you don’t hold');
     expect(refusal?.description).toBe(
@@ -234,6 +254,8 @@ describe('a department', () => {
       'DELETE /api/v1/departments/hr/members/sam': fail(
         409,
         "This is the user's primary department. Set another of their departments as primary first!",
+        undefined,
+        { code: RefusalCode.PRIMARY_DEPARTMENT },
       ),
     });
     render(wrap(<DepartmentView departmentId="hr" />));
@@ -246,6 +268,24 @@ describe('a department', () => {
     expect(
       within(alert).getByRole('link', { name: 'Open Sam Okafor' }),
     ).toHaveAttribute('href', '/settings/people/sam');
+  });
+
+  it('**a refused removal with no code shows the server’s sentence**', async () => {
+    stubApi({
+      ...routes(['department.read', 'department.member.assign']),
+      'DELETE /api/v1/departments/hr/members/sam': fail(
+        409,
+        "This is the user's primary department!",
+      ),
+    });
+    render(wrap(<DepartmentView departmentId="hr" />));
+    const [remove] = await screen.findAllByRole('button', {
+      name: 'Remove Sam Okafor from HR',
+    });
+    await userEvent.click(remove);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t remove them');
+    expect(alert).toHaveTextContent("This is the user's primary department.");
   });
 
   it('is read-only without department.member.assign', async () => {
@@ -443,5 +483,38 @@ describe('a confirmation opened from a row’s menu', () => {
         within(dialog).getByRole('button', { name: 'Cancel' }),
       ).toHaveFocus(),
     );
+  });
+});
+
+describe('the organization’s profile', () => {
+  it.each([
+    [
+      'a taken address is marked under its field',
+      { code: RefusalCode.SLUG_TAKEN },
+      'That address is already taken by another organization.',
+    ],
+    [
+      '**a conflict with no code is a save that failed**',
+      undefined,
+      'Couldn’t save the profile',
+    ],
+  ])('%s', async (_name, details, shown) => {
+    stubApi({
+      ...viewer(['organization.read', 'organization.update']),
+      'GET /api/v1/organizations/current': ok(ORGANIZATION),
+      'PATCH /api/v1/organizations/current': fail(
+        409,
+        'Reworded!',
+        undefined,
+        details,
+      ),
+    });
+    renderSettings(<OrganizationView />);
+    const name = await screen.findByLabelText('Name');
+    await userEvent.type(name, ' Two');
+    const form = name.closest('form')!;
+    await userEvent.click(within(form).getByRole('button', { name: /^Save/ }));
+
+    expect(await screen.findByText(shown)).toBeInTheDocument();
   });
 });

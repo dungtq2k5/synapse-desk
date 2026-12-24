@@ -1,3 +1,4 @@
+import { RefusalCode } from '@synapsedesk/contracts';
 import type { Cookie, Route } from '@playwright/test';
 import { expect, test, type Page } from '../../utils/coverage';
 import { superAdmin, superAdminSession } from '../../utils/super-admin';
@@ -240,6 +241,7 @@ test.describe('Organizations', () => {
       'POST /platform/organizations': failed(
         409,
         'That address is already taken by another organization!',
+        { code: RefusalCode.SLUG_TAKEN },
       ),
     });
     await fillCreate(page);
@@ -559,16 +561,23 @@ test.describe('Plans', () => {
     await look(page, 'platform-plan-price-new');
   });
 
-  for (const [name, id, refusal] of [
-    ['unknown', 'price_1QcR4tX0zz', 'Stripe has no price price_1QcR4tX0zz!'],
+  for (const [name, id, code, refusal] of [
+    [
+      'unknown',
+      'price_1QcR4tX0zz',
+      RefusalCode.STRIPE_PRICE_UNKNOWN,
+      'Stripe has no price price_1QcR4tX0zz!',
+    ],
     [
       'taken',
       'price_1PbQ2sR7tY',
+      RefusalCode.STRIPE_PRICE_IN_USE,
       'price_1PbQ2sR7tY is already on Starter. A price can belong to one plan only!',
     ],
     [
       'other-product',
       'price_1QdT8uM2pX',
+      RefusalCode.STRIPE_PRICE_OTHER_PRODUCT,
       'price_1QdT8uM2pX belongs to another Stripe product, not Pro’s!',
     ],
   ] as const) {
@@ -577,6 +586,7 @@ test.describe('Plans', () => {
         'PATCH /platform/plans/plan-pro': failed(
           name === 'taken' ? 409 : 400,
           refusal,
+          { code, stripePriceId: id },
         ),
       });
       await page.getByRole('button', { name: 'Add a price' }).click();

@@ -17,9 +17,10 @@ import {
   bootstrapE2eTest,
   flushTestRedis,
 } from '../utils';
-import { ANALYTICS_TOP_N } from '@synapsedesk/contracts';
+import { DAY_MS, toIsoDay, ANALYTICS_TOP_N } from '@synapsedesk/contracts';
 import { grpcError, timestamp } from '../fixtures/wire';
 
+import { RedisService } from '../../src/common/redis/redis.service';
 /**
  * The analytics surface at the HTTP boundary
  *
@@ -320,6 +321,35 @@ describe('Analytics at the HTTP boundary (e2e)', () => {
 
       expect(fx.stubs.analytics.getOverview).toHaveBeenCalledTimes(1);
     });
+
+    it.each([
+      ['yesterday', 1, 130],
+      ['the oldest day the nightly run may still recompute', 5, 130],
+      ['before that', 6, 120],
+    ])(
+      '**10b. a range that ended %s, opened before the nightly run and read after it**',
+      async (_when, daysAgo, shown) => {
+        const range = `from=${FROM}&to=${toIsoDay(new Date(Date.now() - daysAgo * DAY_MS))}`;
+        const read = async () => {
+          const response = await agent()
+            .get(`${API}/analytics/overview?${range}`)
+            .expect(200);
+          return (response.body as { data: { ticketsCreated: number } }).data
+            .ticketsCreated;
+        };
+        stubOverview({ ticketsCreated: 120 });
+        expect(await read()).toBe(120);
+
+        // The run, and just over a minute.
+        stubOverview({ ticketsCreated: 130 });
+        const redis = fx.app.get(RedisService).client;
+        for (const key of await redis.keys('cache:*|analytics*')) {
+          await redis.expire(key, (await redis.ttl(key)) - 61);
+        }
+
+        expect(await read()).toBe(shown);
+      },
+    );
 
     it('11. A different tenant NEVER hits another tenant’s entry', async () => {
       // **The worst possible cache bug in a multi-tenant system, and the

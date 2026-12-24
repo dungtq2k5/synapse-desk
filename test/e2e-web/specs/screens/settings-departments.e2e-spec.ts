@@ -1,3 +1,4 @@
+import { RefusalCode } from '@synapsedesk/contracts';
 import { expect, test, type Page } from '../../utils/coverage';
 import { look } from '../../utils/screens/look';
 import {
@@ -77,6 +78,7 @@ test.describe('the list', () => {
       'DELETE /departments/hr': failed(
         409,
         'This department still has 6 member(s). Reassign them before deleting it!',
+        { code: RefusalCode.DEPARTMENT_HAS_MEMBERS, memberCount: 6 },
       ),
     });
     await page.getByRole('button', { name: 'Actions for HR' }).first().click();
@@ -177,6 +179,7 @@ test.describe('a department', () => {
       'DELETE /departments/hr/members/u-sam': failed(
         409,
         "This is the user's primary department. Set another of their departments as primary first!",
+        { code: RefusalCode.PRIMARY_DEPARTMENT },
       ),
     });
     await page

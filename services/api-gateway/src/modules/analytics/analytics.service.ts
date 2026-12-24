@@ -429,10 +429,8 @@ export class AnalyticsService {
   /**
    * Read-through, keyed and TTL'd by range.
    *
-   * The `computedAt` freshness segment is deliberately NOT read here: it would
-   * need the answer to build the key for the answer. Closed ranges instead get
-   * a long TTL bounded by a backfill's explicit invalidation, which is the same
-   * guarantee arrived at from the other direction.
+   * A closed range gets a long TTL, and a rollup run by hand clears it
+   * (`PlatformJobsService`).
    */
   private cached<T>(
     endpoint: string,

@@ -7,6 +7,7 @@ import {
   useOrganizationsControllerGetV1,
 } from '@synapsedesk/api-client';
 import {
+  RefusalCode,
   DEFAULT_OCR_LANGUAGE,
   MAX_DOCUMENT_TITLE_LENGTH,
   MAX_OCR_LANGUAGES,
@@ -94,13 +95,31 @@ function refusalOf(
 ):
   | { phase: 'refused'; reason: string; notice?: Notice }
   | { phase: 'failed'; reason: string; notice?: Notice } {
-  if (error instanceof ApiError && error.status === 402) {
-    const message = asSentence(error.message);
-    const storage = /storage/i.test(message);
+  const refusal = error instanceof ApiError ? error.refusal : null;
+  if (refusal?.code === RefusalCode.DOCUMENT_STORAGE_FULL) {
     return {
       phase: 'refused',
-      reason: storage ? 'Storage is full.' : 'The document limit is reached.',
-      notice: { kind: storage ? 'storage' : 'count', message },
+      reason: 'Storage is full.',
+      notice: {
+        kind: 'storage',
+        message: asSentence((error as ApiError).message),
+      },
+    };
+  }
+  if (refusal?.code === RefusalCode.DOCUMENT_LIMIT_REACHED) {
+    return {
+      phase: 'refused',
+      reason: 'The document limit is reached.',
+      notice: {
+        kind: 'count',
+        message: asSentence((error as ApiError).message),
+      },
+    };
+  }
+  if (refusal?.code === RefusalCode.DOCUMENT_TOO_LARGE) {
+    return {
+      phase: 'refused',
+      reason: `Larger than this organization accepts (${fileSize(refusal.limitBytes)}).`,
     };
   }
   if (error instanceof ApiError && error.status === 429) {
@@ -110,14 +129,8 @@ function refusalOf(
       notice: { kind: 'rate', retryAfter: error.retryAfterSeconds },
     };
   }
-  if (error instanceof ApiError && error.status === 400) {
-    const limit = /over (\d+) bytes/.exec(error.message)?.[1];
-    return {
-      phase: 'refused',
-      reason: limit
-        ? `Larger than this organization accepts (${fileSize(Number(limit))}).`
-        : asSentence(error.message),
-    };
+  if (error instanceof ApiError && [400, 402].includes(error.status)) {
+    return { phase: 'refused', reason: asSentence(error.message) };
   }
   return { phase: 'failed', reason: 'Upload failed. Check your connection.' };
 }

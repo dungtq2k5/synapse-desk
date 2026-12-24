@@ -3,7 +3,7 @@ import type Redis from 'ioredis';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { RedisService } from '../redis/redis.service';
-import type { CacheScopeKey } from '../config/cache.config';
+import type { CacheScope, CacheScopeKey } from '../config/cache.config';
 
 /**
  * Every key this service writes begins here, so one `SCAN` can find them all
@@ -33,8 +33,12 @@ const NO_TENANT = 'no-tenant';
  * Where the generation counters live, outside `cache:` so a scope's `SCAN`
  * never deletes them. One per tenant and scope LEVEL: `entity`,
  * `entity:user` and `entity:user:{id}` each count their own invalidations.
+ * And one per top scope for {@link EVERY_TENANT}.
  */
 const GENERATION_PREFIX = 'cache-gen:';
+
+/** The generation counters' tenant segment for a clearing that spares none. */
+const EVERY_TENANT = 'every-tenant';
 
 /** What a key is built from. */
 export type CacheKeyInput = {
@@ -72,8 +76,8 @@ export type CacheKeyInput = {
  *
  * Generalized from `AnalyticsCacheService`: tenant-first keys, sorted
  * parameters, `wrap()` as the single read path, `SCAN`-based invalidation.
- * Analytics keeps what is genuinely analytics — its range-derived TTL and
- * `computedAt` segment — and calls this for the rest.
+ * Analytics keeps what is genuinely analytics — its range-derived TTL — and
+ * calls this for the rest.
  *
  * **A cache fails OPEN.** Every Redis error is logged and swallowed: a cache
  * outage must make the product slow, not down. That is the opposite of the
@@ -330,8 +334,25 @@ export class CacheService {
   }
 
   /**
-   * Each input's generations, as the key suffix `|#g1.g2…` (one per scope
-   * level, `0` where nothing has been invalidated yet), from ONE `MGET`
+   * Drops a scope for EVERY tenant, nested scopes included, and no other scope.
+   *
+   * One increment however many tenants there are. The entries are not deleted:
+   * no read builds their key again, and they expire on their TTL.
+   */
+  async invalidateScopeForEveryone(scope: CacheScope): Promise<void> {
+    const [generation] = generationKeys(null, scope);
+    try {
+      await this.redis.incr(generation);
+    } catch (error) {
+      this.logger.error(
+        `Cache generation increment failed for ${generation}: ${formatErrorMsg(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Each input's generations, as the key suffix `|#g1.g2…` (every
+   * tenant's, then one per scope level, `0` where nothing has been invalidated yet), from ONE `MGET`
    * however many inputs. `null` when Redis can't say: the caller then
    * neither reads nor writes the cache.
    */
@@ -362,21 +383,24 @@ export class CacheService {
 }
 
 /**
- * The generation counters a scope's keys carry, outermost first: one per
- * level, so `invalidateScope(org, 'entity:user')` reaches every
+ * The generation counters a scope's keys carry, outermost first: every
+ * tenant's for the top scope, then this tenant's, one per level, so `invalidateScope(org, 'entity:user')` reaches every
  * `entity:user:{id}` and no other entity.
  *
- * @example generationKeys('org-1', 'entity:user:u1') // ['cache-gen:org-1|entity', 'cache-gen:org-1|entity:user', 'cache-gen:org-1|entity:user:u1']
+ * @example generationKeys('org-1', 'entity:user:u1') // ['cache-gen:every-tenant|entity', 'cache-gen:org-1|entity', 'cache-gen:org-1|entity:user', 'cache-gen:org-1|entity:user:u1']
  */
 export function generationKeys(
   organizationId: string | null,
   scope: CacheScopeKey,
 ): string[] {
   const levels = scope.split(':');
-  return levels.map(
-    (_, index) =>
-      `${GENERATION_PREFIX}${organizationId ?? NO_TENANT}|${levels.slice(0, index + 1).join(':')}`,
-  );
+  return [
+    `${GENERATION_PREFIX}${EVERY_TENANT}|${levels[0]}`,
+    ...levels.map(
+      (_, index) =>
+        `${GENERATION_PREFIX}${organizationId ?? NO_TENANT}|${levels.slice(0, index + 1).join(':')}`,
+    ),
+  ];
 }
 
 /**

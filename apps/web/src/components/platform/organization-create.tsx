@@ -1,5 +1,6 @@
 'use client';
 
+import { takenField } from '@/lib/taken-field';
 import {
   ApiError,
   usePlatformControllerCreateOrganizationV1,
@@ -28,8 +29,6 @@ const CRUMBS = [
   { label: 'New organization' },
 ];
 
-const TAKEN_ADDRESS = 'That address is already taken by another organization.';
-const TAKEN_DOMAIN = 'That domain is already used by another organization.';
 const SLUG_RULE = 'Use lowercase letters, numbers and single hyphens.';
 const REQUIRED = 'Required.';
 
@@ -72,14 +71,6 @@ export function check(form: Form): Errors {
     errors.storage = 'Enter a number of GB.';
   if (Number.isNaN(microsOf(form.ai))) errors.ai = 'Enter an amount in USD.';
   return errors;
-}
-
-/**
- * A 409's field, from the server's sentence: the address or the domain. The
- * deck's words are shown, never the server's.
- */
-export function conflictField(message: string): 'slug' | 'domain' {
-  return /domain/i.test(message) ? 'domain' : 'slug';
 }
 
 /**
@@ -135,22 +126,15 @@ export function OrganizationCreate() {
       setCreated(answer.data ?? null);
       globalThis.scrollTo?.(0, 0);
     } catch (failed) {
-      if (failed instanceof ApiError && failed.status === 409) {
-        const field = conflictField(failed.message);
-        const next = {
-          [field]: field === 'slug' ? TAKEN_ADDRESS : TAKEN_DOMAIN,
-        };
-        setErrors(next);
-        focusFirst(next);
+      const refused =
+        takenField(failed) ??
+        (failed instanceof ApiError && failed.refusedFields.includes('slug')
+          ? { slug: SLUG_RULE }
+          : null);
+      if (refused) {
+        setErrors(refused);
+        focusFirst(refused);
         return;
-      }
-      if (failed instanceof ApiError && failed.status === 400) {
-        const next = /slug/i.test(failed.message) ? { slug: SLUG_RULE } : {};
-        if (Object.keys(next).length) {
-          setErrors(next);
-          focusFirst(next);
-          return;
-        }
       }
       toastError(
         'Couldn’t create the organization',

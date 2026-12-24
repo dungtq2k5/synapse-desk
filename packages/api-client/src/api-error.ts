@@ -1,7 +1,9 @@
 import {
   isOrgStatus,
+  isRefusalCode,
   type OrgStatus,
   type OverLimitItem,
+  type RefusalDetails,
 } from '@synapsedesk/contracts';
 
 /**
@@ -51,6 +53,25 @@ export class ApiError extends Error {
   get overLimit(): OverLimitItem[] {
     const items = this.details?.overLimit;
     return Array.isArray(items) ? (items as OverLimitItem[]) : [];
+  }
+
+  /**
+   * The refusal a client acts on: its code, with the data it carries. Null for
+   * any other error, and for a code this client doesn't know. Read instead of
+   * the sentence, which is only for showing.
+   *
+   * @example if (error.refusal?.code === RefusalCode.LAST_ORG_ADMIN) …
+   */
+  get refusal(): RefusalDetails | null {
+    return isRefusalCode(this.details?.code)
+      ? (this.details as RefusalDetails)
+      : null;
+  }
+
+  /** The request's fields a 400 refuses, by path; empty for any other error. */
+  get refusedFields(): string[] {
+    const fields = this.details?.fields;
+    return Array.isArray(fields) ? (fields as string[]) : [];
   }
 
   private static messageOf(status: number, body: unknown): string {

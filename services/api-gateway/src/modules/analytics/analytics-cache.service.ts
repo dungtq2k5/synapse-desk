@@ -1,17 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { toIsoDay } from '@synapsedesk/nest-common';
+import { DAY_MS, ROLLUP_TRAILING_DAYS, toIsoDay } from '@synapsedesk/contracts';
+import { trailingWindow } from '@synapsedesk/core';
 import { CacheService } from '../../common/cache/cache.service';
 import { CACHE_SCOPES } from '../../common/config/cache.config';
 
-/**
- * A range including TODAY changes constantly — today's rollup is provisional
- * until its conversations close.
- */
+/** A range the nightly rollups still rewrite the end of. */
 const OPEN_RANGE_TTL_SECONDS = 60;
 
 /**
- * A CLOSED historical range cannot change except by a backfill, and the
- * `computedAt` in the key catches that. So this can be long.
+ * A CLOSED range changes only when somebody runs a rollup over it by hand,
+ * which clears these entries. So this can be long.
  */
 const CLOSED_RANGE_TTL_SECONDS = 24 * 60 * 60;
 
@@ -21,14 +19,6 @@ export type CacheKeyInput = {
   endpoint: string;
   /** Every query parameter that changes the answer. Order-insensitive. */
   params: Record<string, unknown>;
-  /**
-   * The newest rollup run behind the last answer, for a CLOSED range.
-   *
-   * **This is what makes a backfill invalidate automatically**.
-   * Without it, correcting last quarter's numbers would serve the known-wrong
-   * ones for another day — from a cache that is doing exactly what it was told.
-   */
-  computedAt?: Date | null;
 };
 
 /**
@@ -41,8 +31,8 @@ export type CacheKeyInput = {
  * `?from=A&to=B` and `?to=B&from=A` are the same query and must be the same
  * entry — a URL key halves the hit rate for free and does it invisibly.
  *
- * **TTL by range, not one global value.** Today's data changes constantly; last
- * quarter's cannot change at all. This is where most of the win is.
+ * **TTL by range, not one global value.** The last few days are rewritten every
+ * night; last quarter's cannot change at all. This is where most of the win is.
  *
  * **No invalidation on ticket writes.** Analytics is defined over daily rollups
  * that only change when the job runs, so wiring invalidation into the hot path
@@ -56,7 +46,7 @@ export class AnalyticsCacheService {
    * The key, delegated.
    *
    * **What stayed here is what is genuinely analytics**: the endpoint-to-scope
-   * mapping and the `computedAt` freshness segment. The tenant-first ordering,
+   * mapping. The tenant-first ordering,
    * the sorted parameters and the absent/empty collapse are properties every
    * cached read in the gateway needs, and they now live in one place instead of
    * being re-derived by the second caller who needs them.
@@ -66,17 +56,16 @@ export class AnalyticsCacheService {
   }
 
   /**
-   * How long to keep an answer, from whether the range is CLOSED.
-   *
-   * **This is the analytics-specific half and it stays.** A range is closed when
-   * its end is strictly before today: nothing can change it except a backfill,
-   * which the `computedAt` segment catches. Comparison is on the date string
-   * rather than on instants, because the range is expressed in the tenant's
-   * local days and an instant comparison would flip an hour early or late
-   * depending on the server's zone.
+   * How long to keep an answer, from whether the range is CLOSED: it ends
+   * before every day a nightly run may still recompute.
    */
-  ttlSecondsFor(to: string, today: string = toIsoDay(new Date())): number {
-    return to < today ? CLOSED_RANGE_TTL_SECONDS : OPEN_RANGE_TTL_SECONDS;
+  ttlSecondsFor(to: string, now = new Date()): number {
+    const { since } = trailingWindow(now, ROLLUP_TRAILING_DAYS);
+    // The run starts at `since`'s day in the tenant's zone: behind UTC, that is
+    // the day before.
+    const firstOpen = toIsoDay(new Date(since.getTime() - DAY_MS));
+
+    return to < firstOpen ? CLOSED_RANGE_TTL_SECONDS : OPEN_RANGE_TTL_SECONDS;
   }
 
   /**
@@ -98,10 +87,8 @@ export class AnalyticsCacheService {
   /**
    * Drops every analytics entry for a tenant.
    *
-   * The blunt instrument, for a backfill that changed numbers a cached closed
-   * range would otherwise keep serving. `computedAt` in the key already handles
-   * that automatically — this exists for the case where an operator knows
-   * something the key cannot express.
+   * For a rollup run by hand, which changed numbers a cached closed range would
+   * otherwise keep serving for a day.
    *
    * **Scoped to `analytics`, not to the tenant's whole cache.** Under the shared
    * prefix a tenant-wide wipe would now also drop the roles, departments and
@@ -112,16 +99,17 @@ export class AnalyticsCacheService {
     return this.cache.invalidateScope(organizationId, CACHE_SCOPES.analytics);
   }
 
-  /** `{ endpoint, computedAt }` in analytics terms → a generic cache key. */
+  /** {@link invalidateTenant} for every tenant, after a run over all of them. */
+  invalidateEveryTenant(): Promise<void> {
+    return this.cache.invalidateScopeForEveryone(CACHE_SCOPES.analytics);
+  }
+
+  /** An endpoint in analytics terms → a generic cache key. */
   private toCacheKey(input: CacheKeyInput) {
     return {
       organizationId: input.organizationId,
       scope: `${CACHE_SCOPES.analytics}:${input.endpoint}` as const,
       params: input.params,
-      // Present only for closed ranges — for an open range the short TTL is the
-      // freshness mechanism, and including a constantly-moving timestamp would
-      // make every request a miss.
-      version: input.computedAt ? input.computedAt.getTime() : undefined,
     };
   }
 }

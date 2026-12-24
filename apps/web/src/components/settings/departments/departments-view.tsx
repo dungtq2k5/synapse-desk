@@ -2,6 +2,7 @@
 
 import { nameNeeds } from '@synapsedesk/client-logic';
 import {
+  RefusalCode,
   MAX_DEPARTMENT_DESCRIPTION_LENGTH,
   MAX_DEPARTMENT_NAME_LENGTH,
   MIN_DEPARTMENT_NAME_LENGTH,
@@ -86,11 +87,10 @@ export function stillHasMembers(
   department: Pick<DepartmentResponseDto, 'name'>,
   error: unknown,
 ): Refusal | null {
-  if (!(error instanceof ApiError) || error.status !== 409) return null;
-  const count = /still has (\d+)/.exec(error.message)?.[1];
-  if (!count) return null;
+  const refusal = error instanceof ApiError ? error.refusal : null;
+  if (refusal?.code !== RefusalCode.DEPARTMENT_HAS_MEMBERS) return null;
   return {
-    title: `${department.name} still has ${members(Number(count))}`,
+    title: `${department.name} still has ${members(refusal.memberCount)}`,
     description:
       'Move them to another department first. Someone whose primary department this is needs a new primary.',
   };

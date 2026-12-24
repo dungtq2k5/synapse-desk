@@ -1,13 +1,14 @@
 'use client';
 
 import {
+  ApiError,
   platformControllerOffboardV1,
   platformControllerResetBillingCycleV1,
   platformControllerRestoreV1,
   platformControllerSetStatusV1,
 } from '@synapsedesk/api-client';
 import { serverMessage } from '@synapsedesk/client-logic';
-import { OrgStatus, isOrgStatus } from '@synapsedesk/contracts';
+import { RefusalCode, OrgStatus, isOrgStatus } from '@synapsedesk/contracts';
 import { CircleAlertIcon, LockIcon, TriangleAlertIcon } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
@@ -102,7 +103,10 @@ export function StatusDialog({
       onChanged();
       reset(false);
     } catch (failed) {
-      if (/isn.t possible|Cannot move/i.test(serverMessage(failed))) {
+      if (
+        failed instanceof ApiError &&
+        failed.refusal?.code === RefusalCode.STATUS_CHANGE_REFUSED
+      ) {
         return {
           title: `That status change isn’t possible from ${STATUS_WORDS[status]}.`,
           description: '',

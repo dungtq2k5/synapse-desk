@@ -4,6 +4,7 @@ import {
   RollupWindow,
   safeTimezone,
   trailingWindow,
+  wholeLocalDays,
   toIsoDay,
 } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
@@ -76,10 +77,10 @@ export class AiGenerationRollupJob {
   }
 
   private async rollup(
-    window: RollupWindow,
+    asked: RollupWindow,
     only?: string,
   ): Promise<AiRollupOutcome> {
-    const organizationIds = only ? [only] : await this.activeTenants(window);
+    const organizationIds = only ? [only] : await this.activeTenants(asked);
     if (organizationIds.length === 0) {
       this.logger.log('No AI activity in window; nothing to roll up');
 
@@ -93,6 +94,7 @@ export class AiGenerationRollupJob {
 
     for (const organizationId of organizationIds) {
       const timezone = safeTimezone(timezones.get(organizationId));
+      const window = wholeLocalDays(asked, timezone);
 
       try {
         rows += await this.rollupTenant(organizationId, timezone, window);
@@ -143,7 +145,7 @@ export class AiGenerationRollupJob {
         DELETE FROM ai_generation_daily_stats
         WHERE organization_id = $1::uuid
           AND day >= ($2::timestamptz AT TIME ZONE $4)::date
-          AND day <= ($3::timestamptz AT TIME ZONE $4)::date
+          AND day < ($3::timestamptz AT TIME ZONE $4)::date
         `,
         organizationId,
         window.since,
