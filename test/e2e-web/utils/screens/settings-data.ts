@@ -69,11 +69,17 @@ export const paged = (items: unknown[], total = items.length, perPage = 20) =>
 export const hang = Symbol('hang');
 type Reply = ReturnType<typeof ok> | ReturnType<typeof failed> | typeof hang;
 
-// From the moment a row asks: "Just now" stays just now.
+/**
+ * The moment every fixture time is counted from, fixed rather than the run's
+ * own: "2 hr ago" reads "Yesterday" for the first two hours of a day. A page
+ * that writes such a time outside a `<time>` (whose text `keepNormalized`
+ * evens out) needs its clock set here too, as People does.
+ */
+export const NOW = new Date('2026-10-19T09:00:00Z');
 export const ago = (minutes: number) =>
-  new Date(Date.now() - minutes * 60_000).toISOString();
+  new Date(NOW.getTime() - minutes * 60_000).toISOString();
 export const ahead = (minutes: number) =>
-  new Date(Date.now() + minutes * 60_000).toISOString();
+  new Date(NOW.getTime() + minutes * 60_000).toISOString();
 const DAY = 24 * 60;
 
 export const ORGANIZATION: OrganizationResponseDto = {
