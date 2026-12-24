@@ -83,8 +83,11 @@ export async function seedTickets(
 ): Promise<string[]> {
   const lines: string[] = [];
 
-  for (const tenant of tenants) {
-    const count = ticketCountFor(tenant, profile);
+  const planned = tenants.map((tenant) => ({
+    tenant,
+    count: ticketCountFor(tenant, profile),
+  }));
+  for (const { tenant, count } of planned) {
     lines.push(
       `${tenant.slug.padEnd(24)} ${String(count).padStart(4)} tickets`,
     );

@@ -35,13 +35,12 @@
  */
 
 import { relative } from 'node:path';
-import { faker } from '@faker-js/faker';
 import { openClients } from './clients';
 import { readManifest, writeManifest, type Manifest } from './manifest';
 import { REPO_ROOT } from './paths';
 import { PROFILES } from './profiles';
 import { applyRefusal, parseArgs, rerunRefusal } from './args';
-import { SEED_EDGES, STEPS } from './registry';
+import { runStep, SEED_EDGES, STEPS } from './registry';
 
 /** The seed the last run used, or `undefined` when there is no manifest. */
 function safeManifestSeed(path: string): number | undefined {
@@ -68,8 +67,6 @@ async function main(): Promise<void> {
   // per-PROCESS, so ids are stable across identical runs and NOT across a run
   // that seeds a different set. `--only=ticket` after a `--profile=large`
   // reproduces neither.
-  faker.seed(args.seed);
-
   say(
     `profile ${args.profile}  seed ${args.seed}  ${args.apply ? 'APPLY' : 'dry run'}`,
   );
@@ -115,7 +112,7 @@ async function main(): Promise<void> {
         if (twice) throw new Error(twice);
       }
 
-      const lines = await step.run(context);
+      const lines = await runStep(step, args.seed, context);
 
       lines.forEach((line) => say(`   ${line}`));
 

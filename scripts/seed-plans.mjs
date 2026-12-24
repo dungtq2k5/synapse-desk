@@ -89,7 +89,10 @@ const key = process.env.STRIPE_RESTRICT_KEY ?? process.env.STRIPE_SECRET_KEY;
 const databaseUrl = process.env.DATABASE_URL;
 
 if (!key) {
-  console.error('No Stripe key (STRIPE_RESTRICT_KEY / STRIPE_SECRET_KEY).');
+  console.error(
+    'No Stripe key (STRIPE_RESTRICT_KEY / STRIPE_SECRET_KEY), in the shell, the root .env or services/auth-service/.env.\n' +
+      'The plan catalog is read from Stripe: set a test key, and run `npm run stripe:provision:apply` once to make its products.',
+  );
   process.exit(1);
 }
 if (!databaseUrl) {
