@@ -397,6 +397,17 @@ test.describe('documents', () => {
     await look(page, 'documents');
   });
 
+  test('the filters on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
+    await look(page, 'documents-filters', {
+      viewportOnly: true,
+      widths: ['phone'],
+    });
+  });
+
   test('a title that is one long token', async ({ page }) => {
     await open(page, {
       list: paged([...documents().slice(0, 7), doc('d9', LONG_TITLE)], 23),

@@ -89,6 +89,17 @@ test.describe('members', () => {
     await look(page, 'people-row-actions', { viewportOnly: true, ...MENU });
   });
 
+  test('the filters on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '/settings/people');
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
+    await look(page, 'people-filters', {
+      viewportOnly: true,
+      widths: ['phone'],
+    });
+  });
+
   test('no one matches', async ({ page }) => {
     await open(page, '/settings/people');
     await page

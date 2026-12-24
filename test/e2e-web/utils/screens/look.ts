@@ -110,6 +110,12 @@ export async function look(
             `${name} at ${width}: what overflows`,
           ).toEqual([]);
         }
+        // Held here, not by the baselines: their tolerance takes the page's dark
+        // gray and the popover's for one color.
+        expect(
+          await page.evaluate(offSurface),
+          `${name} at ${width}, ${scheme}: dialogs and sheets not on popover`,
+        ).toEqual([]);
         await page.evaluate(keepNormalized);
         // From the top: a full-page capture draws the fixed sidebar wherever the
         // scroll left it, and focus (an escalation notice) scrolls by timing.
@@ -209,6 +215,30 @@ function overflowing(): string[] {
     if (out) found.push(`out of ${named(box).slice(0, 60)}…: ${named(out)}`);
   }
   return found;
+}
+
+/**
+ * The open dialogs and sheets whose surface isn't the `popover` color, each by
+ * its slot and the color it has. The phone's menu is its own `sidebar`, with a
+ * slot of its own. Runs in the page.
+ */
+function offSurface(): string[] {
+  const probe = document.createElement('div');
+  probe.style.background = 'var(--popover)';
+  document.body.append(probe);
+  const popover = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]',
+    ),
+  ]
+    .map((surface) => ({
+      slot: surface.dataset.slot,
+      color: getComputedStyle(surface).backgroundColor,
+    }))
+    .filter(({ color }) => color !== popover)
+    .map(({ slot, color }) => `${slot}: ${color}, not ${popover}`);
 }
 
 /**

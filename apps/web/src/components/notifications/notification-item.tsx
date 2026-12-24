@@ -62,7 +62,10 @@ export function NotificationAvatar({
       ) : (
         <UserAvatar name={actorName} className="size-8 text-xs" />
       )}
-      <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-background text-foreground">
+      <span
+        data-type-badge
+        className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-background text-foreground"
+      >
         <Icon className="size-3" />
       </span>
     </span>

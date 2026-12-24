@@ -75,7 +75,7 @@ export function NotificationBell() {
             side="right"
             aria-describedby={undefined}
             onOpenAutoFocus={focusHeading}
-            className="w-full gap-0 p-0 sm:max-w-full"
+            className="w-full gap-0 p-0 sm:max-w-full [&_[data-type-badge]]:bg-popover"
           >
             <SheetTitle className="sr-only">Notifications</SheetTitle>
             <Panel sheet onClose={() => setOpen(false)} />
