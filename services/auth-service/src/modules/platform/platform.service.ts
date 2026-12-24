@@ -59,7 +59,6 @@ import {
 } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import Redis from 'ioredis';
-import { AuthGenerationStore } from '../limit-alerts/generation.store';
 import { LIMIT_ALERT_REDIS } from '../limit-alerts/limit-alerts.module';
 import { SessionsService } from '../sessions/sessions.service';
 import { AuthService } from '../auth/auth.service';
@@ -111,7 +110,6 @@ export class PlatformService {
     private readonly audit: AuditPublisher,
     private readonly sessionsService: SessionsService,
     private readonly rolesService: RolesService,
-    private readonly generations: AuthGenerationStore,
     @Inject(LIMIT_ALERT_REDIS) private readonly limitAlertRedis: Redis,
     private readonly authService: AuthService,
     private readonly notifications: NotificationPublisher,

@@ -21,6 +21,7 @@ import {
 import { compareAlphabetically } from '@synapsedesk/core';
 import {
   JetStreamPublisher,
+  LimitAlertGenerations,
   LimitAlertPublisher,
 } from '@synapsedesk/nest-common';
 import {
@@ -41,7 +42,6 @@ import type Redis from 'ioredis';
 import { PlatformService } from '../../src/modules/platform/platform.service';
 import { AuthService } from '../../src/modules/auth/auth.service';
 import { LIMIT_ALERT_REDIS } from '../../src/modules/limit-alerts/limit-alerts.module';
-import { AuthGenerationStore } from '../../src/modules/limit-alerts/generation.store';
 
 describe('Platform (e2e)', () => {
   let fx: E2eFixture;
@@ -903,7 +903,7 @@ describe('Platform (e2e)', () => {
       // hard deletion does not exist yet, so without this the method is dead
       // code that would be discovered broken on the day it is wired up.
       const t = await seedTenantWithUser(fx.prisma);
-      const generations = fx.moduleRef.get(AuthGenerationStore);
+      const generations = fx.moduleRef.get(LimitAlertGenerations);
 
       await generations.bump(t.org.id, 'seats');
       await expect(

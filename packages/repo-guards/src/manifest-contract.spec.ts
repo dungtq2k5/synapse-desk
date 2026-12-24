@@ -4,12 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { envDocumentedKeys } from '@synapsedesk/testing/env-file';
-import { stripComments } from '@synapsedesk/testing/strip-comments';
-import {
-  readListed,
-  readRepoFiles,
-  repoFiles,
-} from '@synapsedesk/testing/repo-files';
+import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
+import { ENV_SCHEMA_FILES, envSchemas } from './env-schemas';
 
 /**
  * The Kubernetes manifests, checked against the application they deploy.
@@ -27,9 +23,9 @@ import {
  *
  * Corpus discipline as `development-conventions.md` §13.8 requires it: every
  * corpus from `git ls-files --cached --others --exclude-standard` (never a
- * directory walk), `stripComments` before any TypeScript source is
- * pattern-matched, and a pattern-fires floor on each parse so a scan that
- * silently matches nothing fails instead of passing.
+ * directory walk), each service's schema loaded rather than read as text, and
+ * a pattern-fires floor on each parse so a scan that silently matches nothing
+ * fails instead of passing.
  */
 describe('the manifest contract', () => {
   const REPO_ROOT = join(__dirname, '../../..');
@@ -501,38 +497,15 @@ describe('the manifest contract', () => {
       },
     };
 
-    const schemaFiles = (): Map<string, string> => {
-      const map = new Map<string, string>();
-
-      for (const { path, text } of readRepoFiles(
-        'services/*/src/**/env.validation.ts',
-      )) {
-        map.set(path.split('/')[1], text);
-      }
-
-      return map;
-    };
-
-    const schemaKeys = (schema: string): Set<string> => {
-      const source = stripComments(schema);
-      const keys = new Set<string>();
-
-      for (const match of source.matchAll(/^ {2}([A-Z][A-Z0-9_]*):/gm)) {
-        keys.add(match[1]);
-      }
-
-      return keys;
-    };
-
     it('covers every service — a moved schema fails rather than skips', () => {
       expect(
-        [...schemaFiles().keys(), ...Object.keys(GUARDED_ELSEWHERE)].sort(),
+        [...ENV_SCHEMA_FILES.keys(), ...Object.keys(GUARDED_ELSEWHERE)].sort(),
       ).toEqual(services());
     });
 
-    it.each([...schemaFiles().entries()])('%s', (service, schema) => {
-      const keys = schemaKeys(schema);
-      expect(keys.size).toBeGreaterThanOrEqual(10);
+    it.each([...ENV_SCHEMA_FILES.keys()])('%s', async (service) => {
+      const keys = Object.keys((await envSchemas()).get(service)?.rules ?? {});
+      expect(keys.length).toBeGreaterThanOrEqual(10);
 
       const configMap = byKind('ConfigMap').find(
         ({ doc }) => doc.metadata?.name === `${service}-config`,
@@ -548,7 +521,7 @@ describe('the manifest contract', () => {
         ...EXCLUDED,
       ]);
 
-      expect([...keys].filter((key) => !supplied.has(key)).sort()).toEqual([]);
+      expect(keys.filter((key) => !supplied.has(key)).sort()).toEqual([]);
     });
 
     it('every Python service is in the table below', () => {
@@ -601,7 +574,7 @@ describe('the manifest contract', () => {
 
   // ------------------------------ 4a. the one value three surfaces must share
 
-  it('**`INBOUND_EMAIL_SECRET` is present in BOTH Secrets that need it**', () => {
+  it('**`INBOUND_EMAIL_SECRET` is present in BOTH Secrets that need it**', async () => {
     // **A PRESENCE check, and the direction is the point.** Check 3 above says
     // no credential lands in a ConfigMap — an exclusion, and Phase 4's own green
     // sabotage showed what an exclusion misses: a key that moves ENTIRELY out of
@@ -636,9 +609,9 @@ describe('the manifest contract', () => {
     // Derived rather than asserted from the list above: the services whose Joi
     // schema NAMES the variable are the services that must hold it, so a third
     // consumer added later fails here instead of shipping with no Secret.
-    const declaring = readRepoFiles('services/*/src/**/env.validation.ts')
-      .filter(({ text }) => stripComments(text).includes(`${KEY}:`))
-      .map(({ path }) => path.split('/')[1])
+    const declaring = [...(await envSchemas())]
+      .filter(([, { rules }]) => KEY in rules)
+      .map(([service]) => service)
       .sort();
 
     expect(declaring).toEqual(HOLDERS);

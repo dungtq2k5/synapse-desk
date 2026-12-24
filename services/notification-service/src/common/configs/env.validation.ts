@@ -1,60 +1,12 @@
 import * as Joi from 'joi';
-import { DEFAULT_SHUTDOWN_GRACE_MS } from '@synapsedesk/nest-common';
-import { NODE_ENV_OPTIONS } from '@synapsedesk/contracts';
+import { DATABASE_SERVICE_ENV } from '@synapsedesk/nest-common';
 
 /**
- * Keys in the shared section order (RUNTIME, BUILD, DATA, MESSAGING, PEERS,
- * AUTH & SECRETS, THIRD PARTY, POLICY, DEVELOPMENT), the same order
- * `.env.example` uses — one of them is the schema and the other is the
- * documentation, and a reader comparing them should not have to search.
+ * The variables this service reads. The common ones come from nest-common's
+ * fragments; the rest follow `.env.example`'s section order.
  */
 export const envValidationSchema = Joi.object({
-  // ------------------------------------------------------------- 1 RUNTIME
-
-  NODE_ENV: Joi.string()
-    .required()
-    .valid(...NODE_ENV_OPTIONS),
-
-  // The gRPC server added with the feed API. Required rather
-  // than defaulted: a service that bound to a wrong port would look healthy
-  // and answer nothing, which is worse than failing to boot.
-  GRPC_HOST: Joi.string().required(),
-  GRPC_PORT: Joi.number().required(),
-
-  // --------------------------------------------------------------- 2 BUILD
-  // **Which build is this?**. Baked at image build time, never read
-  // from git at runtime: a container has no `.git`, so a runtime lookup returns
-  // nothing and the natural fallback is `"unknown"` — the answer you get at
-  // exactly the moment you need the real one.
-  //
-  // `required()` rather than a default, and that IS the enforcement: an image
-  // that cannot identify itself fails to BOOT rather than lying about what it
-  // is. The Dockerfile's `test -n "$GIT_SHA"` guard is the same rule one stage
-  // earlier.
-
-  APP_VERSION: Joi.string().required(),
-  BUILD_SHA: Joi.string().required(),
-  BUILD_TIME: Joi.string().isoDate().required(),
-
-  // ---------------------------------------------------------------- 3 DATA
-
-  // Domain E's own database — added with in-app notifications.
-  // Email and SMS carry their recipient in the command and need no storage; a
-  // feed is storage by definition.
-  DATABASE_URL: Joi.string().required(),
-
-  // BullMQ — the webhook delivery queue and the scheduler. This service had no
-  // Redis at all before outbound webhooks.
-  REDIS_URL: Joi.string().required(),
-
-  // ----------------------------------------------------------- 4 MESSAGING
-
-  NATS_URL: Joi.string().required(),
-  // The HTTP monitoring root, read once at boot to prove JetStream's store
-  // survives a container recreate. Required rather than optional: this
-  // service declares a durable stream, and one it cannot verify is worse
-  // than none — see ADR 0041.
-  NATS_MONITOR_URL: Joi.string().uri().required(),
+  ...DATABASE_SERVICE_ENV,
 
   // --------------------------------------------------------------- 5 PEERS
 
@@ -112,9 +64,6 @@ export const envValidationSchema = Joi.object({
   APP_WEB_URL: Joi.string().uri().required(),
   SUPPORT_EMAIL: Joi.string().email().required(),
 
-  // Mirrors every audit event AuditPublisher sends to the log as well.
-  AUDIT_LOG_TO_CONSOLE: Joi.boolean().default(true),
-
   // --------------------------------------------------------- 9 DEVELOPMENT
 
   // The SSRF escape hatch, for a developer's localhost receiver. Honored ONLY
@@ -146,11 +95,4 @@ export const envValidationSchema = Joi.object({
     .valid('true', 'false')
     .optional()
     .when('NODE_ENV', { is: 'development', otherwise: Joi.invalid('true') }),
-
-  // How long readiness is red before the servers stop accepting at shutdown
-  // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
-  SHUTDOWN_GRACE_MS: Joi.number()
-    .integer()
-    .min(0)
-    .default(DEFAULT_SHUTDOWN_GRACE_MS),
 });

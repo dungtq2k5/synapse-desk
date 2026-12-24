@@ -1,8 +1,16 @@
-import { Global, Inject, Injectable, Logger, Module } from '@nestjs/common';
+import {
+  Global,
+  Inject,
+  Injectable,
+  type INestApplication,
+  Logger,
+  Module,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { jetstream, type JetStreamClient } from '@nats-io/jetstream';
 import { headers, type NatsConnection } from '@nats-io/transport-node';
-import { connectJetStream } from './jetstream-bootstrap';
+import { connectJetStream, ensureStream } from './jetstream-bootstrap';
+import type { JetStreamStream } from './jetstream.config';
 import { formatErrorMsg } from '../utils/format-error';
 import { ShutdownCoordinator } from '../shutdown/shutdown.coordinator';
 
@@ -112,5 +120,26 @@ export class JetStreamModule {
     coordinator.register('messaging', 'jetstream drain', () =>
       connection.isClosed() ? undefined : connection.drain(),
     );
+  }
+}
+
+/**
+ * Declares each stream a service publishes to or consumes, before its servers
+ * start. A publisher declares too: a publish to a subject no stream captures
+ * fails, so a service that booted before the stream's owner would lose every
+ * event until then.
+ *
+ * @example await declareStreams(app, JETSTREAM_STREAMS.AUDIT, JETSTREAM_STREAMS.DLQ);
+ */
+export async function declareStreams(
+  app: INestApplication,
+  ...streams: JetStreamStream[]
+): Promise<void> {
+  const connection = app.get<NatsConnection>(JETSTREAM_CONNECTION);
+  const configService = app.get(ConfigService);
+  const monitorUrl = configService.getOrThrow<string>('NATS_MONITOR_URL');
+
+  for (const stream of streams) {
+    await ensureStream(connection, stream, monitorUrl);
   }
 }

@@ -71,8 +71,8 @@ describe('GrpcHealthService', () => {
       // is a hand-written array — exactly the kind that stops being true.
       //
       // So the expected set is DERIVED from the filesystem: any app whose
-      // startup (`main.ts`, or the `create-app.ts` it calls) serves
-      // `Transport.GRPC` is a gRPC service and must be probeable. A new service
+      // startup (`main.ts`, or the `create-app.ts` it calls) calls
+      // `connectGrpcServer` is a gRPC service and must be probeable. A new service
       // is covered the moment it exists, which is precisely when the omission
       // would otherwise be made.
       const grpcServices = readdirSync(join(REPO_ROOT, 'services'))
@@ -81,7 +81,7 @@ describe('GrpcHealthService', () => {
             const path = join(REPO_ROOT, 'services', app, file);
             return (
               existsSync(path) &&
-              readFileSync(path, 'utf8').includes('Transport.GRPC')
+              readFileSync(path, 'utf8').includes('connectGrpcServer(')
             );
           }),
         )
