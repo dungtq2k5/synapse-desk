@@ -62,6 +62,7 @@ import {
 } from '@synapsedesk/contracts';
 import {
   DictationAlertView,
+  LeaveDictationDialog,
   MicButton,
   VoiceBar,
 } from '@/components/dictation/dictation';
@@ -244,6 +245,7 @@ export function AskView() {
       )}
 
       <DictationAlertView dictation={dictation} />
+      <LeaveDictationDialog dictation={dictation} />
 
       <form
         noValidate

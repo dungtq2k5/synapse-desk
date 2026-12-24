@@ -13,6 +13,7 @@ import {
   toProtoTimestamp,
   toProtoAiModelTier,
   toProtoOrgStatus,
+  clampLimit,
 } from '@synapsedesk/grpc-proto';
 import type Stripe from 'stripe';
 import {
@@ -288,10 +289,10 @@ export class BillingService {
     // which is a perfectly ordinary state and not worth a 400.
     if (!organization.stripeCustomerId) return { items: [] };
 
-    const limit = Math.min(
-      Math.max(request.limit || DEFAULT_INVOICE_LIMIT, 1),
-      MAX_INVOICE_LIMIT,
-    );
+    const limit = clampLimit(request.limit, {
+      fallback: DEFAULT_INVOICE_LIMIT,
+      max: MAX_INVOICE_LIMIT,
+    });
 
     try {
       const invoices = await this.stripe.api.invoices.list({

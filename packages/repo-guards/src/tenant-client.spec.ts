@@ -67,6 +67,8 @@ const UNSCOPED: Record<Service, readonly string[]> = {
     'scheduler/outage-retries.ts',
     // The minute's hand-over of lost answers, across every tenant.
     'messages/messages.service.ts',
+    // The minute's repeat of escalations the broker didn't take.
+    'tickets/tickets.service.ts',
     // The hourly sweep of old question claims, across every tenant.
     'scheduler/scheduler.processor.ts',
   ],

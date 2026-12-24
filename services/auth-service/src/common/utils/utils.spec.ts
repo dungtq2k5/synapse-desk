@@ -6,7 +6,6 @@ import {
   generateUniqueOrganizationSlug,
   hashCode,
   hashToken,
-  maskEmail,
   normalizeBackupCode,
   parseOrganizationDomain,
   parseOrganizationSlug,
@@ -139,18 +138,6 @@ describe('safeCompareHex (unit)', () => {
     // rejection.
     expect(safeCompareHex(hashToken('token'), 'abc')).toBe(false);
     expect(safeCompareHex('', '')).toBe(false);
-  });
-});
-
-describe('maskEmail (unit)', () => {
-  it('hides the local part — a stolen token must not read addresses back', () => {
-    const masked = maskEmail('someone.specific@example.test');
-
-    expect(masked).not.toBe('someone.specific@example.test');
-    expect(masked).toContain('*');
-    // The domain survives, which is what makes the masked value useful at all:
-    // "is this the work address or the personal one?"
-    expect(masked).toContain('example.test');
   });
 });
 

@@ -7,7 +7,11 @@ import {
   InvitationStatus,
 } from '@synapsedesk/contracts';
 import { AuditPublisher } from '@synapsedesk/nest-common';
-import { PageRequest, SortOrder } from '@synapsedesk/grpc-proto';
+import {
+  InvitationRefusalCode,
+  PageRequest,
+  SortOrder,
+} from '@synapsedesk/grpc-proto';
 import { E2eFixture, bootstrapE2eTest, memberContext } from '../utils';
 import { RpcException } from '@nestjs/microservices';
 import { withHttpStatus } from '@synapsedesk/core';
@@ -231,33 +235,48 @@ describe('Invitations (e2e)', () => {
       );
 
       expect(
-        result.rows.map(({ email, ok, reason }) => ({ email, ok, reason })),
+        result.rows.map(({ email, ok, reason, code }) => ({
+          email,
+          ok,
+          reason,
+          code,
+        })),
       ).toEqual([
         {
           email: 'not-an-address',
           ok: false,
           reason: 'Not a valid email address',
+          code: InvitationRefusalCode.INVITATION_REFUSAL_CODE_UNSPECIFIED,
         },
         {
           email: '"a@b"@invite.test',
           ok: false,
           reason: 'Not a valid email address',
+          code: InvitationRefusalCode.INVITATION_REFUSAL_CODE_UNSPECIFIED,
         },
-        { email: 'good@invite.test', ok: true, reason: undefined },
+        {
+          email: 'good@invite.test',
+          ok: true,
+          reason: undefined,
+          code: InvitationRefusalCode.INVITATION_REFUSAL_CODE_UNSPECIFIED,
+        },
         {
           email: 'good@invite.test',
           ok: false,
           reason: 'Duplicated within this batch',
+          code: InvitationRefusalCode.INVITATION_REFUSAL_CODE_UNSPECIFIED,
         },
         {
           email: t.user.email,
           ok: false,
           reason: 'Already has an account here',
+          code: InvitationRefusalCode.INVITATION_REFUSAL_CODE_ALREADY_HAS_ACCOUNT,
         },
         {
           email: 'pending@invite.test',
           ok: false,
           reason: 'An invitation is already pending',
+          code: InvitationRefusalCode.INVITATION_REFUSAL_CODE_ALREADY_PENDING,
         },
       ]);
     });
@@ -294,10 +313,42 @@ describe('Invitations (e2e)', () => {
         {
           email: 'new@invite.test',
           reason: 'An invitation is already pending for that address',
+          code: InvitationRefusalCode.INVITATION_REFUSAL_CODE_ALREADY_PENDING,
         },
         {
           email: t.user.email,
           reason: 'That address already has an account here',
+          code: InvitationRefusalCode.INVITATION_REFUSAL_CODE_ALREADY_HAS_ACCOUNT,
+        },
+      ]);
+    });
+
+    it('**a seat lost during the send fails that address, with its code**', async () => {
+      const t = await seedTenantWithUser(fx.prisma, {
+        organization: { maxAgentSeats: 1 },
+      });
+      // The batch was counted before someone else took the seat.
+      const counted = jest
+        .spyOn(invitations as never, 'plan')
+        .mockResolvedValue({ seatOverrun: 0 } as never);
+
+      const result = await invitations.createInvitations(
+        {
+          organizationId: t.org.id,
+          invitedById: t.user.id,
+          invitations: [
+            { email: 'late@invite.test', roleIds: [], departmentIds: [] },
+          ],
+        },
+        { ip: '127.0.0.1', userAgent: 'jest' },
+      );
+      counted.mockRestore();
+
+      expect(result.failed).toEqual([
+        {
+          email: 'late@invite.test',
+          reason: NO_SEATS_MESSAGE,
+          code: InvitationRefusalCode.INVITATION_REFUSAL_CODE_NO_SEATS,
         },
       ]);
     });

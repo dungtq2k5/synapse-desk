@@ -1,3 +1,4 @@
+import { REPO_ROOT } from '@synapsedesk/testing/repo-files';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -19,7 +20,6 @@ import { join } from 'node:path';
  * to update and no way for the two to disagree.
  */
 describe('every ADR follows docs/decisions/TEMPLATE.md', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
   const DECISIONS = join(REPO_ROOT, 'docs/decisions');
   const TEMPLATE = 'TEMPLATE.md';
 

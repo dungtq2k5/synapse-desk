@@ -5,18 +5,7 @@ import {
   TRANSCRIPTION_MAX_BYTES,
   TranscriptionErrorCode,
 } from '@synapsedesk/contracts';
-import { AudioUploadInterceptor, baseType } from './audio-upload.interceptor';
-
-describe('baseType', () => {
-  it.each([
-    ['audio/webm;codecs=opus', 'audio/webm'],
-    [' Audio/WebM ; codecs=opus', 'audio/webm'],
-    ['audio/mp4', 'audio/mp4'],
-    [undefined, ''],
-  ])('%j is %j', (contentType, base) => {
-    expect(baseType(contentType)).toBe(base);
-  });
-});
+import { AudioUploadInterceptor } from './audio-upload.interceptor';
 
 /** Rows go through multer itself, over a request held in memory. */
 describe('AudioUploadInterceptor', () => {

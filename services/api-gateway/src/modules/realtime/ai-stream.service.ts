@@ -16,7 +16,6 @@ import {
 } from '@synapsedesk/grpc-proto';
 import {
   AnswerStatus as DomainAnswerStatus,
-  NodeEnv,
   REALTIME_EVENTS,
   RequestContext,
   AT_CAP_REASON,
@@ -29,7 +28,10 @@ import type { ErrorResponse } from '../../common/interfaces/http-response.interf
 import { wsRefusal } from '../../common/filters/ws-refusal';
 import { WsResponse } from '../../common/interfaces/ws-response.interface';
 import { MessagesService } from '../tickets/messages.service';
-import { AnswerClaimsService } from '../tickets/answer-claims.service';
+import {
+  AnswerClaimsService,
+  WRITING_SECONDS,
+} from '../tickets/answer-claims.service';
 import { TicketsService } from '../tickets/tickets.service';
 import { CitationResponseDto } from '../tickets/dto/rest/message-response.dto';
 import { toCitationResponseDto } from '../tickets/citation.mapper';
@@ -40,6 +42,7 @@ import {
   AiStreamErrorPayloadDto,
 } from './dto/realtime-payload.dto';
 import { socketStore } from './socket-store';
+import { isProduction } from '../../common/config/production';
 
 /**
  * The most frames Socket.IO may have queued for a socket before the stream is
@@ -101,8 +104,7 @@ export class AiStreamService implements OnModuleInit {
     private readonly answerClaims: AnswerClaimsService,
     configService: ConfigService,
   ) {
-    this.isProduction =
-      configService.getOrThrow<NodeEnv>('NODE_ENV') === 'production';
+    this.isProduction = isProduction(configService);
   }
 
   onModuleInit(): void {
@@ -249,6 +251,13 @@ export class AiStreamService implements OnModuleInit {
           }
         },
       });
+
+    // An answer may outlast its claim; one still being written keeps it.
+    const renewal = setInterval(
+      () => inBackground(this.answerClaims.renew(messageId)),
+      (WRITING_SECONDS * 1000) / 3,
+    );
+    subscription.add(() => clearInterval(renewal));
 
     this.streamsOf(client).set(streamId, {
       ticketId,

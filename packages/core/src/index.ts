@@ -13,3 +13,4 @@ export * from './utils/resend-errors';
 export * from './utils/job-staleness';
 export * from './utils/url';
 export * from './utils/iso-day';
+export * from './utils/mime';

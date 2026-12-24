@@ -6,7 +6,7 @@ import {
   readHttpStatusHint,
 } from '@synapsedesk/core';
 import { PeerContractError } from '@synapsedesk/grpc-proto';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { formatErrorMsg, grpcDetailsOf } from '@synapsedesk/nest-common';
 
 /**
  * gRPC status -> HTTP status.
@@ -53,6 +53,9 @@ export const TRANSPORT_MESSAGES: Readonly<Partial<Record<number, string>>> = {
  * `PeerContractError`): which field, and which peer, are the log's to say.
  */
 export const PEER_CONTRACT_MESSAGE = 'A service sent an incomplete answer';
+
+/** What a client is told when a service refused and gave no reason. */
+const NO_WORDS_MESSAGE = 'The request was refused';
 
 type GrpcError = { code: number; details?: string; message?: string };
 
@@ -131,7 +134,15 @@ export function clientSafeError(
   if (isGrpcError(error)) {
     const mapped = GRPC_TO_HTTP[error.code];
     if (mapped !== undefined) {
-      const text = formatErrorMsg(error.details ?? error.message);
+      // A message alone is a fixture's or an older peer's; an empty `details`
+      // is a refusal that gave no words, and the message then only repeats the
+      // code.
+      const text = formatErrorMsg(
+        grpcDetailsOf(error) ??
+          (error.details === undefined && error.message
+            ? error.message
+            : NO_WORDS_MESSAGE),
+      );
       // A downstream service may override the table for the few cases where
       // no gRPC code means the right thing — 402 being the one that exists —
       // and the same marker is how it vouches for text a user may read. The
@@ -162,7 +173,7 @@ export function clientSafeError(
 
     logger?.error(
       `Unmapped gRPC status ${error.code} (${GrpcStatus[error.code]}) ` +
-        `on ${context}: ${error.details ?? error.message}`,
+        `on ${context}: ${grpcDetailsOf(error) ?? error.message}`,
     );
   } else {
     logger?.error(

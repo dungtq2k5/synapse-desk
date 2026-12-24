@@ -11,7 +11,7 @@ import { MetricsServer } from './modules/metrics/metrics.server';
 import { assertRealtimeAttached } from './modules/realtime/realtime-attached';
 import { setupSwagger } from './common/config/swagger.config';
 import { SECURITY_HEADERS } from './common/config/security-headers.config';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
@@ -25,11 +25,11 @@ import {
 import { AllHttpExceptionFilter } from './common/filters/all-http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
-import { NodeEnv } from '@synapsedesk/contracts';
 import { RedisIoAdapter } from './common/adapters/redis-io.adapter';
-import { VALIDATION_PIPE_OPTIONS } from './common/config/validation.config';
+import { RequestValidationPipe } from './common/pipes/request-validation.pipe';
 import { recordHttpMetrics } from './modules/metrics/http-metrics.middleware';
 import { connectGatewayServers } from './modules/realtime/gateway-servers';
+import { isProduction } from './common/config/production';
 
 async function bootstrap() {
   const logger = new Logger(AppModule.name);
@@ -101,15 +101,14 @@ async function bootstrap() {
     exposedHeaders: CORS_EXPOSED_HEADERS,
   });
 
-  const isProduction =
-    configService.getOrThrow<NodeEnv>('NODE_ENV') === 'production';
+  const production = isProduction(configService);
 
   // Terminal error handler for HTTP and GraphQL alike. Without it every
   // downstream RpcException surfaces to the client as a generic 500.
-  app.useGlobalFilters(new AllHttpExceptionFilter(isProduction));
+  app.useGlobalFilters(new AllHttpExceptionFilter(production));
 
   // Per-request timings outside production; errors always.
-  app.useGlobalInterceptors(new LoggingInterceptor(isProduction));
+  app.useGlobalInterceptors(new LoggingInterceptor(production));
 
   // Wraps successful responses in the same envelope AllHttpExceptionFilter uses
   // for failures, so `success` is the one field a client branches on.
@@ -121,7 +120,7 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TransformInterceptor(app.get(Reflector)));
 
   // Add validation pipe for all routes
-  app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
+  app.useGlobalPipes(new RequestValidationPipe());
 
   // Socket.IO over Redis pub/sub. Awaited BEFORE `useWebSocketAdapter`:
   // `createIOServer` runs synchronously the moment the first gateway

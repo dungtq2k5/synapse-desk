@@ -7,7 +7,11 @@ import {
   MAX_ATTACHMENT_FILE_NAME_LENGTH,
   type AllowedAttachmentMimeType,
 } from '@synapsedesk/contracts';
-import { extractEmailAddress, extractEmailDomain } from '@synapsedesk/core';
+import {
+  extractEmailAddress,
+  extractEmailDomain,
+  mimeEssence,
+} from '@synapsedesk/core';
 import {
   MAX_INBOUND_BODY_LENGTH,
   MAX_PRESENTED_ATTACHMENTS,
@@ -174,7 +178,7 @@ export function splitAttachments(
 
   for (const attachment of attachments) {
     const fileName = attachment.filename || UNNAMED_ATTACHMENT;
-    const mimeType = normalizeMimeType(attachment.content_type);
+    const mimeType = mimeEssence(attachment.content_type);
     const eligible =
       !(attachment.content_disposition === 'inline' && attachment.content_id) &&
       isAllowedAttachmentType(mimeType) &&
@@ -195,11 +199,6 @@ export function splitAttachments(
   }
 
   return { remoteAttachments, droppedAttachments };
-}
-
-/** `Image/PNG; name="a.png"` → `image/png` — what the allowlist and the sniffer compare. */
-function normalizeMimeType(contentType: string | null): string {
-  return (contentType ?? '').split(';')[0].trim().toLowerCase();
 }
 
 function isAllowedAttachmentType(

@@ -38,9 +38,11 @@ describe('the shutdown order (e2e)', () => {
     // there, they block the suites that declare their own.
     const connection = await connectJetStream(process.env.NATS_URL!);
     const manager = await jetstreamManager(connection);
-    for await (const consumer of manager.consumers.list('NOTIFICATIONS')) {
-      if (((name) => name.startsWith('notification-service-'))(consumer.name)) {
-        await manager.consumers.delete('NOTIFICATIONS', consumer.name);
+    for (const stream of ['NOTIFICATIONS', 'TICKETS']) {
+      for await (const { name } of manager.consumers.list(stream)) {
+        if (name.startsWith('notification-service-')) {
+          await manager.consumers.delete(stream, name);
+        }
       }
     }
     await connection.drain();

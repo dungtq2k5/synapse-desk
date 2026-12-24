@@ -17,7 +17,8 @@ import {
 import { Injectable } from '@nestjs/common';
 import { RequestContext } from '@synapsedesk/contracts';
 import { AnalyticsCacheService } from './analytics-cache.service';
-import { AnalyticsGrpcClient, LegFailure } from './analytics-grpc.client';
+import type { LegResult } from '../../common/grpc/base-grpc.client';
+import { AnalyticsGrpcClient } from './analytics-grpc.client';
 import {
   AnalyticsRangeQueryDto,
   AnalyticsTopNQueryDto,
@@ -414,17 +415,14 @@ export class AnalyticsService {
     const from = new Date(to);
     // Both ends counted, as the range's limit counts them.
     from.setUTCDate(from.getUTCDate() + 1 - Math.min(365, window.value));
-    return this.client.tryLeg(
-      'ticket-service',
-      () =>
-        this.client
-          .satisfaction(
-            toAnalyticsRangeRequest({ from: toIsoDay(from), to }),
-            context,
-          )
-          .then(toSatisfactionResponseDto),
-      // The range is ours, so refusing it is no fault of the caller's.
-      { callersRange: false },
+    // The range is ours, so a refusal of it is a failed leg like any other.
+    return this.client.tryLeg('ticket-service', () =>
+      this.client
+        .satisfaction(
+          toAnalyticsRangeRequest({ from: toIsoDay(from), to }),
+          context,
+        )
+        .then(toSatisfactionResponseDto),
     );
   }
 
@@ -480,7 +478,7 @@ function isComplete(answer: unknown): boolean {
  * empty list, not an exception that escapes to a 500.
  */
 function unwrap<T>(
-  leg: { value: T } | { failure: LegFailure },
+  leg: LegResult<T>,
   unavailable: UnavailableBlockResponseDto[],
 ): T | null {
   if ('value' in leg) return leg.value;

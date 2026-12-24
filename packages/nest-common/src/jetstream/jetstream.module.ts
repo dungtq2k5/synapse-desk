@@ -1,8 +1,16 @@
-import { Global, Inject, Injectable, Logger, Module } from '@nestjs/common';
+import {
+  Global,
+  Inject,
+  Injectable,
+  type INestApplication,
+  Logger,
+  Module,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { jetstream, type JetStreamClient } from '@nats-io/jetstream';
 import { headers, type NatsConnection } from '@nats-io/transport-node';
-import { connectJetStream } from './jetstream-bootstrap';
+import { connectJetStream, ensureStream } from './jetstream-bootstrap';
+import type { JetStreamStream } from './jetstream.config';
 import { formatErrorMsg } from '../utils/format-error';
 import { ShutdownCoordinator } from '../shutdown/shutdown.coordinator';
 
@@ -34,37 +42,38 @@ export class JetStreamPublisher {
     private readonly client: Pick<JetStreamClient, 'publish'>,
   ) {}
 
+  /** {@link publishConfirmed}, not waited for: a failure is logged. */
+  publish(subject: string, payload: unknown, messageId: string): void {
+    this.publishConfirmed(subject, payload, messageId).catch((error: unknown) =>
+      this.logger.error(
+        `Failed to publish to ${subject}: ${formatErrorMsg(error)}`,
+      ),
+    );
+  }
+
   /**
+   * Publishes to a stream, resolving once the broker has stored it.
+   *
    * @param messageId Sets `Nats-Msg-Id`, so the stream collapses a repeated
    * PUBLISH of one act inside `DUPLICATE_WINDOW_MS`. This is not the same
    * mechanism as the consumer's idempotency and does not replace it: the window
    * cannot see a redelivery of a message it already accepted.
+   *
+   * @throws when it can't be sent or isn't confirmed in time: send it again.
    */
-  publish(subject: string, payload: unknown, messageId: string): void {
-    // **`try` AND `.catch()`, because they cover different throws.** The
-    // `.catch()` handles a rejected publish; the `try` handles a SYNCHRONOUS
-    // one — a payload that will not serialize, or a client that throws rather
-    // than rejecting. Only the second escaped, and it escaped into the caller's
-    // request, which is the one thing a fire-and-forget publisher promises not
-    // to do.
-    try {
-      const message = headers();
-      message.set('Nats-Msg-Id', messageId);
+  async publishConfirmed(
+    subject: string,
+    payload: unknown,
+    messageId: string,
+  ): Promise<void> {
+    const message = headers();
+    message.set('Nats-Msg-Id', messageId);
 
-      void this.client
-        .publish(subject, new TextEncoder().encode(JSON.stringify(payload)), {
-          headers: message,
-        })
-        .catch((error: unknown) =>
-          this.logger.error(
-            `Failed to publish to ${subject}: ${formatErrorMsg(error)}`,
-          ),
-        );
-    } catch (error) {
-      this.logger.error(
-        `Failed to publish to ${subject}: ${formatErrorMsg(error)}`,
-      );
-    }
+    await this.client.publish(
+      subject,
+      new TextEncoder().encode(JSON.stringify(payload)),
+      { headers: message },
+    );
   }
 }
 
@@ -111,5 +120,26 @@ export class JetStreamModule {
     coordinator.register('messaging', 'jetstream drain', () =>
       connection.isClosed() ? undefined : connection.drain(),
     );
+  }
+}
+
+/**
+ * Declares each stream a service publishes to or consumes, before its servers
+ * start. A publisher declares too: a publish to a subject no stream captures
+ * fails, so a service that booted before the stream's owner would lose every
+ * event until then.
+ *
+ * @example await declareStreams(app, JETSTREAM_STREAMS.AUDIT, JETSTREAM_STREAMS.DLQ);
+ */
+export async function declareStreams(
+  app: INestApplication,
+  ...streams: JetStreamStream[]
+): Promise<void> {
+  const connection = app.get<NatsConnection>(JETSTREAM_CONNECTION);
+  const configService = app.get(ConfigService);
+  const monitorUrl = configService.getOrThrow<string>('NATS_MONITOR_URL');
+
+  for (const stream of streams) {
+    await ensureStream(connection, stream, monitorUrl);
   }
 }

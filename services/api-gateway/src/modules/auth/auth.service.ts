@@ -1,3 +1,4 @@
+import { grpcDetailsOf } from '@synapsedesk/nest-common';
 import { Injectable } from '@nestjs/common';
 import {
   REFRESH_REPLAYED_MESSAGE,
@@ -45,8 +46,9 @@ export type RefreshOutcome =
  */
 export function refreshFailureOutcome(error: unknown): RefreshOutcome {
   if (grpcCodeOf(error) !== 'UNAUTHENTICATED') return 'failed';
-  const details = (error as { details?: unknown }).details;
-  return details === REFRESH_REPLAYED_MESSAGE ? 'replayed' : 'refused';
+  return grpcDetailsOf(error) === REFRESH_REPLAYED_MESSAGE
+    ? 'replayed'
+    : 'refused';
 }
 
 /** The gateway's auth surface. Returns REST DTOs; the wire stays in the client. */

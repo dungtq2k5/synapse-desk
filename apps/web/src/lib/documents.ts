@@ -6,6 +6,7 @@ import {
   type AllowedDocumentMimeType,
   type OcrLanguage,
   RESUMABLE_INGESTION_STATUSES,
+  EXTENSION_BY_MIME,
 } from '@synapsedesk/contracts';
 import type {
   DocumentFlagResponseDtoFlagType,
@@ -247,13 +248,12 @@ export const FLAG_TYPE: Record<FlagType, { label: string; sentence: string }> =
 export const DOCUMENT_ACCEPT =
   '.pdf,.docx,.md,.markdown,.txt,application/pdf,text/markdown,text/plain';
 
-/** Where a file goes: one of the accepted types, by its name or its type. */
+/** Where a file goes: one of the accepted types, by its extension. */
 const MIME_BY_EXTENSION: Record<string, AllowedDocumentMimeType> = {
-  pdf: 'application/pdf',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  md: 'text/markdown',
+  ...Object.fromEntries(
+    ALLOWED_DOCUMENT_MIME_TYPES.map((type) => [EXTENSION_BY_MIME[type], type]),
+  ),
   markdown: 'text/markdown',
-  txt: 'text/plain',
 };
 
 /**

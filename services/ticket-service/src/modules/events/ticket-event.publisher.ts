@@ -1,31 +1,36 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
-import type { NatsConnection } from '@nats-io/transport-node';
-import { firstValueFrom, from, lastValueFrom, timeout } from 'rxjs';
-import { GRPC_DEADLINE_MS } from '@synapsedesk/grpc-proto';
-import { TicketDomainEvent } from '@synapsedesk/contracts';
-import { formatErrorMsg, NATS_CLIENT } from '@synapsedesk/nest-common';
+import {
+  type DurableTicketEvent,
+  isDurableTicketEvent,
+  type TicketDomainEvent,
+  ticketEventId,
+} from '@synapsedesk/contracts';
+import {
+  formatErrorMsg,
+  JetStreamPublisher,
+  NATS_CLIENT,
+} from '@synapsedesk/nest-common';
 
 /**
  * Publishes Domain B's domain events.
  *
- * Fire-and-forget, exactly like `AuditPublisher` and `NotificationPublisher`
- * before it — and for the same reason: a ticket that was created is created,
- * whether or not the broker was reachable to say so. Failing the write because
- * the announcement failed would trade a durable fact for a transient one.
+ * A ticket that was created is created, whether or not the broker was reachable
+ * to say so, so a failed {@link publish} is logged and never fails the write.
  *
- * The trade-off is explicit and inherited from those two: NATS core is
- * at-most-once, so events CAN be lost while the broker is down. Everything
- * downstream is a projection or a notification, both of which tolerate a hole;
- * nothing reconstructs state from this stream. If something ever needs to,
- * JetStream plus a durable consumer is the upgrade — to both ends, not to this
- * one.
+ * The events somebody is told about go over JetStream and wait for
+ * notification-service when it's down; the rest are core NATS, for whoever is
+ * connected now. Lost with the BROKER down, either way, unless they went through
+ * {@link publishConfirmed}.
  */
 @Injectable()
 export class TicketEventPublisher {
   private readonly logger = new Logger(TicketEventPublisher.name);
 
-  constructor(@Inject(NATS_CLIENT) private readonly client: ClientProxy) {}
+  constructor(
+    @Inject(NATS_CLIENT) private readonly client: ClientProxy,
+    private readonly jetstream: JetStreamPublisher,
+  ) {}
 
   /**
    * Takes the WHOLE event, pattern included, rather than `(pattern, payload)`.
@@ -36,6 +41,14 @@ export class TicketEventPublisher {
    * arguments, the two would only be correlated by convention.
    */
   publish(event: TicketDomainEvent): void {
+    if (isDurableTicketEvent(event)) {
+      this.jetstream.publish(
+        event.pattern,
+        asRecord(event),
+        ticketEventId(event),
+      );
+      return;
+    }
     // `emit()` returns a COLD observable — nothing is published until something
     // subscribes. Omitting the `.subscribe()` is the classic silent failure
     // with this API: no error, no message, no clue.
@@ -49,25 +62,27 @@ export class TicketEventPublisher {
 
   /**
    * Publishes events that must not be lost with the broker down, in order.
-   * Resolves once the broker has them; whether a consumer was up to read them
-   * is NATS core's at-most-once, as for {@link publish}.
+   * Resolves once the broker has stored them all.
    *
    * @throws when it can't be reached or doesn't confirm in time: send them again.
    *
    * @example await this.events.publishConfirmed([created, escalated]);
    */
-  async publishConfirmed(events: TicketDomainEvent[]): Promise<void> {
+  async publishConfirmed(events: DurableTicketEvent[]): Promise<void> {
     for (const event of events) {
-      await lastValueFrom(this.client.emit(event.pattern, event), {
-        defaultValue: undefined,
-      });
+      await this.jetstream.publishConfirmed(
+        event.pattern,
+        asRecord(event),
+        ticketEventId(event),
+      );
     }
-    // An emit resolves once the event is buffered. A flush is the broker's own
-    // answer, and while reconnecting it waits, hence the timeout.
-    await firstValueFrom(
-      from(this.client.unwrap<NatsConnection>().flush()).pipe(
-        timeout(GRPC_DEADLINE_MS),
-      ),
-    );
   }
+}
+
+/**
+ * As Nest's own client writes it: the gateway reads these subjects with
+ * `@EventPattern`, which hands a bare event to its handler as `undefined`.
+ */
+function asRecord(event: DurableTicketEvent) {
+  return { pattern: event.pattern, data: event };
 }

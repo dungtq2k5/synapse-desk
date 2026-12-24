@@ -75,13 +75,18 @@ export function toPageMeta(
  * not set one", so it takes the default rather than returning an empty page
  * forever.
  */
-export function clampLimit(limit: number): number {
-  if (!Number.isFinite(limit) || limit <= 0) return DEFAULT_SEARCH.LIMIT;
+export function clampLimit(
+  limit: number | undefined,
+  { fallback, max }: { fallback: number; max: number } = {
+    fallback: DEFAULT_SEARCH.LIMIT,
+    max: DEFAULT_SEARCH.MAX_LIMIT,
+  },
+): number {
+  if (limit === undefined || !Number.isFinite(limit) || limit <= 0) {
+    return fallback;
+  }
 
-  return Math.min(
-    Math.max(limit, DEFAULT_SEARCH.MIN_LIMIT),
-    DEFAULT_SEARCH.MAX_LIMIT,
-  );
+  return Math.min(Math.max(limit, DEFAULT_SEARCH.MIN_LIMIT), max);
 }
 
 /** Same reasoning as clampLimit: 0 means "unset", and page numbers are 1-based. */

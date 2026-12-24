@@ -1,6 +1,6 @@
 import { refuseRealProviders } from '@synapsedesk/testing/real-providers';
 import { Test, TestingModuleBuilder, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -38,7 +38,7 @@ import {
 } from '../../src/common/config/cors.config';
 import { GrpcStubs, stubGrpcServices } from './grpc-stub';
 import { Server } from 'node:http';
-import { VALIDATION_PIPE_OPTIONS } from '../../src/common/config/validation.config';
+import { RequestValidationPipe } from '../../src/common/pipes/request-validation.pipe';
 import { RedisHealthService } from '../../src/modules/health/redis-health.service';
 import { RedisService } from '../../src/common/redis/redis.service';
 import { getStorageToken } from '@nestjs/throttler';
@@ -170,7 +170,7 @@ export async function bootstrapE2eTest(
   app.useGlobalFilters(new AllHttpExceptionFilter(false));
   app.useGlobalInterceptors(new LoggingInterceptor(true));
   app.useGlobalInterceptors(new TransformInterceptor(app.get(Reflector)));
-  app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
+  app.useGlobalPipes(new RequestValidationPipe());
 
   // `/docs` and `/docs-json`, exactly as `main.ts` mounts them.
   // **Before `init()`**, which is the whole reason it lives here rather than in

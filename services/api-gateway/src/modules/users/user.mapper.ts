@@ -9,7 +9,7 @@ import {
   PresignAvatarUploadResponse,
   requireField,
   requireProtoTimestamp,
-  uploadMethodOf,
+  toPresignedUpload,
   toPageRequest,
   toProtoGender,
   toProtoTimestamp,
@@ -17,7 +17,7 @@ import {
   UserSummary,
   UserSummaryResponse,
 } from '@synapsedesk/grpc-proto';
-import { isPermissionCode } from '@synapsedesk/contracts';
+import { isPermissionCode, type Gender } from '@synapsedesk/contracts';
 import { PaginationResponseDto } from '../../common/dto/rest/pagination-response.dto';
 import { toPaginationMetaDataResponseDto } from '../../common/mappers/pagination.mapper';
 import { PresignAvatarResponseDto } from './dto/rest/avatar-response.dto';
@@ -146,7 +146,7 @@ export function toUserResponseGqlDto(source: {
  */
 export function toProfileFields(dto: {
   fullName?: string;
-  gender?: string | null;
+  gender?: `${Gender}` | null;
   dob?: string | null;
 }) {
   return {
@@ -221,11 +221,5 @@ export function toUserSummaryPageDto(
 export function toPresignAvatarResponseDto(
   response: PresignAvatarUploadResponse,
 ): PresignAvatarResponseDto {
-  return {
-    uploadUrl: response.uploadUrl,
-    uploadMethod: uploadMethodOf(response.uploadMethod),
-    uploadHeaders: response.uploadHeaders,
-    objectPath: response.objectPath,
-    expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
-  };
+  return toPresignedUpload(response);
 }

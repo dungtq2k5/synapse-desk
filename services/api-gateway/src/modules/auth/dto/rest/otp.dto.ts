@@ -1,6 +1,7 @@
 import {
   MAX_OTP_CODE_LENGTH,
   MIN_OTP_CODE_LENGTH,
+  PHONE_NUMBER_MESSAGE,
 } from '../../../../common/config/dto.config';
 import { IsIn, IsPhoneNumber, Length } from 'class-validator';
 import { OTP_PURPOSES, OtpPurpose } from '@synapsedesk/contracts';
@@ -15,7 +16,7 @@ export class RequestPhoneVerificationDto {
    * Must be a valid phone number written with its international calling
    * code, for example +14155552671.
    */
-  @IsPhoneNumber()
+  @IsPhoneNumber(undefined, { message: PHONE_NUMBER_MESSAGE })
   readonly phoneNumber!: string;
 }
 

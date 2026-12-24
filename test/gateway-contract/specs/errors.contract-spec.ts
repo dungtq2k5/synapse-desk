@@ -105,6 +105,7 @@ describe('the error envelope and the edges around it', () => {
 
       expect(response.status).toBe(400);
       expect(Object.keys(response.body as object).sort()).toEqual([
+        'details',
         'error',
         'path',
         'statusCode',
@@ -116,6 +117,7 @@ describe('the error envelope and the edges around it', () => {
         statusCode: 400,
         path,
         error: expect.stringMatching(/\S!$/),
+        details: { fields: ['extra', 'email', 'password'] },
       });
     },
   );

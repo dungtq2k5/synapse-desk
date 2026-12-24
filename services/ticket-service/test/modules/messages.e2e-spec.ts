@@ -978,12 +978,12 @@ describe('Ticket messages & attachments (e2e)', () => {
     const announced = () =>
       publishConfirmed.mock.calls.flatMap(([events]) => events as object[]);
     const waiting = () =>
-      fx.prisma.ticketMessage.count({
+      fx.prisma.ticketStatusChange.count({
         where: { unannouncedSince: { not: null } },
       });
     /** As if the first announcement failed a while ago. */
     const aMinuteLater = () =>
-      fx.prisma.ticketMessage.updateMany({
+      fx.prisma.ticketStatusChange.updateMany({
         where: { unannouncedSince: { not: null } },
         data: { unannouncedSince: ago(61_000) },
       });
@@ -1172,7 +1172,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         .mockRejectedValueOnce(new Error('database is down'));
 
       await expect(messages.handOverLost()).rejects.toThrow(
-        '1 lost answer(s) not handed over, 0 hand-over(s) not announced',
+        '1 lost answer(s) not handed over, 0 escalation(s) not announced',
       );
 
       const state = async (ticketId: string, messageId: string) => ({
@@ -1248,7 +1248,7 @@ describe('Ticket messages & attachments (e2e)', () => {
         await aMinuteLater();
         fail();
         await expect(messages.handOverLost()).rejects.toThrow(
-          '0 lost answer(s) not handed over, 1 hand-over(s) not announced',
+          '0 lost answer(s) not handed over, 1 escalation(s) not announced',
         );
 
         publishConfirmed.mockClear();

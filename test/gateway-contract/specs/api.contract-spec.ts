@@ -123,7 +123,7 @@ describe('pagination, GraphQL and the webhooks', () => {
       );
 
       expect(response.status).toBe(400);
-      expect((response.body as { error: string }).error).toContain('page');
+      expect(response.body).toMatchObject({ details: { fields: ['page'] } });
     },
   );
 

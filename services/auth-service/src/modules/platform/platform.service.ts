@@ -46,8 +46,13 @@ import {
   FREE_TIER_ORGANIZATION_GRANTS,
   limitAlertStateKeys,
   asMember,
+  RefusalCode,
 } from '@synapsedesk/contracts';
-import { isUniqueConstraintViolation, normalizeEmail } from '@synapsedesk/core';
+import {
+  isUniqueConstraintViolation,
+  normalizeEmail,
+  withRefusalCode,
+} from '@synapsedesk/core';
 import { organizationConflict } from '../organizations/organizations.service';
 import {
   auditChanges,
@@ -59,7 +64,6 @@ import {
 } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import Redis from 'ioredis';
-import { AuthGenerationStore } from '../limit-alerts/generation.store';
 import { LIMIT_ALERT_REDIS } from '../limit-alerts/limit-alerts.module';
 import { SessionsService } from '../sessions/sessions.service';
 import { AuthService } from '../auth/auth.service';
@@ -111,7 +115,6 @@ export class PlatformService {
     private readonly audit: AuditPublisher,
     private readonly sessionsService: SessionsService,
     private readonly rolesService: RolesService,
-    private readonly generations: AuthGenerationStore,
     @Inject(LIMIT_ALERT_REDIS) private readonly limitAlertRedis: Redis,
     private readonly authService: AuthService,
     private readonly notifications: NotificationPublisher,
@@ -469,7 +472,10 @@ export class PlatformService {
       throw new RpcException({
         // ABORTED -> 409: a conflict with the current state.
         code: status.ABORTED,
-        message: `Cannot move a workspace from ${from} to ${to}. Legal from ${from}: ${legal.join(', ') || 'none'}.`,
+        message: withRefusalCode(
+          `Cannot move a workspace from ${from} to ${to}. Legal from ${from}: ${legal.join(', ') || 'none'}.`,
+          { code: RefusalCode.STATUS_CHANGE_REFUSED },
+        ),
       });
     }
 

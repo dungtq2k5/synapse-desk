@@ -6,7 +6,7 @@ import {
   ROLLUP_TRAILING_DAYS,
   type ScheduledJobStep,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg, JobRunRecorder } from '@synapsedesk/nest-common';
+import { JobRunRecorder, runStep } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ChunkUsageProjection,
@@ -24,33 +24,19 @@ export interface LedgerDailyOutcome {
 }
 
 /**
- * Runs one step, logs its outcome, and **does not let a failure stop the
- * sequence**: one bad tenant's projection mustn't cost the night's rollup and
- * flags as well. Each step gets its own heartbeat row as well as the job's, so
- * a night in which the projection failed and only the rollup ran doesn't read
- * as "succeeded".
+ * {@link runStep} with the step's own heartbeat row, as well as the job's: a
+ * night in which the projection failed and only the rollup ran doesn't read as
+ * "succeeded".
  *
  * @returns whether the step succeeded.
  */
-export async function runStep(
+export function runTrackedStep(
   runs: JobRunRecorder,
   logger: Logger,
   name: ScheduledJobStep,
   run: () => Promise<string>,
 ): Promise<boolean> {
-  const startedAt = Date.now();
-
-  try {
-    const summary = await runs.track(name, run);
-
-    logger.log(`${name}: ${summary} (${Date.now() - startedAt}ms)`);
-    return true;
-  } catch (error) {
-    logger.error(
-      `${name} FAILED after ${Date.now() - startedAt}ms: ${formatErrorMsg(error)}`,
-    );
-    return false;
-  }
+  return runStep(logger, name, () => runs.track(name, run));
 }
 
 /**
@@ -107,7 +93,7 @@ export class LedgerDailySequence {
     const failed: string[] = [];
     let rollup = { tenants: 0, rows: 0 };
 
-    const projected = await runStep(
+    const projected = await runTrackedStep(
       this.runs,
       this.logger,
       'chunk-usage-projection',
@@ -132,7 +118,7 @@ export class LedgerDailySequence {
     );
     if (!projected) failed.push('chunk-usage-projection');
 
-    const rolledUp = await runStep(
+    const rolledUp = await runTrackedStep(
       this.runs,
       this.logger,
       'ai-generation-rollup',
@@ -151,7 +137,7 @@ export class LedgerDailySequence {
     // the documents table rather than from auth-service: a tenant with no
     // documents has nothing to flag, and asking auth-service would add a
     // cross-service dependency to a job that does not need one.
-    const flagged = await runStep(
+    const flagged = await runTrackedStep(
       this.runs,
       this.logger,
       'document-flags',
@@ -177,7 +163,7 @@ export class LedgerDailySequence {
     // detector, and checks stopped at the cap or by a failure. The oldest
     // first, a bounded number per tenant, so one large tenant can't spend a
     // night's judging for everyone.
-    const swept = await runStep(
+    const swept = await runTrackedStep(
       this.runs,
       this.logger,
       'conflict-sweep',

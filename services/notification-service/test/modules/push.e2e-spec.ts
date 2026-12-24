@@ -83,6 +83,7 @@ describe('Push notifications (e2e)', () => {
     eventId: limitThresholdEventId(ORG, 'seats', threshold, Date.now()),
     title: `Seats ${threshold}% used`,
     body: 'Inviting another teammate will be refused at 100%.',
+    data: { dimension: 'seats' as const, threshold },
     priority,
     occurredAt: new Date().toISOString(),
     resourceType: NotificationResourceType.ORGANIZATION,
@@ -412,6 +413,7 @@ describe('Push notifications (e2e)', () => {
       // hoist.
       type: NOTIFICATION_TYPES.planChanged,
       eventId: planChangedEventId(ORG, 'hoist'),
+      data: undefined,
     });
 
     expect(outcome.pushed).toBe(0);

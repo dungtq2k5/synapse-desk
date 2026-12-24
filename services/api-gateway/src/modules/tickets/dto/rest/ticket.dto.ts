@@ -27,6 +27,7 @@ import {
   TicketSource,
   TicketStatus,
   type TicketSortableField,
+  TICKET_PRIORITIES,
 } from '@synapsedesk/contracts';
 import { trimIfString } from '@synapsedesk/core';
 import { SearchPaginationDto } from '../../../../common/dto/rest/search-pagination.dto';
@@ -53,7 +54,7 @@ export class CreateTicketDto {
   readonly description!: string;
 
   @OptionalNonNull()
-  @IsIn(Object.values(TicketPriority))
+  @IsIn(TICKET_PRIORITIES)
   readonly priority?: TicketPriority;
 
   @OptionalNonNull()
@@ -124,7 +125,7 @@ export class UpdateTicketDto {
   readonly description?: string;
 
   @OptionalNonNull()
-  @IsIn(Object.values(TicketPriority))
+  @IsIn(TICKET_PRIORITIES)
   readonly priority?: TicketPriority;
 }
 
@@ -224,7 +225,7 @@ export class BulkTicketPriorityDto {
   @IsUUID('4', { each: true })
   readonly ticketIds!: string[];
 
-  @IsIn(Object.values(TicketPriority))
+  @IsIn(TICKET_PRIORITIES)
   readonly priority!: TicketPriority;
 }
 
@@ -248,7 +249,7 @@ export class ListTicketsQueryDto extends OmitType(SearchPaginationDto, [
   readonly status?: TicketStatus;
 
   @OptionalNonNull()
-  @IsIn(Object.values(TicketPriority))
+  @IsIn(TICKET_PRIORITIES)
   readonly priority?: TicketPriority;
 
   @OptionalNonNull()

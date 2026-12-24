@@ -9,10 +9,9 @@ import {
   STORAGE_SERVICE_NAME,
   StoragePurpose as ProtoStoragePurpose,
   StorageServiceClient,
-  requireProtoTimestamp,
   resolveReadUrl,
   type PresignedUpload,
-  uploadMethodOf,
+  toPresignedUpload,
   resolveReadUrls,
   downloadStorageObject,
 } from '@synapsedesk/grpc-proto';
@@ -79,13 +78,7 @@ export class StorageReferenceService implements OnModuleInit {
         .pipe(timeout(GRPC_DEADLINE_MS)),
     );
 
-    return {
-      uploadUrl: response.uploadUrl,
-      uploadMethod: uploadMethodOf(response.uploadMethod),
-      uploadHeaders: response.uploadHeaders,
-      objectPath: response.objectPath,
-      expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
-    };
+    return toPresignedUpload(response);
   }
 
   async confirmUpload(

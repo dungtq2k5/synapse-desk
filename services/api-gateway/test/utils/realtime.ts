@@ -1,4 +1,4 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClientProxy, ClientProxyFactory } from '@nestjs/microservices';
 import { Test, TestingModuleBuilder } from '@nestjs/testing';
@@ -32,7 +32,7 @@ import { RedisIoAdapter } from '../../src/common/adapters/redis-io.adapter';
 import { GrpcStubs, stubGrpcServices } from './grpc-stub';
 import { ACCESS_COOKIE, buildJwtPayload } from './auth';
 import { signAccessToken } from './tokens';
-import { VALIDATION_PIPE_OPTIONS } from '../../src/common/config/validation.config';
+import { RequestValidationPipe } from '../../src/common/pipes/request-validation.pipe';
 import { assertRealtimeAttached } from '../../src/modules/realtime/realtime-attached';
 import { GatewayExpressAdapter } from '../../src/common/adapters/gateway-express.adapter';
 import { connectGatewayServers } from '../../src/modules/realtime/gateway-servers';
@@ -155,7 +155,7 @@ export async function bootstrapRealtimeTest(
   // than production, and the difference only shows up the day someone types a
   // `@MessageBody()` as a DTO and the pipe starts rejecting frames the tests
   // never saw it reject.
-  app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
+  app.useGlobalPipes(new RequestValidationPipe());
 
   // The SAME adapter main.ts installs. Using the default in-memory one here
   // would leave the Redis path — the part that only fails across replicas —

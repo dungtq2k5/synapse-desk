@@ -21,12 +21,12 @@ import { Session, expectOk } from '../utils/client';
 import { DEMO_PASSWORD, seededActors } from '../utils/seeded-actor';
 import { notificationDb } from '../utils/db';
 import { REPO_ROOT, SERVICES } from '../utils/services';
-import { probeReady, stopService } from '../utils/stack';
+import { probeReady, startService, stopService } from '../utils/stack';
 
 const NOTIFICATION_PKG = '@synapsedesk/notification-service';
 
 describe('The harness', () => {
-  it('1. **the journey goes red when notification-service is stopped**', async () => {
+  it('1. **with notification-service stopped nobody is told, and once it is back they are**', async () => {
     // **The sabotage that matters.** If the journey stays green with the
     // consumer stopped, the harness is not exercising the boundary it was built
     // for — which is exactly how four defects survived a full green suite.
@@ -85,19 +85,25 @@ describe('The harness', () => {
 
       // A generous window, then the assertion the journey makes — inverted.
       //
-      // **The publish DOES succeed — into nothing.** `ticket.assigned` is core
-      // NATS, not one of the four `DURABLE_SUBJECTS`, so with the consumer
-      // stopped the message is discarded rather than queued: this check is
-      // destructive to that notification, permanently. It also means an
-      // unchanged count here is what a broken PRODUCER looks like too — so
-      // this check means something only as HALF OF A PAIR with the journey's
-      // step 6, which proves the row appears when everything runs. Neither
-      // alone says much; together they are what §9 wanted.
+      // An unchanged count is also what a broken PRODUCER looks like, so this
+      // means something only beside what follows: the event waited in its
+      // stream, and the service tells it on coming back.
       await new Promise((resolve) => setTimeout(resolve, 8_000));
 
       await expect(notifications.notificationDelivery.count()).resolves.toBe(
         before,
       );
+
+      await startService(NOTIFICATION_PKG);
+      const told = () =>
+        notifications.notification.count({
+          where: { resourceId: ticket.id, recipientId: actors.colleague.id },
+        });
+      const deadline = Date.now() + 30_000;
+      while ((await told()) === 0 && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      await expect(told()).resolves.toBe(1);
     } finally {
       await notifications.$disconnect();
     }

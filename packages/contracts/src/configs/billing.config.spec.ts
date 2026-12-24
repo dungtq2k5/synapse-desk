@@ -5,6 +5,7 @@ import {
   FREE_TIER_ENTITLEMENTS,
   FREE_TIER_ORGANIZATION_GRANTS,
   isBillingEventStatus,
+  overLimitText,
   STRIPE_API_VERSION,
 } from './billing.config';
 import {
@@ -115,5 +116,15 @@ describe('billing event statuses', () => {
     }
     expect(isBillingEventStatus('processed')).toBe(false);
     expect(isBillingEventStatus('APPLIED')).toBe(false);
+  });
+});
+
+describe('overLimitText', () => {
+  it.each([
+    ['SEATS', 'maxAgentSeats: 12 in use, plan grants 10'],
+    ['STORAGE', 'maxStorageBytes: 12 used, plan grants 10'],
+    ['DOCUMENTS', 'maxDocumentUploads: 12 held, plan grants 10'],
+  ] as const)('%s', (dimension, sentence) => {
+    expect(overLimitText({ dimension, inUse: 12, allowed: 10 })).toBe(sentence);
   });
 });

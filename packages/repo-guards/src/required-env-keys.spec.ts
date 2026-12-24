@@ -1,6 +1,6 @@
 import { parseEnvFile } from '@synapsedesk/testing/env-file';
 import { readRepoFiles, repoFiles } from '@synapsedesk/testing/repo-files';
-import { stripComments } from '@synapsedesk/testing/strip-comments';
+import { envSchemas } from './env-schemas';
 
 /**
  * Every env file a process starts from sets every variable that process
@@ -16,7 +16,7 @@ import { stripComments } from '@synapsedesk/testing/strip-comments';
  * The scan runs from each service's schema toward the file. A required
  * variable is one the service refuses to start without:
  *
- * - a Joi schema (`env.validation.ts`): a key whose own rule says `.required()`.
+ * - a Joi schema (`env.validation.ts`): a key whose own rule is required.
  *   One required only under a condition (`.when(…, { then: Joi.required() })`)
  *   depends on a choice the env file makes, so it isn't counted;
  * - a Python service's `config.py`: an `os.environ["VAR"]` read, never
@@ -53,21 +53,14 @@ describe('the env files a process starts from', () => {
       'every variable has a correct default, and none is a URL or a secret',
   };
 
-  /** service -> the keys it requires, read from its schema as text. */
-  const required = (): Map<string, Set<string>> => {
-    const byService = new Map<string, Set<string>>();
-
-    for (const { path, text } of readRepoFiles(
-      'services/*/src/**/env.validation.ts',
-    )) {
-      // Each key's rule runs to the next top-level key.
-      const parts = stripComments(text).split(/^ {2}([A-Z][A-Z0-9_]*):/m);
-      const keys = new Set<string>();
-      for (let i = 1; i < parts.length; i += 2) {
-        if (/(?<!Joi)\.required\(\)/.test(parts[i + 1])) keys.add(parts[i]);
-      }
-      byService.set(path.split('/')[1], keys);
-    }
+  /** service -> the keys it requires. */
+  const required = async (): Promise<Map<string, Set<string>>> => {
+    const byService = new Map(
+      [...(await envSchemas())].map(([service, { required: keys }]) => [
+        service,
+        keys,
+      ]),
+    );
 
     for (const { path, text } of readRepoFiles(
       'services/*/*_service/config.py',
@@ -99,8 +92,8 @@ describe('the env files a process starts from', () => {
       ]),
     );
 
-  it('covers every demo env file: a service schema, or a named exemption', () => {
-    const schemas = required();
+  it('covers every demo env file: a service schema, or a named exemption', async () => {
+    const schemas = await required();
     const files = [...demo().keys()];
 
     // The corpus floor: eight services and the two named exemptions.
@@ -119,22 +112,23 @@ describe('the env files a process starts from', () => {
     }
   });
 
-  it('reads enough required keys from each schema to mean something', () => {
-    // A formatting change that broke a pattern would empty a set and make the
-    // row below vacuously green. The smallest (rag-service) requires 4.
-    const thin = [...required()].filter(
+  it('reads enough required keys from each schema to mean something', async () => {
+    // An empty set would make the row below vacuously green. The smallest
+    // (rag-service) requires 4.
+    const schemas = await required();
+    const thin = [...schemas].filter(
       ([service, keys]) => !(service in NOTHING_REQUIRED) && keys.size < 4,
     );
     expect(thin.map(([service]) => service)).toEqual([]);
-    expect(required().size).toBeGreaterThanOrEqual(8);
+    expect(schemas.size).toBeGreaterThanOrEqual(8);
     for (const service of Object.keys(NOTHING_REQUIRED)) {
-      expect([...(required().get(service) ?? ['no schema read'])]).toEqual([]);
+      expect([...(schemas.get(service) ?? ['no schema read'])]).toEqual([]);
     }
   });
 
-  it('**every key a service requires is set in its demo env example**', () => {
+  it('**every key a service requires is set in its demo env example**', async () => {
     const files = demo();
-    const missing = [...required()].flatMap(([service, keys]) =>
+    const missing = [...(await required())].flatMap(([service, keys]) =>
       [...keys]
         .filter((key) => !(key in DEV_ONLY) && !files.get(service)?.has(key))
         .map((key) => `${service}: ${key}`),
@@ -143,8 +137,8 @@ describe('the env files a process starts from', () => {
     expect(missing).toEqual([]);
   });
 
-  it('**every key a service requires is set in each other env file it starts from**', () => {
-    const schemas = required();
+  it('**every key a service requires is set in each other env file it starts from**', async () => {
+    const schemas = await required();
     const missing = Object.entries(STARTS).flatMap(([file, service]) => {
       const [{ text }] = readRepoFiles(file);
       const set = new Set(Object.keys(parseEnvFile(text)));

@@ -34,6 +34,7 @@ import {
   TicketSource,
   TicketStatus,
   WebhookDeliveryStatus,
+  InvitationRefusalCode,
   WebhookDisabledCode,
 } from '@synapsedesk/contracts';
 import { AnswerStatus as ProtoRagAnswerStatus } from './generated/synapsedesk/rag/rag';
@@ -98,7 +99,9 @@ import {
   toProtoDevicePlatform,
   toProtoWebhookDeliveryStatus,
   fromProtoWebhookDeliveryStatus,
+  toProtoInvitationRefusalCode,
   toProtoWebhookDisabledCode,
+  fromProtoInvitationRefusalCode,
   fromProtoWebhookDisabledCode,
   fromProtoDevicePlatform,
   toProtoPreferenceSource,
@@ -342,6 +345,12 @@ describe('every enum bridge round-trips', () => {
       Object.values(WebhookDeliveryStatus),
       toProtoWebhookDeliveryStatus,
       fromProtoWebhookDeliveryStatus,
+    ],
+    [
+      'InvitationRefusalCode',
+      Object.values(InvitationRefusalCode),
+      toProtoInvitationRefusalCode,
+      fromProtoInvitationRefusalCode,
     ],
     [
       'WebhookDisabledCode',

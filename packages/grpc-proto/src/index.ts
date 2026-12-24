@@ -39,6 +39,7 @@ export * from './pagination';
 export * from './storage-client';
 export * from './auth-reference';
 export * from './grpc-client';
+export * from './grpc-server';
 
 /**
  * The protobuf package every generated module above belongs to.

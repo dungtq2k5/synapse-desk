@@ -9,6 +9,7 @@ import {
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { AttachmentPart, CallerContext } from '@synapsedesk/grpc-proto';
 import type { MessageAttachment } from '../../generated/prisma/client';
+import { isDraftRefusal } from '../ai-client/refusal';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageReferenceService } from '../storage-client/storage-reference.service';
 
@@ -329,6 +330,31 @@ export class AiAttachmentService {
   }
 
   /**
+   * Keeps a refused prompt out of the thread's later ones; every other failure
+   * is left alone. Never throws: the caller answers with the refusal itself.
+   *
+   * @param rule the one the refused prompt was built with.
+   */
+  async excludeRefused(
+    ticketId: string,
+    error: unknown,
+    context: CallerContext,
+    rule: NoteRule,
+  ): Promise<void> {
+    // A timeout, an outage or a cap says nothing about the message: excluding
+    // on those would shrink the thread each time the provider had a bad minute.
+    if (!isDraftRefusal(error)) return;
+
+    try {
+      await this.markRefused(ticketId, context, rule);
+    } catch (writeError) {
+      this.logger.error(
+        `Could not exclude a refused message from AI context: ${formatErrorMsg(writeError)}`,
+      );
+    }
+  }
+
+  /**
    * Keeps what a refused prompt was replying to out of every later prompt:
    * the last user message, or, with none (the first answer, or a thread with
    * no message yet), the ticket's opening files.
@@ -336,7 +362,7 @@ export class AiAttachmentService {
    * The opening's DESCRIPTION still leads the transcript: only its files are
    * excluded here.
    */
-  async markRefused(
+  private async markRefused(
     ticketId: string,
     context: CallerContext,
     rule: NoteRule,

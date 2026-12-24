@@ -306,3 +306,10 @@ export const ORG_STATUS_COUNTS_SCHEMA: ApiPropertyOptions = {
   ),
   additionalProperties: false,
 };
+
+/**
+ * A refused phone number, in words a person can act on: the clients show it as
+ * it is, since only the server knows which numbers exist.
+ */
+export const PHONE_NUMBER_MESSAGE =
+  'That phone number isn’t valid. Check the digits and the country code';

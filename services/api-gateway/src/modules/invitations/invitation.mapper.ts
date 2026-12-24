@@ -2,6 +2,7 @@ import { requiredEnum } from '../../common/grpc/required-enum';
 import {
   AcceptInvitationResponse,
   CreateInvitationsResponse,
+  fromProtoInvitationRefusalCode,
   fromProtoInvitationStatus,
   fromProtoTimestamp,
   type InvitationResponse,
@@ -92,7 +93,11 @@ export function toCreateInvitationsResponseDto(
 ): CreateInvitationsResponseDto {
   return {
     created: response.created.map(toInvitationResponseDto),
-    failed: response.failed,
+    failed: response.failed.map(({ email, reason, code }) => ({
+      email,
+      reason,
+      code: fromProtoInvitationRefusalCode(code),
+    })),
     batchId: response.batchId ?? null,
   };
 }
@@ -148,6 +153,7 @@ export function toPreviewInvitationsResponseDto(
       email: row.email,
       ok: row.ok,
       reason: row.reason ?? null,
+      code: fromProtoInvitationRefusalCode(row.code),
       unknownRoleIds: row.unknownRoleIds,
       unknownDepartmentIds: row.unknownDepartmentIds,
     })),

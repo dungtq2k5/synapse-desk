@@ -49,6 +49,9 @@ describe('State machine sweep (e2e)', () => {
     jest
       .spyOn(fx.moduleRef.get(TicketEventPublisher), 'publish')
       .mockImplementation(() => {});
+    jest
+      .spyOn(fx.moduleRef.get(TicketEventPublisher), 'publishConfirmed')
+      .mockResolvedValue(undefined);
   });
 
   beforeEach(async () => {

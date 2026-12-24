@@ -51,4 +51,14 @@ describe('exitAfterShutdown', () => {
     process.exitCode = before;
     expect(after).toBe(1);
   });
+
+  it('**ends the process at once, with 1, when the deadline cut it**', () => {
+    const exit = jest
+      .spyOn(process, 'exit')
+      .mockImplementation(() => undefined as never);
+
+    coordinator.onDeadline!();
+
+    expect(exit.mock.calls).toEqual([[1]]);
+  });
 });

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   toOrganizationSettingsResponseDto,
   toOnboardingResponseDto,
@@ -7,7 +7,7 @@ import {
 } from './organization.mapper';
 import { ConfigService } from '@nestjs/config';
 import { RequestContext } from '@synapsedesk/contracts';
-import { buildInboundAddress, formatErrorMsg } from '@synapsedesk/nest-common';
+import { buildInboundAddress } from '@synapsedesk/nest-common';
 import { OrganizationsGrpcClient } from './organizations-grpc.client';
 import { DocumentsGrpcClient } from '../documents/documents-grpc.client';
 import type { StorageUsageResponse } from '@synapsedesk/grpc-proto';
@@ -28,8 +28,6 @@ import {
 /** The gateway's organization surface. Returns REST DTOs; the wire stays in the client. */
 @Injectable()
 export class OrganizationsService {
-  private readonly logger = new Logger(OrganizationsService.name);
-
   constructor(
     private readonly organizationsGrpcClient: OrganizationsGrpcClient,
     private readonly documentsGrpcClient: DocumentsGrpcClient,
@@ -166,15 +164,11 @@ export class OrganizationsService {
   private async storageLeg(
     context: RequestContext,
   ): Promise<StorageUsageResponse | null> {
-    try {
-      return await this.documentsGrpcClient.storageUsage(context);
-    } catch (error) {
-      this.logger.warn(
-        `Storage usage is unavailable for the usage page: ${formatErrorMsg(error)}`,
-      );
+    const leg = await this.documentsGrpcClient.tryLeg('ingestion-service', () =>
+      this.documentsGrpcClient.storageUsage(context),
+    );
 
-      return null;
-    }
+    return 'value' in leg ? leg.value : null;
   }
 
   async getOnboarding(context: RequestContext): Promise<OnboardingResponseDto> {

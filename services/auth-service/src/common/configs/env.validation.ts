@@ -1,8 +1,7 @@
 import * as Joi from 'joi';
-import { DEFAULT_SHUTDOWN_GRACE_MS } from '@synapsedesk/nest-common';
+import { DATABASE_SERVICE_ENV, REDIS_DB_ENV } from '@synapsedesk/nest-common';
 import { isStrongPassword } from 'class-validator';
 import {
-  NODE_ENV_OPTIONS,
   PASSWORD_POLICY,
   SUPER_ADMIN_PASSWORD_MIN_LENGTH,
 } from '@synapsedesk/contracts';
@@ -20,49 +19,12 @@ export const PUBLISHED_SUPER_ADMIN_PASSWORDS = [
 ] as const;
 
 /**
- * Keys in the shared section order (RUNTIME, BUILD, DATA, MESSAGING, PEERS,
- * AUTH & SECRETS, THIRD PARTY, POLICY, DEVELOPMENT), the same order
- * `.env.example` uses — one of them is the schema and the other is the
- * documentation, and a reader comparing them should not have to search.
+ * The variables this service reads. The common ones come from nest-common's
+ * fragments; the rest follow `.env.example`'s section order.
  */
 export const envValidationSchema = Joi.object({
-  // ------------------------------------------------------------- 1 RUNTIME
-
-  NODE_ENV: Joi.string()
-    .required()
-    .valid(...NODE_ENV_OPTIONS),
-
-  GRPC_HOST: Joi.string().required(),
-  GRPC_PORT: Joi.number().required(),
-
-  // --------------------------------------------------------------- 2 BUILD
-  // **Which build is this?**. Baked at image build time, never read
-  // from git at runtime: a container has no `.git`, so a runtime lookup returns
-  // nothing and the natural fallback is `"unknown"` — the answer you get at
-  // exactly the moment you need the real one.
-  //
-  // `required()` rather than a default, and that IS the enforcement: an image
-  // that cannot identify itself fails to BOOT rather than lying about what it
-  // is. The Dockerfile's `test -n "$GIT_SHA"` guard is the same rule one stage
-  // earlier.
-
-  APP_VERSION: Joi.string().required(),
-  BUILD_SHA: Joi.string().required(),
-  BUILD_TIME: Joi.string().isoDate().required(),
-
-  // ---------------------------------------------------------------- 3 DATA
-
-  DATABASE_URL: Joi.string().required(),
-
-  REDIS_URL: Joi.string().required(),
-  // The BullMQ-facing clients' database. `RevokedSessions` ignores it on
-  // purpose: the gateway reads that key from `REDIS_URL`'s database.
-  REDIS_DB: Joi.number().integer().min(0).default(0),
-
-  // ----------------------------------------------------------- 4 MESSAGING
-
-  NATS_URL: Joi.string().required(),
-  NATS_MONITOR_URL: Joi.string().uri().required(),
+  ...DATABASE_SERVICE_ENV,
+  ...REDIS_DB_ENV,
 
   // --------------------------------------------------------------- 5 PEERS
 
@@ -182,11 +144,6 @@ export const envValidationSchema = Joi.object({
   // security one.
   INVITATION_TTL_DAYS: Joi.number().required(),
 
-  // Mirrors every audit event to the log as well as publishing it to NATS.
-  // A stopgap until ticket-service owns `audit_logs` and subscribes — see the
-  // docblock on AuditPublisher. Set false once a real consumer exists.
-  AUDIT_LOG_TO_CONSOLE: Joi.boolean().default(true),
-
   // ------------------------------------------------- 9 BOOTSTRAP IDENTITIES
   //
   // **Not "development".** These four create a platform super-administrator
@@ -288,11 +245,4 @@ export const envValidationSchema = Joi.object({
         'SUPER_ADMIN_TOTP_SECRET must be base32 (A-Z, 2-7), at least 16 characters.',
     })
     .when('NODE_ENV', { is: 'production', then: Joi.forbidden() }),
-
-  // How long readiness is red before the servers stop accepting at shutdown
-  // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
-  SHUTDOWN_GRACE_MS: Joi.number()
-    .integer()
-    .min(0)
-    .default(DEFAULT_SHUTDOWN_GRACE_MS),
 });

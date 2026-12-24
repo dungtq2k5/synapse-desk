@@ -137,7 +137,7 @@ describe('a date range in a request body', () => {
         const refused = await ask(route, param, value, subject);
 
         expect(refused.status).toBe(400);
-        expect(JSON.stringify(refused.body)).toContain(param);
+        expect(refused.body).toMatchObject({ details: { fields: [param] } });
         expect(refused.asked).toEqual([]);
 
         return;

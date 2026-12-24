@@ -1,6 +1,9 @@
 /** @file What the invitation routes return. */
 
-import { InvitationStatus } from '@synapsedesk/contracts';
+import {
+  InvitationRefusalCode,
+  InvitationStatus,
+} from '@synapsedesk/contracts';
 
 export class InvitationResponseDto {
   readonly id!: string;
@@ -19,6 +22,8 @@ export class InvitationResponseDto {
 export class FailedInvitationResponseDto {
   readonly email!: string;
   readonly reason!: string;
+  /** `reason` as data; null when there is only the sentence to show. */
+  readonly code!: InvitationRefusalCode | null;
 }
 
 /**
@@ -51,6 +56,8 @@ export class InvitationPreviewRowResponseDto {
   readonly email!: string;
   readonly ok!: boolean;
   readonly reason!: string | null;
+  /** `reason` as data; null when there is only the sentence to show. */
+  readonly code!: InvitationRefusalCode | null;
   /** Reported even on an OK row: these are skipped at redemption, not fatal. */
   readonly unknownRoleIds!: string[];
   readonly unknownDepartmentIds!: string[];

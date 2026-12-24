@@ -8,6 +8,7 @@ import {
   readListed,
   readRepoFiles,
   repoFiles,
+  REPO_ROOT,
 } from '@synapsedesk/testing/repo-files';
 
 /**
@@ -26,8 +27,6 @@ import {
  * nothing fails instead of passing.
  */
 describe('the image contract (static half)', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
-
   const read = (repoRelative: string): string =>
     readFileSync(join(REPO_ROOT, repoRelative), 'utf8');
 

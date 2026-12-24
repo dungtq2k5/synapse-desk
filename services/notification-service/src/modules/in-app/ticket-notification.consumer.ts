@@ -1,8 +1,10 @@
 import { Controller, Logger } from '@nestjs/common';
 import { EventPattern, Payload } from '@nestjs/microservices';
 import {
-  CreateInAppNotificationCommand,
+  type DurableTicketEvent,
   NOTIFICATION_TYPES,
+  type NotificationEventId,
+  ticketEventId,
   NotificationAudience,
   NotificationPriority,
   NotificationResourceType,
@@ -10,10 +12,8 @@ import {
   TicketEventOf,
   TERMINAL_TICKET_STATUSES,
   TicketStatus,
-  type TicketPattern,
   WEB_ROUTES,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { InAppNotificationService } from './in-app-notification.service';
 
 /**
@@ -45,17 +45,16 @@ export class TicketNotificationConsumer {
 
   constructor(private readonly inApp: InAppNotificationService) {}
 
-  @EventPattern(TICKET_PATTERNS.assigned)
   async ticketAssigned(
-    @Payload() event: TicketEventOf<typeof TICKET_PATTERNS.assigned>,
+    event: TicketEventOf<typeof TICKET_PATTERNS.assigned>,
   ): Promise<void> {
-    await this.deliver(event.pattern, {
+    await this.inApp.deliver({
       organizationId: event.organizationId,
       type: NOTIFICATION_TYPES.ticketAssigned,
       audience: users(event.assignedToId),
       // The assignment, so a redelivery is a duplicate and the same person
       // assigned again is a new notification.
-      eventId: `ticket.assigned:${this.rowId(event, event.assignmentId, event.assignedToId)}`,
+      eventId: this.eventId(event),
       title: `Ticket #${event.ticketNumber} assigned to you`,
       body: 'You are now the assignee.',
       // **HIGH, because work assigned to a named person is the canonical push.**
@@ -79,9 +78,8 @@ export class TicketNotificationConsumer {
     });
   }
 
-  @EventPattern(TICKET_PATTERNS.reassigned)
   async ticketReassigned(
-    @Payload() event: TicketEventOf<typeof TICKET_PATTERNS.reassigned>,
+    event: TicketEventOf<typeof TICKET_PATTERNS.reassigned>,
   ): Promise<void> {
     // BOTH parties, and the losing one is the half that gets forgotten:
     // **losing a ticket you were working on is information**, and an agent who
@@ -90,11 +88,11 @@ export class TicketNotificationConsumer {
       (id): id is string => Boolean(id),
     );
 
-    await this.deliver(event.pattern, {
+    await this.inApp.deliver({
       organizationId: event.organizationId,
       type: NOTIFICATION_TYPES.ticketReassigned,
       audience: users(...recipients),
-      eventId: `ticket.reassigned:${this.rowId(event, event.assignmentId, event.toAssigneeId)}`,
+      eventId: this.eventId(event),
       title: `Ticket #${event.ticketNumber} was reassigned`,
       body: 'The assignee for this ticket has changed.',
       // HIGH for the same reason as `ticket.assigned` above: the new assignee
@@ -134,9 +132,8 @@ export class TicketNotificationConsumer {
    * is the part to get wrong: tenant-wide would page every agent in the company
    * for one department's escalation.
    */
-  @EventPattern(TICKET_PATTERNS.escalated)
   async ticketEscalated(
-    @Payload() event: TicketEventOf<typeof TICKET_PATTERNS.escalated>,
+    event: TicketEventOf<typeof TICKET_PATTERNS.escalated>,
   ): Promise<void> {
     if (!event.departmentId) {
       // No department means no queue to address. Logged rather than broadcast
@@ -148,7 +145,7 @@ export class TicketNotificationConsumer {
       return;
     }
 
-    await this.deliver(event.pattern, {
+    await this.inApp.deliver({
       organizationId: event.organizationId,
       type: NOTIFICATION_TYPES.ticketEscalated,
       audience: {
@@ -156,7 +153,7 @@ export class TicketNotificationConsumer {
         permission: 'ticket.assign',
         departmentId: event.departmentId,
       },
-      eventId: `ticket.escalated:${event.ticketId}:${event.escalatedAt}`,
+      eventId: this.eventId(event),
       title: `Ticket #${event.ticketNumber} was escalated`,
       body: 'This ticket needs an owner.',
       // HIGH rather than NORMAL: an escalation that waits in a feed behind
@@ -181,21 +178,20 @@ export class TicketNotificationConsumer {
    *     the user turns notifications off in week one and never turns them back
    *     on.
    */
-  @EventPattern(TICKET_PATTERNS.messageCreated)
   async messageCreated(
-    @Payload() event: TicketEventOf<typeof TICKET_PATTERNS.messageCreated>,
+    event: TicketEventOf<typeof TICKET_PATTERNS.messageCreated>,
   ): Promise<void> {
     const recipients = this.messageRecipients(event);
     if (recipients.length === 0) return;
 
-    await this.deliver(event.pattern, {
+    await this.inApp.deliver({
       organizationId: event.organizationId,
       type: NOTIFICATION_TYPES.ticketMessageCreated,
       audience: users(...recipients),
       // The MESSAGE id, so each message is its own event — the group counter
       // is what collapses them, and an event id shared across messages would
       // make the second one a duplicate that never increments.
-      eventId: `ticket.message_created:${event.messageId}`,
+      eventId: this.eventId(event),
       title: `New reply on ticket #${event.ticketNumber}`,
       body: event.isInternalNote
         ? 'An internal note was added.'
@@ -228,17 +224,16 @@ export class TicketNotificationConsumer {
    * notifying on each one would produce a notification per click of an agent's
    * workflow. What the requester actually wants to know is that it is done.
    */
-  @EventPattern(TICKET_PATTERNS.statusChanged)
   async statusChanged(
-    @Payload() event: TicketEventOf<typeof TICKET_PATTERNS.statusChanged>,
+    event: TicketEventOf<typeof TICKET_PATTERNS.statusChanged>,
   ): Promise<void> {
     if (!TERMINAL_STATUSES.has(event.toStatus)) return;
 
-    await this.deliver(event.pattern, {
+    await this.inApp.deliver({
       organizationId: event.organizationId,
       type: NOTIFICATION_TYPES.ticketStatusChanged,
       audience: users(event.requesterId),
-      eventId: `ticket.status_changed:${this.rowId(event, event.statusChangeId, event.toStatus)}`,
+      eventId: this.eventId(event),
       title: `Ticket #${event.ticketNumber} is ${event.toStatus.toLowerCase()}`,
       body: 'Your ticket has been closed out.',
       priority: NotificationPriority.NORMAL,
@@ -278,41 +273,20 @@ export class TicketNotificationConsumer {
     return [event.requesterId];
   }
 
-  /** The stored row an event is about, or its ticket and `what` without one. */
-  private rowId(
-    event: { pattern: string; ticketId: string },
-    id: string | undefined,
-    what: string,
-  ): string {
-    if (id) return id;
-    // Only for a rollout: an older ticket-service names no row, and one id for
-    // every such event would tell a person only once. Delete this once no
-    // publisher from before the field remains.
-    this.logger.warn(
-      `${event.pattern} for ticket ${event.ticketId} names no row; a repeat of it won't be told`,
-    );
-    return `${event.ticketId}:${what}`;
-  }
-
-  /**
-   * One place where a handler failure is contained.
-   *
-   * An `@EventPattern` handler that throws gives core NATS nowhere to put the
-   * failure — no reply channel, and without JetStream ack semantics, no
-   * redelivery — so the rejection surfaces as an unhandled rejection and takes
-   * the process down, losing every other queued notification.
-   */
-  private async deliver(
-    pattern: TicketPattern,
-    command: CreateInAppNotificationCommand,
-  ): Promise<void> {
-    try {
-      await this.inApp.deliver(command);
-    } catch (error) {
-      this.logger.error(
-        `Could not notify for ${pattern}: ${formatErrorMsg(error)}`,
+  /** {@link ticketEventId}, with a warning when the event names no row. */
+  private eventId(event: DurableTicketEvent): NotificationEventId {
+    const named =
+      event.pattern === TICKET_PATTERNS.assigned ||
+      event.pattern === TICKET_PATTERNS.reassigned
+        ? event.assignmentId
+        : event.pattern !== TICKET_PATTERNS.statusChanged ||
+          event.statusChangeId;
+    if (!named) {
+      this.logger.warn(
+        `${event.pattern} for ticket ${event.ticketId} names no row; a repeat of it won't be told`,
       );
     }
+    return ticketEventId(event);
   }
 }
 

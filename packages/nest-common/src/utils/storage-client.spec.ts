@@ -63,6 +63,13 @@ describe('storageClientError', () => {
     });
   });
 
+  it('**says something when storage gave no words**', () => {
+    expect(storageClientError({ code: 3, details: '' }).getError()).toEqual({
+      code: 3,
+      message: 'File storage refused the request!',
+    });
+  });
+
   it('**says storage’s own words**, never the "<code> <NAME>: " a gRPC error’s message adds', () => {
     const refused = Object.assign(
       new Error(

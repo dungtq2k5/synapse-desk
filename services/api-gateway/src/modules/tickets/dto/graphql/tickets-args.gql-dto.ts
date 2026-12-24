@@ -7,6 +7,7 @@ import {
   TicketSource,
   TicketStatus,
   type TicketSortableField,
+  TICKET_PRIORITIES,
 } from '@synapsedesk/contracts';
 import { MAX_PAGE_SIZE } from '../../../../common/config/graphql-limits.config';
 import {
@@ -72,7 +73,7 @@ export class TicketsArgsGqlDto {
 
   @Field(() => TicketPriority, { nullable: true })
   @OptionalNullable()
-  @IsIn(Object.values(TicketPriority))
+  @IsIn(TICKET_PRIORITIES)
   priority?: TicketPriority | null;
 
   /**

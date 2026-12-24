@@ -666,12 +666,12 @@ REST stays the contract for uploads, webhooks, and streaming; GraphQL serves the
 | Subject | Kind | Publisher | Consumers |
 | :--- | :--- | :--- | :--- |
 | `ticket.created` | core | ticket-service | gateway: realtime relay, cache invalidation |
-| `ticket.escalated` | core | ticket-service | gateway: realtime, cache; notification-service (in-app notification) |
-| `ticket.assigned` | core | ticket-service | gateway: realtime (`ticket:assigned`), cache; notification-service (in-app notification) |
-| `ticket.reassigned` | core | ticket-service | gateway: realtime, cache; notification-service (reassignment alert) |
+| `ticket.escalated` | JetStream | ticket-service | gateway: realtime, cache; notification-service (in-app notification) |
+| `ticket.assigned` | JetStream | ticket-service | gateway: realtime (`ticket:assigned`), cache; notification-service (in-app notification) |
+| `ticket.reassigned` | JetStream | ticket-service | gateway: realtime, cache; notification-service (reassignment alert) |
 | `ticket.unassigned` | core | ticket-service | gateway: realtime, cache; notification-service |
-| `ticket.status_changed` | core | ticket-service | gateway: realtime, cache; notification-service |
-| `ticket.message_created` | core | ticket-service | gateway: realtime fan-out, cache; notification-service (upsert grouped) |
+| `ticket.status_changed` | JetStream | ticket-service | gateway: realtime, cache; notification-service |
+| `ticket.message_created` | JetStream | ticket-service | gateway: realtime fan-out, cache; notification-service (upsert grouped) |
 | `ticket.message_updated` | core | ticket-service | gateway: realtime (`message:updated`, the same room split as the message itself), cache |
 | `ticket.message_redacted` | core | ticket-service | gateway: realtime (`message:deleted`), cache. **Named for what happened, not for the frame it produces** — the row survives with its content replaced, and calling it `deleted` would invite a consumer to remove it from a timeline whose gaps are the point |
 | `document.uploaded` | core | ingestion-service | ingestion-service (enqueues the BullMQ ingestion job) |

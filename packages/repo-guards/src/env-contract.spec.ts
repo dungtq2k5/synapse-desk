@@ -8,7 +8,9 @@ import {
   readListed,
   readRepoFiles,
   repoFiles,
+  REPO_ROOT,
 } from '@synapsedesk/testing/repo-files';
+import { ENV_SCHEMA_FILES, envSchemas } from './env-schemas';
 
 /**
  * The environment contract: the schema is the code, `.env.example` is the
@@ -26,8 +28,6 @@ import {
  * silently, so the schema — not `.env` — is the authoritative list).
  */
 describe('the environment contract', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
-
   /**
    * Documented in `.env.example` but validated by no schema — each with the
    * reason it is real anyway. The `TWINLESS` shape: a named decision, never a
@@ -66,38 +66,6 @@ describe('the environment contract', () => {
       .map((file) => file.split('/')[1])
       .sort();
 
-  /** service → its env.validation.ts source, from git rather than a guess. */
-  const schemaFiles = (): Map<string, string> => {
-    const map = new Map<string, string>();
-
-    for (const { path, text } of readRepoFiles(
-      'services/*/src/**/env.validation.ts',
-    )) {
-      map.set(path.split('/')[1], text);
-    }
-
-    return map;
-  };
-
-  /**
-   * The keys of a Joi schema, read as text.
-   *
-   * Text rather than an import because six services' schemas live outside
-   * this workspace's program; `stripComments` first because a docblock that
-   * NAMES a variable must not count as validating it — the lesson every scan
-   * in this repo has re-learned once.
-   */
-  const schemaKeys = (schema: string): Set<string> => {
-    const source = stripComments(schema);
-
-    const keys = new Set<string>();
-    for (const match of source.matchAll(/^ {2}([A-Z][A-Z0-9_]*):/gm)) {
-      keys.add(match[1]);
-    }
-
-    return keys;
-  };
-
   const exampleKeys = (service: string): Set<string> => {
     const path = join(REPO_ROOT, 'services', service, '.env.example');
 
@@ -123,33 +91,34 @@ describe('the environment contract', () => {
     // schema at all, lands in the same diff rather than silently outside the
     // scan.
     const covered = [
-      ...schemaFiles().keys(),
+      ...ENV_SCHEMA_FILES.keys(),
       ...Object.keys(GUARDED_ELSEWHERE),
     ].sort();
 
     expect(covered).toEqual(services());
-    expect(schemaFiles().size).toBeGreaterThanOrEqual(6);
+    expect(ENV_SCHEMA_FILES.size).toBeGreaterThanOrEqual(6);
   });
 
-  describe.each([...schemaFiles().entries()])('%s', (service, schema) => {
-    it('parses at least ten schema keys — the pattern-fires floor', () => {
-      // A formatting change that broke the key regex would empty the set and
-      // make both directions below vacuously green. The smallest schema
-      // (storage-service) holds 13 keys; ten is the floor with margin.
-      expect(schemaKeys(schema).size).toBeGreaterThanOrEqual(10);
+  describe.each([...ENV_SCHEMA_FILES.keys()])('%s', (service) => {
+    const schemaKeys = async () =>
+      Object.keys((await envSchemas()).get(service)?.rules ?? {});
+
+    it('declares at least ten variables — the corpus floor', async () => {
+      // An empty set would make both directions below vacuously green.
+      expect((await schemaKeys()).length).toBeGreaterThanOrEqual(10);
     });
 
-    it('**every validated variable is documented in .env.example**', () => {
+    it('**every validated variable is documented in .env.example**', async () => {
       const documented = exampleKeys(service);
-      const missing = [...schemaKeys(schema)].filter(
+      const missing = (await schemaKeys()).filter(
         (key) => !documented.has(key),
       );
 
       expect(missing).toEqual([]);
     });
 
-    it('**everything documented is real** — validated, or a named exemption', () => {
-      const validated = schemaKeys(schema);
+    it('**everything documented is real** — validated, or a named exemption', async () => {
+      const validated = new Set(await schemaKeys());
       const phantom = [...exampleKeys(service)].filter(
         (key) => !validated.has(key) && !BUILD_INJECTED.has(key),
       );
@@ -301,18 +270,11 @@ describe('the environment contract', () => {
     const SET_BY_YOU: Readonly<Record<string, Record<string, string>>> = {
       'auth-service': { SUPER_ADMIN_PASSWORD: 'A value of your own, 12+' },
     };
-    const files = repoFiles('services/*/src/**/env.validation.ts');
+    const schemas = await envSchemas();
     const failures: string[] = [];
 
-    for (const file of files) {
-      const service = file.split('/')[1];
-      const { envValidationSchema } = (await import(join(REPO_ROOT, file))) as {
-        // Joi's `validate`, typed here: this package doesn't depend on joi.
-        envValidationSchema: {
-          validate: (value: unknown, options: object) => { error?: Error };
-        };
-      };
-      const { error } = envValidationSchema.validate(
+    for (const [service, { validate }] of schemas) {
+      const { error } = validate(
         {
           ...parseEnvFile(
             readFileSync(
@@ -327,7 +289,7 @@ describe('the environment contract', () => {
       if (error) failures.push(`${service}: ${error.message}`);
     }
 
-    expect(files.length).toBeGreaterThanOrEqual(5);
+    expect(schemas.size).toBeGreaterThanOrEqual(5);
     expect(failures).toEqual([]);
   });
 
@@ -569,7 +531,12 @@ describe('the environment contract', () => {
       BUILD_SHA: ['readBuildInfo'],
       BUILD_TIME: ['readBuildInfo'],
       DATABASE_URL: ['runDatabaseCheck'],
-      NATS_URL: ['createNatsTransport', 'JetStreamModule'],
+      GRPC_HOST: ['connectGrpcServer'],
+      GRPC_PORT: ['connectGrpcServer'],
+      NATS_MONITOR_URL: ['declareStreams'],
+      NATS_URL: ['createNatsTransport', 'connectNatsServer', 'JetStreamModule'],
+      REDIS_DB: ['createServiceRedis'],
+      REDIS_URL: ['createServiceRedis'],
       SHUTDOWN_GRACE_MS: ['ShutdownModule'],
     };
 

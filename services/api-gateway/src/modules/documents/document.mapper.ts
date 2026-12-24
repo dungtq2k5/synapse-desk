@@ -21,7 +21,7 @@ import {
   ListDocumentsResponse,
   PresignDocumentResponse,
   requireProtoTimestamp,
-  uploadMethodOf,
+  toPresignedUpload,
   StorageUsageResponse,
   toPageRequest,
   toProtoDocumentFileType,
@@ -266,13 +266,7 @@ export function toDocumentFlagPageDto(
 export function toPresignDocumentResponseDto(
   response: PresignDocumentResponse,
 ): PresignDocumentResponseDto {
-  return {
-    uploadUrl: response.uploadUrl,
-    uploadMethod: uploadMethodOf(response.uploadMethod),
-    uploadHeaders: response.uploadHeaders,
-    objectPath: response.objectPath,
-    expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
-  };
+  return toPresignedUpload(response);
 }
 
 /**

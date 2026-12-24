@@ -637,6 +637,25 @@ describe('The ticket rollup (e2e)', () => {
       expect(overview.ticketsCreated).toBe(0);
     });
 
+    it('21b. **The open tickets’ median age leaves out the resolved and the closed**', async () => {
+      const daysAgo = (days: number) =>
+        new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      await createTicket(fx.prisma, tenant, { createdAt: daysAgo(10) });
+      for (const status of [TicketStatus.RESOLVED, TicketStatus.CLOSED]) {
+        await createTicket(fx.prisma, tenant, {
+          createdAt: daysAgo(100),
+          status,
+        });
+      }
+
+      const overview = await analytics.getOverview(range, context());
+
+      // Ten days, give or take the test's own seconds.
+      expect(
+        Math.round(Number(overview.openTicketMedianAgeSeconds) / 86_400),
+      ).toBe(10);
+    });
+
     it('22. reports the last rolled-up day once the job has run', async () => {
       await createTicket(fx.prisma, tenant, {
         createdAt: at('2026-03-02T09:00:00.000Z'),

@@ -1,3 +1,4 @@
+import { mimeEssence } from '@synapsedesk/core';
 /**
  * @file Does the file's CONTENT match the type the client declared?
  *
@@ -249,7 +250,7 @@ export function matchesDeclaredType(
 ): boolean {
   // `image/png; charset=binary` is the same type as `image/png`; GCS echoes
   // back whatever parameters were sent.
-  const mime = declaredContentType.split(';')[0].trim().toLowerCase();
+  const mime = mimeEssence(declaredContentType);
 
   return isValidatedMimeType(mime) ? MATCHERS[mime](head) : false;
 }

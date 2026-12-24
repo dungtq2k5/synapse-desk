@@ -3,7 +3,7 @@ import { RpcException } from '@nestjs/microservices';
 import {
   GRPC_CONTEXT_METADATA,
   type CallerContext,
-  type PermissionCode,
+  isPermissionCode,
   type RequestContext,
   type RequestOrigin,
   type GrpcContextMetadataKey,
@@ -107,10 +107,11 @@ export function unpackCallerContext(metadata?: Metadata): CallerContext {
       metadata,
       GRPC_CONTEXT_METADATA.departmentIds,
     ),
-    permissionCodes: readStringList<PermissionCode>(
+    // A code this build doesn't know grants nothing here.
+    permissionCodes: readStringList(
       metadata,
       GRPC_CONTEXT_METADATA.permissionCodes,
-    ),
+    ).filter(isPermissionCode),
     isEmailVerified:
       readOne(metadata, GRPC_CONTEXT_METADATA.isEmailVerified) === 'true',
   };
@@ -131,10 +132,10 @@ export function readOne(
  * or tampering. Read as an empty list it would hide as a 403 with no reason
  * anywhere; refused, it fails the call that carries it, and any test.
  */
-function readStringList<T extends string = string>(
+function readStringList(
   metadata: Metadata | undefined,
   key: GrpcContextMetadataKey,
-): T[] {
+): string[] {
   const raw = readOne(metadata, key);
   if (!raw) return [];
 
@@ -154,7 +155,7 @@ function readStringList<T extends string = string>(
     });
   }
 
-  return value as T[];
+  return value;
 }
 
 function isRequestContext(

@@ -9,7 +9,10 @@ import {
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
-import { systemContext } from '@synapsedesk/contracts';
+import {
+  systemContext,
+  TERMINAL_TICKET_STATUSES,
+} from '@synapsedesk/contracts';
 
 /** What one rollup run wrote — read by the log line and by the tests. */
 export type RollupOutcome = {
@@ -215,7 +218,7 @@ export class TicketRollupJob {
                -- quietly picked up by an agent was not deflected either.
                COUNT(*) FILTER (
                  WHERE t.source = 'CHAT'
-                   AND t.status IN ('RESOLVED', 'CLOSED')
+                   AND t.status = ANY($5::text[])
                    AND t.escalated_at IS NULL
                    AND t.current_assignee_id IS NULL
                )::int AS chat_deflected
@@ -372,6 +375,7 @@ export class TicketRollupJob {
         window.since,
         window.until,
         timezone,
+        TERMINAL_TICKET_STATUSES,
       ),
     ]);
 

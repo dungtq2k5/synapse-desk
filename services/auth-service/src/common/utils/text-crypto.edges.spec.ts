@@ -10,7 +10,6 @@ import {
 } from './crypto';
 import {
   generateUniqueOrganizationSlug,
-  maskEmail,
   parseOrganizationSlug,
   suffixedSlug,
 } from './text';
@@ -130,13 +129,5 @@ describe('slugs and masked addresses', () => {
         }),
       );
     }
-  });
-
-  it('**masks all but the first and last characters of the local part**', () => {
-    expect(maskEmail('ada@x.com')).toBe('a***a@x.com');
-    expect(maskEmail('ab@x.com')).toBe('a***@x.com');
-    expect(maskEmail('a@x.com')).toBe('a***@x.com');
-    expect(maskEmail('@x.com')).toBe('***@x.com');
-    expect(maskEmail('nodomain')).toBe('***');
   });
 });

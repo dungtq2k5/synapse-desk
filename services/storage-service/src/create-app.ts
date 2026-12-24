@@ -1,73 +1,32 @@
 import { NestFactory } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import {
-  GRPC_CHANNEL_OPTIONS,
-  GRPC_LOADER_OPTIONS,
-  OPS_PACKAGE_NAMES,
-  OPS_PROTO_PATHS,
+  connectGrpcServer,
   STORAGE_PACKAGE_NAME,
   STORAGE_PROTO_PATHS,
 } from '@synapsedesk/grpc-proto';
-import {
-  createNatsTransport,
-  draining,
-  DRAINING_SERVER_OPTIONS,
-  ShutdownCoordinator,
-  exitAfterShutdown,
-} from '@synapsedesk/nest-common';
+import { connectNatsServer, exitAfterShutdown } from '@synapsedesk/nest-common';
 import { AppModule } from './app.module';
 
 /**
- * A hybrid, same shape as ticket-service: a gRPC server for the owning
- * services, and a NATS consumer for `storage.object.superseded`.
- *
- * `NestFactory.create` + `init()` for the same two reasons: `createMicroservice`
- * returns an `INestMicroservice` with no `connectMicroservice`, so one call gets
- * one transport; and this service serves no HTTP, so `listen()` would bind a
- * port nothing answers on.
+ * The gRPC server and NATS consumer, built and started: what `main.ts` runs and the
+ * lifecycle rows close.
  */
 export async function createApp(): Promise<INestApplication> {
-  const url = `${process.env.GRPC_HOST}:${process.env.GRPC_PORT}`;
-
+  // An application, not `createMicroservice`: that takes one transport, and
+  // closes its port before any lifecycle hook, so readiness couldn't turn red
+  // first.
   const app = await NestFactory.create(AppModule, { bufferLogs: false });
-  const configService = app.get(ConfigService);
 
-  const grpc = app.connectMicroservice<MicroserviceOptions>({
-    transport: Transport.GRPC,
-    options: {
-      // Domain package PLUS the ops packages. Probes and
-      // `/version` ride the port this service already listens on: no HTTP
-      // listener, no second port, and the kubelet speaks `grpc.health.v1`
-      // natively.
-      package: [STORAGE_PACKAGE_NAME, ...OPS_PACKAGE_NAMES],
-      protoPath: [...STORAGE_PROTO_PATHS, ...OPS_PROTO_PATHS],
-      url,
-      ...GRPC_CHANNEL_OPTIONS,
-      loader: GRPC_LOADER_OPTIONS,
-      ...DRAINING_SERVER_OPTIONS,
-    },
-  });
-
-  const natsServer = app.connectMicroservice<MicroserviceOptions>(
-    draining(createNatsTransport(configService)),
-  );
-
-  // The shutdown order (`ShutdownCoordinator`): the servers stop accepting
-  // after readiness has been red for the grace period.
-  const coordinator = app.get(ShutdownCoordinator);
-  coordinator.register('accepting', 'grpc server', () =>
-    grpc.getTransportServer().close(),
-  );
-  coordinator.register('accepting', 'nats server', () =>
-    natsServer.getTransportServer().close(),
-  );
+  connectGrpcServer(app, STORAGE_PACKAGE_NAME, STORAGE_PROTO_PATHS);
+  connectNatsServer(app);
 
   // SIGTERM runs `app.close()`, which runs the coordinator first.
   exitAfterShutdown(app);
 
   await app.startAllMicroservices();
+  // Not `listen()`: the service answers no HTTP, and `init()` runs the whole
+  // lifecycle while leaving the HTTP adapter unbound.
   await app.init();
 
   return app;

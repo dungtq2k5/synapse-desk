@@ -264,6 +264,13 @@ describe('RagClientService: the calls', () => {
       ).rejects.toMatchObject({
         error: { code: status.INTERNAL, message: 'The AI request failed' },
       });
+      await expect(
+        failing(
+          Object.assign(new Error('x'), { code: status.INTERNAL, details: '' }),
+        ),
+      ).rejects.toMatchObject({
+        error: { code: status.INTERNAL, message: 'The AI request failed' },
+      });
     });
 
     it('**anything else is the AI service not responding, logged**', async () => {

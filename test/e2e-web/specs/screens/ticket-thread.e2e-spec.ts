@@ -168,6 +168,13 @@ test.describe('the composer', () => {
     await open(page, maya, tickets.desk);
     await recordToTwelveSeconds(page);
     await look(page, 'composer-dictating-less-motion', { heldClock: true });
+    // A link pressed now asks first.
+    await page.getByRole('link', { name: 'Knowledge', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Stay on this page' }),
+    ).toBeFocused();
+    await page.mouse.move(0, 0);
+    await look(page, 'composer-leaving-recording', { heldClock: true });
   });
 
   test('dictating: transcribing', async ({ page }) => {
@@ -189,6 +196,13 @@ test.describe('the composer', () => {
       page.locator('#main').getByText('Transcribing…'),
     ).toBeVisible();
     await look(page, 'composer-dictating-transcribing', { heldClock: true });
+    // A link pressed now asks first.
+    await page.getByRole('link', { name: 'Knowledge', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Stay on this page' }),
+    ).toBeFocused();
+    await page.mouse.move(0, 0);
+    await look(page, 'composer-leaving-transcribing', { heldClock: true });
   });
 
   test('dictating: failed, with Try again', async ({ page }) => {

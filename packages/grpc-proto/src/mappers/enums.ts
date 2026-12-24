@@ -17,6 +17,7 @@ import {
   IngestionStage,
   IngestionWaitingReason,
   Gender,
+  InvitationRefusalCode,
   InvitationStatus,
   NOTIFICATION_TYPES,
   DevicePlatform,
@@ -41,7 +42,10 @@ import {
   Gender as ProtoGender,
   OrgStatus as ProtoOrgStatus,
 } from '../generated/synapsedesk/auth/common';
-import { InvitationStatus as ProtoInvitationStatus } from '../generated/synapsedesk/auth/invitation';
+import {
+  InvitationRefusalCode as ProtoInvitationRefusalCode,
+  InvitationStatus as ProtoInvitationStatus,
+} from '../generated/synapsedesk/auth/invitation';
 import { OtpPurpose as ProtoOtpPurpose } from '../generated/synapsedesk/auth/otp';
 import {
   DigestMode as ProtoDigestMode,
@@ -183,6 +187,24 @@ const invitationStatus = enumBridge<InvitationStatus, ProtoInvitationStatus>(
 
 export const toProtoInvitationStatus = invitationStatus.toProto;
 export const fromProtoInvitationStatus = invitationStatus.fromProto;
+
+const invitationRefusalCode = enumBridge<
+  InvitationRefusalCode,
+  ProtoInvitationRefusalCode
+>(
+  {
+    [InvitationRefusalCode.ALREADY_PENDING]:
+      ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_ALREADY_PENDING,
+    [InvitationRefusalCode.ALREADY_HAS_ACCOUNT]:
+      ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_ALREADY_HAS_ACCOUNT,
+    [InvitationRefusalCode.NO_SEATS]:
+      ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_NO_SEATS,
+  },
+  ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_UNSPECIFIED,
+);
+
+export const toProtoInvitationRefusalCode = invitationRefusalCode.toProto;
+export const fromProtoInvitationRefusalCode = invitationRefusalCode.fromProto;
 
 /**
  * `UNSPECIFIED` maps to null rather than to a status.

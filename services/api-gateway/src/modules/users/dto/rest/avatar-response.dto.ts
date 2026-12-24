@@ -1,7 +1,7 @@
+import { type UploadMethod } from '@synapsedesk/contracts';
 /** @file What the avatar routes return. */
 
 import { ApiProperty } from '@nestjs/swagger';
-import type { UploadMethod } from '@synapsedesk/grpc-proto';
 
 export class PresignAvatarResponseDto {
   uploadUrl!: string;

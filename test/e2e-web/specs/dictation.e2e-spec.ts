@@ -175,6 +175,94 @@ test.describe('Ask', () => {
     );
   });
 
+  test('**a link to another page asks first**: Stay goes on recording, Discard releases the microphone and goes there', async ({
+    page,
+  }) => {
+    const { priya } = await tenant('dictation-ask');
+    // Whether each microphone this page was given still listens.
+    await page.addInitScript(() => {
+      const { mediaDevices } = navigator;
+      const open = mediaDevices.getUserMedia.bind(mediaDevices);
+      const given: MediaStreamTrack[] = [];
+      mediaDevices.getUserMedia = async (constraints) => {
+        const stream = await open(constraints);
+        given.push(...stream.getTracks());
+        return stream;
+      };
+      Object.assign(window, {
+        listening: () =>
+          given.filter(({ readyState }) => readyState === 'live'),
+      });
+    });
+    const listening = () =>
+      page.evaluate(
+        () =>
+          (window as unknown as { listening: () => unknown[] }).listening()
+            .length,
+      );
+    await openAsk(page, priya);
+    const dialog = page.getByRole('alertdialog', {
+      name: 'Discard your recording?',
+    });
+    const elsewhere = page.getByRole('link', { name: 'My requests' });
+    const stop = page.getByRole('button', { name: 'Stop recording' });
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(stop).toBeFocused();
+
+    // Within the page: nothing to ask.
+    await page.getByRole('link', { name: 'Skip to content' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/ask#main$/);
+    await expect(dialog).toBeHidden();
+
+    await elsewhere.click();
+    await expect(
+      dialog.getByRole('button', { name: 'Stay on this page' }),
+    ).toBeFocused();
+    await accessible(page);
+    // The clock goes on behind it.
+    const clock = page.locator('#main').getByText(/^0:\d\d \/ 1:00$/);
+    const then = await clock.textContent();
+    await expect(clock).not.toHaveText(then!);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(stop).toBeVisible();
+    await expect(page).toHaveURL(/\/ask#main$/);
+    expect(await listening()).toBe(1);
+
+    await elsewhere.click();
+    await dialog.getByRole('button', { name: 'Discard recording' }).click();
+    await expect(page).toHaveURL(/\/requests$/);
+    // The same document, so what it was given is still known.
+    expect(await listening()).toBe(0);
+  });
+
+  test('**words that land behind the dialog leave it as it is**, with the focus', async ({
+    page,
+  }) => {
+    const { priya } = await tenant('dictation-ask');
+    const box = await openAsk(page, priya);
+    let land!: () => void;
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    await page.route(TRANSCRIPTIONS, async (route) => {
+      await landed;
+      await route.fulfill(answered('How much carry-over do I get?'));
+    });
+    await dictate(page);
+    await page.getByRole('link', { name: 'My requests' }).click();
+    const stay = page.getByRole('button', { name: 'Stay on this page' });
+    await expect(stay).toBeFocused();
+
+    land();
+    await expect(page.locator('textarea')).toHaveValue(
+      'How much carry-over do I get?',
+    );
+    await expect(stay).toBeFocused();
+    await stay.click();
+    await expect(box).toHaveValue('How much carry-over do I get?');
+    await expect(page).toHaveURL(/\/ask$/);
+  });
+
   test('**Cancel while recording keeps nothing**, sends nothing, and unlocks the box', async ({
     page,
   }) => {

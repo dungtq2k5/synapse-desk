@@ -8,7 +8,6 @@ import {
   NotificationPriority,
   NotificationResourceType,
   NOTIFICATION_TYPES,
-  type PaymentFailedData,
   EmailContent,
   systemContext,
   DeliverySkipReason,
@@ -358,6 +357,11 @@ export class InAppNotificationService {
     // both find their id absent, and both increment. The `NOT (... = ANY(...))`
     // has to be part of the UPDATE for the database to decide it.
     //
+    // A redelivery that arrives after the person read the group finds none open,
+    // and starts a second notification for an event already told. Accepted: it
+    // needs a failed delivery and a read within minutes of each other, and
+    // telling twice is better than not at all.
+    //
     // `[1:GROUP_EVENT_WINDOW]` after the prepend keeps the newest ids and drops
     // the rest, so a thread with ten thousand replies does not carry ten
     // thousand ids on every increment.
@@ -577,12 +581,12 @@ export class InAppNotificationService {
     // The command carries `resourceId` — a uuid — and the reply token encodes
     // the NUMBER, because a uuid does not fit inside a 64-octet local part
     // beside the tenant token.
-    const ticketNumber = (command.data as { ticketNumber?: number } | undefined)
-      ?.ticketNumber;
+    if (!command.data || !('ticketNumber' in command.data)) return undefined;
 
-    if (typeof ticketNumber !== 'number') return undefined;
-
-    return this.replyAddress.forTicket(command.organizationId, ticketNumber);
+    return this.replyAddress.forTicket(
+      command.organizationId,
+      command.data.ticketNumber,
+    );
   }
 
   /**
@@ -998,10 +1002,7 @@ function emailFor(
           // already decided whether there is a retry; parsing its sentence back
           // out would be a second place deciding what the message means, and
           // the final-attempt wording is the whole reason this template exists.
-          nextAttempt: asString(
-            (command.data as Partial<PaymentFailedData> | undefined)
-              ?.nextAttempt,
-          ),
+          nextAttempt: command.data.nextAttempt,
         },
       };
 
@@ -1019,11 +1020,6 @@ function emailFor(
     case NOTIFICATION_TYPES.ticketStatusChanged:
       return null;
   }
-}
-
-/** `data` is `Record<string, unknown>`, so every read out of it is narrowed. */
-function asString(value: unknown): string | null {
-  return typeof value === 'string' ? value : null;
 }
 
 /** Asks for the command again when somebody wasn't reached, naming them. */

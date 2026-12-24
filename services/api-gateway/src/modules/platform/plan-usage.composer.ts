@@ -1,12 +1,12 @@
 import {
   PLAN_LIMIT_DIMENSIONS,
   type OverLimitItem,
+  overLimitText,
   type PlanLimitDimension,
 } from '@synapsedesk/contracts';
 import { exceedsLimit } from '@synapsedesk/core';
 import type { ApplyPlanResponseDto } from './dto/rest/platform-response.dto';
 import type { UsageLeg } from './platform-usage.client';
-import { overLimitText } from '../billing/plan-change.guard';
 
 /**
  * The dimensions ingestion answers. Everything else in

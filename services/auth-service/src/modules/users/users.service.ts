@@ -46,6 +46,7 @@ import {
   AuditResourceType,
   BATCH_ID_LIMIT,
   EmailTemplateName,
+  isPermissionCode,
   isPlainAddress,
   normalizeBatchIds,
   SupersededReason,
@@ -60,6 +61,7 @@ import {
   extractEmailLocalPart,
   isUniqueConstraintViolation,
   normalizeEmail,
+  safeTimezone,
 } from '@synapsedesk/core';
 import {
   auditChanges,
@@ -92,7 +94,7 @@ import {
   USER_SUMMARY_SELECT,
   UserSummaryRow,
 } from './user.mapper';
-import { flattenPermissionCodes } from '../../common/utils';
+import { flattenPermissionCodes, holdsPermission } from '../../common/utils';
 import { Prisma } from '../../generated/prisma/client';
 
 /**
@@ -299,6 +301,14 @@ export class UsersService {
         message: 'organizationId and permissionCode are both required',
       });
     }
+    // Nobody holds a code that doesn't exist, and an empty audience would read
+    // as "nobody to tell".
+    if (!isPermissionCode(request.permissionCode)) {
+      throw new RpcException({
+        code: status.INVALID_ARGUMENT,
+        message: `Unknown permission code '${request.permissionCode}'`,
+      });
+    }
 
     const users = await this.prisma
       .scoped(systemContext(request.organizationId))
@@ -322,14 +332,7 @@ export class UsersService {
           // the gap the sweep exists to close, and closing it here instead would
           // trade a one-hour delay for a permanent class of bug.
           isLocked: false,
-          // `user_roles` and `role_permissions` are IMPLICIT many-to-many
-          // relations, so the nesting is user → roles → permissions directly.
-          // A join-model shape (`some: { role: {... } }`) compiles against an
-          // explicit relation and is a type error here — which is the schema
-          // telling the truth about itself.
-          roles: {
-            some: { permissions: { some: { code: request.permissionCode } } },
-          },
+          ...holdsPermission(request.permissionCode),
           // Narrowed to one DEPARTMENT when the caller asked for it
           // Absent means the whole tenant, which is right for a quota
           // alert (one budget per organization) and wrong for a ticket
@@ -1213,22 +1216,11 @@ export class UsersService {
     );
     if (!isOrgAdmin) return;
 
-    const remaining = await this.prisma.scoped(context).user.count({
-      where: {
-        organizationId: target.organizationId,
-        deletedAt: null,
-        isLocked: false,
-        id: { not: target.id },
-        roles: { some: { name: SystemRoleName.ORG_ADMIN } },
-      },
-    });
-    if (remaining === 0) {
-      throw new RpcException({
-        code: status.ABORTED,
-        message:
-          'This is the last active Org Admin. Promote another before removing this one.',
-      });
-    }
+    await this.rolesService.assertNotLastOrgAdmin(
+      this.prisma.scoped(context),
+      target.id,
+      target.organizationId,
+    );
   }
 
   /**
@@ -1491,14 +1483,9 @@ export function lockUntilSentence(
  * "Friday, October 2, 2026 at 4:12 PM GMT+7".
  */
 export function formatInZone(instant: Date, zone: string = 'UTC'): string {
-  try {
-    return weekdayDateTimeText(instant, zone);
-  } catch {
-    // An invalid stored zone must not fail the LOCK — the email is the least
-    // important part of that operation. Same reasoning as `safeTimezone` in
-    // the rollup windows: fall back to UTC, never throw.
-    return weekdayDateTimeText(instant, 'UTC');
-  }
+  // An invalid stored zone must not fail the LOCK: the email is the least
+  // important part of it.
+  return weekdayDateTimeText(instant, safeTimezone(zone));
 }
 
 /** A person's departments as an audit row records them. */

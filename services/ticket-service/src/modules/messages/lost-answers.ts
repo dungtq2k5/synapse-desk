@@ -10,7 +10,7 @@ import type {
 } from '../prisma/prisma.service';
 
 /** The most one run hands over; the next minute takes the rest. */
-export const HANDOVER_BATCH = 100;
+const HANDOVER_BATCH = 100;
 
 /** A question whose answer never came, and the ticket it is on. */
 export type LostAnswer = {

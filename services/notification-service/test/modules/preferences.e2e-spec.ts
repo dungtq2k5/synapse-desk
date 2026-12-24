@@ -96,6 +96,7 @@ describe('Preferences and quiet hours (e2e)', () => {
     eventId: quotaThresholdEventId(ORG, new Date(), 100),
     title: 'AI budget 100% used',
     body: 'Every self-service question now routes to your agents.',
+    data: { threshold: 100 as const },
     priority: NotificationPriority.CRITICAL,
     occurredAt: new Date().toISOString(),
     ...overrides,

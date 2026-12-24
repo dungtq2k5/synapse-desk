@@ -79,6 +79,7 @@ describe('Notification-service foundations (e2e)', () => {
       eventId: quotaThresholdEventId(ORG, new Date(), 80),
       title: 'AI budget 80% used',
       body: 'At 100%, questions route to your agents.',
+      data: { threshold: 80 },
       priority: NotificationPriority.NORMAL,
       occurredAt: new Date().toISOString(),
     });
@@ -86,14 +87,10 @@ describe('Notification-service foundations (e2e)', () => {
     await expect(fx.prisma.notification.count()).resolves.toBe(1);
   });
 
-  it('3. Subscribes to every `ticket.*` subject it consumes over CORE', () => {
-    // Reflected from the decorators rather than trusted to a comment: a handler
-    // that lost its `@EventPattern` is a subject that silently stops being
-    // consumed, which is precisely the bug hardening was about.
-    //
-    // `ticket.*` only, now. Domain E's own three moved to JetStream (ADR 0041)
-    // and have no decorators to reflect over — 3b covers those, and the split is
-    // the point: two transports, two ways to stop consuming.
+  it('**3. Subscribes over CORE only to what no stream carries**', () => {
+    // Reflected from the decorators rather than trusted to a comment. A subject
+    // read both ways would be told twice, by two transports that know nothing of
+    // each other; one read neither way would be told to nobody, which 3b covers.
     const patterns = new Set<string>();
     const prototype = TicketNotificationConsumer.prototype as unknown as Record<
       string,
@@ -114,16 +111,8 @@ describe('Notification-service foundations (e2e)', () => {
       }
     }
 
-    expect([...patterns].sort(compareAlphabetically)).toEqual(
-      [
-        TICKET_PATTERNS.assigned,
-        TICKET_PATTERNS.reassigned,
-        TICKET_PATTERNS.unassigned,
-        TICKET_PATTERNS.escalated,
-        TICKET_PATTERNS.messageCreated,
-        TICKET_PATTERNS.statusChanged,
-      ].sort(compareAlphabetically),
-    );
+    expect([...patterns]).toEqual([TICKET_PATTERNS.unassigned]);
+    expect(DURABLE_SUBJECTS).not.toContain(TICKET_PATTERNS.unassigned);
   });
 
   it('**3b. and has a runner for every DURABLE subject that is not audit**', () => {
@@ -140,6 +129,7 @@ describe('Notification-service foundations (e2e)', () => {
     );
     const wired = notificationSubscriptions(
       fx.moduleRef.get(NotificationsController),
+      fx.moduleRef.get(TicketNotificationConsumer),
     ).map(({ subject }) => subject);
 
     expect([...wired].sort(compareAlphabetically)).toEqual(

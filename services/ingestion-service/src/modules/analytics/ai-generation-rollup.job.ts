@@ -9,7 +9,11 @@ import {
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
-import { systemContext } from '@synapsedesk/contracts';
+import {
+  systemContext,
+  AiGenerationOutcome,
+  AiGenerationStatus,
+} from '@synapsedesk/contracts';
 import { ANSWERING_PURPOSES } from '../../common/configs/ingestion.config';
 
 export type AiRollupOutcome = {
@@ -172,7 +176,7 @@ export class AiGenerationRollupJob {
                -- average would weight a quiet day equally with a busy one.
                COALESCE(SUM(g.latency_ms), 0),
                COUNT(g.latency_ms)::int,
-               COUNT(*) FILTER (WHERE g.status <> 'SUCCESS')::int,
+               COUNT(*) FILTER (WHERE g.status <> $9)::int,
                -- **The knowledge-gap signal.** A generation that retrieved
                -- nothing is a question the corpus could not answer — a content
                -- backlog item rather than an error, and invisible in every
@@ -200,12 +204,12 @@ export class AiGenerationRollupJob {
                    AND g.attachment_count > 0
                    AND COALESCE(array_length(g.retrieved_chunk_ids, 1), 0) = 0
                )::int,
-               COUNT(*) FILTER (WHERE g.outcome = 'ACCEPTED')::int,
-               COUNT(*) FILTER (WHERE g.outcome = 'EDITED')::int,
+               COUNT(*) FILTER (WHERE g.outcome = $6)::int,
+               COUNT(*) FILTER (WHERE g.outcome = $7)::int,
                -- The denominator's third term, and the one that depends on the
                -- sweep. Without it, acceptance divides by drafts
                -- that were USED and reports ~100% regardless of quality.
-               COUNT(*) FILTER (WHERE g.outcome = 'DISCARDED')::int,
+               COUNT(*) FILTER (WHERE g.outcome = $8)::int,
                NOW()
         FROM ai_generations g
         WHERE g.organization_id = $1::uuid
@@ -218,6 +222,10 @@ export class AiGenerationRollupJob {
         window.until,
         timezone,
         ANSWERING_PURPOSES,
+        AiGenerationOutcome.ACCEPTED,
+        AiGenerationOutcome.EDITED,
+        AiGenerationOutcome.DISCARDED,
+        AiGenerationStatus.SUCCESS,
       ),
     ]);
 

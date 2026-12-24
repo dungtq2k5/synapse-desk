@@ -197,6 +197,9 @@ describe('an explicit null for an optional request field', () => {
       expect(JSON.stringify(after.error)).toContain(
         `${field.field.join('.')} can't be null; leave it out instead`,
       );
+      expect(after.error).toMatchObject({
+        details: { fields: [field.field.join('.')] },
+      });
     },
   );
 

@@ -1,3 +1,4 @@
+import { grantsOf, PLAN_GRANT_SELECT } from './plan-grants';
 import { Injectable, Logger } from '@nestjs/common';
 import type Stripe from 'stripe';
 import {
@@ -262,42 +263,19 @@ export class EntitlementWriterService {
       .unscoped('cross-tenant job')
       .organization.findUnique({
         where: { id: organizationId },
-        select: {
-          maxAgentSeats: true,
-          maxStorageBytes: true,
-          monthlyAiTokenBudget: true,
-          aiModelTier: true,
-          maxDocumentBytes: true,
-          maxAttachmentBytes: true,
-          maxDocumentUploads: true,
-          maxAnalyticsRangeDays: true,
-        },
+        select: PLAN_GRANT_SELECT,
       });
 
     await this.prisma.unscoped('cross-tenant job').organization.update({
       where: { id: organizationId },
       data: {
-        maxAgentSeats: entitlements.maxAgentSeats,
-        maxStorageBytes: entitlements.maxStorageBytes,
-        monthlyAiTokenBudget: entitlements.monthlyAiTokenBudget,
-        aiModelTier: entitlements.aiModelTier,
-        // **Which plan, not just what it granted.** The columns above are the
-        // authoritative grant and stay so — this records the plan they came
-        // from, which is what lets a plan edit find its subscribers and what
-        // gives the billing page an exact label instead of a reverse-lookup by
-        // tier that cannot tell two QUALITY plans apart.
+        // They compose by `min()` at the enforcement points, against the
+        // platform's ceiling and the tenant's own override. Narrowing one is
+        // retroactive: a shorter analytics window hides history at once.
+        ...grantsOf(entitlements),
+        // **Which plan, not just what it granted**: what lets a plan edit find
+        // its subscribers, and what labels the billing page exactly.
         planId: entitlements.planId,
-        // The plan's file-size grants, applied with the rest. They compose by
-        // `min()` at the enforcement points against the platform ceiling and
-        // the tenant's own override, so a plan can narrow and never widen.
-        maxDocumentBytes: entitlements.maxDocumentBytes,
-        maxAttachmentBytes: entitlements.maxAttachmentBytes,
-        maxDocumentUploads: entitlements.maxDocumentUploads,
-        // Applied like any other grant. Narrowing it is retroactive — the
-        // tenant sees less history immediately — which is accepted rather than
-        // grandfathered: a per-subscriber window would make a plan's stated
-        // grant not be what its subscribers have.
-        maxAnalyticsRangeDays: entitlements.maxAnalyticsRangeDays,
         stripeSubscriptionId: subscription.id,
         // **The cycle follows Stripe**, and its epoch is inside the Redis
         // quota key — so this line also re-arms every threshold alert and

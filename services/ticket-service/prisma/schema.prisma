@@ -234,6 +234,16 @@ model TicketStatusChange {
 
   changedAt DateTime @default(now()) @map("changed_at") @db.Timestamptz
 
+  /// Set on an escalation, with the row, until the broker has its events: one
+  /// still set after a minute is announced again.
+  unannouncedSince DateTime? @map("unannounced_since") @db.Timestamptz
+
+  /// The message that told the thread of this escalation, announced with it:
+  /// only a question the assistant couldn't answer has one. No foreign key: a
+  /// message goes only with its ticket, as this row does, and a key would scan
+  /// this table for every message a purge deletes.
+  noticeId String? @map("notice_id") @db.Uuid
+
   ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   /// The history read, which is always one ticket oldest-first.
@@ -451,10 +461,6 @@ model TicketMessage {
   /// answer, and once the question was handed to a person. Set with no answer
   /// after `ANSWER_LOST_MS`, the answer was lost.
   answerAskedAt DateTime? @map("answer_asked_at") @db.Timestamptz
-
-  /// Set on the notice that hands a question to a person, with the notice, until
-  /// the broker has its events: one still set after a minute is announced again.
-  unannouncedSince DateTime? @map("unannounced_since") @db.Timestamptz
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 

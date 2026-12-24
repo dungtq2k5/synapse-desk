@@ -66,7 +66,7 @@ export function SearchBox({
 }
 
 /** A select whose first option means "no filter". */
-export function ChoiceFilter({
+export function ChoiceFilter<T extends string>({
   label,
   all,
   value,
@@ -77,14 +77,16 @@ export function ChoiceFilter({
   label: string;
   /** The no-filter option's words: "All statuses". */
   all: string;
-  value: string | undefined;
-  options: [string, string][];
-  onValue: (value: string | undefined) => void;
+  value: T | undefined;
+  options: readonly (readonly [T, string])[];
+  onValue: (value: T | undefined) => void;
 }) {
   return (
     <Select
       value={value ?? ''}
-      onValueChange={(next) => onValue(next === 'all' ? undefined : next)}
+      onValueChange={(next) =>
+        onValue(options.find(([key]) => key === next)?.[0])
+      }
     >
       <SelectTrigger aria-label={label} className="w-full md:w-42.5">
         <SelectValue placeholder={all} />

@@ -7,7 +7,7 @@
  * clock change never moves one.
  */
 
-import { dayDate } from '@synapsedesk/client-logic';
+import { dayDate, SOURCE_LABEL } from '@synapsedesk/client-logic';
 import {
   type AnalyticsGranularity,
   ANALYTICS_GRANULARITIES,
@@ -17,12 +17,17 @@ import {
   monthYearText,
   dateRangeText,
   dayRangeText,
+  toIsoDay,
 } from '@synapsedesk/contracts';
 
 /** The analytics API's granularity, as the string it travels as. */
 export type Granularity = `${AnalyticsGranularity}`;
 
 export const GRANULARITIES: readonly Granularity[] = ANALYTICS_GRANULARITIES;
+
+export const isGranularity = (
+  value: string | undefined,
+): value is Granularity => GRANULARITIES.some((one) => one === value);
 
 /** The filter bar's state, as the address keeps it. */
 export type Filters = {
@@ -39,19 +44,18 @@ export const DEFAULT_DAYS = 30;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const parse = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
-const iso = (date: Date) => date.toISOString().slice(0, 10);
 
 /** Today on the reader's calendar. */
 export function todayIso(now: Date = new Date()): string {
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return iso(local);
+  return toIsoDay(local);
 }
 
 /** @example addDays('2026-10-19', -29) // '2026-09-20' */
 export function addDays(day: string, days: number): string {
   const date = parse(day);
   date.setUTCDate(date.getUTCDate() + days);
-  return iso(date);
+  return toIsoDay(date);
 }
 
 /** Days in a range, both ends counted. @example spanDays('2026-09-20', '2026-10-19') // 30 */
@@ -66,7 +70,7 @@ const isDay = (value: string | null): value is string =>
   value !== null &&
   ISO_DAY.test(value) &&
   !Number.isNaN(parse(value).getTime()) &&
-  iso(parse(value)) === value;
+  toIsoDay(parse(value)) === value;
 
 /**
  * The filters an address names, held to the plan's limit.
@@ -81,11 +85,11 @@ export function readFilters(
   limit: number,
   today: string = todayIso(),
 ): { filters: Filters; clamped: boolean } {
-  const by = params.get('by')?.toUpperCase() as Granularity | undefined;
+  const by = params.get('by')?.toUpperCase();
   const department = params.get('department');
   const base = {
     department: department || null,
-    by: by && GRANULARITIES.includes(by) ? by : ('DAY' as const),
+    by: isGranularity(by) ? by : ('DAY' as const),
   };
   const from = params.get('from');
   const to = params.get('to');
@@ -300,7 +304,7 @@ const bucketStart = (day: string, by: Granularity): string => {
   if (by === 'MONTH') return `${day.slice(0, 8)}01`;
   const date = parse(day);
   date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
-  return iso(date);
+  return toIsoDay(date);
 };
 
 const bucketLength = (start: string, by: Granularity): number => {
@@ -380,11 +384,12 @@ export function purposeWords(purpose: string): string {
   return isAiGenerationPurpose(purpose) ? PURPOSE_WORDS[purpose] : purpose;
 }
 
+/** `SOURCE_LABEL` in the chart's order. */
 export const SOURCE_WORDS: Record<string, string> = {
-  WEB: 'Web',
-  EMAIL: 'Email',
-  CHAT: 'Chat',
-  API: 'API',
+  WEB: SOURCE_LABEL.WEB,
+  EMAIL: SOURCE_LABEL.EMAIL,
+  CHAT: SOURCE_LABEL.CHAT,
+  API: SOURCE_LABEL.API,
 };
 
 /**

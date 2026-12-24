@@ -188,7 +188,10 @@ test.describe('the password field', () => {
     await look(page, 'password-idle', { target: field(page) });
 
     await page.getByRole('button', { name: 'Show password' }).hover();
-    await look(page, 'password-hovered', { target: field(page) });
+    await look(page, 'password-hovered', {
+      target: field(page),
+      hovered: true,
+    });
 
     await page.getByLabel('Password', { exact: true }).focus();
     await page.keyboard.press('Tab');
@@ -438,6 +441,35 @@ test.describe('choose an organization', () => {
       'Couldn’t sign in to Northwind Health',
     );
     await look(page, 'choose-organization-error');
+  });
+
+  /** Read, not only drawn: a hover this faint is what a tolerance can hide. */
+  test('an outline button takes the accent when hovered, in light and dark', async ({
+    page,
+  }) => {
+    const button = page.getByRole('button', { name: /Northwind Health/ });
+    const background = () =>
+      button.evaluate((element) => {
+        element.style.transition = 'none';
+        return getComputedStyle(element).backgroundColor;
+      });
+    const accent = () =>
+      page.evaluate(() => {
+        const probe = document.createElement('div');
+        probe.style.background = 'var(--accent)';
+        document.body.append(probe);
+        const { backgroundColor } = getComputedStyle(probe);
+        probe.remove();
+        return backgroundColor;
+      });
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.mouse.move(0, 0);
+      await expect.poll(background, colorScheme).not.toBe(await accent());
+      await button.hover();
+      await expect.poll(background, colorScheme).toBe(await accent());
+    }
+    await look(page, 'outline-hovered', { target: button, hovered: true });
   });
 });
 

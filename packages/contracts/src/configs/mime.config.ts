@@ -105,3 +105,9 @@ export function extensionFor(contentType: string): FileExtension {
   );
   return match ? match[1] : UNKNOWN_EXTENSION;
 }
+
+/**
+ * How a presigned upload's bytes are sent: `PUT` to a signed URL, or `POST` to
+ * the local Storage emulator.
+ */
+export type UploadMethod = 'PUT' | 'POST';

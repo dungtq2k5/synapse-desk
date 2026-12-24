@@ -51,10 +51,24 @@ describe('a Redis client in a service', () => {
     expect(unheard).toEqual([]);
   });
 
+  it('**a service behind the gateway builds its clients with `createServiceRedis`**', () => {
+    // Which applies `REDIS_DB`: a client that forgets it reads and writes a
+    // database none of the service's other keys are in, with no error.
+    const OTHER_DATABASE: Readonly<Record<string, string>> = {
+      'services/auth-service/src/modules/sessions/revoked-sessions.ts':
+        'the gateway reads its key, from the database `REDIS_URL` names',
+    };
+    const built = files()
+      .map(({ path }) => path)
+      .filter((path) => !path.startsWith('services/api-gateway/'));
+
+    expect(built).toEqual(Object.keys(OTHER_DATABASE));
+  });
+
   it('**the scan reaches the clients, and can tell one without a listener**', () => {
     // A walk that found nothing would pass the row above as confidently as
-    // a clean tree: 11 clients in 10 files when this was written.
-    expect(files().length).toBeGreaterThanOrEqual(10);
+    // a clean tree: the gateway's clients, and the one below.
+    expect(files().length).toBeGreaterThanOrEqual(5);
 
     expect(tally('this.redis = new Redis(url);')).toEqual([1, 0]);
     expect(

@@ -8,6 +8,8 @@ import {
   CallerContext,
   FREE_PLAN_SEED,
   type OverLimitItem,
+  overLimitText,
+  type PlanLimitDimension,
   systemContext,
 } from '@synapsedesk/contracts';
 import {
@@ -226,7 +228,7 @@ export class PlanChangeService {
     );
 
     return {
-      overLimit: overLimitItems.map(legacyOverLimitText),
+      overLimit: overLimitItems.map(overLimitText),
       overLimitItems,
       narrowedDimensions: narrowedDimensions(organization, plan),
       // **Numbers off the row, never a rendered string.** The plan-apply
@@ -556,7 +558,7 @@ export class PlanChangeService {
     throw new RpcException({
       code: status.FAILED_PRECONDITION,
       message: withErrorDetails(
-        `This plan does not fit your current usage — ${overLimit.map(legacyOverLimitText).join('; ')}`,
+        `This plan does not fit your current usage — ${overLimit.map(overLimitText).join('; ')}`,
         { overLimit },
       ),
     });
@@ -757,8 +759,8 @@ function planChangeFailure(error: Stripe.errors.StripeError): {
 function narrowedDimensions(
   organization: { maxStorageBytes: bigint; maxDocumentUploads: number },
   plan: { maxStorageBytes: bigint; maxDocumentUploads: number },
-): string[] {
-  const narrowed: string[] = [];
+): PlanLimitDimension[] {
+  const narrowed: PlanLimitDimension[] = [];
 
   if (plan.maxStorageBytes < organization.maxStorageBytes) {
     narrowed.push('storage');
@@ -800,12 +802,4 @@ function prorationCredited(
   if (typeof invoice !== 'object' || invoice === null) return undefined;
 
   return invoice.total < 0;
-}
-
-/**
- * The over-limit text the string field kept before `over_limit_items`:
- * `maxAgentSeats: 12 in use, plan grants 10`.
- */
-function legacyOverLimitText(item: OverLimitItem): string {
-  return `maxAgentSeats: ${item.inUse} in use, plan grants ${item.allowed}`;
 }

@@ -752,6 +752,41 @@ describe('Billing at the gateway (e2e)', () => {
       expect(fx.stubs.billing.changePlan).toHaveBeenCalled();
     });
 
+    it('11d. **REFUSES a narrowed dimension it has no check for**', async () => {
+      // `seats` is auth's to check, so its narrowing never reaches the gateway
+      // today. If it did, allowing it would be a limit nobody checked.
+      fx.stubs.billing.previewPlanChange.mockReturnValue(
+        preview({ narrowedDimensions: ['storage', 'seats'] }),
+      );
+      fx.stubs.document.getStorageUsage.mockReturnValue(
+        of({ usedBytes: 1_000, limitBytes: 10_737_418_240, documentCount: 3 }),
+      );
+
+      const response = await changer()
+        .post(`${API}/billing/plan`)
+        .send({ planId: PLAN, priceId: PRICE });
+
+      expect(response.status).toBe(503);
+      expect(response.body.error).toContain('Your seats usage could not be');
+      expect(fx.stubs.billing.changePlan).not.toHaveBeenCalled();
+    });
+
+    it('11e. …and one it does not know at all', async () => {
+      fx.stubs.billing.previewPlanChange.mockReturnValue(
+        preview({ narrowedDimensions: ['projects'] }),
+      );
+      fx.stubs.document.getStorageUsage.mockReturnValue(
+        of({ usedBytes: 1_000, limitBytes: 10_737_418_240, documentCount: 3 }),
+      );
+
+      const response = await changer()
+        .post(`${API}/billing/plan`)
+        .send({ planId: PLAN, priceId: PRICE });
+
+      expect(response.status).toBe(503);
+      expect(fx.stubs.billing.changePlan).not.toHaveBeenCalled();
+    });
+
     it('12. Forwards the caller’s Idempotency-Key so a retry is ONE change', async () => {
       // `always_invoice` means a retried request is a second proration invoice
       // that looks legitimate at every layer. The header is the mechanism

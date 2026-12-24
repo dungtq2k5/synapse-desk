@@ -777,6 +777,19 @@ test.describe('People, roles, jobs and audit', () => {
     await look(page, 'platform-audit');
   });
 
+  test('audit log: one entry', async ({ page }) => {
+    await open(page, '/platform/audit-log', 'Audit log');
+    await page
+      .getByRole('row', { name: /Recomputed a job’s range/ })
+      .first()
+      .getByRole('button')
+      .click();
+    await expect(
+      page.getByRole('dialog', { name: 'Recomputed a job’s range' }),
+    ).toBeVisible();
+    await look(page, 'platform-audit-entry', { viewportOnly: true });
+  });
+
   test('audit log: filtered to one organization', async ({ page }) => {
     await open(
       page,

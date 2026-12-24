@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { LIMIT_ALERT_DIMENSIONS, systemContext } from '@synapsedesk/contracts';
+import { LimitAlertGenerations } from '@synapsedesk/nest-common';
 import { TENANT_RULES } from '../../src/modules/prisma/prisma.service';
-import { IngestionGenerationStore } from '../../src/modules/limit-alerts/generation.store';
 import { E2eFixture, bootstrapE2eTest } from '../utils';
 
 /**
@@ -149,12 +149,12 @@ describe('Every tenant rule of the scoped client (e2e)', () => {
  */
 describe('The limit-alert generation store (e2e)', () => {
   let fx: E2eFixture;
-  let store: IngestionGenerationStore;
+  let store: LimitAlertGenerations;
   const [first, second] = LIMIT_ALERT_DIMENSIONS;
 
   beforeAll(async () => {
     fx = await bootstrapE2eTest();
-    store = new IngestionGenerationStore(fx.prisma);
+    store = fx.moduleRef.get(LimitAlertGenerations);
   });
 
   afterAll(async () => fx.close());
