@@ -11,6 +11,7 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 - Dictation on the web (Ask and both ticket reply boxes) and in the Android app (Ask and the reply box): speak for up to 60 seconds, and the words land at the cursor, unsent. Analytics › AI usage counts the cycle's voice recordings.
 - Voice input: `POST /api/v1/transcriptions` turns a recording of up to 60 seconds into text, which the client puts into the chat box unsent. A new service, `speech-service`, runs Whisper (`small`) on the CPU, detects the language itself, and never stores the audio or logs the words. Refusals carry `details.code` (`NO_SPEECH`, `AUDIO_UNREADABLE`, `TRANSCRIPTION_BUSY`, `TRANSCRIPTION_FAILED`, `AUDIO_TOO_LARGE`, `AUDIO_TYPE_UNSUPPORTED`).
 - Each transcription is recorded in `ai_transcriptions`, and `GET /api/v1/analytics/ai-usage` adds this cycle's `totalTranscriptions`, `totalTranscriptionMs` and `billingCycleStart`. Transcription is not charged to the AI allowance.
+- `POST /api/v1/tickets/:ticketId/messages` and `POST /api/v1/chat/conversations/:id/messages` take an optional `clientMessageId` (a UUID). The same id again answers the stored message, creates nothing and asks the assistant nothing more, so a retry after a lost reply is safe.
 
 ### Changed
 
@@ -18,6 +19,14 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 - An AI spend row with a malformed organization, user, ticket or chunk id is refused, set aside and alerted (`AiSpendOutboxDead`). It was retried forever and never recorded.
 - The web app's `Permissions-Policy` allows the microphone for its own pages.
 - `POST /api/v1/notifications/read` accepts exactly one form per request. `ids` together with a resource was accepted and is now a 400.
+- A tenant on a plan that grants the QUALITY tier is answered by the QUALITY model. Every tenant got the FAST model, whatever its plan. A plan change reaches the next request within a minute.
+- A message that asks the assistant over REST (`invokeAi`) returns once the message is stored; the answer arrives afterwards as its own message. Without a socket, the web and the app read the thread again until it does.
+- `isInternalNote` together with `invokeAi` is a 400, on REST and on the socket: an answer is posted to the thread, so an internal note can't ask for one.
+- Calendar-day fields (analytics ranges, a job backfill, a date of birth, a ticket export's range) accept `YYYY-MM-DD` only. A full timestamp was accepted and then failed further in, as a 500 or as an empty answer that was cached.
+- A full name is 2 to 150 characters, trimmed, on every route that takes one. Accepting an invitation took one character and had no maximum.
+- An analytics range the plan doesn't allow is a 400. It answered 200 with empty data, which was then cached.
+- A Gemini model that sends nothing for 55 seconds fails, for every model. The QUALITY model waited 120 seconds, longer than the services calling it.
+- Loading placeholders on the web are gray; they were the accent color.
 
 ### Fixed
 
@@ -26,6 +35,20 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 - speech-service and rag-service finish the work they have when they're stopped, and refuse new work at once. In a container both ignored the stop signal, stayed ready, and were killed after the wait.
 - An AI answer cut off by rag-service shutting down is still charged and recorded. Its spend could be lost.
 - In the Android app, the reply box and two list headers on Ask have the height they were drawn with, and the active tab's highlight stays round after the theme changes.
+- An invitee can take the last seat reserved for them. Accepting was refused when every seat was in use or promised, counting the invitation being accepted.
+- Internal notes, and files attached to them, never reach the model for an answer posted to the thread, whoever asks and over REST or the socket. A refused opening message is withheld on the streamed path too.
+- A draft, summary, suggestion or classification that takes more than 5 seconds is no longer cut off by the gateway with a 504.
+- A question sent twice under the same id gets one answer; a retry whose first answer was cut off still gets one.
+- The attachment count of an AI answer is recorded, so Knowledge analytics' attachment-grounded rate is no longer always 0.
+- A ticket export's text cell that starts with `=`, `+`, `-` or `@` is written as text, not as a formula.
+- Department routing offers every department, not the first 100. My requests in the Android app loads page by page and no longer fails past 100 requests.
+- Citation accuracy on the documents analytics page is computed over a year or the plan's window, whichever is shorter. Plans with a window under a year never saw it.
+- A platform admin can no longer store an invalid organization domain. A hung auth-service no longer holds ticket pages open: every gateway call to a peer has a deadline.
+- The payment-failed notification and email write the retry date as "Oct 20, 2026", email headings escape a name once, and the payment-failed email no longer says "No reason given".
+- A tenant on an assigned plan sees the plan's name on Billing and Usage, not "Free". Restoring a user fires the seat alarm.
+- On the web and in the app: files the assistant couldn't read are never named on an answer that has ended; the reply and edit boxes stop at a message's limit; offline says "Check your connection and try again." where it showed the raw error; a two-step code isn't called wrong when it was never checked; the setup checklist's links work.
+- In the Android app, a phone's code field has as many slots as the server's code has digits.
+- The demo seeder gives a seeded tenant all eight plan grants; it copied three.
 
 ### Upgrading
 
@@ -33,6 +56,9 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 - `npm run setup:py` now also creates `services/speech-service/.venv` and fetches its Whisper models.
 - The Android app needs a new build: dictation adds `expo-audio` and the microphone permission.
 - Every environment needs speech-service running and the gateway's `SPEECH_SERVICE_URL` set.
+- rag-service's `GEMINI_THINKING_IDLE_TIMEOUT_MS` is gone, and `GEMINI_IDLE_TIMEOUT_MS` defaults to 55000. Remove the first from any environment; a stored value above 55000 for the second makes rag-service outwait its callers.
+- Tenants on Pro and Enterprise move to the QUALITY model, which costs more per answer against the same monthly AI allowance.
+- The Android app needs a new build.
 
 ## [2.0.0] - 2026-12-21
 
