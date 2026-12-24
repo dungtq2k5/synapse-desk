@@ -3,8 +3,16 @@ import type { Metadata } from '@grpc/grpc-js';
 import { RpcException } from '@nestjs/microservices';
 import { NEVER, of, throwError } from 'rxjs';
 import type { CallerContext } from '@synapsedesk/contracts';
-import { INGEST_DEADLINE_MS } from '@synapsedesk/contracts';
-import { StoragePurpose, unpackCallerContext } from '@synapsedesk/grpc-proto';
+import {
+  INGEST_DEADLINE_MS,
+  STORAGE_PATTERNS,
+  SupersededReason,
+} from '@synapsedesk/contracts';
+import {
+  DeleteObjectOutcome,
+  StoragePurpose,
+  unpackCallerContext,
+} from '@synapsedesk/grpc-proto';
 import { StorageReferenceService } from './storage-reference.service';
 
 describe('StorageReferenceService', () => {
@@ -307,6 +315,67 @@ describe('StorageReferenceService', () => {
         requireExisting: true,
       },
       expect.anything(),
+    );
+  });
+
+  it('**names the files a delete left gone**: deleted or never there, not the failed ones', async () => {
+    const deleteObjects = jest.fn(() =>
+      of({
+        results: [
+          {
+            objectPath: 'deleted',
+            outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_DELETED,
+          },
+          {
+            objectPath: 'already-gone',
+            outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_ALREADY_GONE,
+          },
+          {
+            objectPath: 'failed',
+            outcome: DeleteObjectOutcome.DELETE_OBJECT_OUTCOME_FAILED,
+          },
+        ],
+      }),
+    );
+    const { service } = build({ deleteObjects });
+    const paths = ['deleted', 'already-gone', 'failed'];
+
+    await expect(service.deleteObjects(paths, context)).resolves.toEqual(
+      new Set(['deleted', 'already-gone']),
+    );
+    expect(deleteObjects).toHaveBeenCalledWith(
+      { objectPaths: paths },
+      expect.anything(),
+    );
+    expect(tenantOf(deleteObjects)).toBe('org-1');
+  });
+
+  it('**a download hands over the whole file, its chunks joined**', async () => {
+    const { service } = build({
+      downloadObject: jest.fn(() =>
+        of({ data: Buffer.from('ab') }, { data: Buffer.from('c') }),
+      ),
+    });
+
+    await expect(service.downloadObject('p', context)).resolves.toEqual(
+      Buffer.from('abc'),
+    );
+  });
+
+  it('**announces a file that was replaced or removed**, for storage to delete', () => {
+    const { service, nats } = build();
+
+    service.emitSuperseded(
+      presigned.objectPath,
+      SupersededReason.RECORD_DELETED,
+    );
+
+    expect(nats.emit).toHaveBeenCalledWith(
+      STORAGE_PATTERNS.objectSuperseded,
+      expect.objectContaining({
+        objectPath: presigned.objectPath,
+        reason: SupersededReason.RECORD_DELETED,
+      }),
     );
   });
 });
