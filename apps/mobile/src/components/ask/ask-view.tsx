@@ -9,7 +9,6 @@ import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   ArrowRightIcon,
-  CircleAlertIcon,
   InfoIcon,
   MessageCircleIcon,
   SendIcon,
@@ -32,6 +31,7 @@ import { DictationAlertView, DictationFooter } from '@/components/dictation';
 import { ArticleRow } from '@/components/knowledge/article-row';
 import { StatusBadge, SourceLabel } from '@/components/tickets/badges';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { QuestionAlertView } from '@/components/question-alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -181,42 +181,7 @@ export function AskView() {
         </Alert>
       )}
 
-      {failure?.kind === 'pending' && (
-        <Alert variant="info" icon={InfoIcon}>
-          <AlertTitle>Your question is still being sent</AlertTitle>
-          <AlertDescription>
-            It will appear in{' '}
-            <Text
-              role="link"
-              className="text-primary underline"
-              onPress={() => router.navigate('/requests')}
-            >
-              My requests
-            </Text>
-            , with its answer. There’s no need to ask it again.
-          </AlertDescription>
-        </Alert>
-      )}
-      {failure && failure.kind !== 'pending' && (
-        <Alert variant="destructive" icon={CircleAlertIcon}>
-          {failure.kind === 'busy' ? (
-            <>
-              <AlertTitle>Too many questions</AlertTitle>
-              <AlertDescription>
-                {`You’ve asked several questions in a short time. Try again in ${failure.minutes} ${failure.minutes === 1 ? 'minute' : 'minutes'}.`}
-              </AlertDescription>
-            </>
-          ) : (
-            <>
-              <AlertTitle>Couldn’t send your question</AlertTitle>
-              <AlertDescription>
-                Something went wrong on our side. Your question is still here;
-                try again.
-              </AlertDescription>
-            </>
-          )}
-        </Alert>
-      )}
+      {failure && <QuestionAlertView form="question" failure={failure} />}
 
       <View className="gap-2">
         {attach.cameraOff}

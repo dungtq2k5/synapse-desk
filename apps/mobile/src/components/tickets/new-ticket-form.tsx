@@ -16,7 +16,6 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
-import { CircleAlertIcon, InfoIcon } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -26,7 +25,7 @@ import {
   useAttachPicker,
 } from '@/components/attachments';
 import { Field } from '@/components/auth/field';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { QuestionAlertView } from '@/components/question-alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
@@ -149,42 +148,7 @@ export function NewTicketForm() {
         </Text>
       </View>
 
-      {failure?.kind === 'pending' && (
-        <Alert variant="info" icon={InfoIcon}>
-          <AlertTitle>Your request is still being sent</AlertTitle>
-          <AlertDescription>
-            It will appear in{' '}
-            <Text
-              role="link"
-              className="text-primary underline"
-              onPress={() => router.navigate('/requests')}
-            >
-              My requests
-            </Text>
-            . There’s no need to send it again.
-          </AlertDescription>
-        </Alert>
-      )}
-      {failure && failure.kind !== 'pending' && (
-        <Alert variant="destructive" icon={CircleAlertIcon}>
-          {failure.kind === 'busy' ? (
-            <>
-              <AlertTitle>Too many new tickets</AlertTitle>
-              <AlertDescription>
-                {`You’ve created several tickets in a short time. Try again in ${failure.minutes} ${failure.minutes === 1 ? 'minute' : 'minutes'}.`}
-              </AlertDescription>
-            </>
-          ) : (
-            <>
-              <AlertTitle>Couldn’t create your ticket</AlertTitle>
-              <AlertDescription>
-                Something went wrong on our side. Your text and files are still
-                here; try again.
-              </AlertDescription>
-            </>
-          )}
-        </Alert>
-      )}
+      {failure && <QuestionAlertView form="ticket" failure={failure} />}
 
       <Field
         announce

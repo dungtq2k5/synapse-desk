@@ -195,6 +195,9 @@ describe('NewTicketForm', () => {
       expect(
         screen.getByText('Your request is still being sent'),
       ).toBeOnTheScreen();
+      expect(
+        screen.getByText(/\. There’s no need to send it again\./),
+      ).toBeOnTheScreen();
       expect(screen.queryByText('Couldn’t create your ticket')).toBeNull();
       expect(
         jest.mocked(AccessibilityInfo.announceForAccessibility),
