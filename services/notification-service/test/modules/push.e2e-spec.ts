@@ -521,6 +521,7 @@ describe('Push notifications (e2e)', () => {
 
     await consumer.ticketAssigned({
       pattern: TICKET_PATTERNS.assigned,
+      assignmentId: '66666666-6666-4666-8666-666666666666',
       organizationId: ORG,
       ticketId: '44444444-4444-4444-8444-444444444444',
       ticketNumber: 1042,

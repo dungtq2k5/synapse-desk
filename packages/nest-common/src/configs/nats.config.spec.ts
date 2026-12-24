@@ -144,6 +144,7 @@ describe('a raw NATS publish, as the transport decodes it', () => {
 
   const assigned = {
     pattern: TICKET_PATTERNS.assigned,
+    assignmentId: 'assignment-1',
     organizationId: 'org-1',
     ticketId: 'ticket-1',
     occurredAt: '2026-09-18T00:00:00.000Z',

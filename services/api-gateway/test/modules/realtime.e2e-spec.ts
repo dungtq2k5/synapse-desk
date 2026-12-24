@@ -2770,6 +2770,7 @@ describe('the real-time relay (e2e)', () => {
 
       await fx.publish({
         pattern: TICKET_PATTERNS.assigned,
+        assignmentId: faker.string.uuid(),
         organizationId,
         ticketId,
         ticketNumber: 4211,
@@ -2794,6 +2795,7 @@ describe('the real-time relay (e2e)', () => {
 
       await fx.publish({
         pattern: TICKET_PATTERNS.reassigned,
+        assignmentId: faker.string.uuid(),
         organizationId,
         ticketId,
         ticketNumber: 4211,
@@ -2821,6 +2823,7 @@ describe('the real-time relay (e2e)', () => {
 
       await fx.publish({
         pattern: TICKET_PATTERNS.statusChanged,
+        statusChangeId: faker.string.uuid(),
         organizationId,
         ticketId,
         ticketNumber: 4211,

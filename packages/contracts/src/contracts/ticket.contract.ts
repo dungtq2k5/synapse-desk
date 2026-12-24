@@ -90,6 +90,11 @@ export type TicketEscalatedEvent = TicketEventBase & {
 export type TicketAssignedEvent = TicketEventBase & {
   pattern: typeof TICKET_PATTERNS.assigned;
   ticketNumber: number;
+  /**
+   * The assignment's row, which tells one from the next between the same two
+   * people: a notification is made once per id.
+   */
+  assignmentId: string;
   assignedToId: string;
   departmentId: string;
   /** Always a person: the only writer takes an actor (known-gaps #12). */
@@ -99,6 +104,11 @@ export type TicketAssignedEvent = TicketEventBase & {
 export type TicketReassignedEvent = TicketEventBase & {
   pattern: typeof TICKET_PATTERNS.reassigned;
   ticketNumber: number;
+  /**
+   * The assignment's row, which tells one from the next between the same two
+   * people: a notification is made once per id.
+   */
+  assignmentId: string;
   /** null when the ticket was previously unassigned. */
   fromAssigneeId: string | null;
   toAssigneeId: string;
@@ -115,6 +125,11 @@ export type TicketUnassignedEvent = TicketEventBase & {
 export type TicketStatusChangedEvent = TicketEventBase & {
   pattern: typeof TICKET_PATTERNS.statusChanged;
   ticketNumber: number;
+  /**
+   * The history row, which tells a second resolve from the first: a notification
+   * is made once per id.
+   */
+  statusChangeId: string;
   fromStatus: TicketStatus;
   toStatus: TicketStatus;
   changedById: string | null;

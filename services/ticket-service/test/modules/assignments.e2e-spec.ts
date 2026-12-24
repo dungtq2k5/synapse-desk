@@ -71,6 +71,13 @@ describe('Assignment & reassignment (e2e)', () => {
     };
   };
 
+  const currentId = async (ticketId: string) =>
+    (
+      await fx.prisma.ticketAssignment.findFirstOrThrow({
+        where: { ticketId, isCurrent: true },
+      })
+    ).id;
+
   beforeAll(async () => {
     fx = await bootstrapE2eTest();
     assignments = fx.moduleRef.get(AssignmentsService);
@@ -182,6 +189,7 @@ describe('Assignment & reassignment (e2e)', () => {
           pattern: TICKET_PATTERNS.assigned,
           organizationId: tenant.organizationId,
           ticketId: ticket.id,
+          assignmentId: await currentId(ticket.id),
           assignedToId: tenant.agentId,
           departmentId: tenant.departmentId,
           assignedById: tenant.agentId,
@@ -377,6 +385,7 @@ describe('Assignment & reassignment (e2e)', () => {
         expect.objectContaining({
           pattern: TICKET_PATTERNS.reassigned,
           ticketId: ticket.id,
+          assignmentId: await currentId(ticket.id),
           fromAssigneeId: tenant.agentId,
           toAssigneeId: successor,
           reason: ReassignmentReason.LOAD_BALANCING,

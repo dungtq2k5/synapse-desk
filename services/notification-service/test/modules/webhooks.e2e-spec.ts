@@ -296,6 +296,7 @@ describe('Outbound webhooks (e2e)', () => {
         consumer.ticketAssigned({
           ...ticket,
           pattern: TICKET_PATTERNS.assigned,
+          assignmentId: randomUUID(),
           assignedToId: randomUUID(),
           departmentId: randomUUID(),
           assignedById: randomUUID(),
@@ -304,6 +305,7 @@ describe('Outbound webhooks (e2e)', () => {
         consumer.ticketReassigned({
           ...ticket,
           pattern: TICKET_PATTERNS.reassigned,
+          assignmentId: randomUUID(),
           fromAssigneeId: randomUUID(),
           toAssigneeId: randomUUID(),
           departmentId: randomUUID(),
@@ -321,6 +323,7 @@ describe('Outbound webhooks (e2e)', () => {
         consumer.statusChanged({
           ...ticket,
           pattern: TICKET_PATTERNS.statusChanged,
+          statusChangeId: randomUUID(),
           fromStatus: TicketStatus.OPEN,
           toStatus: TicketStatus.RESOLVED,
           changedById: randomUUID(),
@@ -375,6 +378,19 @@ describe('Outbound webhooks (e2e)', () => {
       expect(JSON.parse(received[0].body)).toMatchObject({ id: eventId, type });
     },
   );
+
+  it('1d. **a ticket resolved a second time is sent a second time**', async () => {
+    openHatch();
+    await endpointAt([NOTIFICATION_TYPES.ticketStatusChanged]);
+    const { [NOTIFICATION_TYPES.ticketStatusChanged]: resolve } = sent();
+
+    await resolve();
+    await resolve();
+
+    const rows = await fx.prisma.webhookDelivery.findMany();
+    for (const { id } of rows) await runAttempt(id);
+    expect(received).toHaveLength(2);
+  });
 
   // ------------------------------------------------------------------- §2
 

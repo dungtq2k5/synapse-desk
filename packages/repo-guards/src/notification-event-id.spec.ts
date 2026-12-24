@@ -24,11 +24,11 @@ describe('a notification’s event id', () => {
 
   // A source added to the type fails to compile here until it has its longest.
   const LONGEST: Record<NotificationEventSource, NotificationEventId> = {
-    [NOTIFICATION_TYPES.ticketAssigned]: `ticket.assigned:${UUID}:${UUID}`,
-    [NOTIFICATION_TYPES.ticketReassigned]: `ticket.reassigned:${UUID}:${UUID}`,
+    [NOTIFICATION_TYPES.ticketAssigned]: `ticket.assigned:${UUID}`,
+    [NOTIFICATION_TYPES.ticketReassigned]: `ticket.reassigned:${UUID}`,
     [NOTIFICATION_TYPES.ticketEscalated]: `ticket.escalated:${UUID}:${new Date(0).toISOString()}`,
     [NOTIFICATION_TYPES.ticketMessageCreated]: `ticket.message_created:${UUID}`,
-    [NOTIFICATION_TYPES.ticketStatusChanged]: `ticket.status_changed:${UUID}:PENDING_AGENT`,
+    [NOTIFICATION_TYPES.ticketStatusChanged]: `ticket.status_changed:${UUID}`,
     quota: quotaThresholdEventId(UUID, new Date('2100-01-01'), 100),
     limit: limitThresholdEventId(UUID, 'documents', 100, 1_000_000),
     dunning: dunningEventId(STRIPE_EVENT),
