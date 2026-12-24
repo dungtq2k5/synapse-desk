@@ -68478,6 +68478,11 @@
           "changedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "noticeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The message that told the thread of this escalation: a notice, not an\nanswer. `null` when none did."
           }
         },
         "required": [
@@ -68487,7 +68492,8 @@
           "toStatus",
           "changedById",
           "reason",
-          "changedAt"
+          "changedAt",
+          "noticeId"
         ]
       },
       "CitationResponseDto": {
@@ -68585,6 +68591,11 @@
             "nullable": true,
             "description": "When the caller may still edit this message, or `null` when they can't:\nthe sender until the edit window closes; a moderator editing an internal\nnote has no window, which reads as `9999-12-31T23:59:59.999Z`. Offer Edit\nwhile it's ahead."
           },
+          "clientMessageId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The `clientMessageId` the caller sent this message with, so a client that\nnever got the answer knows its message was stored. `null` for a message\nsomebody else sent, and for one sent without an id."
+          },
           "attachments": {
             "type": "array",
             "items": {
@@ -68632,6 +68643,7 @@
           "redactedAt",
           "createdAt",
           "editableUntil",
+          "clientMessageId",
           "attachments",
           "excludedFromAiContext",
           "answerStatus",

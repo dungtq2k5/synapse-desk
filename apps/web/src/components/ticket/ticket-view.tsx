@@ -331,6 +331,7 @@ function Loaded({
                   <ThreadAiMessage
                     ticket={ticket}
                     message={message}
+                    isNotice={entry.isNotice}
                     skipped={live.skipped[message.id]}
                     perspective={perspective}
                     askAPerson={offerFor === entry.id ? askButton : undefined}

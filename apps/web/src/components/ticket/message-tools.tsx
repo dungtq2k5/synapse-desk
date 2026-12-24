@@ -257,16 +257,21 @@ export function ThreadMessage({
   );
 }
 
-/** A stored AI message, with Helpful? for anyone who sees it, and Redact for moderators. */
+/**
+ * A stored AI message, with Redact for moderators, and Helpful? for anyone who
+ * sees it, unless it's a notice rather than an answer.
+ */
 export function ThreadAiMessage({
   ticket,
   message,
+  isNotice,
   perspective,
   askAPerson,
   skipped,
 }: {
   ticket: TicketResponseDto;
   message: MessageResponseDto;
+  isNotice: boolean;
   perspective: Perspective;
   askAPerson?: ReactNode;
   skipped?: Skipped;
@@ -292,10 +297,12 @@ export function ThreadAiMessage({
           )
         }
         feedback={
-          <AiFeedback
-            messageId={message.id}
-            cited={(message.citations ?? []).length > 0}
-          />
+          !isNotice && (
+            <AiFeedback
+              messageId={message.id}
+              cited={(message.citations ?? []).length > 0}
+            />
+          )
         }
       />
       <RedactDialog

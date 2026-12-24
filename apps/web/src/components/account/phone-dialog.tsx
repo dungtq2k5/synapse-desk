@@ -6,7 +6,7 @@ import {
   otpControllerVerifyPhoneV1,
 } from '@synapsedesk/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useState, type SubmitEvent } from 'react';
+import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { toast } from 'sonner';
 import { Field } from '@/components/auth/field';
 import { Button } from '@/components/ui/button';
@@ -25,7 +25,8 @@ import { useCodeChallenge } from './use-code-challenge';
 
 /**
  * Add or change the phone number: the number, then the texted code, in one
- * dialog. The current number stays until a new one is verified.
+ * dialog. The current number stays until a new one is verified. A number the
+ * first code couldn't be sent to comes back as typed, with why under it.
  */
 export function PhoneDialog({
   open,
@@ -38,9 +39,15 @@ export function PhoneDialog({
   current: string | null;
 }) {
   const [number, setNumber] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
+  const [refused, setRefused] = useState<string | null>(null);
 
   const close = (next: boolean) => {
-    if (!next) setNumber(null);
+    if (!next) {
+      setNumber(null);
+      setTyped('');
+      setRefused(null);
+    }
     onOpenChange(next);
   };
 
@@ -50,11 +57,27 @@ export function PhoneDialog({
         {number ? (
           <CodeStep
             number={number}
-            onChangeNumber={() => setNumber(null)}
+            onChangeNumber={() => {
+              setTyped('');
+              setRefused(null);
+              setNumber(null);
+            }}
             onVerified={() => close(false)}
+            onRefused={(reason) => {
+              setRefused(reason);
+              setNumber(null);
+            }}
           />
         ) : (
-          <NumberStep current={current} onSend={setNumber} />
+          <NumberStep
+            current={current}
+            typed={typed}
+            refused={refused}
+            onSend={(next, value) => {
+              setTyped(value);
+              setNumber(next);
+            }}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -63,13 +86,19 @@ export function PhoneDialog({
 
 function NumberStep({
   current,
+  typed,
+  refused,
   onSend,
 }: {
   current: string | null;
-  onSend: (number: string) => void;
+  /** What the field starts with: a number the server refused, as it was typed. */
+  typed: string;
+  /** Why the server refused it. */
+  refused: string | null;
+  onSend: (number: string, typed: string) => void;
 }) {
-  const [value, setValue] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [value, setValue] = useState(typed);
+  const [error, setError] = useState(refused);
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -77,7 +106,7 @@ function NumberStep({
     if (!number) {
       return setError('Enter the number with its country code, like +1.');
     }
-    onSend(number);
+    onSend(number, value);
   };
 
   return (
@@ -103,6 +132,7 @@ function NumberStep({
         label={current ? 'New phone number' : 'Phone number'}
         description="Include the country code."
         error={error}
+        announce={error !== null && error === refused}
       >
         {(aria) => (
           <Input
@@ -133,10 +163,13 @@ function CodeStep({
   number,
   onChangeNumber,
   onVerified,
+  onRefused,
 }: {
   number: string;
   onChangeNumber: () => void;
   onVerified: () => void;
+  /** The first code couldn't be sent, and why. */
+  onRefused: (reason: string) => void;
 }) {
   const queryClient = useQueryClient();
   const request = useCallback(
@@ -155,6 +188,13 @@ function CodeStep({
       onVerified();
     },
   });
+
+  const { challenge, problem } = state;
+  const refused =
+    !challenge && problem?.kind === 'failed' ? problem.message : null;
+  useEffect(() => {
+    if (refused) onRefused(refused);
+  }, [refused, onRefused]);
 
   return (
     <div className="flex flex-col gap-5">

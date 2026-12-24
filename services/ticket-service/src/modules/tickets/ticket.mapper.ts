@@ -97,5 +97,6 @@ export function toTicketStatusChangeResponse(
     changedById: row.changedById,
     reason: row.reason ?? undefined,
     changedAt: toProtoTimestamp(row.changedAt),
+    noticeId: row.noticeId ?? undefined,
   };
 }

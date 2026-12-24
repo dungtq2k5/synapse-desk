@@ -69,7 +69,10 @@ describe('REST and GraphQL DTOs are independent but not divergent', () => {
       // `answerStatus` is deliberately NOT here — it reached the schema, because
       // telling a refusal from an answer is something any client reading a
       // thread needs.
-      restOnly: ['attachments', 'excludedFromAiContext'],
+      //
+      // `clientMessageId` reconciles a message sent over REST or the socket;
+      // GraphQL sends none.
+      restOnly: ['attachments', 'excludedFromAiContext', 'clientMessageId'],
       edges: ['sender'],
     },
     {

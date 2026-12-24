@@ -155,6 +155,8 @@ message TicketStatusChangeResponse {
   string changed_by_id = 5;
   optional string reason = 6;
   google.protobuf.Timestamp changed_at = 7;
+  // The message that told the thread of this escalation; absent when none did.
+  optional string notice_id = 8;
 }
 
 // Unpaginated, and reusing `TicketIdRequest`: a ticket's status history is

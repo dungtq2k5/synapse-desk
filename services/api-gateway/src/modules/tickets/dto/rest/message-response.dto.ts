@@ -79,6 +79,12 @@ export class MessageResponseDto {
    * while it's ahead.
    */
   editableUntil!: Date | null;
+  /**
+   * The `clientMessageId` the caller sent this message with, so a client that
+   * never got the answer knows its message was stored. `null` for a message
+   * somebody else sent, and for one sent without an id.
+   */
+  clientMessageId!: string | null;
   attachments!: AttachmentResponseDto[];
   /**
    * Kept OUT of AI prompts: the assistant refused it. The message itself stays

@@ -1,5 +1,8 @@
 import { Logger } from '@nestjs/common';
-import { backgroundWorkDone } from '@synapsedesk/nest-common';
+import {
+  requireActorOrSystem,
+  backgroundWorkDone,
+} from '@synapsedesk/nest-common';
 import { RpcException } from '@nestjs/microservices';
 import { defer, of, throwError } from 'rxjs';
 import { randomUUID } from 'node:crypto';
@@ -16,9 +19,10 @@ import {
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { expectRpc, rpcCode } from '@synapsedesk/testing/rpc';
-import { status } from '@grpc/grpc-js';
+import { type Metadata, status } from '@grpc/grpc-js';
 import { faker } from '@faker-js/faker';
 import {
+  unpackCallerContext,
   SortOrder,
   TicketPriority as ProtoTicketPriority,
   TicketSource as ProtoTicketSource,
@@ -812,6 +816,33 @@ describe('Tickets (e2e)', () => {
         });
       });
 
+      it('**a hand-over by the sweep is told to it too**, auth-service checking the caller it is sent', async () => {
+        // auth-service's own check, on the metadata as sent: a job's context
+        // travels as the system, with no user id.
+        listDepartments.mockImplementation(
+          (_request: unknown, metadata: Metadata) => {
+            requireActorOrSystem(unpackCallerContext(metadata));
+            return of({ items: [{ id: OLDEST, name: 'Support' }] });
+          },
+        );
+        const error = jest
+          .spyOn(Logger.prototype, 'error')
+          .mockImplementation(() => {});
+        const { id } = await createTicket(fx.prisma, tenant);
+        await tickets.escalateTicket(
+          { ticketId: id },
+          { ...systemContext(tenant.organizationId), sub: tenant.userId },
+        );
+        await backgroundWorkDone();
+
+        expect(error.mock.calls).toEqual([]);
+        expect(announced().at(-1)).toMatchObject({
+          pattern: TICKET_PATTERNS.escalated,
+          departmentId: OLDEST,
+        });
+        error.mockRestore();
+      });
+
       it('stays with the department it has', async () => {
         const theirs = randomUUID();
         await expect(
@@ -1462,6 +1493,7 @@ describe('Tickets (e2e)', () => {
           'changedById',
           'fromStatus',
           'id',
+          'noticeId',
           'reason',
           'ticketId',
           'toStatus',

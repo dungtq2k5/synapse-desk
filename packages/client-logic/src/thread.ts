@@ -178,6 +178,8 @@ export type Entry =
       at: string;
       mine: boolean;
       message: MessageResponseDto;
+      /** It tells of an escalation. It isn't an answer, so it takes no rating. */
+      isNotice: boolean;
     }
   | {
       kind: 'pending';
@@ -198,7 +200,9 @@ export type Entry =
  *
  * A pending reply or a finished answer gives way to its stored message as
  * soon as the thread has it, so nothing shows twice; so does an answer cut off
- * here that the server went on to store.
+ * here that the server went on to store. A live answer never comes before the
+ * question it names. An escalation whose notice is in the thread has no line of
+ * its own.
  *
  * @example buildThread({ ticket, messages, history, viewerId, pending: [], answers: [], notices: [] })
  */
@@ -219,7 +223,18 @@ export function buildThread({
   answers: LiveAnswer[];
   notices: Notice[];
 }): Entry[] {
+  const noticeIds = new Set(history.map(({ noticeId }) => noticeId));
   const stored = new Set(messages.map((message) => message.id));
+  const storedSends = new Set(
+    messages.map(({ clientMessageId }) => clientMessageId),
+  );
+  // A live answer's time is this client's clock, its question's the server's.
+  const answerAt = ({ startedAt, askedId }: LiveAnswer) => {
+    const asked = messages.find(({ id }) => id === askedId)?.createdAt;
+    return asked && Date.parse(asked) > Date.parse(startedAt)
+      ? asked
+      : startedAt;
+  };
 
   const entries: Entry[] = [
     {
@@ -234,9 +249,13 @@ export function buildThread({
       at: message.createdAt,
       mine: !message.isAiGenerated && message.senderId === viewerId,
       message,
+      isNotice: noticeIds.has(message.id),
     })),
     ...history
-      .filter((change) => change.toStatus === 'ESCALATED')
+      .filter(
+        ({ toStatus, noticeId }) =>
+          toStatus === 'ESCALATED' && !(noticeId && stored.has(noticeId)),
+      )
       .flatMap((change): Entry[] => [
         // An escalation at the cap says first that the assistant wasn't there.
         ...(change.reason === AT_CAP_REASON
@@ -270,7 +289,11 @@ export function buildThread({
       notice,
     })),
     ...pending
-      .filter((send) => !(send.messageId && stored.has(send.messageId)))
+      .filter(
+        (send) =>
+          !(send.messageId && stored.has(send.messageId)) &&
+          !storedSends.has(send.clientMessageId),
+      )
       .map((send): Entry => ({
         kind: 'pending',
         id: `pending:${send.clientMessageId}`,
@@ -285,7 +308,7 @@ export function buildThread({
       .map((answer): Entry => ({
         kind: 'answer',
         id: `answer:${answer.streamId}`,
-        at: answer.startedAt,
+        at: answerAt(answer),
         mine: false,
         answer,
       })),

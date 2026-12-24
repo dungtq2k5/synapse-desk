@@ -10,6 +10,7 @@
 
 import { faker } from '@faker-js/faker';
 import {
+  AnswerStatus,
   ReassignmentReason,
   TicketSource,
   TicketStatus,
@@ -121,6 +122,24 @@ function agentFor(tenant: ManifestTenant, authorId: string, index: number) {
 }
 
 /**
+ * What the assistant's answer in a chat concluded: an answer when nobody else
+ * was needed, nothing found when a person took it, and any other kind while it
+ * waits.
+ */
+function answerStatusFor(
+  deflected: boolean,
+  agent: string | null,
+): AnswerStatus {
+  if (deflected) return AnswerStatus.DOC_ANSWER;
+  if (agent) return AnswerStatus.DOC_MISSING;
+  return faker.helpers.arrayElement([
+    AnswerStatus.DOC_ANSWER,
+    AnswerStatus.GREETING,
+    AnswerStatus.REFUSED,
+  ]);
+}
+
+/**
  * One ticket's life as the dashboards read it: when it was resolved or
  * escalated, who held it, the first reply, and for a chat the AI's answer and
  * the rating it got. A chat that resolved with no person is deflected.
@@ -183,6 +202,8 @@ export function historyFor(
       buildMessage(ticket.id, {
         senderId: null,
         isAiGenerated: true,
+        answerStatus: answerStatusFor(deflected, agent),
+        citations: [],
         createdAt: after(ticket.createdAt, 0.1),
       }),
     );

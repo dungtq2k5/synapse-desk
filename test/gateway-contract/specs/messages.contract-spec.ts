@@ -102,16 +102,18 @@ describe('messages', () => {
   );
 
   /**
-   * `editableUntil` is ticket-service's answer for this caller; the gateway
-   * relays it, and an absent one (the caller can't edit) is `null`.
+   * `editableUntil` and `clientMessageId` are ticket-service's answer for this
+   * caller; the gateway relays them, and an absent one (the caller can't edit,
+   * or didn't send it) is `null`.
    */
   rowFor('Messages')(
-    '**`list` relays `editableUntil`, and an absent one is `null`**',
+    '**`list` relays `editableUntil` and `clientMessageId`, and an absent one is `null`**',
     async () => {
       peers.ticket.on('MessageService/ListMessages').reply({
         items: [
           wireMessage('mine', {
             editableUntil: { seconds: 1_756_685_700, nanos: 0 },
+            clientMessageId: 'c1',
           }),
           wireMessage('theirs'),
         ],
@@ -136,7 +138,12 @@ describe('messages', () => {
       expect(new Date(mine.editableUntil!).toISOString()).toBe(
         '2025-09-01T00:15:00.000Z',
       );
-      expect(theirs).toMatchObject({ id: 'theirs', editableUntil: null });
+      expect(mine).toMatchObject({ clientMessageId: 'c1' });
+      expect(theirs).toMatchObject({
+        id: 'theirs',
+        editableUntil: null,
+        clientMessageId: null,
+      });
     },
   );
 

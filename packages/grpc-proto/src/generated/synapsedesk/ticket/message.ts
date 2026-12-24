@@ -104,7 +104,14 @@ export interface MessageResponse {
    * no window: 9999-12-31T23:59:59.999Z, the end of time, so "Edit while it's
    * ahead" stays one rule for a client.
    */
-  editableUntil?: Timestamp | undefined;
+  editableUntil?:
+    | Timestamp
+    | undefined;
+  /**
+   * The CreateMessageRequest.client_message_id it was sent with, for its sender
+   * only; absent for anyone else, and for a message sent without one.
+   */
+  clientMessageId?: string | undefined;
 }
 
 export interface CreateMessageRequest {

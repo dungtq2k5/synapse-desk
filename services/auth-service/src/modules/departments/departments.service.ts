@@ -40,6 +40,7 @@ import {
 import {
   AuditPublisher,
   requireActor,
+  requireActorOrSystem,
   requireTenant,
   restoreData,
   restoreOrConflict,
@@ -84,7 +85,8 @@ export class DepartmentsService {
       DEPARTMENT_SORTABLE_FIELDS,
     );
 
-    requireActor(context);
+    // A job too: ticket-service routes a lost question by the oldest one.
+    requireActorOrSystem(context);
     const where: Prisma.DepartmentWhereInput = {
       deletedAt: null,
       // An admin asking for the recycle bin overrides `deletedAt: null`.
