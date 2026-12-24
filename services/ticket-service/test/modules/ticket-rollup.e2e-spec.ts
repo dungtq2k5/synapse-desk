@@ -12,7 +12,12 @@ import { AuditPublisher } from '@synapsedesk/nest-common';
 import { packRequestContext } from '@synapsedesk/grpc-proto';
 import { E2eFixture, bootstrapE2eTest } from '../utils';
 import { AnalyticsGrpcController } from '../../src/modules/analytics/analytics-grpc.controller';
-import { buildTenant, createTicket, TenantFixture } from '../factories';
+import {
+  buildTenant,
+  createAssignedTicket,
+  createTicket,
+  TenantFixture,
+} from '../factories';
 import { TicketRollupJob } from '../../src/modules/analytics/ticket-rollup.job';
 import { AnalyticsService } from '../../src/modules/analytics/analytics.service';
 import { SchedulerProcessor } from '../../src/modules/scheduler/scheduler.processor';
@@ -151,6 +156,78 @@ describe('The ticket rollup (e2e)', () => {
 
       expect(outcome.tenants).toBe(0);
       await expect(fx.prisma.ticketDailyStat.count()).resolves.toBe(0);
+    });
+  });
+
+  /** A ticket created, assigned and resolved at `iso`: a row in both tables. */
+  const happened = async (iso: string) => {
+    const { assignment } = await createAssignedTicket(fx.prisma, tenant, {
+      createdAt: at(iso),
+      resolvedAt: at(iso),
+      status: TicketStatus.RESOLVED,
+    });
+    await fx.prisma.ticketAssignment.update({
+      where: { id: assignment.id },
+      data: { assignedAt: at(iso) },
+    });
+  };
+
+  /** Every day's figures, as `day: created/resolved/assigned`. */
+  const everyDay = async () => {
+    const [tickets, agents] = await Promise.all([
+      fx.prisma.ticketDailyStat.findMany({ orderBy: { day: 'asc' } }),
+      fx.prisma.agentDailyStat.findMany({ orderBy: { day: 'asc' } }),
+    ]);
+    return tickets.map((row) => {
+      const agent = agents.find((a) => +a.day === +row.day);
+      return `${isoDay(row.day)}: ${row.ticketsCreated}/${row.ticketsResolved}/${agent?.assigned ?? 0}`;
+    });
+  };
+
+  // The window is instants, the days are the tenant's: at UTC+7 the 02:00 run
+  // starts mid-morning, at UTC-8 in the evening of the day before.
+  describe.each([
+    ['UTC', 'UTC', '2026-03-06', '2026-03-06T01:00:00.000Z'],
+    ['UTC+7', SAIGON, '2026-03-06', '2026-03-05T22:00:00.000Z'],
+    ['UTC-5', 'America/Bogota', '2026-03-05', '2026-03-05T14:00:00.000Z'],
+    ['UTC-8', 'America/Los_Angeles', '2026-03-05', '2026-03-05T17:00:00.000Z'],
+  ])('a run never shortens a day: %s', (_name, zone, edgeDay, early) => {
+    beforeEach(() => {
+      listOrganizationTimezones.mockResolvedValue(
+        new Map([[tenant.organizationId, zone]]),
+      );
+    });
+
+    it('**the nightly run keeps the whole of the oldest day it recomputes**', async () => {
+      await happened(early);
+      await happened('2026-03-06T04:30:00.000Z');
+      await runOver('2026-02-20', '2026-03-20');
+      const before = await everyDay();
+      expect(before).toContain(`${edgeDay}: 2/2/2`);
+
+      const outcome = await rollup.run(
+        at('2026-03-10T02:00:00.000Z'),
+        ROLLUP_TRAILING_DAYS,
+      );
+
+      // A failed write leaves the figures as they were, and is only logged.
+      expect(Object.values(outcome)).not.toContain(0);
+      expect(await everyDay()).toEqual(before);
+    });
+
+    it('**a backfill leaves every day around its range whole**', async () => {
+      // Every three hours, so each local day has eight on either side of any
+      // boundary.
+      for (let hour = 0; hour < 24 * 9; hour += 3) {
+        await happened(new Date(Date.UTC(2026, 1, 26, hour)).toISOString());
+      }
+      await runOver('2026-02-20', '2026-03-20');
+      const before = await everyDay();
+
+      const outcome = await runOver('2026-03-01', '2026-03-02');
+
+      expect(Object.values(outcome)).not.toContain(0);
+      expect(await everyDay()).toEqual(before);
     });
   });
 

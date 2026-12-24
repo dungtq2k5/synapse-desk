@@ -1,4 +1,5 @@
 import {
+  ROLLUP_TRAILING_DAYS,
   AiGenerationPurpose,
   AiGenerationStatus,
   AiGenerationOutcome,
@@ -110,6 +111,63 @@ describe('The AI generation rollup (e2e)', () => {
     });
     expect(step.lastSucceededAt).toBeNull();
     expect(step.consecutiveFailures).toBe(1);
+  });
+
+  const happened = (iso: string) => generation({ createdAt: at(iso) });
+
+  /** Every day's generations, as `day: count`. */
+  const everyDay = async () =>
+    (
+      await fx.prisma.aiGenerationDailyStat.findMany({
+        orderBy: { day: 'asc' },
+      })
+    ).map((row) => `${row.day.toISOString().slice(0, 10)}: ${row.generations}`);
+
+  // The window is instants, the days are the tenant's: at UTC+7 the 02:00 run
+  // starts mid-morning, at UTC-8 in the evening of the day before.
+  describe.each([
+    ['UTC', 'UTC', '2026-03-06', '2026-03-06T01:00:00.000Z'],
+    ['UTC+7', SAIGON, '2026-03-06', '2026-03-05T22:00:00.000Z'],
+    ['UTC-5', 'America/Bogota', '2026-03-05', '2026-03-05T14:00:00.000Z'],
+    ['UTC-8', 'America/Los_Angeles', '2026-03-05', '2026-03-05T17:00:00.000Z'],
+  ])('a run never shortens a day: %s', (_name, zone, edgeDay, early) => {
+    beforeEach(() => {
+      listOrganizationTimezones.mockResolvedValue(
+        new Map([[tenant.organizationId, zone]]),
+      );
+    });
+
+    it('**the nightly run keeps the whole of the oldest day it recomputes**', async () => {
+      await happened(early);
+      await happened('2026-03-06T04:30:00.000Z');
+      await runOver('2026-02-20', '2026-03-20');
+      const before = await everyDay();
+      expect(before).toContain(`${edgeDay}: 2`);
+
+      const outcome = await rollup.run(
+        at('2026-03-10T02:00:00.000Z'),
+        ROLLUP_TRAILING_DAYS,
+      );
+
+      // A failed write leaves the figures as they were, and is only logged.
+      expect(Object.values(outcome)).not.toContain(0);
+      expect(await everyDay()).toEqual(before);
+    });
+
+    it('**a backfill leaves every day around its range whole**', async () => {
+      // Every three hours, so each local day has eight on either side of any
+      // boundary.
+      for (let hour = 0; hour < 24 * 9; hour += 3) {
+        await happened(new Date(Date.UTC(2026, 1, 26, hour)).toISOString());
+      }
+      await runOver('2026-02-20', '2026-03-20');
+      const before = await everyDay();
+
+      const outcome = await runOver('2026-03-01', '2026-03-02');
+
+      expect(Object.values(outcome)).not.toContain(0);
+      expect(await everyDay()).toEqual(before);
+    });
   });
 
   describe('idempotency and backfill', () => {

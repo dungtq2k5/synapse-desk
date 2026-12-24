@@ -1,4 +1,4 @@
-import { zonedParts } from '@synapsedesk/contracts';
+import { DAY_MS, zonedParts } from '@synapsedesk/contracts';
 
 /**
  * The window a daily rollup job runs over.
@@ -13,14 +13,18 @@ import { zonedParts } from '@synapsedesk/contracts';
  *     starts at 17:00 Sunday UTC sees every daily figure spread across two rows,
  *     and no consumer can reassemble them.
  *
- * The bucketing itself happens in SQL (`(created_at AT TIME ZONE $tz)::date`),
- * because Postgres is the only thing in the stack that knows a zone's DST rules
- * for a given date. This module owns the WINDOW and the validation; it
- * deliberately does not reimplement the date maths.
+ * The bucketing itself happens in SQL (`(created_at AT TIME ZONE $tz)::date`).
+ * This module owns the WINDOW and the validation.
+ *
+ * **A job widens the window with {@link wholeLocalDays} before it writes.** It
+ * replaces whole days, so a window that starts or ends inside one would delete
+ * that day and count back only a part of it.
  */
 
 /** The default when a tenant has not set one. Wrong, and at least deterministic. */
 export const DEFAULT_ROLLUP_TIMEZONE = 'UTC';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /** A half-open `[since, until)` instant range. */
 export type RollupWindow = {
@@ -60,11 +64,8 @@ export function safeTimezone(timezone: string | null | undefined): string {
 /**
  * The window covering the `days` local days ending just before `now`.
  *
- * Deliberately generous at both ends — it is an INSTANT range used only to
- * limit how much of the source table is scanned, while the day a row lands in
- * is decided by the SQL date cast. A window an hour too wide re-computes a day
- * that was already correct; a window an hour too narrow drops rows silently,
- * so the asymmetry is on purpose.
+ * Deliberately generous: a day too many is recomputed to the same figures, and
+ * a day too few is never corrected.
  */
 export function trailingWindow(now: Date, days: number): RollupWindow {
   const until = new Date(now);
@@ -95,4 +96,49 @@ export function backfillWindow(fromDay: Date, toDay: Date): RollupWindow {
   until.setUTCDate(until.getUTCDate() + 2);
 
   return { since, until };
+}
+
+/**
+ * `window` widened to the whole days of `timezone` it touches: from the local
+ * midnight at or before `since` to the one at or after `until`.
+ *
+ * A rollup deletes the days in `[since's day, until's day)` and counts the rows
+ * in `[since, until)`. With both ends on a local midnight the two are the same
+ * days.
+ *
+ * @param timezone one {@link safeTimezone} answered.
+ * @example wholeLocalDays({ since: new Date('2026-03-06T02:00Z'), until }, 'Asia/Ho_Chi_Minh').since // 2026-03-05T17:00Z
+ */
+export function wholeLocalDays(
+  { since, until }: RollupWindow,
+  timezone: string,
+): RollupWindow {
+  /** The local date at an instant, as that date's UTC midnight. */
+  const dateAt = (instant: number) => {
+    const { year, month, day } = zonedParts(instant, timezone);
+    return Date.UTC(year, month - 1, day);
+  };
+  /**
+   * The first instant of a local date. Searched for, not computed from an
+   * offset: where the clocks change at midnight the day starts at 01:00.
+   */
+  const startOf = (date: number) => {
+    // Every zone's midnight is within UTC+14 and UTC-12 of UTC's.
+    let before = date - 15 * HOUR_MS;
+    let start = date + 14 * HOUR_MS;
+    while (start - before > 1) {
+      const middle = Math.floor((before + start) / 2);
+      if (dateAt(middle) >= date) start = middle;
+      else before = middle;
+    }
+    return new Date(start);
+  };
+
+  const lastDate = dateAt(until.getTime());
+  const lastStart = startOf(lastDate);
+
+  return {
+    since: startOf(dateAt(since.getTime())),
+    until: +lastStart === +until ? lastStart : startOf(lastDate + DAY_MS),
+  };
 }
