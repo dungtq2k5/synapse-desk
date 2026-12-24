@@ -58,7 +58,6 @@ All notable changes to SynapseDesk are recorded here. The format follows [Keep a
 - Every environment needs speech-service running and the gateway's `SPEECH_SERVICE_URL` set.
 - rag-service's `GEMINI_THINKING_IDLE_TIMEOUT_MS` is gone, and `GEMINI_IDLE_TIMEOUT_MS` defaults to 55000. Remove the first from any environment; a stored value above 55000 for the second makes rag-service outwait its callers.
 - Tenants on Pro and Enterprise move to the QUALITY model, which costs more per answer against the same monthly AI allowance.
-- The Android app needs a new build.
 
 ## [2.0.0] - 2026-12-21
 
