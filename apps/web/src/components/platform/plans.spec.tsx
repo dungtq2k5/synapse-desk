@@ -1,3 +1,4 @@
+import { RefusalCode } from '@synapsedesk/contracts';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fail, ok, stubApi } from '@/test/api';
@@ -102,7 +103,10 @@ describe('a new plan', () => {
   });
 
   it('says when Stripe doesn’t know a price, or doesn’t answer', async () => {
-    let answer = fail(400, 'Stripe has no price price_nope!');
+    let answer = fail(400, 'Stripe has no price price_nope!', undefined, {
+      code: RefusalCode.STRIPE_PRICE_UNKNOWN,
+      stripePriceId: 'price_nope',
+    });
     stubApi({ 'POST /api/v1/platform/plans': () => answer });
     renderSettings(<PlanCreate />);
     const user = userEvent.setup();
@@ -121,6 +125,25 @@ describe('a new plan', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Create plan' }));
     expect(await screen.findByText('Stripe didn’t answer')).toBeInTheDocument();
+  });
+
+  it('**a refused price with no code shows the server’s sentence**', async () => {
+    stubApi({
+      'POST /api/v1/platform/plans': fail(
+        400,
+        'Stripe has no price price_nope!',
+      ),
+    });
+    renderSettings(<PlanCreate />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Name'), 'Team');
+    await fillGrants(user);
+    await user.click(screen.getByRole('button', { name: 'Create plan' }));
+
+    const alert = (await screen.findByText('Couldn’t save the plan')).closest(
+      '[role="alert"]',
+    );
+    expect(alert).toHaveTextContent('Stripe has no price price_nope.');
   });
 
   it('refuses a grant past the platform’s ceiling', async () => {
@@ -170,6 +193,11 @@ describe('a plan’s page', () => {
       fail(
         409,
         'price_new is already on Starter. A price can belong to one plan only!',
+        undefined,
+        {
+          code: RefusalCode.STRIPE_PRICE_IN_USE,
+          stripePriceId: 'price_new',
+        },
       ),
       ok(PLAN),
     ];

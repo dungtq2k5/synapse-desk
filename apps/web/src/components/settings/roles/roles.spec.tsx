@@ -1,3 +1,4 @@
+import { RefusalCode } from '@synapsedesk/contracts';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fail, ok, stubApi } from '@/test/api';
@@ -417,6 +418,11 @@ describe('the list, New role and Delete', () => {
       'POST /api/v1/roles': fail(
         403,
         'You cannot grant permission(s) you do not hold: audit.export!',
+        undefined,
+        {
+          code: RefusalCode.PERMISSION_NOT_HELD,
+          permissions: ['audit.export'],
+        },
       ),
     });
     renderSettings(<NewRoleDialog open onOpenChange={() => undefined} />);
@@ -499,15 +505,24 @@ describe('the list, New role and Delete', () => {
     },
   );
 
-  it('a delete refused for another reason says so', async () => {
+  it.each([
+    ['for another reason', 500, 'Down!', 'Down.'],
+    [
+      'for a holder we hadn’t counted',
+      409,
+      'This role is assigned to 1 user(s)!',
+      'This role is assigned to 1 user(s).',
+    ],
+  ])('a delete refused %s says so', async (_why, status, sentence, shown) => {
     stubApi({
       ...viewer(ADMIN),
-      'DELETE /api/v1/roles/r1': fail(500, 'Down!'),
+      'DELETE /api/v1/roles/r1': fail(status, sentence),
     });
     renderSettings(
       <DeleteRoleDialog role={role()} open onOpenChange={() => undefined} />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Couldn’t delete it')).toBeInTheDocument();
+    expect(screen.getByText(shown)).toBeInTheDocument();
   });
 });

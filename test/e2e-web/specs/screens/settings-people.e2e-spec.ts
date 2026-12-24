@@ -1,3 +1,4 @@
+import { InvitationRefusalCode, RefusalCode } from '@synapsedesk/contracts';
 import { expect, test, type Page } from '../../utils/coverage';
 import { look } from '../../utils/screens/look';
 import {
@@ -205,6 +206,7 @@ test.describe('a person', () => {
       [`PUT /users/${maya.id}/roles`]: failed(
         409,
         'This is the last active Org Admin. Promote another before removing this one!',
+        { code: RefusalCode.LAST_ORG_ADMIN },
       ),
     });
     await page.getByRole('button', { name: 'Edit roles' }).click();
@@ -293,7 +295,10 @@ test.describe('invitations', () => {
     await open(page, '/settings/people', {
       'POST /users/invitations/preview': preview([
         row('omar@northwind.health'),
-        row('lena@northwind.health', 'An invitation is already pending'),
+        {
+          ...row('lena@northwind.health', 'An invitation is already pending'),
+          code: InvitationRefusalCode.ALREADY_PENDING,
+        },
         row('sam@northwind.health', 'Already a member'),
       ]),
     });
@@ -361,7 +366,8 @@ test.describe('invitations', () => {
           failed: [
             {
               email: 'lena@northwind.health',
-              reason: 'An invitation is already pending',
+              reason: 'An invitation is already pending for that address',
+              code: InvitationRefusalCode.ALREADY_PENDING,
             },
           ],
         },

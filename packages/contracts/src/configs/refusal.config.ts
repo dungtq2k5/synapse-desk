@@ -36,6 +36,10 @@ export enum RefusalCode {
   PRIMARY_DEPARTMENT = 'PRIMARY_DEPARTMENT',
 }
 
+/** Whether a value read off an error is a {@link RefusalCode} this build knows. */
+export const isRefusalCode = (value: unknown): value is RefusalCode =>
+  (Object.values(RefusalCode) as unknown[]).includes(value);
+
 /** A refusal's `details`: its code, and the data that code carries. */
 export type RefusalDetails =
   | { code: RefusalCode.DOCUMENT_TOO_LARGE; limitBytes: number }

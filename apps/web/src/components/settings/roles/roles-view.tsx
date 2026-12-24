@@ -66,6 +66,7 @@ import { useOrganizationName, useRoles } from '../people/shared';
 import { PageHeading, SettingsFrame } from '../settings-frame';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
 import {
+  RefusalCode,
   isPermissionCode,
   asMember,
   PERMISSION_CODES,
@@ -95,14 +96,11 @@ export function useRoleCache() {
 
 /** The server's no-escalation refusal, naming what isn't the viewer's to give. */
 export function escalationRefusal(error: unknown): Refusal | null {
-  if (!(error instanceof ApiError) || error.status !== 403) return null;
-  const codes = /do not hold: (.+)$/.exec(error.message)?.[1];
-  if (!codes) return null;
+  const refusal = error instanceof ApiError ? error.refusal : null;
+  if (refusal?.code !== RefusalCode.PERMISSION_NOT_HELD) return null;
   return {
     title: 'You can’t grant permissions you don’t hold',
-    description: `${codes
-      .replace(/[.!]$/, '')
-      .split(', ')
+    description: `${refusal.permissions
       .map(permissionWords)
       .join(
         ', ',
@@ -336,16 +334,17 @@ export function DeleteRoleDialog({
           void refresh();
           onDeleted?.();
         } catch (error) {
-          const count = /assigned to (\d+)/.exec(
-            error instanceof ApiError ? error.message : '',
-          )?.[1];
-          if (!count) return serverRefusal('Couldn’t delete it', error);
+          // The one conflict a delete gets. When we counted nobody, someone was
+          // given the role since: the server's sentence has the count.
+          if (!(error instanceof ApiError && error.status === 409 && held)) {
+            return serverRefusal('Couldn’t delete it', error);
+          }
           const names = (holders.data?.data?.items ?? []).map(
             (item) => item.user.fullName,
           );
           return {
-            title: `${role.name} is held by ${people(Number(count))}`,
-            description: `Take it away from ${names.length > 0 ? listed(names, Number(count)) : 'them'} first, then delete it.`,
+            title: `${role.name} is held by ${people(role.userAssigned)}`,
+            description: `Take it away from ${names.length > 0 ? listed(names, role.userAssigned) : 'them'} first, then delete it.`,
           };
         }
       }}

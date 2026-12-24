@@ -5,6 +5,7 @@ import {
   invitationsControllerCreateV1,
   invitationsControllerPreviewBatchV1,
   useOrganizationsControllerGetUsageV1,
+  type FailedInvitationResponseDto,
   type PreviewInvitationsResponseDto,
 } from '@synapsedesk/api-client';
 import {
@@ -19,7 +20,10 @@ import {
   XIcon,
 } from 'lucide-react';
 import Link from 'next/link';
-import { normalizeEmail } from '@synapsedesk/contracts';
+import {
+  type InvitationRefusalCode,
+  normalizeEmail,
+} from '@synapsedesk/contracts';
 import { useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { MultiSelect } from '@/components/documents/multi-select';
 import { useDepartmentNames } from '@/components/documents/parts';
@@ -49,21 +53,26 @@ import { refusalText } from './person-dialogs';
 import { useOrganizationName, usePeopleCache, useRoles } from './shared';
 import { EMAIL } from '@synapsedesk/client-logic';
 
-/** The server's per-address reasons, as the preview and the result say them. */
-const PREVIEW_REASON: Record<string, string> = {
-  'An invitation is already pending':
-    'An invitation is already pending. Resend it from Invitations instead.',
-  'Already has an account here': 'Already has an account here.',
-};
-const RESULT_REASON: [RegExp, string][] = [
-  [/already pending/i, 'Not sent: an invitation is already pending.'],
-  [/already has an account/i, 'Not sent: already has an account here.'],
-  [/no seats/i, 'Not sent: no seats left.'],
-];
+/** An address not invited: the server's reason, and its code where we say more. */
+type NotInvited = Pick<
+  FailedInvitationResponseDto,
+  'email' | 'reason' | 'code'
+>;
 
-function resultReason(reason: string): string {
+const PREVIEW_REASON: Partial<Record<`${InvitationRefusalCode}`, string>> = {
+  ALREADY_PENDING:
+    'An invitation is already pending. Resend it from Invitations instead.',
+  ALREADY_HAS_ACCOUNT: 'Already has an account here.',
+};
+const RESULT_REASON: Record<`${InvitationRefusalCode}`, string> = {
+  ALREADY_PENDING: 'Not sent: an invitation is already pending.',
+  ALREADY_HAS_ACCOUNT: 'Not sent: already has an account here.',
+  NO_SEATS: 'Not sent: no seats left.',
+};
+
+function resultReason({ reason, code }: NotInvited): string {
   return (
-    RESULT_REASON.find(([pattern]) => pattern.test(reason))?.[1] ??
+    (code && RESULT_REASON[code]) ??
     `Not sent: ${asSentence(reason).replace(/^./, (first) => first.toLowerCase())}`
   );
 }
@@ -74,7 +83,7 @@ type Step =
   | {
       kind: 'result';
       sent: string[];
-      notSent: { email: string; reason: string }[];
+      notSent: NotInvited[];
     };
 
 /** "Invite people", and the dialog it opens. */
@@ -223,7 +232,11 @@ function InviteDialog({
         notSent: [
           ...current.rows
             .filter((row) => !row.ok)
-            .map((row) => ({ email: row.email, reason: row.reason ?? '' })),
+            .map(({ email, reason, code }) => ({
+              email,
+              reason: reason ?? '',
+              code,
+            })),
           ...(answer.data?.failed ?? []),
         ],
       });
@@ -479,7 +492,7 @@ function InviteDialog({
                           ? unknown.length
                             ? unknown.join(' ')
                             : 'Ready to send'
-                          : (PREVIEW_REASON[row.reason ?? ''] ??
+                          : ((row.code && PREVIEW_REASON[row.code]) ??
                             asSentence(row.reason ?? ''))}
                       </span>
                     </div>
@@ -546,16 +559,16 @@ function InviteDialog({
                   </div>
                 </li>
               ))}
-              {step.notSent.map(({ email, reason }) => (
-                <li key={email} className="flex items-start gap-3">
+              {step.notSent.map((address) => (
+                <li key={address.email} className="flex items-start gap-3">
                   <CircleXIcon
                     aria-hidden
                     className="mt-0.5 size-4 shrink-0 text-destructive"
                   />
                   <div className="flex flex-col">
-                    <span className="break-all">{email}</span>
+                    <span className="break-all">{address.email}</span>
                     <span className="text-destructive">
-                      {resultReason(reason)}
+                      {resultReason(address)}
                     </span>
                   </div>
                 </li>

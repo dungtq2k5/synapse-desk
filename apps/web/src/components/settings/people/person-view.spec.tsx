@@ -1,3 +1,4 @@
+import { RefusalCode } from '@synapsedesk/contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fail, ok, stubApi } from '@/test/api';
@@ -222,7 +223,11 @@ describe('security and sessions', () => {
 
 describe('delete and restore', () => {
   it('refuses deleting the last active Org Admin, in words', async () => {
-    open({ 'DELETE /api/v1/users/sam': fail(409, LAST_ADMIN) });
+    open({
+      'DELETE /api/v1/users/sam': fail(409, LAST_ADMIN, undefined, {
+        code: RefusalCode.LAST_ORG_ADMIN,
+      }),
+    });
     const dialog = await confirm('Delete');
     expect(
       await within(dialog).findByText(

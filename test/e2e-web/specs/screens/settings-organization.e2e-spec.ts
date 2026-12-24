@@ -1,3 +1,4 @@
+import { RefusalCode } from '@synapsedesk/contracts';
 import { expect, test, type Page } from '../../utils/coverage';
 import { expectClosingRows } from '../../utils/screens/closing';
 import { look } from '../../utils/screens/look';
@@ -89,6 +90,7 @@ test('Profile: the address is taken', async ({ page }) => {
     'PATCH /organizations/current': failed(
       409,
       'That address is already taken by another organization!',
+      { code: RefusalCode.SLUG_TAKEN },
     ),
   });
   await page.getByLabel('Address').fill('northwind');

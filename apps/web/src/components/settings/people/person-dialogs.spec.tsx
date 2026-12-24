@@ -1,3 +1,4 @@
+import { RefusalCode } from '@synapsedesk/contracts';
 import { ApiError } from '@synapsedesk/api-client';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -30,7 +31,11 @@ const department = (id: string, name: string) => ({
 
 describe('the refusals', () => {
   it('knows the last-admin 409, and puts other refusals in the server’s words', () => {
-    expect(isLastAdmin(new ApiError(409, { error: LAST_ADMIN }))).toBe(true);
+    const details = { code: RefusalCode.LAST_ORG_ADMIN };
+    expect(isLastAdmin(new ApiError(409, { error: LAST_ADMIN, details }))).toBe(
+      true,
+    );
+    expect(isLastAdmin(new ApiError(409, { error: LAST_ADMIN }))).toBe(false);
     expect(isLastAdmin(new ApiError(409, { error: 'Taken!' }))).toBe(false);
     expect(isLastAdmin(new Error(LAST_ADMIN))).toBe(false);
     expect(refusalText(new ApiError(400, { error: 'Too short!' }))).toBe(
@@ -100,7 +105,9 @@ describe('Lock', () => {
   it('says so when they’re the last active Org Admin', async () => {
     stubApi({
       ...viewer(['user.lock']),
-      'POST /api/v1/users/sam/lock': fail(409, LAST_ADMIN),
+      'POST /api/v1/users/sam/lock': fail(409, LAST_ADMIN, undefined, {
+        code: RefusalCode.LAST_ORG_ADMIN,
+      }),
     });
     open();
     await userEvent.type(screen.getByLabelText('Reason'), 'Leaving.');
@@ -108,6 +115,19 @@ describe('Lock', () => {
     expect(
       await screen.findByText('Sam Okafor is the last active Org Admin'),
     ).toBeInTheDocument();
+  });
+
+  it('**a refusal with no code shows the server’s sentence**', async () => {
+    stubApi({
+      ...viewer(['user.lock']),
+      'POST /api/v1/users/sam/lock': fail(409, LAST_ADMIN),
+    });
+    open();
+    await userEvent.type(screen.getByLabelText('Reason'), 'Leaving.');
+    await userEvent.click(screen.getByRole('button', { name: 'Lock' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This is the last active Org Admin. Promote another before removing this one.',
+    );
   });
 });
 
@@ -160,7 +180,9 @@ describe('Edit roles', () => {
     stubApi({
       ...viewer(['user.role.assign', 'role.read']),
       'GET /api/v1/roles': roles,
-      'PUT /api/v1/users/sam/roles': fail(409, LAST_ADMIN),
+      'PUT /api/v1/users/sam/roles': fail(409, LAST_ADMIN, undefined, {
+        code: RefusalCode.LAST_ORG_ADMIN,
+      }),
     });
     renderSettings(
       <EditRolesDialog
