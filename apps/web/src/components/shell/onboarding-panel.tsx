@@ -1,5 +1,6 @@
 'use client';
 
+import { serverMessage } from '@synapsedesk/client-logic';
 import {
   ApiError,
   getOrganizationsControllerGetOnboardingV1QueryKey,
@@ -89,10 +90,7 @@ export function OnboardingPanel() {
     } catch (failed) {
       if (!(failed instanceof ApiError && failed.status === 409)) {
         setBusy(false);
-        toastError(
-          'Couldn’t finish setup',
-          'Check your connection and try again.',
-        );
+        toastError('Couldn’t finish setup', serverMessage(failed));
         return;
       }
       toast.info('Setup is already finished', {

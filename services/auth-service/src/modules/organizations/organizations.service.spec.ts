@@ -1,3 +1,5 @@
+import { status } from '@grpc/grpc-js';
+import { Logger } from '@nestjs/common';
 import { OrganizationsService } from './organizations.service';
 
 describe('an organization whose status this version does not know', () => {
@@ -25,15 +27,29 @@ describe('an organization whose status this version does not know', () => {
     );
   };
   const context = { organizationId: 'org-1' } as never;
-  const words = "Unknown organization org-1 status 'ARCHIVED'";
 
-  it('**fails reading the checklist, naming the row and the value**', async () => {
-    await expect(service().getOnboarding(context)).rejects.toThrow(words);
-  });
+  afterEach(() => jest.restoreAllMocks());
 
-  it('**fails finishing setup, rather than reading as already done**', async () => {
-    await expect(service().completeOnboarding({}, context)).rejects.toThrow(
-      words,
-    );
-  });
+  it.each([
+    ['reading the checklist', () => service().getOnboarding(context)],
+    ['finishing setup', () => service().completeOnboarding({}, context)],
+  ])(
+    '**%s is refused as a 502 without the value, which the log has**',
+    async (_, call) => {
+      const error = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
+
+      await expect(call()).rejects.toMatchObject({
+        error: {
+          code: status.UNAVAILABLE,
+          message:
+            "[http:502] This workspace's status can't be read. Contact support",
+        },
+      });
+      expect(error).toHaveBeenCalledWith(
+        'Organization org-1 has a status this version doesn\'t know: "ARCHIVED"',
+      );
+    },
+  );
 });

@@ -47,7 +47,7 @@ import {
   UsageUnavailableReason,
   systemContext,
   ORGANIZATION_DOMAIN_PATTERN,
-  asMember,
+  isOrgStatus,
 } from '@synapsedesk/contracts';
 import {
   extractEmailDomain,
@@ -123,14 +123,6 @@ export function noSeats(message: string): RpcException {
     message: withHttpStatus(402, message),
   });
 }
-
-/** The row's status; one this version doesn't know is an error naming the row. */
-const orgStatusOf = (row: { id: string; status: string }): OrgStatus =>
-  asMember(
-    Object.values(OrgStatus),
-    row.status,
-    `organization ${row.id} status`,
-  );
 
 @Injectable()
 export class OrganizationsService {
@@ -793,7 +785,7 @@ export class OrganizationsService {
       steps,
       // Only from PENDING_ONBOARDING, and only once every step is done.
       canComplete:
-        orgStatusOf(organization) === OrgStatus.PENDING_ONBOARDING &&
+        this.statusOf(organization) === OrgStatus.PENDING_ONBOARDING &&
         steps.every((step) => step.complete),
       status: toProtoOrgStatus(organization.status),
     };
@@ -851,7 +843,7 @@ export class OrganizationsService {
   ): Promise<OrganizationResponse> {
     const existing = await this.load(context);
 
-    if (orgStatusOf(existing) !== OrgStatus.PENDING_ONBOARDING) {
+    if (this.statusOf(existing) !== OrgStatus.PENDING_ONBOARDING) {
       throw new RpcException({
         code: status.ABORTED,
         message: `This workspace is ${existing.status}, not pending onboarding`,
@@ -1166,6 +1158,26 @@ export class OrganizationsService {
         },
       });
     }
+  }
+
+  /**
+   * The organization's status. One this version doesn't know is refused as a
+   * 502, as the gateway refuses an enum value it doesn't know; the value goes
+   * to the log, not to the caller.
+   */
+  private statusOf(organization: Organization): OrgStatus {
+    if (isOrgStatus(organization.status)) return organization.status;
+
+    this.logger.error(
+      `Organization ${organization.id} has a status this version doesn't know: "${organization.status}"`,
+    );
+    throw new RpcException({
+      code: status.UNAVAILABLE,
+      message: withHttpStatus(
+        502,
+        "This workspace's status can't be read. Contact support",
+      ),
+    });
   }
 
   /** Always the caller's own tenant, resolved from the verified context. */
