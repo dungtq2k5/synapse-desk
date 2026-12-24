@@ -1,6 +1,6 @@
 # 0041 — Durable subjects are the ones with nothing to reconcile against
 
-**Status:** accepted; its `ticket.*` row is superseded by [ADR 0056](./0056-ticket-events-that-make-a-notification-are-durable.md) · **Code:** `packages/nest-common/src/jetstream/jetstream.config.ts`, `packages/nest-common/src/jetstream/jetstream-bootstrap.ts`, `audit.consumer.ts`, `notifications.controller.ts`
+**Status:** accepted · its `ticket.*` row is superseded by [ADR 0056](./0056-ticket-events-that-make-a-notification-are-durable.md) · **Code:** `packages/nest-common/src/jetstream/jetstream.config.ts`, `packages/nest-common/src/jetstream/jetstream-bootstrap.ts`, `audit.consumer.ts`, `notifications.controller.ts`
 
 ## Decision
 
