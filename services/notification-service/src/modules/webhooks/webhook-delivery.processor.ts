@@ -64,7 +64,7 @@ export class WebhookDeliveryProcessor extends WorkerHost {
       asMember(
         Object.values(WebhookDeliveryStatus),
         delivery.status,
-        'webhook delivery status',
+        `webhook delivery ${delivery.id} status`,
       ) !== WebhookDeliveryStatus.PENDING
     )
       return;

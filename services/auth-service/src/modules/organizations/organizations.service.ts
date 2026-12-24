@@ -124,9 +124,13 @@ export function noSeats(message: string): RpcException {
   });
 }
 
-/** The row's status; one this version doesn't know is an error. */
-const orgStatusOf = (row: { status: string }): OrgStatus =>
-  asMember(Object.values(OrgStatus), row.status, 'organization status');
+/** The row's status; one this version doesn't know is an error naming the row. */
+const orgStatusOf = (row: { id: string; status: string }): OrgStatus =>
+  asMember(
+    Object.values(OrgStatus),
+    row.status,
+    `organization ${row.id} status`,
+  );
 
 @Injectable()
 export class OrganizationsService {
