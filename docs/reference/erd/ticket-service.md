@@ -43,6 +43,8 @@ erDiagram
     String changed_by_id
     String reason "❓"
     DateTime changed_at
+    DateTime unannounced_since "❓"
+    String notice_id "❓"
     }
 
 
@@ -86,7 +88,6 @@ erDiagram
     String redacted_by_id "❓"
     String client_message_id "❓"
     DateTime answer_asked_at "❓"
-    DateTime unannounced_since "❓"
     DateTime created_at
     }
 

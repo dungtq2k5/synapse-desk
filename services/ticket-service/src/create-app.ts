@@ -83,6 +83,8 @@ export async function createApp(): Promise<INestApplication> {
   const monitorUrl = configService.getOrThrow<string>('NATS_MONITOR_URL');
 
   await ensureStream(natsConnection, JETSTREAM_STREAMS.AUDIT, monitorUrl);
+  // TICKETS too: this service publishes onto it, and may boot first.
+  await ensureStream(natsConnection, JETSTREAM_STREAMS.TICKETS, monitorUrl);
   // The DLQ is declared by whoever parks messages into it. Both services do,
   // and `ensureStream` is add-then-update, so declaring it twice is the normal
   // path rather than a conflict.

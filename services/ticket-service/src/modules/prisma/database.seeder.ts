@@ -159,8 +159,8 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
       CREATE INDEX IF NOT EXISTS "tickets_opening_asked_idx"
         ON "tickets" ("opening_answer_requested_at")
         WHERE "opening_answer_requested_at" IS NOT NULL;
-      CREATE INDEX IF NOT EXISTS "ticket_messages_unannounced_idx"
-        ON "ticket_messages" ("unannounced_since")
+      CREATE INDEX IF NOT EXISTS "ticket_status_changes_unannounced_idx"
+        ON "ticket_status_changes" ("unannounced_since")
         WHERE "unannounced_since" IS NOT NULL;
     `);
 

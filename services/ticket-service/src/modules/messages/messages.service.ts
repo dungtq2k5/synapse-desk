@@ -48,12 +48,10 @@ import {
   TICKET_MESSAGE_SORTABLE_FIELDS,
   TICKET_PATTERNS,
   SupersededReason,
-  ticketMessageGroupKey,
   TicketStatus,
   AT_CAP_REASON,
   AI_TRANSCRIPT_TURNS,
   systemContext,
-  type TicketMessageCreatedEvent,
   transcriptRole,
 } from '@synapsedesk/contracts';
 import { isUniqueConstraintViolation, exceedsLimit } from '@synapsedesk/core';
@@ -68,12 +66,7 @@ import {
   PrismaService,
   type ScopedTransaction,
 } from '../prisma/prisma.service';
-import {
-  claimLost,
-  findLost,
-  HANDOVER_BATCH,
-  lockWaiting,
-} from './lost-answers';
+import { claimLost, findLost, lockWaiting } from './lost-answers';
 import {
   AiAttachmentService,
   OPENING_WITHHELD,
@@ -84,6 +77,10 @@ import {
   refuseRedelivery,
   withInboundDedup,
 } from '../tickets/inbound-dedup';
+import {
+  createdEvent,
+  type NotifiableTicket,
+} from '../events/message-created.event';
 import { TicketEventPublisher } from '../events/ticket-event.publisher';
 import { TicketAccessService } from '../ticket-access/ticket-access.service';
 import { TicketsService } from '../tickets/tickets.service';
@@ -119,21 +116,6 @@ export const HAND_OVER_REASON =
 
 /** A message plus the tenant of the ticket it hangs off. */
 type LoadedMessage = TicketMessage & { organizationId: string };
-
-/**
- * The ticket fields a `message_created` event needs.
- *
- * A structural type rather than the Prisma model, so the AI-reply path can pass
- * the same object it already loaded without a second read — and so adding a
- * column to `tickets` does not silently widen what this depends on.
- */
-type NotifiableTicket = {
-  id: string;
-  organizationId: string;
-  ticketNumber: bigint | number;
-  authorId: string;
-  currentAssigneeId: string | null;
-};
 
 /**
  * `editableUntil` for an edit with no window (a moderator's, on an internal
@@ -578,10 +560,10 @@ export class MessagesService {
         );
       }
     }
-    const unannounced = await this.announceHandOvers();
+    const unannounced = await this.tickets.announceEscalations();
     if (failed + unannounced > 0) {
       throw new Error(
-        `${failed} lost answer(s) not handed over, ${unannounced} hand-over(s) not announced`,
+        `${failed} lost answer(s) not handed over, ${unannounced} escalation(s) not announced`,
       );
     }
     return handedOver;
@@ -1320,8 +1302,8 @@ export class MessagesService {
    * whether the question still needs one.
    *
    * The notice, the escalation and what `take` writes are stored together or
-   * not at all. The announcement follows; one that fails is logged and made
-   * again by {@link announceHandOvers}.
+   * not at all. The announcement follows; one that fails is made again by
+   * `TicketsService.announceEscalations`.
    *
    * @returns `false`, with nothing written, when a person already has the
    *   ticket or `take` declined.
@@ -1331,90 +1313,33 @@ export class MessagesService {
     context: CallerContext,
     take: (tx: ScopedTransaction) => Promise<boolean>,
   ): Promise<boolean> {
-    const notice = await this.prisma
+    const change = await this.prisma
       .scoped(context)
       .$transaction(async (tx) => {
         if (!(await lockWaiting(tx, ticket.id)) || !(await take(tx))) {
           return null;
         }
-        const stored = await tx.ticketMessage.create({
+        const notice = await tx.ticketMessage.create({
           data: {
             ticketId: ticket.id,
             senderId: null,
             content: HAND_OVER,
             isAiGenerated: true,
             modelName: '',
-            unannouncedSince: new Date(),
           },
         });
-        await this.tickets.escalateWithin(
+        return this.tickets.escalateWithin(
           tx,
           ticket.id,
           HAND_OVER_REASON,
+          notice.id,
           context,
         );
-        return stored;
       });
-    if (!notice) return false;
+    if (!change) return false;
 
-    try {
-      await this.announceHandOver(ticket, notice, context);
-    } catch (error) {
-      this.logger.error(
-        `Ticket ${ticket.id} was handed to a person but not announced; it will be again: ${formatErrorMsg(error)}`,
-      );
-    }
+    await this.tickets.escalated(change, context);
     return true;
-  }
-
-  /** Tells both sides of a hand-over, and records that the broker has it. */
-  private async announceHandOver(
-    ticket: NotifiableTicket,
-    notice: TicketMessage,
-    context: CallerContext,
-  ): Promise<void> {
-    await this.events.publishConfirmed([createdEvent(ticket, notice)]);
-    await this.tickets.announceEscalation(ticket.id, context);
-    await this.prisma.scoped(context).ticketMessage.update({
-      where: { id: notice.id },
-      data: { unannouncedSince: null },
-    });
-  }
-
-  /**
-   * Announces again each hand-over whose announcement failed.
-   *
-   * @returns how many failed again; each is logged, and tried next time.
-   */
-  private async announceHandOvers(): Promise<number> {
-    const notices = await this.prisma
-      .unscoped('cross-tenant job')
-      .ticketMessage.findMany({
-        // A minute, so a hand-over still being announced isn't announced twice.
-        where: {
-          unannouncedSince: { lt: new Date(Date.now() - 60_000) },
-          ticket: { deletedAt: null },
-        },
-        orderBy: { unannouncedSince: 'asc' },
-        take: HANDOVER_BATCH,
-        include: { ticket: true },
-      });
-    let failed = 0;
-    for (const { ticket, ...notice } of notices) {
-      try {
-        await this.announceHandOver(
-          ticket,
-          notice,
-          asAuthor(ticket.organizationId, ticket.authorId),
-        );
-      } catch (error) {
-        failed += 1;
-        this.logger.error(
-          `Hand-over of ticket ${ticket.id} still not announced: ${formatErrorMsg(error)}`,
-        );
-      }
-    }
-    return failed;
   }
 
   private async escalateAtCap(
@@ -1715,27 +1640,4 @@ export class MessagesService {
 /** The ticket's author, acting through a job: their own ticket, no permission. */
 function asAuthor(organizationId: string, authorId: string): CallerContext {
   return { ...systemContext(organizationId), sub: authorId };
-}
-
-function createdEvent(
-  ticket: NotifiableTicket,
-  message: TicketMessage,
-): TicketMessageCreatedEvent {
-  return {
-    pattern: TICKET_PATTERNS.messageCreated,
-    organizationId: ticket.organizationId,
-    ticketId: message.ticketId,
-    ticketNumber: Number(ticket.ticketNumber),
-    occurredAt: new Date().toISOString(),
-    messageId: message.id,
-    senderId: message.senderId,
-    requesterId: ticket.authorId,
-    assigneeId: ticket.currentAssigneeId,
-    isAiGenerated: message.isAiGenerated,
-    isInternalNote: message.isInternalNote,
-    // Computed by the shared helper, never assembled here. Domain E groups on
-    // exact string equality, and a second spelling would produce a duplicate
-    // notification group nobody would notice until a user complained.
-    groupKey: ticketMessageGroupKey(message.ticketId),
-  };
 }

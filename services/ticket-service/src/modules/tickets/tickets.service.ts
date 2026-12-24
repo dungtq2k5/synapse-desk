@@ -33,6 +33,7 @@ import {
   UpdateTicketRequest,
 } from '@synapsedesk/grpc-proto';
 import {
+  systemContext,
   BATCH_ID_LIMIT,
   normalizeBatchIds,
   MAX_BULK_TICKET_IDS,
@@ -72,6 +73,7 @@ import {
 import { TicketAccessService } from '../ticket-access/ticket-access.service';
 import { AiService } from '../ai/ai.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
+import { createdEvent } from '../events/message-created.event';
 import { TicketEventPublisher } from '../events/ticket-event.publisher';
 import { exceedsLimit } from '@synapsedesk/core';
 import { ConfigService } from '@nestjs/config';
@@ -546,12 +548,20 @@ export class TicketsService {
     request: TicketStatusActionRequest,
     context: CallerContext,
   ): Promise<TicketResponse> {
-    let ticket = await this.transition(
-      request.ticketId,
-      TicketStatus.ESCALATED,
-      context,
-      request.reason,
-    );
+    const existing = await this.load(request.ticketId, context);
+    const { ticket: stored, change } = await this.prisma
+      .scoped(context)
+      .$transaction((tx) =>
+        this.writeTransition(
+          tx,
+          existing,
+          TicketStatus.ESCALATED,
+          request.reason,
+          context,
+          { unannouncedSince: new Date() },
+        ),
+      );
+    let ticket = stored;
     try {
       ticket = await this.routed(ticket, context);
     } catch (error) {
@@ -561,8 +571,8 @@ export class TicketsService {
       );
     }
 
-    this.events.publish(escalatedEvent(ticket));
-    this.summarizeEscalated(ticket.id, context);
+    // Not waited for: with the broker down the request would wait with it.
+    inBackground(this.escalated(change, context));
 
     return this.respond(ticket, context);
   }
@@ -570,7 +580,9 @@ export class TicketsService {
   /**
    * Escalates inside the caller's transaction, so what the caller writes with
    * it is stored together or not at all. Nothing is announced: call
-   * {@link announceEscalation} once the transaction has committed.
+   * {@link escalated} with the returned row once the transaction has committed.
+   *
+   * @param noticeId the message that tells the thread, announced with it.
    *
    * @throws RpcException when the ticket can't be escalated from its status.
    */
@@ -578,46 +590,113 @@ export class TicketsService {
     tx: ScopedTransaction,
     ticketId: string,
     reason: string,
+    noticeId: string,
     context: CallerContext,
-  ): Promise<void> {
+  ): Promise<TicketStatusChange> {
     const ticket = await tx.ticket.findUniqueOrThrow({
       where: { id: ticketId },
     });
-    await this.writeTransition(
+    const { change } = await this.writeTransition(
       tx,
       ticket,
       TicketStatus.ESCALATED,
       reason,
       context,
+      { unannouncedSince: new Date(), noticeId },
     );
+    return change;
   }
 
   /**
-   * Announces an escalation {@link escalateWithin} stored: its department, then
-   * its events, confirmed by the broker. Safe to repeat: a notification is keyed
-   * by the escalation, not the event. A ticket that has moved on says nothing.
+   * What follows a stored escalation: its summary, and its announcement. Never
+   * throws: one that can't be announced now is announced again by
+   * {@link announceEscalations}.
+   */
+  async escalated(
+    { id, ticketId }: TicketStatusChange,
+    context: CallerContext,
+  ): Promise<void> {
+    this.summarizeEscalated(ticketId, context);
+    try {
+      await this.announceEscalation(id, context);
+    } catch (error) {
+      this.logger.error(
+        `Ticket ${ticketId} is escalated but not announced; it will be again: ${formatErrorMsg(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Announces again each escalation whose announcement failed.
+   *
+   * @returns how many failed again; each is logged, and tried next time.
+   */
+  async announceEscalations(): Promise<number> {
+    const changes = await this.prisma
+      .unscoped('cross-tenant job')
+      .ticketStatusChange.findMany({
+        // A minute, so one still being announced isn't announced twice.
+        where: {
+          unannouncedSince: { lt: new Date(Date.now() - 60_000) },
+          ticket: { deletedAt: null },
+        },
+        orderBy: { unannouncedSince: 'asc' },
+        take: ANNOUNCE_BATCH,
+        include: { ticket: { select: { authorId: true } } },
+      });
+    let failed = 0;
+    for (const { id, organizationId, ticketId, ticket } of changes) {
+      try {
+        // As its author, who may read it: a job has no permissions of its own.
+        await this.announceEscalation(id, {
+          ...systemContext(organizationId),
+          sub: ticket.authorId,
+        });
+      } catch (error) {
+        failed += 1;
+        this.logger.error(
+          `Escalation of ticket ${ticketId} still not announced: ${formatErrorMsg(error)}`,
+        );
+      }
+    }
+    return failed;
+  }
+
+  /**
+   * Announces a stored escalation: its notice, then its department's queue, and
+   * records that the broker has it. Safe to repeat: every event is told once by
+   * its id. A ticket that has moved on says only its notice.
    *
    * @throws when a department can't be read or the broker doesn't confirm.
    */
-  async announceEscalation(
-    ticketId: string,
+  private async announceEscalation(
+    changeId: string,
     context: CallerContext,
   ): Promise<void> {
-    const stored = await this.load(ticketId, context);
-    if (assertKnownStatus(stored.status) !== TicketStatus.ESCALATED) return;
+    const db = this.prisma.scoped(context);
+    const change = await db.ticketStatusChange.findUniqueOrThrow({
+      where: { id: changeId },
+    });
+    const stored = await this.load(change.ticketId, context);
 
-    const ticket = await this.routed(stored, context);
-    const change = await this.prisma
-      .scoped(context)
-      .ticketStatusChange.findFirstOrThrow({
-        where: { ticketId, toStatus: TicketStatus.ESCALATED },
-        orderBy: { changedAt: 'desc' },
+    if (change.noticeId) {
+      const notice = await db.ticketMessage.findUniqueOrThrow({
+        where: { id: change.noticeId },
       });
-    await this.events.publishConfirmed([
-      statusChangedEvent(ticket, change),
-      escalatedEvent(ticket),
-    ]);
-    this.summarizeEscalated(ticketId, context);
+      await this.events.publishConfirmed([createdEvent(stored, notice)]);
+    }
+    if (assertKnownStatus(stored.status) === TicketStatus.ESCALATED) {
+      // Before the department, which needs auth-service: whoever has the ticket
+      // open sees it change either way.
+      await this.events.publishConfirmed([statusChangedEvent(stored, change)]);
+      await this.events.publishConfirmed([
+        escalatedEvent(await this.routed(stored, context)),
+      ]);
+    }
+    await db.ticketStatusChange.update({
+      where: { id: changeId },
+      data: { unannouncedSince: null },
+    });
   }
 
   /**
@@ -917,6 +996,7 @@ export class TicketsService {
     to: TicketStatus,
     reason: string | undefined,
     context: CallerContext,
+    announcement?: { unannouncedSince: Date; noticeId?: string },
   ): Promise<{ ticket: Ticket; change: TicketStatusChange }> {
     const from = assertKnownStatus(existing.status);
     assertTransition(from, to);
@@ -934,6 +1014,7 @@ export class TicketsService {
         toStatus: to,
         changedById: requireActor(context),
         reason: trimmedReason,
+        ...announcement,
       },
     });
     return { ticket, change };
@@ -1223,6 +1304,9 @@ function assertReasonLength(reason: string | undefined): string | undefined {
 
   return trimmed;
 }
+
+/** How many escalations one run announces again. */
+const ANNOUNCE_BATCH = 100;
 
 /** Another create of the same question took its claim over and finished first. */
 class ClaimLostError extends Error {}

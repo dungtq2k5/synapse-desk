@@ -90,10 +90,10 @@ describe('JetStream bootstrap (e2e)', () => {
     expect(after.state.messages).toBeGreaterThan(0);
   }, 30_000);
 
-  it('**5. `ticket.*` still round-trips over CORE — the change is additive**', async () => {
-    // ADR 0041 moved four subjects and left the rest alone, and "left alone" is
-    // a claim worth a test: the notification subjects and `ticket.*` are consumed by the
-    // same process, and the durable ones moving out of Nest's transport is
+  it('**5. a core subject still round-trips over CORE — the change is additive**', async () => {
+    // ADR 0041 moved some subjects and left the rest alone, and "left alone" is
+    // a claim worth a test: durable and core subjects are consumed by the same
+    // process, and the durable ones moving out of Nest's transport is
     // exactly the kind of change that takes the core subscription with it.
     //
     // Asserted at the transport rather than through the service, because what
@@ -101,7 +101,7 @@ describe('JetStream bootstrap (e2e)', () => {
     // consumer's methods directly and would pass against a process subscribed to
     // nothing at all.
     const received = new Promise<string>((resolve) => {
-      nc.subscribe(TICKET_PATTERNS.assigned, {
+      nc.subscribe(TICKET_PATTERNS.unassigned, {
         max: 1,
         callback: (_error, message) => resolve(message.string()),
       });
@@ -110,7 +110,7 @@ describe('JetStream bootstrap (e2e)', () => {
     // A tick for the subscription to register with the server.
     await nc.flush();
     nc.publish(
-      TICKET_PATTERNS.assigned,
+      TICKET_PATTERNS.unassigned,
       new TextEncoder().encode(JSON.stringify({ ticketId: 'probe' })),
     );
 
@@ -140,7 +140,7 @@ describe('JetStream bootstrap (e2e)', () => {
           name: 'BAD_CONFIG_PROBE',
           subjects: [NOTIFICATION_PATTERNS.sendEmail],
           workQueue: true,
-        } as never,
+        },
         monitor,
       ),
     ).rejects.toThrow(/overlap/iu);

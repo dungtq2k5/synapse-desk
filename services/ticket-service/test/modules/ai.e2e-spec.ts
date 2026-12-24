@@ -65,6 +65,7 @@ describe('AI Co-Pilot (e2e)', () => {
     events = fx.moduleRef.get(TicketEventPublisher);
 
     jest.spyOn(events, 'publish').mockImplementation(() => {});
+    jest.spyOn(events, 'publishConfirmed').mockResolvedValue(undefined);
 
     // Spied once, RE-STATED every test: `clearAllMocks` resets call records but
     // keeps implementations, so a test that made rag-service available would

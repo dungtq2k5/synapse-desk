@@ -1,5 +1,8 @@
-import { AUDIT_PATTERNS } from '@synapsedesk/contracts';
-import { NOTIFICATION_PATTERNS } from '@synapsedesk/contracts';
+import {
+  AUDIT_PATTERNS,
+  DURABLE_TICKET_PATTERNS,
+  NOTIFICATION_PATTERNS,
+} from '@synapsedesk/contracts';
 
 /** One stream's declaration, as {@link JETSTREAM_STREAMS} states it. */
 export type JetStreamStream = {
@@ -8,12 +11,14 @@ export type JetStreamStream = {
   readonly subjects: readonly string[];
   /** WorkQueue retention. `false` for DLQ — see its docblock. */
   readonly workQueue: boolean;
+  /** How long a message nobody took is kept. Forever when absent. */
+  readonly maxAgeMs?: number;
 };
 
 /**
- * The two durable streams, and the subjects each captures.
+ * The durable streams, and the subjects each captures.
  *
- * **Two rather than one** because retention and volume differ by an order of
+ * **Several rather than one** because retention and volume differ by an order of
  * magnitude: a burst of notifications must not be able to age out audit
  * records, and one stream makes them share limits.
  *
@@ -42,6 +47,18 @@ export const JETSTREAM_STREAMS = {
       NOTIFICATION_PATTERNS.createInApp,
     ],
     workQueue: true,
+  },
+  /**
+   * The ticket events somebody is told about. The gateway reads them too, as an
+   * ordinary subscriber: a stream takes its copy without taking the message
+   * from anybody.
+   */
+  TICKETS: {
+    name: 'TICKETS',
+    subjects: DURABLE_TICKET_PATTERNS,
+    workQueue: true,
+    // Told a week late, "assigned to you" is noise.
+    maxAgeMs: 7 * 24 * 60 * 60 * 1000,
   },
   /**
    * Where a message that exhausted `MAX_DELIVER` is parked.
@@ -79,7 +96,16 @@ export const DURABLE_SUBJECTS = [
   NOTIFICATION_PATTERNS.sendEmail,
   NOTIFICATION_PATTERNS.sendSms,
   NOTIFICATION_PATTERNS.createInApp,
+  ...DURABLE_TICKET_PATTERNS,
 ] as const;
+
+/**
+ * How many `ticket.message_created` one pod tells people about at once; every
+ * other subject is handled one at a time, in order. A message waits on a push,
+ * so one at a time is a few a second for every tenant together. The ceiling is
+ * the service's database pool, which these share with everything else.
+ */
+export const MESSAGE_CREATED_CONCURRENCY = 8;
 
 /**
  * How long the stream collapses a repeated `Nats-Msg-Id`.

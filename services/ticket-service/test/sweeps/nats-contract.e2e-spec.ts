@@ -18,9 +18,21 @@ import {
   TicketSource,
   TicketStatus,
   ticketMessageGroupKey,
+  DURABLE_TICKET_PATTERNS,
+  isDurableTicketEvent,
+  UUID_IN_TEXT,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
-import { createNatsTransport } from '@synapsedesk/nest-common';
+import {
+  connectJetStream,
+  createNatsTransport,
+  ensureStream,
+  JETSTREAM_STREAMS,
+  JetStreamPublisher,
+} from '@synapsedesk/nest-common';
+import { jetstream, jetstreamManager } from '@nats-io/jetstream';
+import type { NatsConnection } from '@nats-io/transport-node';
+import { TicketEventPublisher } from '../../src/modules/events/ticket-event.publisher';
 
 /** Waits for a condition rather than sleeping a fixed interval. */
 /**
@@ -220,13 +232,18 @@ describe('NATS contract sweep (e2e)', () => {
     },
   ];
 
-  const publish = (event: TicketDomainEvent) =>
-    new Promise<void>((resolve, reject) => {
-      client.emit(event.pattern, event).subscribe({
-        error: (error: Error) => reject(error),
-        complete: () => resolve(),
-      });
-    });
+  /**
+   * As ticket-service sends each: over its stream or over core. The probe is an
+   * ordinary `@EventPattern` subscriber, as the gateway is, so a durable event
+   * arriving here is one the gateway still broadcasts.
+   */
+  let publisher: TicketEventPublisher;
+  let nats: NatsConnection;
+  const publish = (event: TicketDomainEvent) => {
+    if (isDurableTicketEvent(event)) return publisher.publishConfirmed([event]);
+    publisher.publish(event);
+    return Promise.resolve();
+  };
 
   const arrivalsFor = (pattern: TicketPattern) => received.get(pattern) ?? [];
 
@@ -243,11 +260,27 @@ describe('NATS contract sweep (e2e)', () => {
 
     client = ClientProxyFactory.create(createNatsTransport(configService));
     await client.connect();
+
+    nats = await connectJetStream(configService.getOrThrow('NATS_URL'));
+    await ensureStream(
+      nats,
+      JETSTREAM_STREAMS.TICKETS,
+      configService.getOrThrow<string>('NATS_MONITOR_URL'),
+    );
+    publisher = new TicketEventPublisher(
+      client,
+      new JetStreamPublisher(jetstream(nats)),
+    );
   }, 30_000);
 
   beforeEach(() => received.clear());
 
   afterAll(async () => {
+    // With what these rows stored: nothing here takes it.
+    await (
+      await jetstreamManager(nats)
+    ).streams.delete(JETSTREAM_STREAMS.TICKETS.name);
+    await nats?.close();
     await client?.close();
     await app?.close();
   });
@@ -267,6 +300,31 @@ describe('NATS contract sweep (e2e)', () => {
       expect(arrivalsFor(pattern)[0]).toEqual(event);
     },
   );
+
+  it('**the stream keeps a copy of each event somebody is told about, and of no other**', async () => {
+    const manager = await jetstreamManager(nats);
+    const { TICKETS } = JETSTREAM_STREAMS;
+    await manager.streams.purge(TICKETS.name);
+    // New rows, so the stream doesn't take them for the ones above.
+    for (const event of EVENTS) {
+      await publish(
+        JSON.parse(
+          JSON.stringify(event).replaceAll(UUID_IN_TEXT, () =>
+            faker.string.uuid(),
+          ),
+        ) as TicketDomainEvent,
+      );
+    }
+
+    const { state } = await manager.streams.info(TICKETS.name, {
+      subjects_filter: '>',
+    });
+    expect(state.subjects).toEqual(
+      Object.fromEntries(
+        DURABLE_TICKET_PATTERNS.map((subject) => [subject, 1]),
+      ),
+    );
+  });
 
   it('every pattern in TICKET_PATTERNS has a probe — no variant is untested', () => {
     // Guards the sweep itself. Adding an eighth event and forgetting to add it

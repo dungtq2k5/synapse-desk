@@ -641,11 +641,11 @@ describe('Ticket notifications (e2e)', () => {
       expect(consumerSource).not.toContain('grpc');
     });
 
-    it('22. Notifies the remaining recipients when one write fails', async () => {
+    it('**22. Notifies the remaining recipients when one write fails**, and asks for the event again', async () => {
       const restore = failNextCreate(fx.prisma, 'notification');
 
       try {
-        await consumer.ticketReassigned({
+        const sent = consumer.ticketReassigned({
           ...base,
           pattern: TICKET_PATTERNS.reassigned,
           assignmentId: faker.string.uuid(),
@@ -655,6 +655,7 @@ describe('Ticket notifications (e2e)', () => {
           assignedById: REQUESTER,
           reason: ReassignmentReason.MANUAL,
         });
+        await expect(sent).rejects.toThrow("didn't reach recipient");
 
         await expect(fx.prisma.notification.count()).resolves.toBe(1);
       } finally {
@@ -662,10 +663,9 @@ describe('Ticket notifications (e2e)', () => {
       }
     });
 
-    it('**23. An auth outage is logged as an error and dropped, never crashing the consumer**', async () => {
-      // An `@EventPattern` handler on core NATS has no redelivery, so the
-      // lookup's throw is caught at the consumer's boundary. Driven through the
-      // real lookup against a gRPC client that fails.
+    it('**23. An auth outage asks for the event again**, and nobody is told meanwhile', async () => {
+      // The runner redelivers what a handler throws on. Driven through the real
+      // lookup against a gRPC client that fails.
       const authReference = fx.moduleRef.get(AuthReferenceService);
       const real = Reflect.get(authReference, 'userService') as unknown;
       Reflect.set(authReference, 'userService', {
@@ -677,25 +677,12 @@ describe('Ticket notifications (e2e)', () => {
       ) {
         return AuthReferenceService.prototype.listUsersByIds.apply(this, args);
       });
-      const error = jest
-        .spyOn(Logger.prototype, 'error')
-        .mockImplementation(() => {});
-
       try {
-        await expect(
-          consumer.messageCreated(messageEvent()),
-        ).resolves.toBeUndefined();
-
-        expect(error).toHaveBeenCalledWith(
-          expect.stringMatching(
-            new RegExp(
-              `^Could not notify for ${TICKET_PATTERNS.messageCreated}: Could not resolve 1 recipient\\(s\\) for ${ORG}`,
-            ),
-          ),
+        await expect(consumer.messageCreated(messageEvent())).rejects.toThrow(
+          `Could not resolve 1 recipient(s) for ${ORG}`,
         );
         await expect(fx.prisma.notification.count()).resolves.toBe(0);
       } finally {
-        error.mockRestore();
         Reflect.set(authReference, 'userService', real);
       }
     });

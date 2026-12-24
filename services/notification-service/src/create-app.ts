@@ -23,6 +23,7 @@ import {
 } from '@synapsedesk/nest-common';
 import type { NatsConnection } from '@nats-io/transport-node';
 import { AppModule } from './app.module';
+import { TicketNotificationConsumer } from './modules/in-app/ticket-notification.consumer';
 import {
   NotificationsController,
   notificationSubscriptions,
@@ -101,6 +102,7 @@ export async function createApp(): Promise<INestApplication> {
     JETSTREAM_STREAMS.NOTIFICATIONS,
     monitorUrl,
   );
+  await ensureStream(natsConnection, JETSTREAM_STREAMS.TICKETS, monitorUrl);
   // Declared by whoever parks into it; `ensureStream` is add-then-update, so
   // both services declaring it is the normal path rather than a conflict.
   await ensureStream(natsConnection, JETSTREAM_STREAMS.DLQ, monitorUrl);
@@ -110,8 +112,9 @@ export async function createApp(): Promise<INestApplication> {
   // rather than filling a WorkQueue nobody drains.
   const runners = notificationSubscriptions(
     app.get(NotificationsController),
+    app.get(TicketNotificationConsumer),
   ).map(
-    ({ subject, handle }) =>
+    ({ subject, handle, concurrency }) =>
       new PullConsumerRunner({
         connection: natsConnection,
         // Derived, not named — see the note in ticket-service's main.ts.
@@ -121,6 +124,7 @@ export async function createApp(): Promise<INestApplication> {
         durable: `notification-service-${subject.replaceAll('.', '-')}`,
         filterSubject: subject,
         handler: handle,
+        concurrency,
       }),
   );
   await Promise.all(runners.map((runner) => runner.start()));

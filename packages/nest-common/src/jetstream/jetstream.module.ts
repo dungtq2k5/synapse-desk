@@ -34,37 +34,38 @@ export class JetStreamPublisher {
     private readonly client: Pick<JetStreamClient, 'publish'>,
   ) {}
 
+  /** {@link publishConfirmed}, not waited for: a failure is logged. */
+  publish(subject: string, payload: unknown, messageId: string): void {
+    this.publishConfirmed(subject, payload, messageId).catch((error: unknown) =>
+      this.logger.error(
+        `Failed to publish to ${subject}: ${formatErrorMsg(error)}`,
+      ),
+    );
+  }
+
   /**
+   * Publishes to a stream, resolving once the broker has stored it.
+   *
    * @param messageId Sets `Nats-Msg-Id`, so the stream collapses a repeated
    * PUBLISH of one act inside `DUPLICATE_WINDOW_MS`. This is not the same
    * mechanism as the consumer's idempotency and does not replace it: the window
    * cannot see a redelivery of a message it already accepted.
+   *
+   * @throws when it can't be sent or isn't confirmed in time: send it again.
    */
-  publish(subject: string, payload: unknown, messageId: string): void {
-    // **`try` AND `.catch()`, because they cover different throws.** The
-    // `.catch()` handles a rejected publish; the `try` handles a SYNCHRONOUS
-    // one — a payload that will not serialize, or a client that throws rather
-    // than rejecting. Only the second escaped, and it escaped into the caller's
-    // request, which is the one thing a fire-and-forget publisher promises not
-    // to do.
-    try {
-      const message = headers();
-      message.set('Nats-Msg-Id', messageId);
+  async publishConfirmed(
+    subject: string,
+    payload: unknown,
+    messageId: string,
+  ): Promise<void> {
+    const message = headers();
+    message.set('Nats-Msg-Id', messageId);
 
-      void this.client
-        .publish(subject, new TextEncoder().encode(JSON.stringify(payload)), {
-          headers: message,
-        })
-        .catch((error: unknown) =>
-          this.logger.error(
-            `Failed to publish to ${subject}: ${formatErrorMsg(error)}`,
-          ),
-        );
-    } catch (error) {
-      this.logger.error(
-        `Failed to publish to ${subject}: ${formatErrorMsg(error)}`,
-      );
-    }
+    await this.client.publish(
+      subject,
+      new TextEncoder().encode(JSON.stringify(payload)),
+      { headers: message },
+    );
   }
 }
 

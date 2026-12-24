@@ -358,6 +358,11 @@ export class InAppNotificationService {
     // both find their id absent, and both increment. The `NOT (... = ANY(...))`
     // has to be part of the UPDATE for the database to decide it.
     //
+    // A redelivery that arrives after the person read the group finds none open,
+    // and starts a second notification for an event already told. Accepted: it
+    // needs a failed delivery and a read within minutes of each other, and
+    // telling twice is better than not at all.
+    //
     // `[1:GROUP_EVENT_WINDOW]` after the prepend keeps the newest ids and drops
     // the rest, so a thread with ten thousand replies does not carry ten
     // thousand ids on every increment.

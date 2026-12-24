@@ -1,14 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   CreateInAppNotificationCommand,
+  type DurableTicketEvent,
+  TICKET_PATTERNS,
+  type TicketEventOf,
   NOTIFICATION_PATTERNS,
   SendEmailCommand,
   SendSmsCommand,
   NOTIFICATION_TYPE_VALUES,
   NOTIFICATION_PRIORITIES,
 } from '@synapsedesk/contracts';
-import { UnprocessableMessage, formatErrorMsg } from '@synapsedesk/nest-common';
+import {
+  MESSAGE_CREATED_CONCURRENCY,
+  UnprocessableMessage,
+  formatErrorMsg,
+} from '@synapsedesk/nest-common';
 import { InAppNotificationService } from './in-app/in-app-notification.service';
+import type { TicketNotificationConsumer } from './in-app/ticket-notification.consumer';
 import { EmailService } from './email/email.service';
 import { SmsService } from './sms/sms.service';
 
@@ -163,12 +171,45 @@ export type SubjectSubscription = {
    * The runner supplies the decoded payload and reasserts the type there.
    */
   handle: (command: never) => Promise<void>;
+  /** See `PullConsumerOptions`; one at a time when absent. */
+  concurrency?: number;
 };
 
 export function notificationSubscriptions(
   controller: NotificationsController,
+  tickets: TicketNotificationConsumer,
 ): SubjectSubscription[] {
   return [
+    ticketSubscription(
+      TICKET_PATTERNS.assigned,
+      (event: TicketEventOf<typeof TICKET_PATTERNS.assigned>) =>
+        tickets.ticketAssigned(event),
+    ),
+    ticketSubscription(
+      TICKET_PATTERNS.reassigned,
+      (event: TicketEventOf<typeof TICKET_PATTERNS.reassigned>) =>
+        tickets.ticketReassigned(event),
+    ),
+    ticketSubscription(
+      TICKET_PATTERNS.escalated,
+      (event: TicketEventOf<typeof TICKET_PATTERNS.escalated>) =>
+        tickets.ticketEscalated(event),
+    ),
+    ticketSubscription(
+      TICKET_PATTERNS.statusChanged,
+      (event: TicketEventOf<typeof TICKET_PATTERNS.statusChanged>) =>
+        tickets.statusChanged(event),
+    ),
+    {
+      ...ticketSubscription(
+        TICKET_PATTERNS.messageCreated,
+        (event: TicketEventOf<typeof TICKET_PATTERNS.messageCreated>) =>
+          tickets.messageCreated(event),
+      ),
+      // No order to lose: core NATS, which carried these before, delivered them
+      // side by side, and a group counts them whichever comes first.
+      concurrency: MESSAGE_CREATED_CONCURRENCY,
+    },
     {
       subject: NOTIFICATION_PATTERNS.sendEmail,
       handle: (command: SendEmailCommand) =>
@@ -184,4 +225,22 @@ export function notificationSubscriptions(
         controller.handleInAppNotification(command),
     },
   ] as SubjectSubscription[];
+}
+
+/** A ticket event's subscription: it arrives in Nest's envelope, `{pattern, data}`. */
+function ticketSubscription<E extends DurableTicketEvent>(
+  subject: E['pattern'],
+  handle: (event: E) => Promise<void>,
+): SubjectSubscription {
+  return {
+    subject,
+    handle: async ({ data }: { data?: E }) => {
+      if (!data?.organizationId || !data.ticketId) {
+        throw new UnprocessableMessage(
+          `${subject} arrived without a tenant or a ticket`,
+        );
+      }
+      await handle(data);
+    },
+  };
 }
