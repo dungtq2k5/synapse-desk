@@ -26,6 +26,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
 import {
+  answerComing,
   awaitsAnswer,
   BEFORE_ESCALATION,
   buildThread,
@@ -223,7 +224,6 @@ function Loaded({
     }
   }, []);
 
-  const streaming = live.answers.some((answer) => answer.state === 'streaming');
   const answering = useOpeningAnswer(
     requester &&
       open &&
@@ -234,7 +234,9 @@ function Loaded({
     refetch,
   );
   const offerFor =
-    requester && open && !streaming ? lastNonAnswerId(entries) : null;
+    requester && open && !answerComing(live.answers)
+      ? lastNonAnswerId(entries)
+      : null;
   const askButton = (
     <Button
       variant="outline"

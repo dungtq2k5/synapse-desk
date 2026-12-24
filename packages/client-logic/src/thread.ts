@@ -20,8 +20,10 @@ export type PendingSend = {
   /** Uploaded files to bind, and the AI draft it started from; sent again on a retry. */
   attachments?: { objectPath: string; fileName: string }[];
   generatedFromId?: string | null;
-  /** It asked the assistant over REST, so no answer streams to this client. */
+  /** No answer streams to this client: it asked over REST, or was cut off. */
   unstreamed?: boolean;
+  /** When the connection its answer streamed on dropped: the wait starts there. */
+  cutOffAt?: string;
 };
 
 /**
@@ -29,7 +31,7 @@ export type PendingSend = {
  * an answer's conclusion as an `AnswerStatus`, never these.
  */
 export type LiveAnswerState =
-  'streaming' | 'failed' | 'stopped' | 'done' | 'unreached';
+  'streaming' | 'interrupted' | 'failed' | 'stopped' | 'done' | 'unreached';
 
 /**
  * Whether a reply that asked the assistant without a socket still waits for
@@ -37,7 +39,8 @@ export type LiveAnswerState =
  * ({@link readUntilAnswered}): nothing else tells it the answer is stored.
  *
  * The wait ends with an answer stored after the reply, with the ticket handed
- * to a person, or after {@link OPENING_ANSWER_MS}.
+ * to a person, or after {@link OPENING_ANSWER_MS}, counted from the drop for one
+ * that was cut off.
  *
  * @example awaitsAnswer({ send, status: 'OPEN', messages, now: Date.now() }) // true
  */
@@ -54,11 +57,20 @@ export function awaitsAnswer({
 }): boolean {
   if (!send.unstreamed || !send.messageId) return false;
   if (!BEFORE_ESCALATION.has(status)) return false;
-  if (now >= Date.parse(send.createdAt) + OPENING_ANSWER_MS) return false;
-  const asked = messages.find((message) => message.id === send.messageId);
-  return !messages.some(
+  const since = send.cutOffAt ?? send.createdAt;
+  if (now >= Date.parse(since) + OPENING_ANSWER_MS) return false;
+  return !isAnswered(send.messageId, messages);
+}
+
+/** Whether the assistant's message came after the question `askedId`. */
+function isAnswered(
+  askedId: string | undefined,
+  messages: MessageResponseDto[],
+): boolean {
+  const asked = messages.find((message) => message.id === askedId);
+  return messages.some(
     (message) =>
-      asked &&
+      asked !== undefined &&
       message.isAiGenerated &&
       Date.parse(message.createdAt) >= Date.parse(asked.createdAt),
   );
@@ -85,18 +97,60 @@ export function readUntilAnswered(
   return () => clearInterval(timer);
 }
 
+/**
+ * Whether an answer is on its way, streaming here or not: no "Ask a person" is
+ * offered while one is.
+ */
+export function answerComing(answers: LiveAnswer[]): boolean {
+  return answers.some(
+    ({ state }) => state === 'streaming' || state === 'interrupted',
+  );
+}
+
+/**
+ * Calls `onOverdue` for each interrupted answer once {@link OPENING_ANSWER_MS}
+ * have passed since its connection dropped. The server gives such an answer
+ * less, so by then it is stored or never will be, and asking again is safe.
+ *
+ * @returns stops the waiting.
+ *
+ * @example useEffect(() => whenOverdue(answers, (streamId) => dispatch({ type: 'answer-overdue', streamId })), [answers]);
+ */
+export function whenOverdue(
+  answers: LiveAnswer[],
+  onOverdue: (streamId: string) => void,
+): () => void {
+  const timers = answers
+    .filter(({ state }) => state === 'interrupted')
+    .map(({ streamId, interruptedAt }) =>
+      setTimeout(
+        () => onOverdue(streamId),
+        Math.max(
+          0,
+          Date.parse(interruptedAt!) + OPENING_ANSWER_MS - Date.now(),
+        ),
+      ),
+    );
+  return () => timers.forEach(clearTimeout);
+}
+
 /** An AI answer this tab asked for, as it streams in. Never stored as such. */
 export type LiveAnswer = {
   streamId: string;
   text: string;
   startedAt: string;
   /**
+   * `interrupted`: the connection dropped, and the server goes on writing it.
    * `unreached`: never streamed at all, which the thread infers when the
    * opening's answer hasn't come in its wait (never a server state).
    */
   state: LiveAnswerState;
   /** Set when done: the stored message that replaces this entry. */
   messageId?: string;
+  /** The question's stored message, once known. */
+  askedId?: string;
+  /** When the connection dropped, for an `interrupted` one. */
+  interruptedAt?: string;
 };
 
 /** Something that happened TO the ticket, shown centered, with no author. */
@@ -133,7 +187,8 @@ export type Entry =
  * stored).
  *
  * A pending reply or a finished answer gives way to its stored message as
- * soon as the thread has it, so nothing shows twice.
+ * soon as the thread has it, so nothing shows twice; so does an answer cut off
+ * here that the server went on to store.
  *
  * @example buildThread({ ticket, messages, history, viewerId, pending: [], answers: [], notices: [] })
  */
@@ -216,6 +271,12 @@ export function buildThread({
     ...answers
       .filter((answer) => !(answer.messageId && stored.has(answer.messageId)))
       .filter((answer) => answer.state !== 'done' || answer.messageId)
+      // Cut off here, and stored all the same.
+      .filter(
+        (answer) =>
+          !(answer.state === 'failed' || answer.state === 'interrupted') ||
+          !isAnswered(answer.askedId, messages),
+      )
       .map((answer): Entry => ({
         kind: 'answer',
         id: `answer:${answer.streamId}`,

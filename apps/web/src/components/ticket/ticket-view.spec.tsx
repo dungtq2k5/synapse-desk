@@ -462,6 +462,57 @@ describe('the ticket page', () => {
       expect(within(log).queryByText('Writing an answer…')).toBeNull();
     });
 
+    describe('an answer whose connection dropped', () => {
+      const COMING =
+        'Connection lost. The answer will show here when it’s ready.';
+      const drop = async () => {
+        const all = setup({
+          messages: [
+            messageOf({
+              id: 'miss',
+              isAiGenerated: true,
+              senderId: null,
+              sender: null,
+              answerStatus: 'DOC_MISSING',
+            }),
+          ],
+        });
+        await loaded();
+        await screen.findByRole('button', { name: 'Ask a person' });
+        act(() =>
+          all.socket.receive(
+            REALTIME_EVENTS.aiStreamChunk,
+            frame({ streamId: 's1', ticketId: 't1', token: 'It resets' }),
+          ),
+        );
+        act(() => all.socket.receive('disconnect', 'transport close'));
+      };
+
+      it('**says it is coming, and offers nothing else**', async () => {
+        await drop();
+        expect(screen.getByText(COMING)).toBeInTheDocument();
+        expect(screen.getByText('It resets')).toBeInTheDocument();
+        expect(screen.queryByText('Writing an answer…')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+        expect(
+          screen.queryByRole('button', { name: 'Ask a person' }),
+        ).toBeNull();
+      });
+
+      it('**offers a person once its wait is over**', async () => {
+        jest.useFakeTimers();
+        await drop();
+        await act(() => jest.advanceTimersByTimeAsync(OPENING_ANSWER_MS));
+        expect(screen.queryByText(COMING)).toBeNull();
+        expect(
+          screen.getByText(/The answer stopped before it finished\./),
+        ).toBeInTheDocument();
+        expect(
+          screen.getByRole('button', { name: 'Ask a person' }),
+        ).toBeInTheDocument();
+      });
+    });
+
     it('**without a socket, the first answer is shown once it is stored**, though the tab slept through the wait', async () => {
       jest.useFakeTimers();
       const { state } = setup({

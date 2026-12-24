@@ -75,6 +75,28 @@ describe('a live ticket', () => {
     );
   });
 
+  it('**an answer streaming when the connection drops doesn’t stay as if still written**', () => {
+    const { result, socket, keys, invalidate } = setup({ invokeAi: true });
+    act(() =>
+      socket.receive(
+        REALTIME_EVENTS.aiStreamChunk,
+        frame({ streamId: 's1', ticketId: 't1', token: 'Half an' }),
+      ),
+    );
+    expect(result.current.answers[0].state).toBe('streaming');
+
+    act(() => socket.receive('disconnect', 'transport close'));
+    expect(result.current.answers[0].state).toBe('interrupted');
+
+    // Back again: the thread is read, and holds the answer once it's stored.
+    invalidate.mockClear();
+    act(() => socket.receive(REALTIME_EVENTS.connectionReady));
+    act(() =>
+      socket.receive(REALTIME_EVENTS.ticketJoined, frame({ ticketId: 't1' })),
+    );
+    expect(keys()).toContain('/api/v1/tickets/t1/messages');
+  });
+
   it('joins the ticket room once ready, and leaves it on unmount', () => {
     const { socket, unmount } = setup({ ready: false });
     expect(socket.sent(CLIENT_EVENTS.ticketJoin)).toEqual([]);

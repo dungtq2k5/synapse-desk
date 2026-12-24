@@ -441,6 +441,14 @@ export const INGEST_DEADLINE_MS = 30_000;
 export const GENERATION_DEADLINE_MS = 60_000;
 
 /**
+ * How long a streamed answer may go on being written once nobody is sent it, as
+ * long as one asked for over REST. rag-service bounds each silence and the
+ * answer's length; this bounds the whole. A client whose connection dropped
+ * waits longer than this for the answer to be stored.
+ */
+export const UNWATCHED_ANSWER_MS = GENERATION_DEADLINE_MS + 5_000;
+
+/**
  * How long a question may wait for the assistant before its answer counts as
  * lost and the question goes to a person: past the longest a generation or the
  * gateway's claim on one lasts.

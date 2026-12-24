@@ -1,3 +1,4 @@
+import { backgroundWorkDone } from '@synapsedesk/nest-common';
 import { MessageAnswerStatus, toProtoOrgStatus } from '@synapsedesk/grpc-proto';
 import { Logger } from '@nestjs/common';
 import { Observable, of, Subject, throwError } from 'rxjs';
@@ -18,6 +19,7 @@ import {
   type TicketViewersPayload,
   CONNECTION_REFUSED_CODES,
   ORGANIZATION_PATTERNS,
+  UNWATCHED_ANSWER_MS,
 } from '@synapsedesk/contracts';
 import {
   ACCESS_COOKIE,
@@ -50,6 +52,7 @@ import {
 import type { WsResponse } from '../../src/common/interfaces/ws-response.interface';
 import type { ErrorResponse } from '../../src/common/interfaces/http-response.interface';
 import { RealtimeGateway } from '../../src/modules/realtime/realtime.gateway';
+import { AiStreamService } from '../../src/modules/realtime/ai-stream.service';
 import { WRITING_SECONDS } from '../../src/modules/tickets/answer-claims.service';
 import { PresenceService } from '../../src/modules/realtime/presence.service';
 import { WS_EVENT_LIMITS } from '../../src/modules/realtime/realtime.config';
@@ -1018,9 +1021,31 @@ describe('the real-time relay (e2e)', () => {
       },
     });
 
+    const realSetTimeout = globalThis.setTimeout;
+    /** Disconnects the client, once the server has seen it. */
+    const dropped = async (
+      socket: Awaited<ReturnType<typeof fx.connectClient>>,
+    ) => {
+      const seen = jest.spyOn(
+        fx.app.get(AiStreamService, { strict: false }),
+        'detachAll',
+      );
+      socket.disconnect();
+      await waitUntil(() => seen.mock.calls.length === 1);
+      seen.mockRestore();
+    };
+
+    /** Ended after each test: one left open outlives the connection it was for. */
+    const opened: Subject<unknown>[] = [];
+    afterEach(async () => {
+      for (const subject of opened.splice(0)) subject.complete();
+      await backgroundWorkDone();
+    });
+
     /** A live stream the test drives frame by frame. */
     const controllable = () => {
       const subject = new Subject<unknown>();
+      opened.push(subject);
       let unsubscribed = false;
 
       fx.stubs.rag.chat.mockReturnValue(
@@ -1146,21 +1171,20 @@ describe('the real-time relay (e2e)', () => {
         expect(fx.stubs.rag.chat).toHaveBeenCalledTimes(1);
       });
 
-      it('**after the connection that asked dropped: is asked again**, since that answer was cut off', async () => {
-        const dropped = await fx.connectClient({
+      it('**after the connection that asked dropped: is not asked again**, since that answer is still written', async () => {
+        const first = await fx.connectClient({
           sub: authorId,
           organizationId,
         });
-        const { wasUnsubscribed } = controllable();
-        await askFrom(dropped, clientMessageId);
-        dropped.disconnect();
-        await waitUntil(wasUnsubscribed);
+        controllable();
+        await askFrom(first, clientMessageId);
+        await dropped(first);
 
         const back = await fx.connectClient({ sub: authorId, organizationId });
         const again = await askFrom(back, clientMessageId);
 
-        expect(fx.stubs.rag.chat).toHaveBeenCalledTimes(2);
-        expect(again.data?.streamId).toEqual(expect.any(String));
+        expect(again.success).toBe(true);
+        expect(fx.stubs.rag.chat).toHaveBeenCalledTimes(1);
       });
 
       it('**first over REST, whose reply was lost: is not asked again** over the socket', async () => {
@@ -1207,15 +1231,16 @@ describe('the real-time relay (e2e)', () => {
         return askFrom(socket, clientMessageId);
       };
 
-      it('**first over a socket that dropped, then over REST: is answered**, once', async () => {
-        const dropped = await fx.connectClient({
+      it('**first over a socket whose answer failed, then over REST: is answered**, once', async () => {
+        const first = await fx.connectClient({
           sub: authorId,
           organizationId,
         });
-        const { wasUnsubscribed } = controllable();
-        await askFirst(dropped);
-        dropped.disconnect();
-        await waitUntil(wasUnsubscribed);
+        const { subject } = controllable();
+        await askFirst(first);
+        await dropped(first);
+        subject.error(grpcError(GrpcStatus.UNAVAILABLE, 'down'));
+        await backgroundWorkDone();
 
         await retryOverRest().expect(201);
         await retryOverRest().expect(201);
@@ -1619,20 +1644,133 @@ describe('the real-time relay (e2e)', () => {
       });
     });
 
-    it('5. **disconnecting mid-stream cancels it** — the case that happens', async () => {
-      // Users do not press stop; they close the tab. Without this the call runs
-      // to completion, is billed in full, and emits at a socket that is gone.
+    it('5. **a dropped connection lets the answer finish, and it is stored**', async () => {
+      // A blip or a gateway redeploy, not a decision: whoever asked finds the
+      // answer in the thread when they are back.
       const author = await fx.connectClient({ sub: authorId, organizationId });
       const { subject, wasUnsubscribed } = controllable();
 
+      const ack = await askFrom(author);
+      subject.next(token('Carry-'));
+      await dropped(author);
+      expect(wasUnsubscribed()).toBe(false);
+      subject.next(token('over is five days.'));
+      subject.next(completion());
+      subject.complete();
+
+      await waitUntil(
+        () => fx.stubs.message.appendAiMessage.mock.calls.length === 1,
+      );
+      expect(fx.stubs.message.appendAiMessage.mock.calls[0][0]).toMatchObject({
+        ticketId,
+        content: 'Carry-over is five days.',
+      });
+      await backgroundWorkDone();
+      expect(
+        await fx.redis.ttl(`answer-claim:${ack.data!.messageId}`),
+      ).toBeGreaterThan(WRITING_SECONDS);
+      // Nobody pressed Stop: had it been lost, a person would get the question.
+      expect(fx.stubs.message.stopAnswer).not.toHaveBeenCalled();
+    });
+
+    it('5a. **a connection that drops while the stream is still opening**: the same', async () => {
+      const author = await fx.connectClient({ sub: authorId, organizationId });
+      const { subject } = controllable();
+      let read!: () => void;
+      fx.stubs.message.getAiTranscript.mockReturnValue(
+        new Observable((observer) => {
+          read = () => {
+            observer.next({ turns: [] });
+            observer.complete();
+          };
+        }) as never,
+      );
+      author.emit(CLIENT_EVENTS.messageSend, {
+        ticketId,
+        content: 'How much carry-over do I get?',
+        clientMessageId: faker.string.uuid(),
+        invokeAi: true,
+      });
+      await waitUntil(() => read !== undefined);
+      await dropped(author);
+
+      const detached = jest.spyOn(
+        fx.app.get(AiStreamService, { strict: false }),
+        'detachAll',
+      );
+      read();
+      await waitUntil(() => detached.mock.calls.length === 1);
+      detached.mockRestore();
+      subject.next(completion());
+      subject.complete();
+
+      await waitUntil(
+        () => fx.stubs.message.appendAiMessage.mock.calls.length === 1,
+      );
+      expect(fx.stubs.message.appendAiMessage.mock.calls[0][0]).toMatchObject({
+        ticketId,
+      });
+    });
+
+    it('5b. **an answer nobody is connected for is cut off in the end**, and may be asked again', async () => {
+      const author = await fx.connectClient({ sub: authorId, organizationId });
+      const { subject, wasUnsubscribed } = controllable();
+      const ack = await askFrom(author);
+
+      const capped = jest
+        .spyOn(globalThis, 'setTimeout')
+        .mockImplementation((run: () => void, ms?: number, ...rest: []) =>
+          realSetTimeout(run, ms === UNWATCHED_ANSWER_MS ? 50 : ms, ...rest),
+        );
+      await dropped(author);
+      subject.next(token('Carry-'));
+      await waitUntil(() => wasUnsubscribed());
+      capped.mockRestore();
+      await backgroundWorkDone();
+
+      expect(fx.stubs.message.appendAiMessage).not.toHaveBeenCalled();
+      expect(await fx.redis.exists(`answer-claim:${ack.data!.messageId}`)).toBe(
+        0,
+      );
+    });
+
+    it('5c. **a client too slow to read its answer still gets it, stored**', async () => {
+      const author = await fx.connectClient({ sub: authorId, organizationId });
+      const { subject, wasUnsubscribed } = controllable();
+      const chunks: string[] = [];
+      author.on(REALTIME_EVENTS.aiStreamChunk, (frame: ChunkFrame) => {
+        chunks.push(frame.data.token);
+      });
+      const noError = noEventWithin(author, REALTIME_EVENTS.aiStreamError);
+      const done = waitForEvent<DoneFrame>(
+        author,
+        REALTIME_EVENTS.aiStreamDone,
+      );
       await askFrom(author);
       subject.next(token('Carry-'));
-      author.disconnect();
 
-      await waitUntil(() => wasUnsubscribed());
-      expect(wasUnsubscribed()).toBe(true);
-      // Nobody pressed Stop: the question may still be handed to a person.
-      expect(fx.stubs.message.stopAnswer).not.toHaveBeenCalled();
+      const wedged = jest
+        .spyOn(
+          fx.app.get<{ isWedged: () => boolean }>(AiStreamService, {
+            strict: false,
+          }),
+          'isWedged',
+        )
+        .mockReturnValueOnce(true);
+      subject.next(token('over is '));
+      // Caught up, but the text it holds has a hole: nothing more is added.
+      subject.next(token('five days.'));
+      expect(wasUnsubscribed()).toBe(false);
+      subject.next(completion());
+      subject.complete();
+
+      expect((await done).data).toMatchObject({
+        messageId: aiMessageId,
+        content: 'Carry-over is five days.',
+      });
+      expect(chunks).toEqual(['Carry-']);
+      await noError;
+      wedged.mockRestore();
     });
 
     it('6. **at the cap: `done` with an escalation, NEVER `error`**', async () => {

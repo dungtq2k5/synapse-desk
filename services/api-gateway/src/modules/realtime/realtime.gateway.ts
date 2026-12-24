@@ -386,20 +386,16 @@ export class RealtimeGateway
   }
 
   /**
-   * Cancels whatever this socket still had running.
+   * Lets the answers this socket was being sent finish, to be stored: a drop is
+   * a network blip or a redeploy as often as a closed tab, and only Stop
+   * (`ai:stream:cancel`) says the answer isn't wanted.
    *
-   * **This is the cancellation that actually happens.** `ai:stream:cancel`
-   * covers a user who pressed stop; closing the tab is the same intent
-   * expressed the way people actually express it, and without this the gRPC
-   * call runs to completion, is billed in full, and emits its tokens at a
-   * socket that is gone.
-   *
-   * Nothing else needs cleaning: every other piece of per-socket state on this
+   * Nothing else needs doing: every other piece of per-socket state on this
    * gateway lives on `client.data` and dies with the connection. Streams are
    * the exception because they hold something OUTSIDE the process.
    */
   async handleDisconnect(client: Socket): Promise<void> {
-    this.aiStreams.cancelAll(client);
+    this.aiStreams.detachAll(client);
 
     // Only for sockets that were counted. `handleConnection` increments after
     // authentication, so decrementing unconditionally would drift the gauge

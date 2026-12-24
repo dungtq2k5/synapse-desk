@@ -14,6 +14,7 @@ import {
   SquareIcon,
   Trash2Icon,
   UsersIcon,
+  WifiOffIcon,
   ZapOffIcon,
 } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
@@ -398,7 +399,7 @@ export function AiMessage({
   );
 }
 
-/** An answer this tab asked for, streaming in, or cut short. */
+/** An answer this tab asked for: streaming in, still on its way, or cut short. */
 export function LiveAnswerEntry({
   answer,
   perspective,
@@ -428,6 +429,11 @@ export function LiveAnswerEntry({
             Stop
           </Button>
         </div>
+      )}
+      {answer.state === 'interrupted' && (
+        <Footer icon={<WifiOffIcon aria-hidden />}>
+          {ANSWER_FOOTER.interrupted[perspective]}
+        </Footer>
       )}
       {answer.state === 'failed' && (
         <Footer icon={<CircleAlertIcon aria-hidden />}>
