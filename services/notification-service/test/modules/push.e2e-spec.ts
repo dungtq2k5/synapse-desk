@@ -10,6 +10,7 @@ import {
   TICKET_PATTERNS,
   ticketMessageGroupKey,
   type AlertThreshold,
+  planChangedEventId,
 } from '@synapsedesk/contracts';
 import {
   DevicePlatform as ProtoDevicePlatform,
@@ -410,7 +411,7 @@ describe('Push notifications (e2e)', () => {
       // the gate must not be what saves us, or this asserts nothing about the
       // hoist.
       type: NOTIFICATION_TYPES.planChanged,
-      eventId: `plan-changed:${ORG}:hoist`,
+      eventId: planChangedEventId(ORG, 'hoist'),
     });
 
     expect(outcome.pushed).toBe(0);

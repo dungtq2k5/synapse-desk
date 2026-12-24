@@ -9,6 +9,7 @@ import {
   NotificationResourceType,
   type PaymentFailedData,
   WEB_ROUTES,
+  dunningEventId,
 } from '@synapsedesk/contracts';
 import { JetStreamPublisher, formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -92,7 +93,7 @@ export class DunningService {
       // failed webhook, and every retry must collapse onto one notification.
       // The same string is the message id and the `event_id`, so the stream's
       // window and Domain E's durable constraint agree by construction.
-      const eventId = `dunning:${event.id}`;
+      const eventId = dunningEventId(event.id);
       const nextAttempt = nextAttemptOf(invoice);
 
       const command: CreateInAppNotificationCommand = {

@@ -87,6 +87,9 @@ export const SERVICES: readonly ServiceSpec[] = [
     dir: 'services/notification-service',
     port: 5005,
     probe: { kind: 'grpc' },
+    // The journey registers a webhook endpoint on this machine, which only
+    // development allows.
+    env: { NODE_ENV: 'development', WEBHOOK_ALLOW_PRIVATE_TARGETS: 'true' },
   },
   {
     pkg: '@synapsedesk/storage-service',

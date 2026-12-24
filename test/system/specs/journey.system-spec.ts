@@ -20,6 +20,16 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:https';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { NOTIFICATION_TYPES } from '@synapsedesk/contracts';
+import {
+  verifyWebhookSignature,
+  WEBHOOK_SIGNATURE_HEADER,
+} from '@synapsedesk/nest-common';
+import { REPO_ROOT } from '../utils/services';
 import { Session, expectOk } from '../utils/client';
 import { DEMO_PASSWORD, seededActors, type Actor } from '../utils/seeded-actor';
 import { notificationDb } from '../utils/db';
@@ -242,6 +252,69 @@ describe('The journey', () => {
     }
 
     expect(delivered).toBe(true);
+  });
+
+  it('6b. **a tenant’s webhook receives it**, signed, under the id ticket-service’s event gives it', async () => {
+    const requests: { body: string; signature: string }[] = [];
+    const fixtures = join(
+      REPO_ROOT,
+      'services/notification-service/test/fixtures',
+    );
+    const receiver = createServer(
+      {
+        key: readFileSync(join(fixtures, 'receiver-key.pem')),
+        cert: readFileSync(join(fixtures, 'receiver-cert.pem')),
+      },
+      (request, response) => {
+        let body = '';
+        request.on('data', (chunk: Buffer) => (body += chunk.toString()));
+        request.on('end', () => {
+          requests.push({
+            body,
+            signature: String(request.headers[WEBHOOK_SIGNATURE_HEADER]),
+          });
+          response.writeHead(200).end();
+        });
+      },
+    );
+    await new Promise<void>((resolve) =>
+      receiver.listen(0, '127.0.0.1', resolve),
+    );
+    const { endpoint, secret } = expectOk(
+      await owner.post<{ endpoint: Identified; secret: string }>(
+        '/webhook-endpoints',
+        {
+          url: `https://127.0.0.1:${(receiver.address() as AddressInfo).port}/hook`,
+          eventTypes: [NOTIFICATION_TYPES.ticketEscalated],
+        },
+      ),
+      'POST /webhook-endpoints',
+    );
+
+    try {
+      expectOk(
+        await owner.post(`/tickets/${ticketId}/escalate`, {}),
+        'POST /tickets/:id/escalate',
+      );
+      const { body, signature } = await waitFor(
+        () => Promise.resolve(requests[0] ?? null),
+        () => 'The escalation never reached the webhook endpoint.',
+      );
+
+      const [, timestamp, digest] =
+        /t=(\d+),\s*v1=([0-9a-f]+)/.exec(signature) ?? [];
+      expect(
+        verifyWebhookSignature(secret, Number(timestamp), body, digest),
+      ).toBe(true);
+      const payload = JSON.parse(body) as { id: string; type: string };
+      expect(payload.type).toBe(NOTIFICATION_TYPES.ticketEscalated);
+      expect(payload.id).toMatch(
+        new RegExp(`^ticket\\.escalated:${ticketId}:\\d{4}-`),
+      );
+    } finally {
+      await owner.delete(`/webhook-endpoints/${endpoint.id}`);
+      await new Promise((resolve) => receiver.close(resolve));
+    }
   });
 
   // ------------------------------------------------------------------ 7

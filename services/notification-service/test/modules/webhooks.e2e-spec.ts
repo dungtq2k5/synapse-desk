@@ -21,10 +21,21 @@ import {
   type NotificationType,
   NotificationPriority,
   type CallerContext,
+  dunningEventId,
+  limitThresholdEventId,
+  type NotificationEventId,
+  planChangedEventId,
+  quotaThresholdEventId,
+  ReassignmentReason,
+  TICKET_PATTERNS,
+  ticketMessageGroupKey,
+  TicketStatus,
+  webhookDisabledEventId,
   type CreateInAppNotificationCommand,
   WebhookDeliveryStatus,
   WebhookDisabledCode,
 } from '@synapsedesk/contracts';
+import { TicketNotificationConsumer } from '../../src/modules/in-app/ticket-notification.consumer';
 import { compareAlphabetically } from '@synapsedesk/core';
 import {
   AuditPublisher,
@@ -79,7 +90,7 @@ describe('Outbound webhooks (e2e)', () => {
     organizationId: ORG,
     type: NOTIFICATION_TYPES.ticketAssigned,
     audience: { kind: 'users', userIds: [randomUUID()] },
-    eventId: randomUUID(),
+    eventId: `ticket.assigned:${randomUUID()}`,
     title: 'Ticket assigned',
     body: 'A human sentence that must never reach an integration.',
     priority: NotificationPriority.HIGH,
@@ -264,6 +275,106 @@ describe('Outbound webhooks (e2e)', () => {
 
     await expect(fx.prisma.webhookDelivery.count()).resolves.toBe(1);
   });
+
+  /**
+   * What each producer really sends: the ticket ones through their consumer,
+   * the rest under the id their producer's own function makes. A type added to
+   * the vocabulary fails to compile here until it has its row.
+   */
+  const sent = (): Record<NotificationType, () => Promise<unknown>> => {
+    const consumer = fx.moduleRef.get(TicketNotificationConsumer);
+    const ticket = {
+      organizationId: ORG,
+      ticketId: randomUUID(),
+      ticketNumber: 1042,
+      occurredAt: new Date().toISOString(),
+    };
+    const as = (type: NotificationType, eventId: NotificationEventId) => () =>
+      inApp.deliver(command({ type, eventId }));
+    return {
+      [NOTIFICATION_TYPES.ticketAssigned]: () =>
+        consumer.ticketAssigned({
+          ...ticket,
+          pattern: TICKET_PATTERNS.assigned,
+          assignedToId: randomUUID(),
+          departmentId: randomUUID(),
+          assignedById: randomUUID(),
+        }),
+      [NOTIFICATION_TYPES.ticketReassigned]: () =>
+        consumer.ticketReassigned({
+          ...ticket,
+          pattern: TICKET_PATTERNS.reassigned,
+          fromAssigneeId: randomUUID(),
+          toAssigneeId: randomUUID(),
+          departmentId: randomUUID(),
+          assignedById: randomUUID(),
+          reason: ReassignmentReason.MANUAL,
+        }),
+      [NOTIFICATION_TYPES.ticketEscalated]: () =>
+        consumer.ticketEscalated({
+          ...ticket,
+          pattern: TICKET_PATTERNS.escalated,
+          escalatedAt: new Date().toISOString(),
+          departmentId: randomUUID(),
+        }),
+      [NOTIFICATION_TYPES.ticketStatusChanged]: () =>
+        consumer.statusChanged({
+          ...ticket,
+          pattern: TICKET_PATTERNS.statusChanged,
+          fromStatus: TicketStatus.OPEN,
+          toStatus: TicketStatus.RESOLVED,
+          changedById: randomUUID(),
+          requesterId: randomUUID(),
+        }),
+      [NOTIFICATION_TYPES.ticketMessageCreated]: () =>
+        consumer.messageCreated({
+          ...ticket,
+          pattern: TICKET_PATTERNS.messageCreated,
+          messageId: randomUUID(),
+          senderId: randomUUID(),
+          requesterId: randomUUID(),
+          assigneeId: null,
+          isAiGenerated: false,
+          isInternalNote: false,
+          groupKey: ticketMessageGroupKey(ticket.ticketId),
+        }),
+      [NOTIFICATION_TYPES.quotaThreshold]: as(
+        NOTIFICATION_TYPES.quotaThreshold,
+        quotaThresholdEventId(ORG, new Date(), 80),
+      ),
+      [NOTIFICATION_TYPES.limitThreshold]: as(
+        NOTIFICATION_TYPES.limitThreshold,
+        limitThresholdEventId(ORG, 'documents', 100, 12),
+      ),
+      [NOTIFICATION_TYPES.paymentFailed]: as(
+        NOTIFICATION_TYPES.paymentFailed,
+        dunningEventId('evt_1Q2w3E4r5T6y7U8i9O0pAsDf'),
+      ),
+      [NOTIFICATION_TYPES.planChanged]: as(
+        NOTIFICATION_TYPES.planChanged,
+        planChangedEventId(ORG, randomUUID()),
+      ),
+      [NOTIFICATION_TYPES.webhookEndpointDisabled]: as(
+        NOTIFICATION_TYPES.webhookEndpointDisabled,
+        webhookDisabledEventId(randomUUID(), randomUUID()),
+      ),
+    };
+  };
+
+  it.each(NOTIFICATION_TYPE_VALUES)(
+    '1c. **%s reaches the endpoint**, under its producer’s own id',
+    async (type) => {
+      openHatch();
+      await endpointAt([type]);
+
+      await sent()[type]();
+
+      const { id, eventId } = await lastDelivery();
+      await runAttempt(id);
+      expect(received).toHaveLength(1);
+      expect(JSON.parse(received[0].body)).toMatchObject({ id: eventId, type });
+    },
+  );
 
   // ------------------------------------------------------------------- §2
 
