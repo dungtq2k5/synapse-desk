@@ -165,6 +165,11 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
+  /* What is focused while "Live updates paused" sticks to the top stops under
+     it, not behind it: the banner's height at each width. */
+  html:has([data-live-paused]) {
+    @apply scroll-pt-20 md:scroll-pt-12;
+  }
 
   /*
    * What can be clicked shows the pointer: Tailwind 4's preflight leaves

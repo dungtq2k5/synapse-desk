@@ -19,6 +19,7 @@ import { NotificationBell } from '@/components/notifications/bell';
 import { useInConsole } from '@/components/platform/console-context';
 import { ConsoleBar } from '@/components/platform/console-bar';
 import { Button } from '@/components/ui/button';
+import { LivePausedBanner } from './live-paused-banner';
 import { PastDueBanner } from './organization-status';
 import { useSignOut } from './user-menu';
 import { VerifyEmailBanner } from './verify-email-banner';
@@ -47,7 +48,8 @@ export function crumbOnPhone(
  * last crumb is the current page; the others link back. The verify-email
  * banner sits above it, or under it on phones, where the bar comes first.
  * In the platform console the crumbs start at "Platform", the console's bar
- * takes the banner's place and Sign out the bell's.
+ * takes the banner's place and Sign out the bell's. "Live updates paused" comes
+ * last: it comes and goes, so it doesn't move the banners that stay.
  *
  * @example <AppHeader crumbs={[{ label: 'Tickets', href: '/tickets' }, { label: '#1042' }]} />
  */
@@ -138,6 +140,7 @@ export function AppHeader({
       </header>
       {!inConsole && <PastDueBanner />}
       {isMobile && banner}
+      {!inConsole && <LivePausedBanner />}
     </>
   );
 }

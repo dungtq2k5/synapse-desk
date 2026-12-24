@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
   expect,
   test,
+  type Locator,
   type Page,
   type WebSocketRoute,
 } from '../../utils/coverage';
@@ -260,8 +261,26 @@ test.describe('an answer from the AI, live', () => {
     await expect(
       page.getByText('The full answer will show here when it’s ready.'),
     ).toBeVisible();
-    // The shell says so too, a moment later.
-    await expect(page.getByText('Live updates paused')).toBeVisible();
+    // The shell says so too, a moment later, and stays in view at the thread's
+    // end, where its header isn't.
+    const paused = page.getByRole('region', { name: 'Live updates' });
+    await expect(paused).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(page.getByRole('banner')).not.toBeInViewport();
+    await expect(paused).toBeInViewport({ ratio: 1 });
+    // Going back up by keyboard, no control is focused under it.
+    const size = page.viewportSize()!;
+    for (const width of [size.width, 390]) {
+      await page.setViewportSize({ ...size, width });
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.getByPlaceholder('Write a message…').focus();
+      expect(await coveredGoingUp(page, paused), `at ${width}`).toEqual([]);
+    }
+    await page.setViewportSize(size);
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement).blur();
+      window.scrollTo(0, 0);
+    });
     await look(page, 'ticket-ai-interrupted');
   });
 
@@ -321,6 +340,33 @@ test.describe('an answer from the AI, live', () => {
     await look(page, 'ticket-ai-failed');
   });
 });
+
+/** The thread's controls Shift+Tab focuses behind `banner`, up to the banner. */
+async function coveredGoingUp(page: Page, banner: Locator): Promise<string[]> {
+  const covered: string[] = [];
+  let seen = 0;
+  for (; seen < 60; seen += 1) {
+    await page.keyboard.press('Shift+Tab');
+    const top = (await banner.boundingBox())!;
+    const focused = await page.evaluate(() => {
+      const element = document.activeElement!;
+      const { y, height } = element.getBoundingClientRect();
+      return {
+        y,
+        height,
+        inThread: element.closest('[role=log]') !== null,
+        name: element.getAttribute('aria-label') ?? element.textContent,
+      };
+    });
+    if (!focused.inThread) {
+      if (seen > 5) break;
+      continue;
+    }
+    if (focused.y < top.y + top.height) covered.push(focused.name ?? '');
+  }
+  expect(seen, 'controls passed').toBeGreaterThan(5);
+  return covered;
+}
 
 /** Settles when the page's socket is told it joined a ticket's room. */
 function joined(page: Page): Promise<void> {

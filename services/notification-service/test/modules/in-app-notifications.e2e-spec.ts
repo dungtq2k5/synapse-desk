@@ -774,20 +774,54 @@ describe('In-app notification delivery (e2e)', () => {
       }
     });
 
-    it('28. One recipient failing does not cost the others theirs', async () => {
-      // Existing posture in `deliver()`, kept under the new fan-out. A fan-out
-      // that aborts halfway is worse than one that loses a single row: the
-      // recipients it never reached have no record anything was attempted.
+    it('**28. One recipient failing is told on the redelivery**, and the others once', async () => {
+      const controller = fx.moduleRef.get(NotificationsController);
+      const alert = quotaAlert(100);
       const restore = failNextCreate(fx.prisma, 'notification');
-
       try {
-        const outcome = await inApp.deliver(quotaAlert(80));
-
-        expect(outcome.created).toBe(1);
-        await expect(fx.prisma.notification.count()).resolves.toBe(1);
+        await expect(controller.handleInAppNotification(alert)).rejects.toThrow(
+          /didn't reach recipient [\w-]+$/,
+        );
       } finally {
         restore();
       }
+      // The other one has been told already.
+      await expect(fx.prisma.notification.count()).resolves.toBe(1);
+      expect(sendEmail).toHaveBeenCalledTimes(1);
+
+      await controller.handleInAppNotification(alert);
+      await controller.handleInAppNotification(alert);
+
+      const rows = await fx.prisma.notification.findMany();
+      expect(
+        rows.map((row) => row.recipientId).sort(compareAlphabetically),
+      ).toEqual(
+        ADMINS.map((admin) => admin.userId).sort(compareAlphabetically),
+      );
+      expect(sendEmail).toHaveBeenCalledTimes(ADMINS.length);
+    });
+
+    it('**28a. The database down for the first delivery: everyone is told by the second**, once', async () => {
+      const controller = fx.moduleRef.get(NotificationsController);
+      const alert = quotaAlert(100);
+      const refused = () => Promise.reject(new Error('connection refused'));
+      const model = new Proxy({}, { get: () => refused });
+      const down = jest
+        .spyOn(fx.prisma, 'scoped')
+        .mockReturnValue(new Proxy({}, { get: () => model }) as never);
+      try {
+        await expect(controller.handleInAppNotification(alert)).rejects.toThrow(
+          "didn't reach",
+        );
+      } finally {
+        down.mockRestore();
+      }
+      expect(sendEmail).not.toHaveBeenCalled();
+
+      await controller.handleInAppNotification(alert);
+
+      await expect(fx.prisma.notification.count()).resolves.toBe(ADMINS.length);
+      expect(sendEmail).toHaveBeenCalledTimes(ADMINS.length);
     });
 
     it('30. Routes a limit alert through LIMIT_ALERT, not the budget template', async () => {

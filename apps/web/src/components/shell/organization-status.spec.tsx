@@ -1,4 +1,5 @@
 import { organizationsControllerUpdateV1 } from '@synapsedesk/api-client';
+import { LIVE_PAUSED } from '@synapsedesk/client-logic';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -14,6 +15,7 @@ import { AppHeader } from './app-header';
 import { AppShell } from './app-shell';
 
 const push = jest.fn();
+let mockLost = false;
 jest.mock('next/navigation', () => ({
   usePathname: () => '/tickets',
   useRouter: () => ({ push }),
@@ -24,6 +26,7 @@ jest.mock('@/components/realtime/realtime-provider', () => ({
   useRealtime: () => ({
     socket: null,
     ready: false,
+    lost: mockLost,
     pause: () => undefined,
     resume: () => undefined,
   }),
@@ -33,6 +36,7 @@ jest.mock('@/lib/leave', () => ({ leaveFor: jest.fn() }));
 beforeAll(stubMatchMedia);
 afterEach(() => {
   push.mockReset();
+  mockLost = false;
   jest.mocked(leaveFor).mockClear();
   // A new session for each row: the banner announces once a session.
   sessionStorage.clear();
@@ -99,6 +103,47 @@ describe('past due', () => {
     expect(calls.some((call) => call.url.endsWith('/portal-session'))).toBe(
       true,
     );
+  });
+
+  it('**“Live updates paused” comes under it**, as a banner and not a toast', async () => {
+    mockLost = true;
+    shell({ 'GET /api/v1/users/me': me('SUSPENDED_PAST_DUE') });
+    const payment = await screen.findByRole('status', {
+      name: 'Payment overdue',
+    });
+
+    const paused = screen.getByRole('region', { name: 'Live updates' });
+    expect(paused).toHaveTextContent(
+      `${LIVE_PAUSED.title} ${LIVE_PAUSED.description}`,
+    );
+    expect(payment.nextElementSibling).toBe(paused);
+    expect(screen.getAllByText(LIVE_PAUSED.title)).toHaveLength(1);
+  });
+
+  it('**on a phone it comes under the verify-email banner too**, the last of the three', async () => {
+    mockLost = true;
+    window.matchMedia = (media) =>
+      ({
+        media,
+        matches: media.includes('max-width'),
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+      }) as unknown as MediaQueryList;
+    try {
+      shell({ 'GET /api/v1/users/me': me('SUSPENDED_PAST_DUE') });
+      const verify = await screen.findByRole('region', {
+        name: 'Email verification',
+      });
+
+      expect(verify.previousElementSibling).toHaveAccessibleName(
+        'Payment overdue',
+      );
+      expect(verify.nextElementSibling).toHaveAccessibleName('Live updates');
+    } finally {
+      stubMatchMedia();
+    }
   });
 
   it('is announced once a session: the next page shows it, as a region', async () => {
