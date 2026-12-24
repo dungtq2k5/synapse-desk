@@ -45,6 +45,7 @@ import { cn } from '@/lib/utils';
 import { Sheet } from '@/components/ui/sheet';
 import {
   absoluteTime,
+  answerComing,
   awaitsAnswer,
   BEFORE_ESCALATION,
   buildThread,
@@ -217,7 +218,6 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
     }
   };
 
-  const streaming = live.answers.some((answer) => answer.state === 'streaming');
   const answering = useOpeningAnswer(
     requester &&
       open &&
@@ -228,7 +228,9 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
     refetch,
   );
   const offerFor =
-    requester && open && !streaming ? lastNonAnswerId(entries) : null;
+    requester && open && !answerComing(live.answers)
+      ? lastNonAnswerId(entries)
+      : null;
   const askButton = (
     <View className="gap-1">
       <Button

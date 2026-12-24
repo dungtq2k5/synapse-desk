@@ -7,8 +7,16 @@ import {
   ANSWER_REFETCH_MS,
   OPENING_ANSWER_MS,
 } from '@synapsedesk/client-logic';
+import { REALTIME_EVENTS } from '@synapsedesk/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import { TicketView } from './ticket-view';
 
 const mockNavigation = { getState: () => ({ type: 'stack' }) };
@@ -28,9 +36,27 @@ jest.mock('react-native-safe-area-context', () => ({
 // Importing it sets the app's own fetcher; the server here is below.
 jest.mock('@/lib/session', () => ({ deviceName: () => 'Test phone' }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }));
+const NO_SOCKET = { socket: null as object | null, ready: false, lost: true };
+/** The connection as the app sees it; {@link connection} changes it. */
+let mockRealtime = NO_SOCKET;
+let mockChanged = () => undefined as void;
+const mockHandlers = new Map<string, (frame: unknown) => void>();
 jest.mock('@/lib/realtime', () => ({
-  useRealtime: () => ({ socket: null, ready: false, lost: true }),
-  useRealtimeEvent: () => undefined,
+  useRealtime: () =>
+    jest.requireActual<typeof import('react')>('react').useSyncExternalStore(
+      (changed) => {
+        const before = mockChanged;
+        mockChanged = () => {
+          before();
+          changed();
+        };
+        return () => undefined;
+      },
+      () => mockRealtime,
+    ),
+  useRealtimeEvent: (event: string, handler: (frame: unknown) => void) => {
+    mockHandlers.set(event, handler);
+  },
 }));
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({
@@ -132,6 +158,9 @@ const answer = () =>
 
 beforeEach(() => {
   jest.useFakeTimers({ now: new Date('2026-10-10T09:30:00Z') });
+  mockRealtime = NO_SOCKET;
+  mockChanged = () => undefined;
+  mockHandlers.clear();
   messages = [];
   reads = 0;
   ticket = {
@@ -256,5 +285,153 @@ describe('TicketView, opened from Ask without a socket', () => {
     await open();
     await wait(ANSWER_REFETCH_MS * 3);
     expect(reads).toBe(0);
+  });
+});
+
+describe('TicketView, a connection dropped while an answer is written', () => {
+  const COMING = 'Connection lost. The answer will show here when it’s ready.';
+  const HANDED_OVER =
+    'The assistant couldn’t answer this just now. A person from the support team will reply here.';
+
+  /** Keeps the question, as the server does, and says its answer streams. */
+  const socket = {
+    emit: jest.fn(),
+    timeout: () => ({
+      emitWithAck: () => {
+        messages.push(
+          messageOf({
+            id: 'asked',
+            senderId: PRIYA.id,
+            sender: PRIYA as MessageResponseDto['sender'],
+            content: 'Where is my refund?',
+          }),
+        );
+        return Promise.resolve({
+          success: true,
+          data: { messageId: 'asked', streamId: 's1', skippedAttachments: [] },
+        });
+      },
+    }),
+  };
+  const connection = (next: typeof mockRealtime) =>
+    act(() => {
+      mockRealtime = next;
+      mockChanged();
+    });
+  const server = (event: string, data: object) =>
+    act(() => mockHandlers.get(event)?.({ success: true, data }));
+
+  /** An earlier question had no answer, so "Ask a person" has a place to be. */
+  async function dropped() {
+    mockRealtime = { socket, ready: true, lost: false };
+    messages = [
+      messageOf({
+        id: 'miss',
+        isAiGenerated: true,
+        senderId: null,
+        content: 'The documents don’t say.',
+        answerStatus: 'DOC_MISSING',
+        createdAt: '2026-10-10T09:10:00Z',
+      }),
+    ];
+    await ask();
+    await server(REALTIME_EVENTS.aiStreamChunk, {
+      streamId: 's1',
+      ticketId: 't1',
+      token: 'It was sent',
+    });
+    expect(screen.getByText('Writing an answer…')).toBeOnTheScreen();
+    jest.mocked(AccessibilityInfo.announceForAccessibility).mockClear();
+    await connection({ socket, ready: false, lost: true });
+  }
+
+  /** Past the next look, and what it brought drawn: a wait draws as it ends. */
+  async function looked() {
+    await wait(ANSWER_REFETCH_MS);
+    await wait(10);
+  }
+
+  it('says the answer is coming, and offers nothing else', async () => {
+    await dropped();
+    expect(screen.getByText(COMING)).toBeOnTheScreen();
+    expect(screen.getByText('It was sent')).toBeOnTheScreen();
+    expect(screen.queryByText('Writing an answer…')).toBeNull();
+    expect(screen.queryByText('Stop')).toBeNull();
+    expect(screen.queryByText('Ask a person')).toBeNull();
+  });
+
+  it('is heard once, in the conversation, and no longer as busy', async () => {
+    await dropped();
+    const thread = screen.getByLabelText('Conversation');
+    expect(thread).toHaveProp('accessibilityLiveRegion', 'polite');
+    expect(within(thread).getAllByText(COMING)).toHaveLength(1);
+    for (const frame of within(thread).getAllByLabelText('SynapseDesk AI'))
+      expect(frame).not.toBeBusy();
+    // The region says it: announced as well, it would be heard twice.
+    expect(AccessibilityInfo.announceForAccessibility).not.toHaveBeenCalled();
+  });
+
+  it('shows the stored answer in its place, still without a connection', async () => {
+    await dropped();
+    answer();
+    await looked();
+    expect(screen.getAllByText('It was sent on Oct 9.')).toHaveLength(1);
+    expect(screen.queryByText('It was sent')).toBeNull();
+    expect(screen.queryByText(COMING)).toBeNull();
+    expect(screen.getAllByText('Where is my refund?')).toHaveLength(1);
+    const read = reads;
+    await wait(OPENING_ANSWER_MS);
+    expect(reads).toBe(read);
+    expect(screen.queryByText(/stopped before it finished/)).toBeNull();
+  });
+
+  it('shows the stored answer as soon as it is connected again', async () => {
+    await dropped();
+    answer();
+    await connection({ socket, ready: true, lost: false });
+    expect(screen.getByText(COMING)).toBeOnTheScreen();
+    await server(REALTIME_EVENTS.ticketJoined, { ticketId: 't1' });
+    await wait(10);
+    expect(screen.getAllByText('It was sent on Oct 9.')).toHaveLength(1);
+    expect(screen.queryByText(COMING)).toBeNull();
+  });
+
+  it('gives way to the notice that a person has it', async () => {
+    await dropped();
+    messages.push(
+      messageOf({
+        id: 'handed',
+        isAiGenerated: true,
+        senderId: null,
+        content: HANDED_OVER,
+      }),
+    );
+    ticket.status = 'ESCALATED';
+    await looked();
+    expect(screen.getAllByText(HANDED_OVER)).toHaveLength(1);
+    expect(screen.queryByText(COMING)).toBeNull();
+    expect(screen.queryByText('It was sent')).toBeNull();
+    expect(screen.queryByText('Ask a person')).toBeNull();
+  });
+
+  it('offers a person once its wait is over, and still takes a late answer', async () => {
+    await dropped();
+    await wait(OPENING_ANSWER_MS - 1);
+    expect(screen.getByText(COMING)).toBeOnTheScreen();
+    expect(screen.queryByText('Ask a person')).toBeNull();
+    await wait(1);
+    expect(screen.queryByText(COMING)).toBeNull();
+    expect(
+      screen.getByText(
+        'The answer stopped before it finished. Ask again, or ask a person to take over.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getAllByText('Ask a person')).toHaveLength(1);
+
+    answer();
+    await server(REALTIME_EVENTS.ticketJoined, { ticketId: 't1' });
+    await wait(10);
+    expect(screen.getAllByText('It was sent on Oct 9.')).toHaveLength(1);
+    expect(screen.queryByText(/stopped before it finished/)).toBeNull();
   });
 });

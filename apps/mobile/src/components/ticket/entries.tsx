@@ -14,6 +14,7 @@ import {
   SquareIcon,
   Trash2Icon,
   UsersIcon,
+  WifiOffIcon,
   ZapOffIcon,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -386,7 +387,7 @@ function Writing() {
   );
 }
 
-/** An answer this screen asked for, streaming in, or cut short. */
+/** An answer this screen asked for: streaming in, still on its way, or cut short. */
 export function LiveAnswerEntry({
   answer,
   perspective,
@@ -413,6 +414,11 @@ export function LiveAnswerEntry({
             <Text>Stop</Text>
           </Button>
         </View>
+      )}
+      {answer.state === 'interrupted' && (
+        <Footer icon={WifiOffIcon}>
+          {ANSWER_FOOTER.interrupted[perspective]}
+        </Footer>
       )}
       {answer.state === 'failed' && (
         <Footer icon={CircleAlertIcon}>
