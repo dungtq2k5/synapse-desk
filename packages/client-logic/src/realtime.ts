@@ -34,3 +34,16 @@ export const OPENING_ANSWER_MS = 90_000;
 
 /** How often a client without a socket looks for the answer it asked for. */
 export const ANSWER_REFETCH_MS = 4_000;
+
+/** What a client says while a connection that was live is down. */
+export const LIVE_PAUSED = {
+  title: 'Live updates paused',
+  description:
+    'Reconnecting… New messages will appear when you’re back online.',
+};
+
+/**
+ * How long after the drop {@link LIVE_PAUSED} is shown and announced: a shorter
+ * drop says nothing, so the page doesn't move twice for it.
+ */
+export const LIVE_PAUSED_AFTER_MS = 2_000;

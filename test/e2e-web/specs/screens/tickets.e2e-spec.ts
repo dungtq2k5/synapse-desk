@@ -245,10 +245,12 @@ test.describe('the app shell', () => {
     });
     await page.goto('/tickets');
     await expect.poll(() => drop !== undefined).toBe(true);
-    // Live first: the toast is for losing a connection, not for never having one.
+    // Live first: the banner is for losing a connection, not for never having one.
     await page.waitForTimeout(1_000);
     drop!();
-    await expect(page.getByText('Live updates paused')).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Live updates' }),
+    ).toBeVisible();
     await look(page, 'shell-socket-lost', { viewportOnly: true });
   });
 

@@ -7,6 +7,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { toast } from 'sonner';
+import { announce } from '@/lib/toast';
 import { fail, ok, stubApi } from '@/test/api';
 import { lastSocket } from '@/test/socket';
 import {
@@ -15,11 +16,17 @@ import {
   useRealtimeEvent,
 } from './realtime-provider';
 
+jest.mock('@/lib/toast', () => ({ announce: jest.fn() }));
 jest.mock('socket.io-client', () => jest.requireActual('@/test/socket'));
 
 function Status() {
-  const { ready } = useRealtime();
-  return <p>{ready ? 'Live' : 'Offline'}</p>;
+  const { ready, lost } = useRealtime();
+  return (
+    <p>
+      {ready ? 'Live' : 'Offline'}
+      {lost && ', and says so'}
+    </p>
+  );
 }
 
 function Listener({ onTyping }: { onTyping: (frame: unknown) => void }) {
@@ -47,9 +54,10 @@ const setup = (children: React.ReactNode = <Status />) => {
 };
 
 describe('the realtime provider', () => {
+  let said: jest.Mock;
   beforeEach(() => {
     jest.spyOn(toast, 'info').mockImplementation(() => 'id');
-    jest.spyOn(toast, 'dismiss').mockImplementation(() => 'id');
+    said = jest.mocked(announce).mockClear();
   });
   afterEach(() => {
     jest.useRealTimers();
@@ -69,27 +77,95 @@ describe('the realtime provider', () => {
     expect(socket.connects).toBe(1);
   });
 
-  it('is ready only once the server says so, and pauses on a disconnect', () => {
+  it('is ready only once the server says so, and not after a disconnect', () => {
     const { socket } = setup();
     expect(screen.getByText('Offline')).toBeInTheDocument();
 
     act(() => socket.receive(REALTIME_EVENTS.connectionReady));
     expect(screen.getByText('Live')).toBeInTheDocument();
-    expect(toast.dismiss).toHaveBeenCalledWith('realtime-lost');
 
     act(() => socket.receive('disconnect', 'transport close'));
     expect(screen.getByText('Offline')).toBeInTheDocument();
-    expect(toast.info).toHaveBeenCalledWith(
-      'Live updates paused',
-      expect.objectContaining({ id: 'realtime-lost' }),
-    );
   });
 
-  it('says nothing about a pause when it was never live', () => {
-    const { socket } = setup();
+  describe('a dropped connection', () => {
+    const SAYS_SO = 'Offline, and says so';
+    const wait = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+    const dropped = (children?: React.ReactNode) => {
+      jest.useFakeTimers();
+      const view = setup(children);
+      act(() => view.socket.receive(REALTIME_EVENTS.connectionReady));
+      act(() => view.socket.receive('disconnect', 'transport close'));
+      return view;
+    };
 
-    act(() => socket.receive('disconnect', 'transport close'));
-    expect(toast.info).not.toHaveBeenCalled();
+    it('**says nothing when it is back within 2 seconds**', () => {
+      const { socket } = dropped();
+      wait(1_000);
+      expect(screen.getByText('Offline')).toBeInTheDocument();
+      act(() => socket.receive(REALTIME_EVENTS.connectionReady));
+      wait(10_000);
+
+      expect(screen.getByText('Live')).toBeInTheDocument();
+      expect(said).not.toHaveBeenCalled();
+    });
+
+    it('**says so after 2 seconds, once, and stops at once when it is back**', () => {
+      const { socket } = dropped();
+      wait(1_999);
+      expect(screen.getByText('Offline')).toBeInTheDocument();
+      wait(1);
+      expect(screen.getByText(SAYS_SO)).toBeInTheDocument();
+      // A reconnect that fails is the same drop.
+      act(() => socket.receive('disconnect', 'transport close'));
+      wait(10_000);
+      expect(said.mock.calls).toEqual([
+        [
+          'Live updates paused. Reconnecting… New messages will appear when you’re back online.',
+        ],
+      ]);
+      expect(toast.info).not.toHaveBeenCalled();
+
+      act(() => socket.receive(REALTIME_EVENTS.connectionReady));
+      expect(screen.getByText('Live')).toBeInTheDocument();
+
+      // The next one counts from its own start.
+      act(() => socket.receive('disconnect', 'transport close'));
+      wait(1_999);
+      expect(screen.getByText('Offline')).toBeInTheDocument();
+      wait(1);
+      expect(said).toHaveBeenCalledTimes(2);
+    });
+
+    it('**counts from the drop, not from the page opened during it**', () => {
+      const { rerender } = dropped(<Status key="tickets" />);
+      wait(1_500);
+      rerender(<Status key="knowledge" />);
+      expect(screen.getByText('Offline')).toBeInTheDocument();
+      wait(500);
+      expect(screen.getByText(SAYS_SO)).toBeInTheDocument();
+
+      // One opened later says so from the start, and it isn't heard again.
+      rerender(<Status key="ask" />);
+      expect(screen.getByText(SAYS_SO)).toBeInTheDocument();
+      expect(said).toHaveBeenCalledTimes(1);
+    });
+
+    it('says nothing about one that was never live', () => {
+      jest.useFakeTimers();
+      const { socket } = setup();
+      act(() => socket.receive('disconnect', 'transport close'));
+      wait(10_000);
+
+      expect(screen.getByText('Offline')).toBeInTheDocument();
+      expect(said).not.toHaveBeenCalled();
+    });
+
+    it('says nothing once the app is gone', () => {
+      dropped().unmount();
+      wait(10_000);
+      expect(said).not.toHaveBeenCalled();
+    });
   });
 
   /** The server's refusal: the code, then the disconnect it precedes. */
