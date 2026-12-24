@@ -337,7 +337,7 @@ function Passage({
           ({ text, marked }, index) =>
             marked ? (
               // Heavier and underlined, so it doesn't rely on color.
-              <Text key={index} className="font-semibold underline">
+              <Text key={index} className="text-sm font-semibold underline">
                 {text}
               </Text>
             ) : (
