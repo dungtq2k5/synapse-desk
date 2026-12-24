@@ -118,6 +118,14 @@ export class InAppNotificationService {
     private readonly webhooks: WebhookDispatchService,
   ) {}
 
+  /**
+   * Tells the tenant's webhooks and everyone in the audience, each once however
+   * often the command is delivered. One that can't be told doesn't stop the
+   * others.
+   *
+   * @throws after the whole fan-out, when a webhook or a recipient wasn't
+   * reached: delivered again, the command reaches only those.
+   */
   async deliver(
     command: CreateInAppNotificationCommand,
   ): Promise<DeliveryOutcome> {
@@ -127,7 +135,7 @@ export class InAppNotificationService {
     // wants the event BECAUSE somebody did something. Hooked any later, a
     // self-assigned ticket (zero notification rows by design, measured by the
     // system test) would silently never reach the tenant's endpoint.
-    await this.webhooks.dispatch(command);
+    const missed = await this.webhooks.dispatch(command);
 
     const recipients = await this.resolveAudience(
       command.organizationId,
@@ -160,6 +168,7 @@ export class InAppNotificationService {
       if (command.audience.kind === 'permission') this.logger.warn(message);
       else this.logger.debug(message);
 
+      refuseMissed(command, missed);
       return {
         recipients: 0,
         created: 0,
@@ -204,6 +213,7 @@ export class InAppNotificationService {
         this.logger.error(
           `Could not notify ${recipient.userId} of '${command.title}': ${formatErrorMsg(error)}`,
         );
+        missed.push(`recipient ${recipient.userId}`);
       }
     }
 
@@ -222,6 +232,7 @@ export class InAppNotificationService {
       `'${command.title}' (${command.type}) → ${created} new, ${grouped} grouped, ` +
         `${duplicates} duplicate, ${emailed} emailed, ${pushed} pushed`,
     );
+    refuseMissed(command, missed);
 
     return {
       recipients: audience.length,
@@ -1013,4 +1024,13 @@ function emailFor(
 /** `data` is `Record<string, unknown>`, so every read out of it is narrowed. */
 function asString(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
+}
+
+/** Asks for the command again when somebody wasn't reached, naming them. */
+function refuseMissed(
+  { type, eventId }: CreateInAppNotificationCommand,
+  missed: string[],
+): void {
+  if (missed.length === 0) return;
+  throw new Error(`${type} (${eventId}) didn't reach ${missed.join(', ')}`);
 }

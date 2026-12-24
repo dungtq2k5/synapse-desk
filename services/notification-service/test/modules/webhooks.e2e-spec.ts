@@ -1,3 +1,5 @@
+import { getQueueToken } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
 import { Logger } from '@nestjs/common';
 import { createServer, type Server } from 'node:https';
 
@@ -40,6 +42,7 @@ import { compareAlphabetically } from '@synapsedesk/core';
 import {
   AuditPublisher,
   WEBHOOK_DISABLE_AFTER_FAILURES,
+  WEBHOOK_QUEUE,
   WEBHOOK_SIGNATURE_HEADER,
   verifyWebhookSignature,
 } from '@synapsedesk/nest-common';
@@ -390,6 +393,39 @@ describe('Outbound webhooks (e2e)', () => {
     const rows = await fx.prisma.webhookDelivery.findMany();
     for (const { id } of rows) await runAttempt(id);
     expect(received).toHaveLength(2);
+  });
+
+  it('1e. **an event stored but never queued is queued by its redelivery**, and people are told meanwhile', async () => {
+    const queue = fx.moduleRef.get<Queue>(getQueueToken(WEBHOOK_QUEUE));
+    await queue.obliterate({ force: true });
+    const person = randomUUID();
+    jest
+      .spyOn(fx.moduleRef.get(AuthReferenceService), 'listUsersByIds')
+      .mockResolvedValueOnce([
+        { userId: person, email: 'a@example.test', fullName: 'A' } as never,
+      ]);
+    const { id } = await endpointAt();
+    const event = command({ audience: { kind: 'users', userIds: [person] } });
+    const add = jest
+      .spyOn(queue, 'add')
+      .mockRejectedValueOnce(new Error('Redis is down'));
+
+    await expect(inApp.deliver(event)).rejects.toThrow(
+      `didn't reach webhook endpoint ${id}`,
+    );
+    await expect(fx.prisma.notification.count()).resolves.toBe(1);
+    await expect(queue.getJobCountByTypes('waiting')).resolves.toBe(0);
+
+    // Twice: a row already queued doesn't get a second job.
+    await inApp.deliver(event);
+    await inApp.deliver(event);
+    add.mockRestore();
+
+    const row = await fx.prisma.webhookDelivery.findFirstOrThrow();
+    const jobs = await queue.getJobs(['waiting']);
+    expect(jobs.map(({ data }) => data as unknown)).toEqual([
+      { deliveryId: row.id },
+    ]);
   });
 
   // ------------------------------------------------------------------- §2
