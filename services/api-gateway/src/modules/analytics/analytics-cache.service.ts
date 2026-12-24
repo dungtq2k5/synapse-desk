@@ -10,8 +10,8 @@ import { CACHE_SCOPES } from '../../common/config/cache.config';
 const OPEN_RANGE_TTL_SECONDS = 60;
 
 /**
- * A CLOSED historical range cannot change except by a backfill, and the
- * `computedAt` in the key catches that. So this can be long.
+ * A CLOSED historical range changes only when a rollup is run over it, and a
+ * run by hand clears these entries. So this can be long.
  */
 const CLOSED_RANGE_TTL_SECONDS = 24 * 60 * 60;
 
@@ -21,14 +21,6 @@ export type CacheKeyInput = {
   endpoint: string;
   /** Every query parameter that changes the answer. Order-insensitive. */
   params: Record<string, unknown>;
-  /**
-   * The newest rollup run behind the last answer, for a CLOSED range.
-   *
-   * **This is what makes a backfill invalidate automatically**.
-   * Without it, correcting last quarter's numbers would serve the known-wrong
-   * ones for another day — from a cache that is doing exactly what it was told.
-   */
-  computedAt?: Date | null;
 };
 
 /**
@@ -56,7 +48,7 @@ export class AnalyticsCacheService {
    * The key, delegated.
    *
    * **What stayed here is what is genuinely analytics**: the endpoint-to-scope
-   * mapping and the `computedAt` freshness segment. The tenant-first ordering,
+   * mapping. The tenant-first ordering,
    * the sorted parameters and the absent/empty collapse are properties every
    * cached read in the gateway needs, and they now live in one place instead of
    * being re-derived by the second caller who needs them.
@@ -69,8 +61,8 @@ export class AnalyticsCacheService {
    * How long to keep an answer, from whether the range is CLOSED.
    *
    * **This is the analytics-specific half and it stays.** A range is closed when
-   * its end is strictly before today: nothing can change it except a backfill,
-   * which the `computedAt` segment catches. Comparison is on the date string
+   * its end is strictly before today: nothing can change it except a rollup run over
+   * it. Comparison is on the date string
    * rather than on instants, because the range is expressed in the tenant's
    * local days and an instant comparison would flip an hour early or late
    * depending on the server's zone.
@@ -98,10 +90,8 @@ export class AnalyticsCacheService {
   /**
    * Drops every analytics entry for a tenant.
    *
-   * The blunt instrument, for a backfill that changed numbers a cached closed
-   * range would otherwise keep serving. `computedAt` in the key already handles
-   * that automatically — this exists for the case where an operator knows
-   * something the key cannot express.
+   * For a rollup run by hand, which changed numbers a cached closed range would
+   * otherwise keep serving for a day.
    *
    * **Scoped to `analytics`, not to the tenant's whole cache.** Under the shared
    * prefix a tenant-wide wipe would now also drop the roles, departments and
@@ -112,16 +102,17 @@ export class AnalyticsCacheService {
     return this.cache.invalidateScope(organizationId, CACHE_SCOPES.analytics);
   }
 
-  /** `{ endpoint, computedAt }` in analytics terms → a generic cache key. */
+  /** {@link invalidateTenant} for every tenant, after a run over all of them. */
+  invalidateEveryTenant(): Promise<void> {
+    return this.cache.invalidateScopeForEveryone(CACHE_SCOPES.analytics);
+  }
+
+  /** An endpoint in analytics terms → a generic cache key. */
   private toCacheKey(input: CacheKeyInput) {
     return {
       organizationId: input.organizationId,
       scope: `${CACHE_SCOPES.analytics}:${input.endpoint}` as const,
       params: input.params,
-      // Present only for closed ranges — for an open range the short TTL is the
-      // freshness mechanism, and including a constantly-moving timestamp would
-      // make every request a miss.
-      version: input.computedAt ? input.computedAt.getTime() : undefined,
     };
   }
 }
