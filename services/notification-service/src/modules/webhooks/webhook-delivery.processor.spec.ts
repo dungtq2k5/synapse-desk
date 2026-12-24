@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { WebhookDeliveryProcessor } from './webhook-delivery.processor';
 
 describe('a queued webhook delivery', () => {
@@ -18,11 +19,18 @@ describe('a queued webhook delivery', () => {
     return { run, send };
   };
 
-  it('**with a status this version does not know fails, naming the row and the value**', async () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('**with a status this version does not know is logged by id and value, not sent or retried**', async () => {
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
     const { run, send } = setup({ id: 'd-1', status: 'PAUSED' });
 
-    await expect(run()).rejects.toThrow(
-      "Unknown webhook delivery d-1 status 'PAUSED'",
+    // Resolved, not rejected: a rejection is what BullMQ retries.
+    await expect(run()).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledWith(
+      'Webhook delivery d-1 not sent: this version doesn\'t know its status "PAUSED"',
     );
     expect(send).not.toHaveBeenCalled();
   });
