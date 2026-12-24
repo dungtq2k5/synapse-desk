@@ -153,13 +153,10 @@ describe('the image contract (static half)', () => {
      */
     const GUARDED_ELSEWHERE: Readonly<Record<string, string>> = {
       'services/rag-service':
-        'Python — pip has no workspace hoisting to hide an undeclared ' +
-        'import, and requirements.txt was audited for exactly that (its ' +
-        'google-genai and flashrank docblocks are that audit)',
-      'services/speech-service':
-        'Python — its scripts/check-imports.py, chained into lint:py, holds ' +
-        'every speech_service/ import to requirements.txt, the one file the ' +
-        'image installs',
+        'Python — scripts/check-python-imports.py, chained into lint:py, ' +
+        'holds every rag_service/ import to requirements.txt, the one file ' +
+        'the image installs',
+      'services/speech-service': 'Python — as rag-service, for speech_service/',
     };
 
     /**

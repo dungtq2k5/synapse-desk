@@ -223,6 +223,22 @@ class TestCrossLanguageContract:
         for model, alias in contract["qdrant"]["aliases"].items():
             assert collection_alias(model) == alias
 
+    def test_the_payload_fields_and_vector_size_match_the_contract(self, contract):
+        from rag_service.qdrant import collection
+
+        assert {
+            "organizationId": collection.ORGANIZATION_ID,
+            "isDeleted": collection.IS_DELETED,
+            "departmentIds": collection.DEPARTMENT_IDS,
+            "isOrganizationWide": collection.IS_ORGANIZATION_WIDE,
+            "documentId": collection.DOCUMENT_ID,
+            "chunkId": collection.CHUNK_ID,
+            "isStaged": collection.IS_STAGED,
+        } == contract["qdrant"]["payloadFields"]
+        assert (
+            collection.EMBEDDING_DIMENSION == contract["qdrant"]["embeddingDimension"]
+        )
+
     def test_the_prices_match_the_contract(self, contract):
         assert {
             model: {

@@ -33,7 +33,8 @@
       "departmentIds": "department_ids",
       "isOrganizationWide": "is_organization_wide",
       "documentId": "document_id",
-      "chunkId": "chunk_id"
+      "chunkId": "chunk_id",
+      "isStaged": "is_staged"
     }
   },
   "embeddingPrefixes": {
