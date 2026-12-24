@@ -57,7 +57,17 @@ export type LiveTicketAction =
       at: string;
     }
   | { type: 'answer-skipped-files'; fileNames: string[] }
-  | { type: 'answer-token'; streamId: string; token: string; at: string }
+  | {
+      type: 'answer-token';
+      streamId: string;
+      token: string;
+      at: string;
+      /**
+       * The question's message, which the ack may not have named yet. Absent
+       * from a gateway that doesn't send it.
+       */
+      askedId?: string;
+    }
   | {
       type: 'answer-done';
       streamId: string;
@@ -69,8 +79,6 @@ export type LiveTicketAction =
   | { type: 'answer-stopped'; streamId: string; at: string }
   /** The socket dropped: whatever was streaming reaches this client no more. */
   | { type: 'connection-lost'; at: string }
-  /** An interrupted answer's wait is over, with nothing stored. */
-  | { type: 'answer-overdue'; streamId: string }
   /** `until` null: they stopped. */
   | { type: 'typing'; userId: string; until: number | null }
   | { type: 'typing-expired'; now: number };
@@ -130,6 +138,7 @@ export function liveTicket(
       if (found && found.state !== 'streaming') return state;
       return withAnswer(state, action.streamId, action.at, {
         text: (found?.text ?? '') + action.token,
+        ...(action.askedId && { askedId: action.askedId }),
       });
     }
     case 'answer-done': {
@@ -161,34 +170,17 @@ export function liveTicket(
       return withAnswer(state, action.streamId, action.at, {
         state: 'stopped',
       });
-    case 'connection-lost': {
-      const cut = state.answers.filter(({ state }) => state === 'streaming');
-      if (cut.length === 0) return state;
-      const asked = new Set(cut.map(({ askedId }) => askedId));
-      return {
-        ...state,
-        answers: state.answers.map((answer) =>
-          cut.includes(answer)
-            ? { ...answer, state: 'interrupted', interruptedAt: action.at }
-            : answer,
-        ),
-        // The server goes on writing it, so the thread is read until it's there.
-        pending: state.pending.map((send) =>
-          send.messageId && asked.has(send.messageId)
-            ? { ...send, unstreamed: true, cutOffAt: action.at }
-            : send,
-        ),
-      };
-    }
-    case 'answer-overdue':
-      return {
-        ...state,
-        answers: state.answers.map((answer) =>
-          answer.streamId === action.streamId && answer.state === 'interrupted'
-            ? { ...answer, state: 'failed' }
-            : answer,
-        ),
-      };
+    case 'connection-lost':
+      return state.answers.some((answer) => answer.state === 'streaming')
+        ? {
+            ...state,
+            answers: state.answers.map((answer) =>
+              answer.state === 'streaming'
+                ? { ...answer, state: 'interrupted', interruptedAt: action.at }
+                : answer,
+            ),
+          }
+        : state;
     case 'typing': {
       const typing = { ...state.typing };
       if (action.until === null) delete typing[action.userId];

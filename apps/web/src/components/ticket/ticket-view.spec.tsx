@@ -4,6 +4,7 @@ import type {
 } from '@synapsedesk/api-client';
 import {
   CLIENT_EVENTS,
+  INTERRUPTED_ANSWER_MS,
   MAX_MESSAGE_CONTENT_LENGTH,
   REALTIME_EVENTS,
 } from '@synapsedesk/contracts';
@@ -11,7 +12,11 @@ import {
   ANSWER_REFETCH_MS,
   OPENING_ANSWER_MS,
 } from '@synapsedesk/client-logic';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import {
   act,
   fireEvent,
@@ -463,8 +468,7 @@ describe('the ticket page', () => {
     });
 
     describe('an answer whose connection dropped', () => {
-      const COMING =
-        'Connection lost. The answer will show here when it’s ready.';
+      const COMING = 'The full answer will show here when it’s ready.';
       const drop = async () => {
         const all = setup({
           messages: [
@@ -482,10 +486,16 @@ describe('the ticket page', () => {
         act(() =>
           all.socket.receive(
             REALTIME_EVENTS.aiStreamChunk,
-            frame({ streamId: 's1', ticketId: 't1', token: 'It resets' }),
+            frame({
+              streamId: 's1',
+              ticketId: 't1',
+              askedMessageId: 'asked',
+              token: 'It resets',
+            }),
           ),
         );
         act(() => all.socket.receive('disconnect', 'transport close'));
+        return all.state;
       };
 
       it('**says it is coming, and offers nothing else**', async () => {
@@ -502,7 +512,13 @@ describe('the ticket page', () => {
       it('**offers a person once its wait is over**', async () => {
         jest.useFakeTimers();
         await drop();
-        await act(() => jest.advanceTimersByTimeAsync(OPENING_ANSWER_MS));
+        await act(() =>
+          jest.advanceTimersByTimeAsync(
+            INTERRUPTED_ANSWER_MS - ANSWER_REFETCH_MS,
+          ),
+        );
+        expect(screen.getByText(COMING)).toBeInTheDocument();
+        await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS * 2));
         expect(screen.queryByText(COMING)).toBeNull();
         expect(
           screen.getByText(/The answer stopped before it finished\./),
@@ -510,6 +526,63 @@ describe('the ticket page', () => {
         expect(
           screen.getByRole('button', { name: 'Ask a person' }),
         ).toBeInTheDocument();
+      });
+
+      describe('offline for longer than the wait', () => {
+        afterEach(() => onlineManager.setOnline(true));
+
+        const offline = async () => {
+          jest.useFakeTimers();
+          const state = await drop();
+          act(() => onlineManager.setOnline(false));
+          await act(() =>
+            jest.advanceTimersByTimeAsync(INTERRUPTED_ANSWER_MS * 2),
+          );
+          expect(screen.getByText(COMING)).toBeInTheDocument();
+          expect(
+            screen.queryByRole('button', { name: 'Ask a person' }),
+          ).toBeNull();
+          return state;
+        };
+        const back = async () => {
+          act(() => onlineManager.setOnline(true));
+          await act(() => jest.advanceTimersByTimeAsync(ANSWER_REFETCH_MS));
+        };
+
+        it('**still waits, and shows the answer stored meanwhile**', async () => {
+          const state = await offline();
+          state.messages = [
+            messageOf({ id: 'asked', createdAt: '2026-10-10T09:13:00Z' }),
+            messageOf({
+              id: 'ai',
+              isAiGenerated: true,
+              senderId: null,
+              sender: null,
+              content: 'It resets in January.',
+              answerStatus: 'DOC_ANSWER',
+              createdAt: '2026-10-10T09:13:05Z',
+            }),
+          ];
+          await back();
+          expect(screen.getByText('It resets in January.')).toBeInTheDocument();
+          expect(screen.queryByText(COMING)).toBeNull();
+          expect(screen.queryByText('It resets')).toBeNull();
+          expect(
+            screen.queryByText(/The answer stopped before it finished\./),
+          ).toBeNull();
+        });
+
+        it('**offers a person only after the read that is without it**', async () => {
+          await offline();
+          await back();
+          expect(screen.queryByText(COMING)).toBeNull();
+          expect(
+            screen.getByText(/The answer stopped before it finished\./),
+          ).toBeInTheDocument();
+          expect(
+            screen.getByRole('button', { name: 'Ask a person' }),
+          ).toBeInTheDocument();
+        });
       });
     });
 

@@ -371,7 +371,7 @@ export class AiStreamService implements OnModuleInit {
     client.emit(REALTIME_EVENTS.aiStreamChunk, {
       success: true,
       message: 'Streaming',
-      data: { streamId, ticketId, token },
+      data: { streamId, ticketId, askedMessageId: messageId, token },
     } satisfies WsResponse<AiStreamChunkPayloadDto>);
   }
 

@@ -4,8 +4,7 @@ import type { LiveAnswerState } from './thread';
 /** Who is reading a thread: the footers under an AI answer differ for each. */
 export type Perspective = 'agent' | 'requester' | 'requester-escalated';
 
-const INTERRUPTED =
-  'Connection lost. The answer will show here when it’s ready.';
+const INTERRUPTED = 'The full answer will show here when it’s ready.';
 
 /**
  * The footer copy under an AI answer, per outcome and perspective.

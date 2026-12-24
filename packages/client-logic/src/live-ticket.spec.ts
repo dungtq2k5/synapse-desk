@@ -131,7 +131,7 @@ describe('an answer', () => {
     expect(live.notices).toEqual([]);
   });
 
-  it('**cut off by a dropped connection is still on its way, and is looked for in the thread**', () => {
+  it('**cut off by a dropped connection is still on its way**', () => {
     const ask = stored({ streamId: 's1' });
     const live = after(sent, ask, token('Five'), {
       type: 'connection-lost',
@@ -146,26 +146,29 @@ describe('an answer', () => {
         interruptedAt: LATER,
       },
     ]);
-    expect(live.pending[0]).toMatchObject({
-      unstreamed: true,
-      cutOffAt: LATER,
-    });
     // Nothing more can reach it.
     expect(liveTicket(live, token(' days.'))).toBe(live);
   });
 
-  it('**interrupted has failed once its wait is over**, and no other answer has', () => {
-    const live = after(
-      stored({ streamId: 's1' }),
-      { type: 'connection-lost', at: LATER },
-      token('Six', 's2'),
-      { type: 'answer-overdue', streamId: 's1' },
-      { type: 'answer-overdue', streamId: 's2' },
-    );
-    expect(live.answers.map(({ state }) => state)).toEqual([
-      'failed',
-      'streaming',
+  it('**cut off before the ack named its question knows it all the same**', () => {
+    const early: LiveTicketAction = {
+      type: 'answer-token',
+      streamId: 's1',
+      token: 'Five',
+      askedId: 'm1',
+      at: AT,
+    };
+    const live = after(sent, early, { type: 'connection-lost', at: LATER });
+
+    expect(live.answers).toMatchObject([
+      { state: 'interrupted', askedId: 'm1' },
     ]);
+  });
+
+  it('keeps the question the ack named when a token names none', () => {
+    const live = after(sent, stored({ streamId: 's1' }), token('Five'));
+
+    expect(live.answers[0].askedId).toBe('m1');
   });
 
   it('a dropped connection leaves alone what had ended, and replies that asked nothing', () => {

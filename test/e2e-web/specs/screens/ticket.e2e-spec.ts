@@ -258,9 +258,7 @@ test.describe('an answer from the AI, live', () => {
     await expect(page.getByText('Writing an answer…')).toBeVisible();
     await drop();
     await expect(
-      page.getByText(
-        'Connection lost. The answer will show here when it’s ready.',
-      ),
+      page.getByText('The full answer will show here when it’s ready.'),
     ).toBeVisible();
     // The shell says so too, a moment later.
     await expect(page.getByText('Live updates paused')).toBeVisible();

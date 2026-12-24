@@ -449,6 +449,26 @@ export const GENERATION_DEADLINE_MS = 60_000;
 export const UNWATCHED_ANSWER_MS = GENERATION_DEADLINE_MS + 5_000;
 
 /**
+ * Socket.IO's heartbeat, as the gateway sets it: a ping this often, and how long
+ * it waits for the answer. A connection that dies in silence is noticed after
+ * both.
+ */
+export const SOCKET_PING_INTERVAL_MS = 25_000;
+export const SOCKET_PING_TIMEOUT_MS = 20_000;
+
+/**
+ * How long after its connection dropped an answer may still be stored: until the
+ * gateway notices, {@link UNWATCHED_ANSWER_MS} from there, and ten seconds to
+ * store it. A thread read later than this and without it never will have it, so
+ * asking again gets one answer.
+ */
+export const INTERRUPTED_ANSWER_MS =
+  SOCKET_PING_INTERVAL_MS +
+  SOCKET_PING_TIMEOUT_MS +
+  UNWATCHED_ANSWER_MS +
+  10_000;
+
+/**
  * How long a question may wait for the assistant before its answer counts as
  * lost and the question goes to a person: past the longest a generation or the
  * gateway's claim on one lasts.
