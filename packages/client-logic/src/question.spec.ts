@@ -2,6 +2,7 @@ import {
   QUESTION_RETRY_DELAYS_MS,
   questionIds,
   sendQuestion,
+  questionAlert,
   questionFailure,
 } from './question';
 
@@ -129,5 +130,54 @@ describe('questionFailure', () => {
     [{ kind: 'sent', value: undefined }, { kind: 'failed' }],
   ] as const)('%j → %j', (outcome, failure) => {
     expect(questionFailure(outcome)).toEqual(failure);
+  });
+});
+
+describe('questionAlert', () => {
+  it.each([
+    [
+      'question',
+      { kind: 'pending' },
+      'Your question is still being sent',
+      'It will appear in My requests, with its answer. There’s no need to ask it again.',
+    ],
+    [
+      'ticket',
+      { kind: 'pending' },
+      'Your request is still being sent',
+      'It will appear in My requests. There’s no need to send it again.',
+    ],
+    [
+      'question',
+      { kind: 'busy', minutes: 1 },
+      'Too many questions',
+      'You’ve asked several questions in a short time. Try again in 1 minute.',
+    ],
+    [
+      'ticket',
+      { kind: 'busy', minutes: 2 },
+      'Too many new tickets',
+      'You’ve created several tickets in a short time. Try again in 2 minutes.',
+    ],
+    [
+      'question',
+      { kind: 'failed' },
+      'Couldn’t send your question',
+      'Something went wrong on our side. Your question is still here; try again.',
+    ],
+    [
+      'ticket',
+      { kind: 'failed' },
+      'Couldn’t create your ticket',
+      'Something went wrong on our side. Your text and files are still here; try again.',
+    ],
+  ] as const)('a %s that is %j', (form, failure, title, sentence) => {
+    const { afterLink, ...alert } = questionAlert(form, failure);
+    expect(alert.title).toBe(title);
+    expect(
+      afterLink === undefined
+        ? alert.text
+        : `${alert.text}My requests${afterLink}`,
+    ).toBe(sentence);
   });
 });

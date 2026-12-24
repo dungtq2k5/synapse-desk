@@ -51,6 +51,7 @@ import {
   FILES_FULL_HINT,
   questionFailure,
   type QuestionFailure,
+  questionAlert,
 } from '@synapsedesk/client-logic';
 import { announce } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -110,6 +111,7 @@ export function AskView() {
   const [tooShort, setTooShort] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<QuestionFailure | null>(null);
+  const alert = failure && questionAlert('question', failure);
   const box = useRef<HTMLTextAreaElement>(null);
   // One id per question, kept while its text and files stay the same, so a
   // retry (the person's, or `sendQuestion`'s own) never makes a second one.
@@ -184,11 +186,7 @@ export function AskView() {
     setFailure(next);
     setBusy(false);
     announce(
-      next.kind === 'busy'
-        ? 'Too many questions'
-        : next.kind === 'pending'
-          ? 'Your question is still being sent'
-          : 'Couldn’t send your question',
+      questionAlert('question', next).title,
       next.kind === 'pending' ? 'polite' : 'assertive',
     );
   };
@@ -222,40 +220,26 @@ export function AskView() {
         </p>
       </div>
 
-      {failure?.kind === 'pending' && (
+      {alert && failure?.kind === 'pending' && (
         <Alert>
           <InfoIcon aria-hidden />
-          <AlertTitle>Your question is still being sent</AlertTitle>
+          <AlertTitle>{alert.title}</AlertTitle>
           <AlertDescription>
             <p>
-              It will appear in{' '}
+              {alert.text}
               <Link href={list.href} className="underline underline-offset-4">
                 {list.label}
               </Link>
-              , with its answer. There’s no need to ask it again.
+              {alert.afterLink}
             </p>
           </AlertDescription>
         </Alert>
       )}
-      {failure && failure.kind !== 'pending' && (
+      {alert && failure?.kind !== 'pending' && (
         <Alert variant="destructive">
           <CircleAlertIcon aria-hidden />
-          {failure.kind === 'busy' ? (
-            <>
-              <AlertTitle>Too many questions</AlertTitle>
-              <AlertDescription>
-                {`You’ve asked several questions in a short time. Try again in ${failure.minutes} ${failure.minutes === 1 ? 'minute' : 'minutes'}.`}
-              </AlertDescription>
-            </>
-          ) : (
-            <>
-              <AlertTitle>Couldn’t send your question</AlertTitle>
-              <AlertDescription>
-                Something went wrong on our side. Your question is still here;
-                try again.
-              </AlertDescription>
-            </>
-          )}
+          <AlertTitle>{alert.title}</AlertTitle>
+          <AlertDescription>{alert.text}</AlertDescription>
         </Alert>
       )}
 
