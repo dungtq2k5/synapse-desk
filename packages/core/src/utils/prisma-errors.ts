@@ -107,16 +107,3 @@ function constraintNameFrom(known: PrismaKnownRequestError): string[] {
 
   return names;
 }
-
-/** A foreign-key constraint violation — `P2003`. */
-export function isForeignKeyViolation(error: unknown): boolean {
-  return asKnownRequestError(error)?.code === 'P2003';
-}
-
-/** "An operation failed because it depends on one or more records that were
- * required but not found" — `P2025`. Raised by `update`/`delete` on a `where`
- * that matched nothing, which for a tenant-scoped write means the row belongs
- * to someone else. */
-export function isRecordNotFound(error: unknown): boolean {
-  return asKnownRequestError(error)?.code === 'P2025';
-}

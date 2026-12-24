@@ -45,9 +45,6 @@ export const STORAGE_PATTERNS = {
   objectSuperseded: 'storage.object.superseded',
 } as const;
 
-export type StoragePattern =
-  (typeof STORAGE_PATTERNS)[keyof typeof STORAGE_PATTERNS];
-
 /**
  * Why an object is being deleted.
  *

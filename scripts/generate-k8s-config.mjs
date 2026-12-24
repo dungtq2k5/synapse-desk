@@ -36,6 +36,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..');
+
+// Built output: `npm run build -w @synapsedesk/contracts` first, as the other
+// scripts that read contracts need.
+const { BUILD_INFO_ENV_KEYS } = await import(
+  join(ROOT, 'packages/contracts/dist/index.js')
+);
 const OUT = join(ROOT, 'k8s/generated');
 const check = process.argv.includes('--check');
 
@@ -86,7 +92,7 @@ const documented = (content) => {
  * Injected by the image build (Dockerfile ARGs), never by config.
  * The same set `env-contract.spec.ts` carries.
  */
-const BUILD_INJECTED = new Set(['APP_VERSION', 'BUILD_SHA', 'BUILD_TIME']);
+const BUILD_INJECTED = new Set(BUILD_INFO_ENV_KEYS);
 
 /**
  * Secrets needed only on the first boot, each with why: the skeleton marks

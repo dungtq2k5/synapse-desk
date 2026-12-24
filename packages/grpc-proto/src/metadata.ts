@@ -76,10 +76,6 @@ export function packRequestContext(
   return metadata;
 }
 
-/** @deprecated Prefer `packRequestContext`, which is a superset. Kept so
- * unauthenticated call sites read as what they are. */
-export const packRequestOrigin = packRequestContext;
-
 export function unpackRequestOrigin(metadata?: Metadata): RequestOrigin {
   return {
     ip: readOne(metadata, GRPC_CONTEXT_METADATA.ip),
