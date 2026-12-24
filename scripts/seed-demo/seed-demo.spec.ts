@@ -544,6 +544,25 @@ describe('a ticket’s history, as the dashboards count it', () => {
     ]);
   });
 
+  it('**the assistant’s answer says what kind it is**, as a stored one does', () => {
+    const kinds = (status: string) =>
+      Array.from(
+        { length: 60 },
+        (_, index) =>
+          historyFor(tenant, ticket(status, 'CHAT'), index).messages[0],
+      ).map((message) => {
+        expect(message.citations).toEqual([]);
+        return message.answerStatus;
+      });
+
+    // Resolved with no person: it answered. Handed to one: it had nothing.
+    expect(new Set(kinds('RESOLVED'))).toEqual(new Set(['DOC_ANSWER']));
+    expect(new Set(kinds('ESCALATED'))).toEqual(new Set(['DOC_MISSING']));
+    expect(new Set(kinds('NEW'))).toEqual(
+      new Set(['DOC_ANSWER', 'GREETING', 'REFUSED']),
+    );
+  });
+
   it('gives an escalated ticket an agent who isn’t its author, and a reply', () => {
     const history = historyFor(tenant, ticket('ESCALATED', 'WEB'), 0);
 

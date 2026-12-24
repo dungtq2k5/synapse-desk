@@ -99,6 +99,7 @@ const messageOf = (over: Partial<MessageResponseDto>): MessageResponseDto => ({
   attachments: [],
   excludedFromAiContext: false,
   answerStatus: null,
+  clientMessageId: null,
   citations: null,
   editableUntil: null,
   ...over,
@@ -995,6 +996,7 @@ describe('the ticket page', () => {
                       changedById: PRIYA.id,
                       reason: null,
                       changedAt: escalatedAt,
+                      noticeId: null,
                     },
                   ]
                 : [],
@@ -1022,6 +1024,43 @@ describe('the ticket page', () => {
         calls.some((call) => call.url === '/api/v1/tickets/t1/escalate'),
       ).toBe(true);
       expect(screen.queryByRole('button', { name: 'Ask a person' })).toBeNull();
+    });
+
+    it('**the notice that a person has it takes no rating, and is said once**; an answer takes one', async () => {
+      const ai = (id: string, content: string) =>
+        messageOf({
+          id,
+          isAiGenerated: true,
+          senderId: null,
+          sender: null,
+          content,
+        });
+      setup({
+        messages: [ai('m1', 'An old answer.'), ai('m2', 'A person will.')],
+        routes: {
+          'GET /api/v1/tickets/t1/history': ok([
+            {
+              id: 'h1',
+              ticketId: 't1',
+              fromStatus: 'OPEN',
+              toStatus: 'ESCALATED',
+              changedById: PRIYA.id,
+              reason: null,
+              changedAt: AT,
+              noticeId: 'm2',
+            },
+          ]),
+        },
+      });
+      await loaded();
+
+      const said = async (text: string) =>
+        within((await screen.findByText(text)).closest('article')!);
+      expect(
+        await (await said('An old answer.')).findByText('Helpful?'),
+      ).toBeInTheDocument();
+      expect((await said('A person will.')).queryByText('Helpful?')).toBeNull();
+      expect(screen.queryByText(/^Escalated to the support team/)).toBeNull();
     });
 
     it('says so when the support team can’t be reached', async () => {

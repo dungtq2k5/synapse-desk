@@ -37,6 +37,7 @@ const message = (over: Partial<MessageResponseDto>): MessageResponseDto =>
     isAiGenerated: false,
     isInternalNote: false,
     answerStatus: null,
+    clientMessageId: null,
     createdAt: '2026-10-10T09:13:00Z',
     ...over,
   }) as MessageResponseDto;
@@ -225,13 +226,56 @@ describe('buildThread', () => {
       messages: [message({ id: 'late', createdAt: '2026-10-10T09:30:00Z' })],
       history: [
         { id: 'h1', toStatus: 'OPEN', changedAt: '2026-10-10T09:13:00Z' },
-        { id: 'h2', toStatus: 'ESCALATED', changedAt: '2026-10-10T09:15:00Z' },
+        {
+          id: 'h2',
+          toStatus: 'ESCALATED',
+          changedAt: '2026-10-10T09:15:00Z',
+          noticeId: null,
+        },
       ] as TicketStatusChangeResponseDto[],
     });
     expect(entries.map((entry) => entry.id)).toEqual([
       'description:t1',
       'notice:h2',
       'late',
+    ]);
+  });
+
+  it('**a hand-over is told once, by its notice**, which is marked as one; an answer isn’t', () => {
+    const thread = (messages: MessageResponseDto[]) =>
+      buildThread({
+        ...base,
+        viewerId: 'priya',
+        messages,
+        history: [
+          {
+            id: 'h1',
+            toStatus: 'ESCALATED',
+            // What a requester gets: they may not read it.
+            reason: null,
+            changedAt: '2026-10-10T09:15:00Z',
+            noticeId: 'told',
+          },
+        ] as TicketStatusChangeResponseDto[],
+      });
+    const ai = (id: string) =>
+      message({ id, senderId: null, isAiGenerated: true });
+
+    expect(
+      thread([ai('answer'), ai('told')]).map((entry) => [
+        entry.id,
+        entry.kind === 'message' && entry.isNotice,
+      ]),
+    ).toEqual([
+      ['description:t1', false],
+      ['answer', false],
+      ['told', true],
+    ]);
+    // Its notice not read yet: the line says it meanwhile.
+    expect(thread([ai('answer')]).map((entry) => entry.id)).toEqual([
+      'description:t1',
+      'answer',
+      'notice:h1',
     ]);
   });
 
@@ -255,6 +299,67 @@ describe('buildThread', () => {
       'notice:cap:h1',
       'notice:h1',
     ]);
+  });
+
+  it('**an answer comes after the question it names**, by a device whose clock is behind', () => {
+    const asked = message({ id: 'asked', createdAt: '2026-10-10T09:14:00Z' });
+    const order = (over: Partial<LiveAnswer>, messages = [asked]) =>
+      buildThread({
+        ...base,
+        viewerId: 'priya',
+        messages,
+        answers: [
+          {
+            streamId: 's1',
+            text: 'Half',
+            startedAt: '2026-10-10T09:13:59Z',
+            state: 'streaming',
+            askedId: 'asked',
+            ...over,
+          },
+        ],
+      }).map((entry) => entry.id);
+
+    expect(order({})).toEqual(['description:t1', 'asked', 'answer:s1']);
+    // What was said since stays after both.
+    expect(
+      order({}, [
+        asked,
+        message({ id: 'since', createdAt: '2026-10-10T09:14:01Z' }),
+      ]),
+    ).toEqual(['description:t1', 'asked', 'answer:s1', 'since']);
+    // The question not read yet, or no question named: by its own time.
+    expect(order({ askedId: 'unread' })).toEqual([
+      'description:t1',
+      'answer:s1',
+      'asked',
+    ]);
+  });
+
+  it('**a reply stored without its acknowledgment shows once**, sent or failed', () => {
+    const pending: PendingSend = {
+      clientMessageId: 'c1',
+      content: 'hi',
+      isInternalNote: false,
+      createdAt: '2026-10-10T09:13:00Z',
+      state: 'failed',
+    };
+    const shown = (messages: MessageResponseDto[], send = pending) =>
+      buildThread({
+        ...base,
+        viewerId: 'priya',
+        messages,
+        pending: [send],
+      }).map((entry) => entry.id);
+
+    const stored = message({ id: 'stored', clientMessageId: 'c1' });
+    expect(shown([stored])).toEqual(['description:t1', 'stored']);
+    expect(shown([stored], { ...pending, state: 'sending' })).toEqual([
+      'description:t1',
+      'stored',
+    ]);
+    const another = message({ id: 'other', clientMessageId: null });
+    expect(shown([another])).toContain('pending:c1');
   });
 
   it('a pending reply and a finished answer give way to their stored message', () => {

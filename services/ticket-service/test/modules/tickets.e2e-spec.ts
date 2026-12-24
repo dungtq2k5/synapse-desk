@@ -1493,6 +1493,7 @@ describe('Tickets (e2e)', () => {
           'changedById',
           'fromStatus',
           'id',
+          'noticeId',
           'reason',
           'ticketId',
           'toStatus',

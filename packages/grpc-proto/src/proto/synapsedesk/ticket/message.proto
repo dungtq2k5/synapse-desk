@@ -86,6 +86,9 @@ message MessageResponse {
   // no window: 9999-12-31T23:59:59.999Z, the end of time, so "Edit while it's
   // ahead" stays one rule for a client.
   optional google.protobuf.Timestamp editable_until = 17;
+  // The CreateMessageRequest.client_message_id it was sent with, for its sender
+  // only; absent for anyone else, and for a message sent without one.
+  optional string client_message_id = 18;
 }
 
 message CreateMessageRequest {

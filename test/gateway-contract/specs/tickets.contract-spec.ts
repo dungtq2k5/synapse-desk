@@ -701,6 +701,14 @@ describe('tickets', () => {
             toStatus: 2,
             changedById: AGENT,
             changedAt: { seconds: 1_756_684_800, nanos: 0 },
+            noticeId: 'm1',
+          },
+          {
+            id: '66666666-6666-4666-8666-666666666666',
+            ticketId: TICKET,
+            toStatus: 2,
+            changedById: AGENT,
+            changedAt: { seconds: 1_756_684_800, nanos: 0 },
           },
         ],
       });
@@ -711,6 +719,9 @@ describe('tickets', () => {
       );
 
       expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        data: [{ noticeId: 'm1' }, { noticeId: null }],
+      });
       const [call] = peers.ticket.calls(
         'TicketService/ListTicketStatusChanges',
       );

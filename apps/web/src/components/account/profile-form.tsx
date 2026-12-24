@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ApiError,
   usersControllerUpdateOwnProfileV1,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
@@ -49,6 +50,7 @@ import {
   fullNameNeeds,
   genderOf,
   GENDERS,
+  serverMessage,
   type Gender,
 } from '@synapsedesk/client-logic';
 import { PhoneDialog } from './phone-dialog';
@@ -117,8 +119,17 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
       setStatus('saved');
       toast.success('Profile saved.');
       void queryClient.invalidateQueries({ queryKey: ['/api/v1/users/me'] });
-    } catch {
+    } catch (failure) {
       setStatus('idle');
+      // Alone: for two fields the server's sentence is about both.
+      if (
+        failure instanceof ApiError &&
+        failure.refusedFields.join() === 'fullName'
+      ) {
+        setErrors({ fullName: serverMessage(failure) });
+        nameRef.current?.focus();
+        return;
+      }
       setFailed(true);
     }
   };

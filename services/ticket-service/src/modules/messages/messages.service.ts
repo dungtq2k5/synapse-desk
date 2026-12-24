@@ -1382,7 +1382,7 @@ export class MessagesService {
 
   /**
    * The message as this caller reads it: with `editableUntil`, when they may
-   * still edit it.
+   * still edit it, and its `clientMessageId`, when they sent it.
    */
   private respond(
     message: MessageWithAttachments,
@@ -1391,6 +1391,10 @@ export class MessagesService {
     return {
       ...toMessageResponse(message),
       editableUntil: toProtoTimestamp(this.editableUntil(message, context)),
+      clientMessageId:
+        message.senderId === context.sub
+          ? (message.clientMessageId ?? undefined)
+          : undefined,
     };
   }
 

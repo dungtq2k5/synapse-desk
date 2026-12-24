@@ -707,6 +707,34 @@ describe('Ticket messages & attachments (e2e)', () => {
       );
     });
 
+    it('**its sender reads its clientMessageId back, and nobody else does**', async () => {
+      const ticket = await createTicket(fx.prisma, tenant);
+      const clientMessageId = faker.string.uuid();
+      const { message } = await messages.createMessage(
+        {
+          ticketId: ticket.id,
+          content: 'Sent once',
+          isInternalNote: false,
+          invokeAi: false,
+          attachments: [],
+          clientMessageId,
+        },
+        author(),
+      );
+      const readBy = async (context: ReturnType<typeof author>) =>
+        (
+          await messages.listMessages(listRequest(ticket.id), context)
+        ).items.map((item) => [item.id, item.clientMessageId]);
+
+      expect(message!.clientMessageId).toBe(clientMessageId);
+      await expect(readBy(author())).resolves.toEqual([
+        [message!.id, clientMessageId],
+      ]);
+      await expect(readBy(agent())).resolves.toEqual([
+        [message!.id, undefined],
+      ]);
+    });
+
     it('24. an HTTP-style call with NO clientMessageId is never deduped', async () => {
       // The column is NULL for every HTTP message, and the partial index
       // excludes NULLs — otherwise two ordinary replies would collide.
@@ -995,6 +1023,14 @@ describe('Ticket messages & attachments (e2e)', () => {
       await expect(messages.handOverLost()).resolves.toBe(0);
 
       await expect(notices(ticket.id)).resolves.toBe(1);
+      // Its asker's history names the message that told them.
+      const notice = await fx.prisma.ticketMessage.findFirstOrThrow({
+        where: { ticketId: ticket.id, content: HAND_OVER },
+      });
+      const { items } = await fx.moduleRef
+        .get(TicketsService)
+        .listTicketStatusChanges({ id: ticket.id }, author());
+      expect(items.map(({ noticeId }) => noticeId)).toEqual([notice.id]);
       expect(
         await fx.prisma.ticketStatusChange.findMany({
           where: { ticketId: ticket.id },

@@ -134,5 +134,6 @@ export function toTicketStatusChangeResponseDto(
     changedById: row.changedById,
     reason: row.reason ?? null,
     changedAt: fromProtoTimestamp(row.changedAt)!,
+    noticeId: row.noticeId ?? null,
   };
 }

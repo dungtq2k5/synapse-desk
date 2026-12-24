@@ -82,6 +82,7 @@ export function toMessageResponseDto(
     redactedAt: fromProtoTimestamp(message.redactedAt) ?? null,
     createdAt: requireProtoTimestamp(message.createdAt, 'createdAt'),
     editableUntil: fromProtoTimestamp(message.editableUntil) ?? null,
+    clientMessageId: message.clientMessageId ?? null,
     attachments: message.attachments.map(toAttachmentResponseDto),
     excludedFromAiContext: message.excludedFromAiContext,
     answerStatus: fromProtoMessageAnswerStatus(message.answerStatus),
