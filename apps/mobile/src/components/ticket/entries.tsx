@@ -22,6 +22,7 @@ import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 import { useFileNameRoom } from '@/components/attachments';
 import { Citations } from '@/components/knowledge/citations';
 import { Markdown } from '@/components/markdown';
+import { AlertText } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -268,9 +269,9 @@ function AttachmentChip({ attachment }: { attachment: AttachmentResponseDto }) {
         </Text>
       </Pressable>
       {failed && (
-        <Text role="alert" className="text-xs text-destructive">
+        <AlertText className="text-xs">
           {`Couldn’t open ${attachment.fileName}. Check your connection and try again.`}
-        </Text>
+        </AlertText>
       )}
     </View>
   );

@@ -1,9 +1,10 @@
 import { CircleAlertIcon } from 'lucide-react-native';
-import { useEffect, type ReactNode } from 'react';
-import { AccessibilityInfo, type LayoutChangeEvent, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { type LayoutChangeEvent, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
+import { useAnnounced } from '@/lib/announce';
 
 /**
  * A labeled control with its help and its error, as the web's field draws
@@ -33,11 +34,7 @@ export function Field({
   onLayout?: (event: LayoutChangeEvent) => void;
   children: ReactNode;
 }) {
-  // Said, not left to a live region: TalkBack reads none that appears together
-  // with its text.
-  useEffect(() => {
-    if (announce && error) AccessibilityInfo.announceForAccessibility(error);
-  }, [announce, error]);
+  useAnnounced(announce && error);
 
   return (
     <View className="gap-2" onLayout={onLayout}>

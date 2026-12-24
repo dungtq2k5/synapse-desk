@@ -13,6 +13,7 @@ import {
   screen,
   within,
 } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import { SessionsSection } from './sessions-section';
 
 const mockList: { isPending: boolean; sessions: SessionResponseDto[] } = {
@@ -167,10 +168,17 @@ describe('SessionsSection', () => {
     revoke.mockRejectedValue(
       new ApiError(404, { error: 'That session has already ended!' }),
     );
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
     await renderSection();
     await act(() =>
       fireEvent.press(screen.getByLabelText('Sign out of Maya’s iPhone')),
     );
+    expect(announce.mock.calls).toEqual([
+      ['Couldn’t sign out that session'],
+      ['That session has already ended!'],
+    ]);
     const sessions = screen.getAllByTestId('session');
     expect(sessions[1]).toHaveTextContent(
       /Couldn’t sign out that session.*That session has already ended!/,

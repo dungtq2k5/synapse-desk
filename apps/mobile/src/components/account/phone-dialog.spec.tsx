@@ -4,6 +4,7 @@ import {
   otpControllerVerifyPhoneV1,
 } from '@synapsedesk/api-client';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import { PhoneDialog } from './phone-dialog';
 
 jest.mock('@synapsedesk/api-client', () => ({
@@ -119,9 +120,14 @@ describe('PhoneDialog', () => {
     } as never);
     await renderDialog();
     await send('+15550100199');
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
     await fireEvent.changeText(screen.getByTestId('phone-code'), '000000');
     await flush();
-    expect(screen.getByRole('alert')).toHaveTextContent(/2/);
+    const words = screen.getByRole('alert').props.children as string;
+    expect(words).toMatch(/2/);
+    expect(announce.mock.calls).toEqual([['Code sent.'], [words]]);
   });
 
   it('asks for a new code once the tries are spent', async () => {
@@ -153,8 +159,13 @@ describe('PhoneDialog', () => {
     );
 
     it('comes back as typed, with why under it, and can be sent again', async () => {
+      const announce = jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation(() => undefined);
+      announce.mockClear();
       await renderDialog();
       await send('+1 (555) 010-0199');
+      expect(announce.mock.calls).toEqual([[REFUSED]]);
       expect(screen.getByText('Add a phone number')).toBeOnTheScreen();
       expect(screen.queryByTestId('phone-code')).toBeNull();
       expect(screen.getByText(REFUSED)).toBeOnTheScreen();

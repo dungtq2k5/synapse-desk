@@ -218,6 +218,7 @@ export function DictationAlertView({
   const failed = alert.kind === 'failed';
   return (
     <Alert
+      announce
       className={className}
       variant={failed ? 'destructive' : 'warning'}
       icon={failed ? CircleAlertIcon : MicOffIcon}

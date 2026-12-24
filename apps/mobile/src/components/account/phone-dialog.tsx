@@ -20,7 +20,12 @@ import { AccessibilityInfo, View } from 'react-native';
 import { CodeSlots } from '@/components/auth/code-slots';
 import { Field } from '@/components/auth/field';
 import { RetryAlert } from '@/components/auth/retry-alert';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
@@ -251,7 +256,7 @@ function CodeStep({
         )}
       </Text>
       {limited && (
-        <Alert variant="warning" icon={TriangleAlertIcon}>
+        <Alert announce variant="warning" icon={TriangleAlertIcon}>
           <AlertTitle>Too many code requests</AlertTitle>
           <AlertDescription>
             {`You can request another code in ${minutesFrom(limited.seconds)} minutes. The last code we sent still works.`}
@@ -265,7 +270,8 @@ function CodeStep({
           seconds={problem.seconds}
         />
       )}
-      {problem?.kind === 'failed' && (
+      {/* Not the first code's refusal: the number's own field says that one. */}
+      {challenge && problem?.kind === 'failed' && (
         <Alert variant="destructive" icon={CircleAlertIcon}>
           <AlertTitle>Something went wrong</AlertTitle>
           <AlertDescription>{problem.message}</AlertDescription>
@@ -281,11 +287,7 @@ function CodeStep({
           invalid={Boolean(message)}
           autoFocus={Boolean(challenge) && !spent}
         />
-        {message && (
-          <Text role="alert" className="text-sm text-destructive">
-            {message}
-          </Text>
-        )}
+        {message && <AlertText>{message}</AlertText>}
       </View>
       {spent ? (
         <Button disabled={busy} onPress={() => void state.send()}>

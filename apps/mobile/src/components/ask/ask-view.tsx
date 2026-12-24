@@ -30,7 +30,12 @@ import {
 import { DictationAlertView, DictationFooter } from '@/components/dictation';
 import { ArticleRow } from '@/components/knowledge/article-row';
 import { StatusBadge, SourceLabel } from '@/components/tickets/badges';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { QuestionAlertView } from '@/components/question-alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -244,11 +249,7 @@ export function AskView() {
           />
           {attach.sheet}
         </View>
-        {tooShort && (
-          <Text role="alert" className="text-sm text-destructive">
-            Ask a little more so we can help.
-          </Text>
-        )}
+        {tooShort && <AlertText>Ask a little more so we can help.</AlertText>}
         {title && !tooShort && (
           <Text className="text-sm text-muted-foreground">
             {`It’ll be saved as “${title}” in My requests.`}

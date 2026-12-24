@@ -34,7 +34,12 @@ import {
   KeyboardAwareScrollView,
   type KeyboardAwareScrollViewRef,
 } from 'react-native-keyboard-controller';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { AppHeader } from '@/components/shell/app-header';
 import { PriorityBadge, StatusBadge } from '@/components/tickets/badges';
 import { Button } from '@/components/ui/button';
@@ -270,9 +275,9 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
         <Text>{asking ? 'Asking…' : 'Ask a person'}</Text>
       </Button>
       {askFailed && (
-        <Text role="alert" className="text-xs text-destructive">
+        <AlertText className="text-xs">
           Couldn’t reach the support team. Try again in a moment.
-        </Text>
+        </AlertText>
       )}
     </View>
   );

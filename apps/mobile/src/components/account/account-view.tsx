@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Avatar } from '@/components/avatar';
 import { PageTitle } from '@/components/shell/page-title';
+import { AlertText } from '@/components/ui/alert';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/lib/auth';
@@ -113,9 +114,9 @@ export function AccountView() {
             <Text>{busy ? 'Signing out…' : 'Sign out'}</Text>
           </Pressable>
           {failed && (
-            <Text role="alert" className="text-sm text-destructive">
+            <AlertText>
               Couldn’t sign out. Check your connection and try again.
-            </Text>
+            </AlertText>
           )}
         </View>
       </View>

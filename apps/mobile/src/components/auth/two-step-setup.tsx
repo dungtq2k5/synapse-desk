@@ -25,7 +25,12 @@ import {
   Share,
   View,
 } from 'react-native';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Icon } from '@/components/ui/icon';
@@ -247,10 +252,10 @@ export function ScanAndConfirm({
           <Text>Open in authenticator app</Text>
         </Button>
         {noApp && (
-          <Text role="alert" className="text-sm text-destructive">
+          <AlertText>
             No app on this phone opened the key. Copy it into your authenticator
             app instead.
-          </Text>
+          </AlertText>
         )}
       </View>
 
@@ -313,15 +318,7 @@ export function ScanAndConfirm({
             autoFocus={false}
             spaced={spaced}
           />
-          {error && (
-            <Text
-              role="alert"
-              accessibilityLiveRegion="assertive"
-              className="text-sm text-destructive"
-            >
-              {error}
-            </Text>
-          )}
+          {error && <AlertText>{error}</AlertText>}
         </View>
         <Button
           testID="verify-setup"

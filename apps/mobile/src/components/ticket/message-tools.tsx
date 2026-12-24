@@ -20,6 +20,7 @@ import {
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, TextInput, View } from 'react-native';
+import { AlertText } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Sheet } from '@/components/ui/sheet';
@@ -122,11 +123,7 @@ export function Editor({
         textAlignVertical="top"
         className="min-h-16 rounded-md border-2 border-ring bg-background px-3 py-2 font-sans text-sm text-foreground"
       />
-      {failure && (
-        <Text role="alert" className="text-xs text-destructive">
-          {failure}
-        </Text>
-      )}
+      {failure && <AlertText className="text-xs">{failure}</AlertText>}
       <View className="flex-row gap-2">
         <Button variant="outline" size="sm" disabled={busy} onPress={onCancel}>
           <Text>Cancel</Text>
@@ -214,9 +211,7 @@ export function AiFeedback({
   };
 
   const failed = failure && (
-    <Text role="alert" className="text-xs text-destructive">
-      {failure}
-    </Text>
+    <AlertText className="text-xs">{failure}</AlertText>
   );
 
   if (saved && rating === null) {
@@ -395,11 +390,7 @@ export function DeleteFileSheet({
     >
       {attachment && (
         <View className="gap-3 px-4 pt-2">
-          {failure && (
-            <Text role="alert" className="text-xs text-destructive">
-              {failure}
-            </Text>
-          )}
+          {failure && <AlertText className="text-xs">{failure}</AlertText>}
           <View className="flex-row gap-2">
             <Button variant="outline" disabled={busy} onPress={close}>
               <Text>Cancel</Text>
