@@ -188,7 +188,10 @@ test.describe('the password field', () => {
     await look(page, 'password-idle', { target: field(page) });
 
     await page.getByRole('button', { name: 'Show password' }).hover();
-    await look(page, 'password-hovered', { target: field(page) });
+    await look(page, 'password-hovered', {
+      target: field(page),
+      hovered: true,
+    });
 
     await page.getByLabel('Password', { exact: true }).focus();
     await page.keyboard.press('Tab');

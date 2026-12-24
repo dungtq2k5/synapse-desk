@@ -65,6 +65,8 @@ export async function look(
      * leaves and comes back to: a panel mounted again fetches again.
      */
     shows?: Locator;
+    /** The hover is what the row draws: the pointer stays for the captures. */
+    hovered?: boolean;
   } = {},
 ): Promise<void> {
   const initial = page.viewportSize();
@@ -90,6 +92,10 @@ export async function look(
       found.push(...inScheme.map((finding) => ({ scheme, ...finding })));
     }
     expect(found, `${name}: axe, light and dark`).toEqual([]);
+    // After axe, which so reads the hover of the control the row clicked last;
+    // before the captures, where that hover would depend on what each width and
+    // reflow puts under the pointer.
+    if (!options.hovered) await page.mouse.move(0, 0);
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
       for (const { name: width, ...size } of options.widths
