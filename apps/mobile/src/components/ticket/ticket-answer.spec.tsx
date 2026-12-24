@@ -7,7 +7,7 @@ import {
   ANSWER_REFETCH_MS,
   OPENING_ANSWER_MS,
 } from '@synapsedesk/client-logic';
-import { REALTIME_EVENTS } from '@synapsedesk/contracts';
+import { INTERRUPTED_ANSWER_MS, REALTIME_EVENTS } from '@synapsedesk/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
@@ -89,9 +89,12 @@ let ticket: TicketResponseDto;
 let messages: MessageResponseDto[];
 /** How many times the thread was read. */
 let reads: number;
+/** The phone has no network: every request fails. */
+let offline: boolean;
 
 setDefaultFetcher(async <T,>(url: string, init: RequestInit): Promise<T> => {
   await Promise.resolve();
+  if (offline) throw new TypeError('Network request failed');
   const path = url.split('?')[0];
   if (path === '/api/v1/tickets/t1/messages') {
     if (init.method === 'POST') {
@@ -163,6 +166,7 @@ beforeEach(() => {
   mockHandlers.clear();
   messages = [];
   reads = 0;
+  offline = false;
   ticket = {
     id: 't1',
     ticketNumber: 1051,
@@ -289,10 +293,15 @@ describe('TicketView, opened from Ask without a socket', () => {
 });
 
 describe('TicketView, a connection dropped while an answer is written', () => {
-  const COMING = 'Connection lost. The answer will show here when it’s ready.';
+  const COMING = 'The full answer will show here when it’s ready.';
   const HANDED_OVER =
     'The assistant couldn’t answer this just now. A person from the support team will reply here.';
 
+  /** Whether the send is acknowledged; if not, the connection drops first. */
+  let acknowledged: boolean;
+  beforeEach(() => {
+    acknowledged = true;
+  });
   /** Keeps the question, as the server does, and says its answer streams. */
   const socket = {
     emit: jest.fn(),
@@ -306,6 +315,7 @@ describe('TicketView, a connection dropped while an answer is written', () => {
             content: 'Where is my refund?',
           }),
         );
+        if (!acknowledged) return new Promise(() => undefined);
         return Promise.resolve({
           success: true,
           data: { messageId: 'asked', streamId: 's1', skippedAttachments: [] },
@@ -338,6 +348,7 @@ describe('TicketView, a connection dropped while an answer is written', () => {
     await server(REALTIME_EVENTS.aiStreamChunk, {
       streamId: 's1',
       ticketId: 't1',
+      askedMessageId: 'asked',
       token: 'It was sent',
     });
     expect(screen.getByText('Writing an answer…')).toBeOnTheScreen();
@@ -349,6 +360,16 @@ describe('TicketView, a connection dropped while an answer is written', () => {
   async function looked() {
     await wait(ANSWER_REFETCH_MS);
     await wait(10);
+  }
+
+  function expectGivenUp() {
+    expect(screen.queryByText(COMING)).toBeNull();
+    expect(
+      screen.getByText(
+        'The answer stopped before it finished. Ask again, or ask a person to take over.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getAllByText('Ask a person')).toHaveLength(1);
   }
 
   it('says the answer is coming, and offers nothing else', async () => {
@@ -380,7 +401,7 @@ describe('TicketView, a connection dropped while an answer is written', () => {
     expect(screen.queryByText(COMING)).toBeNull();
     expect(screen.getAllByText('Where is my refund?')).toHaveLength(1);
     const read = reads;
-    await wait(OPENING_ANSWER_MS);
+    await wait(INTERRUPTED_ANSWER_MS);
     expect(reads).toBe(read);
     expect(screen.queryByText(/stopped before it finished/)).toBeNull();
   });
@@ -416,22 +437,53 @@ describe('TicketView, a connection dropped while an answer is written', () => {
 
   it('offers a person once its wait is over, and still takes a late answer', async () => {
     await dropped();
-    await wait(OPENING_ANSWER_MS - 1);
+    await wait(INTERRUPTED_ANSWER_MS - 1);
     expect(screen.getByText(COMING)).toBeOnTheScreen();
     expect(screen.queryByText('Ask a person')).toBeNull();
-    await wait(1);
-    expect(screen.queryByText(COMING)).toBeNull();
-    expect(
-      screen.getByText(
-        'The answer stopped before it finished. Ask again, or ask a person to take over.',
-      ),
-    ).toBeOnTheScreen();
-    expect(screen.getAllByText('Ask a person')).toHaveLength(1);
+    await looked();
+    expectGivenUp();
 
     answer();
     await server(REALTIME_EVENTS.ticketJoined, { ticketId: 't1' });
     await wait(10);
     expect(screen.getAllByText('It was sent on Oct 9.')).toHaveLength(1);
     expect(screen.queryByText(/stopped before it finished/)).toBeNull();
+  });
+
+  it('shows the stored answer in its place when the drop came before the acknowledgment', async () => {
+    acknowledged = false;
+    await dropped();
+    answer();
+    await looked();
+    expect(screen.getAllByText('It was sent on Oct 9.')).toHaveLength(1);
+    expect(screen.queryByText('It was sent')).toBeNull();
+    expect(screen.queryByText(COMING)).toBeNull();
+  });
+
+  describe('offline for longer than the wait', () => {
+    beforeEach(async () => {
+      await dropped();
+      offline = true;
+      await wait(INTERRUPTED_ANSWER_MS * 2);
+      await wait(10);
+      expect(screen.getByText(COMING)).toBeOnTheScreen();
+      expect(screen.queryByText('Ask a person')).toBeNull();
+    });
+
+    it('still waits, and shows the answer stored meanwhile', async () => {
+      answer();
+      offline = false;
+      await looked();
+      expect(screen.getAllByText('It was sent on Oct 9.')).toHaveLength(1);
+      expect(screen.queryByText('It was sent')).toBeNull();
+      expect(screen.queryByText(COMING)).toBeNull();
+      expect(screen.queryByText(/stopped before it finished/)).toBeNull();
+    });
+
+    it('offers a person only after a read that is without it', async () => {
+      offline = false;
+      await looked();
+      expectGivenUp();
+    });
   });
 });

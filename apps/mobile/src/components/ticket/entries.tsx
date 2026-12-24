@@ -14,7 +14,6 @@ import {
   SquareIcon,
   Trash2Icon,
   UsersIcon,
-  WifiOffIcon,
   ZapOffIcon,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -378,11 +377,12 @@ export function AiMessage({
   );
 }
 
-function Writing() {
+/** The assistant is at work: a spinner, and what to expect. */
+function Writing({ children = 'Writing an answer…' }: { children?: string }) {
   return (
     <View className="flex-row items-center gap-2">
       <ActivityIndicator size="small" />
-      <Text className="text-xs">Writing an answer…</Text>
+      <Text className="min-w-0 shrink text-xs">{children}</Text>
     </View>
   );
 }
@@ -416,9 +416,7 @@ export function LiveAnswerEntry({
         </View>
       )}
       {answer.state === 'interrupted' && (
-        <Footer icon={WifiOffIcon}>
-          {ANSWER_FOOTER.interrupted[perspective]}
-        </Footer>
+        <Writing>{ANSWER_FOOTER.interrupted[perspective]}</Writing>
       )}
       {answer.state === 'failed' && (
         <Footer icon={CircleAlertIcon}>

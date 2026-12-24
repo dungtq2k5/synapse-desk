@@ -28,7 +28,6 @@ import {
   EMPTY_LIVE_TICKET,
   liveTicket,
   skippedText,
-  whenOverdue,
   type PendingSend,
   type Skipped,
 } from '@synapsedesk/client-logic';
@@ -109,13 +108,6 @@ export function useLiveTicket(
       dispatch({ type: 'connection-lost', at: new Date().toISOString() });
     }
   }, [ready]);
-  useEffect(
-    () =>
-      whenOverdue(live.answers, (streamId) =>
-        dispatch({ type: 'answer-overdue', streamId }),
-      ),
-    [live.answers],
-  );
 
   const onMessage = useCallback(
     (event: TicketDomainEvent) => {
@@ -217,6 +209,7 @@ export function useLiveTicket(
           type: 'answer-token',
           streamId: data.streamId,
           token: data.token,
+          askedId: data.askedMessageId,
           at: new Date().toISOString(),
         });
       },

@@ -53,6 +53,7 @@ import {
   lastNonAnswerId,
   OPENING_ANSWER_MS,
   readUntilAnswered,
+  settleAnswers,
   THREAD_PAGE,
   type Perspective,
   type Skipped,
@@ -145,12 +146,25 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
   const history = useTicketsControllerListStatusChangesV1(ticket.id);
   const live = useLiveTicket(ticket.id, { invokeAi: requester && open });
 
-  // A reply that asked the assistant over REST: nothing streams here and no
-  // socket says the answer is stored, so the thread is read again until it is.
+  // A reply that asked the assistant over REST, or an answer whose connection
+  // dropped: nothing streams here and no socket says the answer is stored, so
+  // the thread is read again until it is.
   const { pending, refetch } = live;
   const items = messages.data?.data?.items;
+  const { dataUpdatedAt } = messages;
+  const answers = useMemo(
+    () =>
+      settleAnswers({
+        answers: live.answers,
+        messages: items ?? [],
+        readAt: dataUpdatedAt,
+      }),
+    [live.answers, items, dataUpdatedAt],
+  );
+  const interrupted = answers.some(({ state }) => state === 'interrupted');
   useEffect(() => {
     const waits = () =>
+      interrupted ||
       pending.some((send) =>
         awaitsAnswer({
           send,
@@ -162,7 +176,7 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
     return readUntilAnswered(waits, () =>
       refetch({ messages: true, ticket: true }),
     );
-  }, [pending, items, ticket.status, refetch]);
+  }, [interrupted, pending, items, ticket.status, refetch]);
   const presignReply = useCallback<Presign>(
     async (file) =>
       (await messagesControllerPresignNewAttachmentV1(ticket.id, file)).data,
@@ -177,7 +191,7 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
         history: history.data?.data ?? [],
         viewerId,
         pending: live.pending,
-        answers: live.answers,
+        answers,
         notices: live.notices,
       }),
     [
@@ -186,7 +200,7 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
       history.data,
       viewerId,
       live.pending,
-      live.answers,
+      answers,
       live.notices,
     ],
   );
@@ -228,7 +242,7 @@ function Loaded({ ticket }: { ticket: TicketResponseDto }) {
     refetch,
   );
   const offerFor =
-    requester && open && !answerComing(live.answers)
+    requester && open && !answerComing(answers)
       ? lastNonAnswerId(entries)
       : null;
   const askButton = (
