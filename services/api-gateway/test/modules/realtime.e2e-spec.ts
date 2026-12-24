@@ -1307,12 +1307,14 @@ describe('the real-time relay (e2e)', () => {
       const { subject } = controllable();
 
       const frames: string[] = [];
+      const asked = new Set<string>();
       author.on(REALTIME_EVENTS.aiStreamChunk, (frame: ChunkFrame) => {
         frames.push(frame.data.token);
+        asked.add(frame.data.askedMessageId);
       });
       const done = waitForEvent(author, REALTIME_EVENTS.aiStreamDone);
 
-      await askFrom(author);
+      const ack = await askFrom(author);
       for (const part of ['Carry-over ', 'is ', 'five ', 'days.']) {
         subject.next(token(part));
       }
@@ -1322,6 +1324,7 @@ describe('the real-time relay (e2e)', () => {
 
       expect(frames.length).toBeGreaterThan(1);
       expect(frames).toEqual(['Carry-over ', 'is ', 'five ', 'days.']);
+      expect([...asked]).toEqual([ack.data?.messageId]);
     });
 
     it('2. the concatenated chunks equal the PERSISTED content', async () => {
@@ -2770,6 +2773,7 @@ describe('the real-time relay (e2e)', () => {
 
       await fx.publish({
         pattern: TICKET_PATTERNS.assigned,
+        assignmentId: faker.string.uuid(),
         organizationId,
         ticketId,
         ticketNumber: 4211,
@@ -2794,6 +2798,7 @@ describe('the real-time relay (e2e)', () => {
 
       await fx.publish({
         pattern: TICKET_PATTERNS.reassigned,
+        assignmentId: faker.string.uuid(),
         organizationId,
         ticketId,
         ticketNumber: 4211,
@@ -2821,6 +2826,7 @@ describe('the real-time relay (e2e)', () => {
 
       await fx.publish({
         pattern: TICKET_PATTERNS.statusChanged,
+        statusChangeId: faker.string.uuid(),
         organizationId,
         ticketId,
         ticketNumber: 4211,

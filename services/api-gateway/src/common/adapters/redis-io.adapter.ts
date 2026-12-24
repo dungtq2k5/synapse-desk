@@ -4,6 +4,10 @@ import { IoAdapter } from '@nestjs/platform-socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { Server, ServerOptions } from 'socket.io';
+import {
+  SOCKET_PING_INTERVAL_MS,
+  SOCKET_PING_TIMEOUT_MS,
+} from '@synapsedesk/contracts';
 import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
 import { BOUNDED_REDIS_OPTIONS } from '../redis/bounded-options';
 
@@ -137,7 +141,11 @@ export class RedisIoAdapter extends IoAdapter {
   }
 
   override createIOServer(port: number, options?: ServerOptions): Server {
-    const server = super.createIOServer(port, options);
+    const server = super.createIOServer(port, {
+      ...options,
+      pingInterval: SOCKET_PING_INTERVAL_MS,
+      pingTimeout: SOCKET_PING_TIMEOUT_MS,
+    } as ServerOptions);
 
     // Guarded rather than assumed: if `connect()` was never awaited, running
     // with the in-memory adapter is the WORSE failure — it works in dev and

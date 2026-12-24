@@ -4,6 +4,7 @@ import {
   NotificationPriority,
   TICKET_PATTERNS,
   AUDIT_PATTERNS,
+  quotaThresholdEventId,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { DURABLE_SUBJECTS } from '@synapsedesk/nest-common';
@@ -75,7 +76,7 @@ describe('Notification-service foundations (e2e)', () => {
       organizationId: ORG,
       type: NOTIFICATION_TYPES.quotaThreshold,
       audience: { kind: 'permission', permission: 'organization.update' },
-      eventId: 'boot-check',
+      eventId: quotaThresholdEventId(ORG, new Date(), 80),
       title: 'AI budget 80% used',
       body: 'At 100%, questions route to your agents.',
       priority: NotificationPriority.NORMAL,

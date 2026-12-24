@@ -141,6 +141,7 @@ describe('NATS contract sweep (e2e)', () => {
     },
     {
       pattern: TICKET_PATTERNS.assigned,
+      assignmentId: faker.string.uuid(),
       organizationId,
       ticketId,
       ticketNumber: 4211,
@@ -151,6 +152,7 @@ describe('NATS contract sweep (e2e)', () => {
     },
     {
       pattern: TICKET_PATTERNS.reassigned,
+      assignmentId: faker.string.uuid(),
       organizationId,
       ticketId,
       ticketNumber: 4211,
@@ -170,6 +172,7 @@ describe('NATS contract sweep (e2e)', () => {
     },
     {
       pattern: TICKET_PATTERNS.statusChanged,
+      statusChangeId: faker.string.uuid(),
       organizationId,
       ticketId,
       ticketNumber: 4211,
@@ -288,6 +291,7 @@ describe('NATS contract sweep (e2e)', () => {
     // `undefined` instead cannot tell that from a field that was never sent.
     const firstAssignment: TicketDomainEvent = {
       pattern: TICKET_PATTERNS.reassigned,
+      assignmentId: faker.string.uuid(),
       organizationId,
       ticketId,
       ticketNumber: 4211,

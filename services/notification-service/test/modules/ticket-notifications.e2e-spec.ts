@@ -122,6 +122,118 @@ describe('Ticket notifications (e2e)', () => {
     await fx.close();
   });
 
+  describe('the same thing happening again', () => {
+    const told = (recipientId: string) =>
+      fx.prisma.notification.count({ where: { recipientId } });
+    const assigned = (to: string) =>
+      ({
+        ...base,
+        pattern: TICKET_PATTERNS.assigned,
+        assignmentId: faker.string.uuid(),
+        assignedToId: to,
+        departmentId: DEPARTMENT,
+        assignedById: REQUESTER,
+      }) as const;
+    const reassigned = (from: string, to: string) =>
+      ({
+        ...base,
+        pattern: TICKET_PATTERNS.reassigned,
+        assignmentId: faker.string.uuid(),
+        fromAssigneeId: from,
+        toAssigneeId: to,
+        departmentId: DEPARTMENT,
+        assignedById: REQUESTER,
+        reason: ReassignmentReason.MANUAL,
+      }) as const;
+    const resolved = () =>
+      ({
+        ...base,
+        pattern: TICKET_PATTERNS.statusChanged,
+        statusChangeId: faker.string.uuid(),
+        fromStatus: TicketStatus.OPEN,
+        toStatus: TicketStatus.RESOLVED,
+        changedById: AGENT,
+        requesterId: REQUESTER,
+      }) as const;
+
+    /** The event as a publisher from before the field sends it. */
+    const without = <T extends object>(event: T): T => {
+      const old = { ...event } as {
+        assignmentId?: string;
+        statusChangeId?: string;
+      };
+      delete old.assignmentId;
+      delete old.statusChangeId;
+      return old as T;
+    };
+
+    it('**resolved, reopened and resolved again: told twice**', async () => {
+      await consumer.statusChanged(resolved());
+      await consumer.statusChanged(resolved());
+      await expect(told(REQUESTER)).resolves.toBe(2);
+    });
+
+    it('**assigned, unassigned and assigned again: told twice**', async () => {
+      await consumer.ticketAssigned(assigned(AGENT));
+      await consumer.ticketAssigned(assigned(AGENT));
+      await expect(told(AGENT)).resolves.toBe(2);
+    });
+
+    it('**passed to a colleague, back, and to them again: both told each time**', async () => {
+      await consumer.ticketReassigned(reassigned(AGENT, OTHER_AGENT));
+      await consumer.ticketReassigned(reassigned(OTHER_AGENT, AGENT));
+      await consumer.ticketReassigned(reassigned(AGENT, OTHER_AGENT));
+      await expect(told(OTHER_AGENT)).resolves.toBe(3);
+      await expect(told(AGENT)).resolves.toBe(3);
+    });
+
+    it.each([
+      [
+        'assigned',
+        () => consumer.ticketAssigned(without(assigned(AGENT))),
+        `${TICKET_ID}:${AGENT}`,
+      ],
+      [
+        'reassigned',
+        () => consumer.ticketReassigned(without(reassigned(REQUESTER, AGENT))),
+        `${TICKET_ID}:${AGENT}`,
+      ],
+      [
+        'status_changed',
+        () => consumer.statusChanged(without(resolved())),
+        `${TICKET_ID}:RESOLVED`,
+      ],
+    ])(
+      '**ticket.%s from an older ticket-service keeps its old id**, with a warning',
+      async (what, send, id) => {
+        const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+        await send();
+        const [{ eventId }] = await fx.prisma.notification.findMany();
+        expect(eventId).toBe(`ticket.${what}:${id}`);
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining(`ticket.${what} for ticket ${TICKET_ID}`),
+        );
+        warn.mockRestore();
+      },
+    );
+
+    it('one event delivered twice: told once', async () => {
+      const [first, second, third] = [
+        resolved(),
+        assigned(AGENT),
+        reassigned(REQUESTER, OTHER_AGENT),
+      ];
+      for (let delivery = 0; delivery < 2; delivery++) {
+        await consumer.statusChanged(first);
+        await consumer.ticketAssigned(second);
+        await consumer.ticketReassigned(third);
+      }
+      await expect(told(REQUESTER)).resolves.toBe(1);
+      await expect(told(AGENT)).resolves.toBe(1);
+      await expect(told(OTHER_AGENT)).resolves.toBe(1);
+    });
+  });
+
   describe('rule 1 — never notify the actor', () => {
     it('1. Assigning a ticket to YOURSELF notifies nobody', async () => {
       // The first thing anyone tests by hand, and getting it wrong makes the
@@ -129,6 +241,7 @@ describe('Ticket notifications (e2e)', () => {
       await consumer.ticketAssigned({
         ...base,
         pattern: TICKET_PATTERNS.assigned,
+        assignmentId: faker.string.uuid(),
         assignedToId: AGENT,
         departmentId: DEPARTMENT,
         assignedById: AGENT,
@@ -141,6 +254,7 @@ describe('Ticket notifications (e2e)', () => {
       await consumer.ticketAssigned({
         ...base,
         pattern: TICKET_PATTERNS.assigned,
+        assignmentId: faker.string.uuid(),
         assignedToId: AGENT,
         departmentId: DEPARTMENT,
         assignedById: OTHER_AGENT,
@@ -165,6 +279,7 @@ describe('Ticket notifications (e2e)', () => {
       await consumer.ticketAssigned({
         ...base,
         pattern: TICKET_PATTERNS.assigned,
+        assignmentId: faker.string.uuid(),
         assignedToId: AGENT,
         departmentId: DEPARTMENT,
         assignedById: REQUESTER,
@@ -291,6 +406,7 @@ describe('Ticket notifications (e2e)', () => {
       await consumer.ticketReassigned({
         ...base,
         pattern: TICKET_PATTERNS.reassigned,
+        assignmentId: faker.string.uuid(),
         fromAssigneeId: AGENT,
         toAssigneeId: OTHER_AGENT,
         departmentId: DEPARTMENT,
@@ -309,6 +425,7 @@ describe('Ticket notifications (e2e)', () => {
       await consumer.statusChanged({
         ...base,
         pattern: TICKET_PATTERNS.statusChanged,
+        statusChangeId: faker.string.uuid(),
         fromStatus: TicketStatus.OPEN,
         toStatus: TicketStatus.RESOLVED,
         changedById: AGENT,
@@ -325,6 +442,7 @@ describe('Ticket notifications (e2e)', () => {
       await consumer.statusChanged({
         ...base,
         pattern: TICKET_PATTERNS.statusChanged,
+        statusChangeId: faker.string.uuid(),
         fromStatus: TicketStatus.OPEN,
         toStatus: TicketStatus.PENDING_AGENT,
         changedById: AGENT,
@@ -495,6 +613,7 @@ describe('Ticket notifications (e2e)', () => {
       await consumer.ticketReassigned({
         ...base,
         pattern: TICKET_PATTERNS.reassigned,
+        assignmentId: faker.string.uuid(),
         fromAssigneeId: AGENT,
         toAssigneeId: OTHER_AGENT,
         departmentId: DEPARTMENT,
@@ -529,6 +648,7 @@ describe('Ticket notifications (e2e)', () => {
         await consumer.ticketReassigned({
           ...base,
           pattern: TICKET_PATTERNS.reassigned,
+          assignmentId: faker.string.uuid(),
           fromAssigneeId: AGENT,
           toAssigneeId: OTHER_AGENT,
           departmentId: DEPARTMENT,

@@ -15,6 +15,8 @@ import {
   limitThresholdEventId,
   type PermissionCode,
   type AlertThreshold,
+  dunningEventId,
+  planChangedEventId,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { of, throwError } from 'rxjs';
@@ -88,7 +90,7 @@ describe('In-app notification delivery (e2e)', () => {
   const paymentFailed = ({ nextAttempt }: { nextAttempt: string | null }) => ({
     ...quotaAlert(100),
     type: NOTIFICATION_TYPES.paymentFailed,
-    eventId: `dunning:evt_${nextAttempt ?? 'final'}`,
+    eventId: dunningEventId(`evt_${nextAttempt ?? 'final'}`),
     title: 'A payment did not go through',
     body: 'We could not take payment for your subscription.',
     data: {
@@ -112,7 +114,7 @@ describe('In-app notification delivery (e2e)', () => {
   const planChanged = () => ({
     ...quotaAlert(80),
     type: NOTIFICATION_TYPES.planChanged,
-    eventId: `plan-changed:${ORG}:evt_1`,
+    eventId: planChangedEventId(ORG, 'evt_1'),
     title: 'Your plan was updated',
     body: 'The limits on your workspace have changed.',
     priority: NotificationPriority.CRITICAL,

@@ -159,7 +159,7 @@ Named from your point of view, and deliberately **coarser than the server's own 
 
 | Event | Room | Notes |
 | :--- | :--- | :--- |
-| `ai:stream:chunk` | requesting socket | one token |
+| `ai:stream:chunk` | requesting socket | one token, with `askedMessageId`: the message this answer is for. Keep it with the partial text: if the `message:send` ack is lost, it is the only thing that ties the text to its question, and so to the stored answer that replaces it |
 | `ai:stream:done` | requesting socket | final text, citations, message id, `status`. **The citations are also stored on the message** — `GET /chat/conversations/:id/messages` and `TicketMessage.citations` return the same five-field shape, so the frame's copy can be dropped once the list refreshes |
 | `ai:stream:error` | requesting socket | |
 | `ai:stream:attachments-skipped` | requesting socket | file **names** of attachments not sent to the model. Fires **before** the answer, so show it while the user is still reading |
@@ -208,7 +208,7 @@ Socket.IO reconnects on its own. Your responsibilities on each reconnect:
 3. **Refetch what you missed.** The socket is a *delivery optimization, not a channel of record*: every event here has a REST equivalent, and rows are always written before the frame is emitted. After a gap, re-read the feed and the thread rather than assuming continuity.
 
    **Not everything has a REST equivalent.** `typing`, `presence:*` and the AI stream chunks are socket-only — there is no presence or typing controller in the gateway. Those are ephemeral by design: after a gap there is nothing to refetch and nothing was lost that matters. Everything durable — tickets, messages, notifications, documents — does have a REST read.
-4. **An answer being written when the socket dropped is not lost, and is not yours to ask again.** A disconnect no longer cancels a stream; only `ai:stream:cancel` does. The server goes on writing for up to 65 seconds and stores the answer, so no further `ai:stream:*` frame arrives for it, and the refetch in step 3 finds it as a message. If no answer can be stored, a notice that a person will reply is posted to the thread instead, within about five minutes. Show the partial text as interrupted, read the thread until one of the two appears, and don't send the question again meanwhile: a second send is a second answer.
+4. **An answer being written when the socket dropped is not lost, and is not yours to ask again.** A disconnect no longer cancels a stream; only `ai:stream:cancel` does. The server goes on writing for up to 65 seconds after it notices the drop (which a silent network can delay by the heartbeat's 45 seconds) and stores the answer, so no further `ai:stream:*` frame arrives for it, and the refetch in step 3 finds it as a message. If no answer can be stored, a notice that a person will reply is posted to the thread instead, within about five minutes. Show the partial text as interrupted, read the thread until one of the two appears, and don't send the question again meanwhile: a second send is a second answer. Two minutes after the drop, and only once a read of the thread has completed since, it is safe to offer the question again.
 5. **Re-authenticate first if the cookie expired.** A refused handshake is a hard disconnect; reconnect attempts against an expired cookie will keep failing until you refresh the session over REST.
 
 ---

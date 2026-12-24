@@ -1,4 +1,9 @@
-import { UNWATCHED_ANSWER_MS } from '@synapsedesk/contracts';
+import {
+  INTERRUPTED_ANSWER_MS,
+  SOCKET_PING_INTERVAL_MS,
+  SOCKET_PING_TIMEOUT_MS,
+  UNWATCHED_ANSWER_MS,
+} from '@synapsedesk/contracts';
 import type {
   MessageResponseDto,
   TicketResponseDto,
@@ -8,7 +13,7 @@ import { ANSWER_REFETCH_MS, OPENING_ANSWER_MS } from './realtime';
 import {
   answerComing,
   awaitsAnswer,
-  whenOverdue,
+  settleAnswers,
   type LiveAnswer,
   buildThread,
   lastNonAnswerId,
@@ -71,14 +76,6 @@ describe('awaitsAnswer', () => {
     ['the ticket went to a person', { status: 'ESCALATED' }, false],
     ['the wait is over', { now: AT + OPENING_ANSWER_MS }, false],
     ['its answer streams', { send: { ...send, unstreamed: false } }, false],
-    [
-      'its answer was cut off a moment ago, long after it was asked',
-      {
-        send: { ...send, cutOffAt: new Date(AT + 200_000).toISOString() },
-        now: AT + 205_000,
-      },
-      true,
-    ],
     ['it isn’t sent', { send: { ...send, messageId: undefined } }, false],
   ] as [string, Partial<typeof waiting>, boolean][])(
     'when %s',
@@ -136,24 +133,45 @@ describe('an interrupted answer', () => {
     expect(answerComing([answer({ state: 'failed' })])).toBe(false);
   });
 
-  it('**is overdue one wait after its connection dropped**, unless stopped', () => {
-    jest.useFakeTimers({ now: Date.parse('2026-10-10T09:13:20Z') });
-    const overdue = jest.fn();
-    whenOverdue(
-      [answer(), answer({ streamId: 's2', state: 'streaming' })],
-      overdue,
-    );
-    whenOverdue([answer({ streamId: 's3' })], overdue)();
+  const DROPPED = Date.parse('2026-10-10T09:13:10Z');
+  const settled = (readAt: number, over: Partial<LiveAnswer> = {}) =>
+    settleAnswers({ answers: [answer(over)], messages: [], readAt })[0].state;
 
-    jest.advanceTimersByTime(OPENING_ANSWER_MS - 10_001);
-    expect(overdue).not.toHaveBeenCalled();
-    jest.advanceTimersByTime(1);
-    expect(overdue.mock.calls).toEqual([['s1']]);
-    jest.useRealTimers();
+  it('**has failed once a read after its wait is without it**, however late that read is', () => {
+    expect(settled(DROPPED + INTERRUPTED_ANSWER_MS - 1)).toBe('interrupted');
+    expect(settled(DROPPED + INTERRUPTED_ANSWER_MS)).toBe('failed');
+    // Offline past the wait: the last read is from before it was over.
+    expect(settled(DROPPED - 1)).toBe('interrupted');
   });
 
-  it('**the server has given up on it by then**, so asking again gets one answer', () => {
-    expect(OPENING_ANSWER_MS).toBeGreaterThan(UNWATCHED_ANSWER_MS + 10_000);
+  it('no other answer fails by waiting', () => {
+    expect(settled(Infinity, { state: 'streaming' })).toBe('streaming');
+    expect(settled(Infinity, { state: 'stopped' })).toBe('stopped');
+  });
+
+  it('**gives way to the message stored since**, the wait over or not', () => {
+    const messages = [
+      message({ id: 'asked', createdAt: '2026-10-10T09:13:00Z' }),
+      message({
+        id: 'ai',
+        senderId: null,
+        isAiGenerated: true,
+        createdAt: '2026-10-10T09:13:05Z',
+      }),
+    ];
+    expect(
+      settleAnswers({
+        answers: [answer({ askedId: 'asked' })],
+        messages,
+        readAt: Infinity,
+      }),
+    ).toEqual([]);
+  });
+
+  it('**the server has given up on it by then**, a connection that died in silence too', () => {
+    expect(INTERRUPTED_ANSWER_MS).toBeGreaterThan(
+      SOCKET_PING_INTERVAL_MS + SOCKET_PING_TIMEOUT_MS + UNWATCHED_ANSWER_MS,
+    );
   });
 });
 

@@ -104,6 +104,7 @@ describe('Cache invalidation (e2e)', () => {
 
       await fx.publishOn(TICKET_PATTERNS.statusChanged, {
         pattern: TICKET_PATTERNS.statusChanged,
+        statusChangeId: faker.string.uuid(),
         organizationId,
         ticketId: faker.string.uuid(),
         occurredAt: new Date().toISOString(),

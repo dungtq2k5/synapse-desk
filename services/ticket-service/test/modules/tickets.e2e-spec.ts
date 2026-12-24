@@ -539,9 +539,13 @@ describe('Tickets (e2e)', () => {
         agent(),
       );
 
+      const change = await fx.prisma.ticketStatusChange.findFirstOrThrow({
+        where: { ticketId: ticket.id },
+      });
       expect(publish).toHaveBeenCalledWith(
         expect.objectContaining({
           pattern: TICKET_PATTERNS.statusChanged,
+          statusChangeId: change.id,
           fromStatus: TicketStatus.OPEN,
           toStatus: TicketStatus.ESCALATED,
           changedById: tenant.agentId,

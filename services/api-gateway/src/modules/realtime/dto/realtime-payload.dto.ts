@@ -94,6 +94,8 @@ export class TypingPayloadDto implements TypingPayload {
 export class AiStreamChunkPayloadDto implements AiStreamChunkPayload {
   streamId!: string;
   ticketId!: string;
+  /** The question's message: a token can arrive before the ack that names it. */
+  askedMessageId!: string;
   token!: string;
 }
 

@@ -246,6 +246,7 @@ export class AssignmentsService {
       previous
         ? {
             pattern: TICKET_PATTERNS.reassigned,
+            assignmentId: assignment.id,
             organizationId: ticket.organizationId,
             ticketId: ticket.id,
             ticketNumber: Number(ticket.ticketNumber),
@@ -258,6 +259,7 @@ export class AssignmentsService {
           }
         : {
             pattern: TICKET_PATTERNS.assigned,
+            assignmentId: assignment.id,
             organizationId: ticket.organizationId,
             ticketId: ticket.id,
             ticketNumber: Number(ticket.ticketNumber),

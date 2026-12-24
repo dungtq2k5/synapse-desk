@@ -551,6 +551,46 @@ export type PaymentFailedData = {
   attemptCount: number;
 };
 
+/** What makes notifications: the first part of a {@link NotificationEventId}. */
+export type NotificationEventSource =
+  | Extract<NotificationType, `ticket.${string}`>
+  | 'quota'
+  | 'limit'
+  | 'dunning'
+  | 'plan-changed'
+  | 'webhook-disabled';
+
+/**
+ * What a notification and a webhook delivery are made once for: the thing that
+ * happened, named by its producer. A type and not a `string`, so a generated
+ * UUID, which would make every redelivery a new notification, doesn't compile,
+ * in a test either.
+ *
+ * @example const eventId: NotificationEventId = `ticket.message_created:${messageId}`;
+ */
+export type NotificationEventId = `${NotificationEventSource}:${string}`;
+
+/** A failed payment, by Stripe's event: its retries are one notification. */
+export function dunningEventId(stripeEventId: string): NotificationEventId {
+  return `dunning:${stripeEventId}`;
+}
+
+/** One change of an organization's plan. */
+export function planChangedEventId(
+  organizationId: string,
+  changeId: string,
+): NotificationEventId {
+  return `plan-changed:${organizationId}:${changeId}`;
+}
+
+/** An endpoint disabled, by the delivery that tipped it over. */
+export function webhookDisabledEventId(
+  endpointId: string,
+  deliveryId: string,
+): NotificationEventId {
+  return `webhook-disabled:${endpointId}:${deliveryId}`;
+}
+
 /** A request to write one in-app notification per resolved recipient. */
 export type CreateInAppNotificationCommand = {
   organizationId: string;
@@ -571,7 +611,7 @@ export type CreateInAppNotificationCommand = {
    * Derive it from the event; a generated uuid makes every redelivery a new
    * notification.
    */
-  eventId: string;
+  eventId: NotificationEventId;
 
   title: string;
   body: string;

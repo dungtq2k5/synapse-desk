@@ -53,9 +53,9 @@ export class TicketNotificationConsumer {
       organizationId: event.organizationId,
       type: NOTIFICATION_TYPES.ticketAssigned,
       audience: users(event.assignedToId),
-      // The ticket, the assignee and the event — enough to make a redelivery a
-      // duplicate and a genuine re-assignment a new notification.
-      eventId: `ticket.assigned:${event.ticketId}:${event.assignedToId}`,
+      // The assignment, so a redelivery is a duplicate and the same person
+      // assigned again is a new notification.
+      eventId: `ticket.assigned:${this.rowId(event, event.assignmentId, event.assignedToId)}`,
       title: `Ticket #${event.ticketNumber} assigned to you`,
       body: 'You are now the assignee.',
       // **HIGH, because work assigned to a named person is the canonical push.**
@@ -94,7 +94,7 @@ export class TicketNotificationConsumer {
       organizationId: event.organizationId,
       type: NOTIFICATION_TYPES.ticketReassigned,
       audience: users(...recipients),
-      eventId: `ticket.reassigned:${event.ticketId}:${event.toAssigneeId}`,
+      eventId: `ticket.reassigned:${this.rowId(event, event.assignmentId, event.toAssigneeId)}`,
       title: `Ticket #${event.ticketNumber} was reassigned`,
       body: 'The assignee for this ticket has changed.',
       // HIGH for the same reason as `ticket.assigned` above: the new assignee
@@ -238,7 +238,7 @@ export class TicketNotificationConsumer {
       organizationId: event.organizationId,
       type: NOTIFICATION_TYPES.ticketStatusChanged,
       audience: users(event.requesterId),
-      eventId: `ticket.status_changed:${event.ticketId}:${event.toStatus}`,
+      eventId: `ticket.status_changed:${this.rowId(event, event.statusChangeId, event.toStatus)}`,
       title: `Ticket #${event.ticketNumber} is ${event.toStatus.toLowerCase()}`,
       body: 'Your ticket has been closed out.',
       priority: NotificationPriority.NORMAL,
@@ -276,6 +276,22 @@ export class TicketNotificationConsumer {
     }
 
     return [event.requesterId];
+  }
+
+  /** The stored row an event is about, or its ticket and `what` without one. */
+  private rowId(
+    event: { pattern: string; ticketId: string },
+    id: string | undefined,
+    what: string,
+  ): string {
+    if (id) return id;
+    // Only for a rollout: an older ticket-service names no row, and one id for
+    // every such event would tell a person only once. Delete this once no
+    // publisher from before the field remains.
+    this.logger.warn(
+      `${event.pattern} for ticket ${event.ticketId} names no row; a repeat of it won't be told`,
+    );
+    return `${event.ticketId}:${what}`;
   }
 
   /**

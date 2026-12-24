@@ -218,7 +218,7 @@ export function assertPricingTableCovers(modelNames: readonly string[]): void {
 export function quotaCounterKey(
   organizationId: string,
   billingCycleStart: Date,
-): string {
+): `quota:${string}` {
   return `quota:${organizationId}:${cycleEpochSeconds(billingCycleStart)}`;
 }
 
@@ -258,7 +258,7 @@ export function quotaThresholdEventId(
   organizationId: string,
   billingCycleStart: Date,
   threshold: AlertThreshold,
-): string {
+): `quota:${string}` {
   return `${quotaCounterKey(organizationId, billingCycleStart)}:${threshold}`;
 }
 

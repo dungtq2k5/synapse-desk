@@ -14,7 +14,6 @@ import {
   SquareIcon,
   Trash2Icon,
   UsersIcon,
-  WifiOffIcon,
   ZapOffIcon,
 } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
@@ -431,7 +430,7 @@ export function LiveAnswerEntry({
         </div>
       )}
       {answer.state === 'interrupted' && (
-        <Footer icon={<WifiOffIcon aria-hidden />}>
+        <Footer icon={<Spinner />}>
           {ANSWER_FOOTER.interrupted[perspective]}
         </Footer>
       )}

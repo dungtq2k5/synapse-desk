@@ -75,7 +75,11 @@ import { AuthReferenceService } from '../auth-client/auth-reference.service';
 import { TicketEventPublisher } from '../events/ticket-event.publisher';
 import { exceedsLimit } from '@synapsedesk/core';
 import { ConfigService } from '@nestjs/config';
-import { Prisma, Ticket } from '../../generated/prisma/client';
+import {
+  Prisma,
+  Ticket,
+  TicketStatusChange,
+} from '../../generated/prisma/client';
 import { editWindowEnd } from '../../common/utils/edit-window';
 import {
   assertKnownStatus,
@@ -610,12 +614,7 @@ export class TicketsService {
         orderBy: { changedAt: 'desc' },
       });
     await this.events.publishConfirmed([
-      // Only a creation has no status before it.
-      statusChangedEvent(
-        ticket,
-        assertKnownStatus(change.fromStatus!),
-        change.changedById,
-      ),
+      statusChangedEvent(ticket, change),
       escalatedEvent(ticket),
     ]);
     this.summarizeEscalated(ticketId, context);
@@ -891,15 +890,14 @@ export class TicketsService {
     reason?: string,
   ): Promise<Ticket> {
     const existing = await this.load(ticketId, context);
-    const from = assertKnownStatus(existing.status);
 
-    const ticket = await this.prisma
+    const { ticket, change } = await this.prisma
       .scoped(context)
       .$transaction((tx) =>
         this.writeTransition(tx, existing, to, reason, context),
       );
 
-    this.events.publish(statusChangedEvent(ticket, from, context.sub));
+    this.events.publish(statusChangedEvent(ticket, change));
 
     return ticket;
   }
@@ -919,7 +917,7 @@ export class TicketsService {
     to: TicketStatus,
     reason: string | undefined,
     context: CallerContext,
-  ): Promise<Ticket> {
+  ): Promise<{ ticket: Ticket; change: TicketStatusChange }> {
     const from = assertKnownStatus(existing.status);
     assertTransition(from, to);
     const trimmedReason = assertReasonLength(reason);
@@ -928,7 +926,7 @@ export class TicketsService {
       where: { id: existing.id },
       data: { status: to, ...transitionSideEffects(to) },
     });
-    await tx.ticketStatusChange.create({
+    const change = await tx.ticketStatusChange.create({
       data: {
         ticketId: existing.id,
         organizationId: existing.organizationId,
@@ -938,7 +936,7 @@ export class TicketsService {
         reason: trimmedReason,
       },
     });
-    return ticket;
+    return { ticket, change };
   }
 
   /**
@@ -1247,8 +1245,7 @@ function escalatedEvent(ticket: Ticket): TicketEscalatedEvent {
 
 function statusChangedEvent(
   ticket: Ticket,
-  from: TicketStatus,
-  changedById: string | null,
+  change: TicketStatusChange,
 ): TicketStatusChangedEvent {
   return {
     pattern: TICKET_PATTERNS.statusChanged,
@@ -1256,9 +1253,11 @@ function statusChangedEvent(
     ticketId: ticket.id,
     ticketNumber: Number(ticket.ticketNumber),
     occurredAt: new Date().toISOString(),
-    fromStatus: from,
-    toStatus: assertKnownStatus(ticket.status),
-    changedById,
+    statusChangeId: change.id,
+    // Only a creation has no status before it, and it is no change.
+    fromStatus: assertKnownStatus(change.fromStatus!),
+    toStatus: assertKnownStatus(change.toStatus),
+    changedById: change.changedById,
     // Carried so Domain E does not need an RPC per notification. A terminal
     // transition is news for the person who opened the ticket, and
     // `changedById` is whoever closed it.
