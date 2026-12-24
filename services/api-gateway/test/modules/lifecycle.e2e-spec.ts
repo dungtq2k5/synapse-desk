@@ -1,5 +1,7 @@
+import { Logger } from '@nestjs/common';
 import { ShutdownCoordinator } from '@synapsedesk/nest-common';
 import { expectShutdownOrder } from '@synapsedesk/testing/shutdown';
+import type { RedisIoAdapter } from '../../src/common/adapters/redis-io.adapter';
 import { RedisHealthService } from '../../src/modules/health/redis-health.service';
 import { bootstrapRealtimeTest, RealtimeFixture } from '../utils';
 
@@ -96,5 +98,31 @@ describe('the shutdown order (e2e)', () => {
 
     // Answered, not cut, with what it was computing when shutdown began.
     await expect(inFlight).resolves.toMatchObject({ status: 200 });
+  });
+
+  it('**a request that never ends is cut after its time**, and holds nothing up', async () => {
+    await started();
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    (
+      Reflect.get(fx!.app, 'config') as {
+        getIoAdapter: () => RedisIoAdapter;
+      }
+    ).getIoAdapter().httpCloseCapMs = 300;
+    jest
+      .spyOn(fx!.app.get(RedisHealthService), 'isReachable')
+      .mockImplementation(() => new Promise(() => undefined));
+
+    const stuck = expect(fetch(readyUrl())).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const began = performance.now();
+    await fx!.close();
+    fx = undefined;
+
+    expect(performance.now() - began).toBeGreaterThanOrEqual(290);
+    await stuck;
+    expect(warn).toHaveBeenCalledWith(
+      'HTTP requests still in flight after 300 ms; cut off',
+    );
+    warn.mockRestore();
   });
 });
