@@ -6,7 +6,7 @@ import {
   SCHEDULER_QUEUE,
   type ScheduledJobStep,
 } from '@synapsedesk/contracts';
-import { JobRunRecorder } from '@synapsedesk/nest-common';
+import { JobRunRecorder, refuseUnknownJob } from '@synapsedesk/nest-common';
 import { DiscardedDraftSweep } from '../scheduled/discarded-draft.sweep';
 import { QuotaReconciliationJob } from '../scheduled/quota-reconciliation.job';
 import { ScopeReconcileSweep } from '../ingestion/scope-reconcile.sweep';
@@ -88,7 +88,7 @@ export class SchedulerProcessor extends WorkerHost {
         // Retrying cannot bury the real jobs: the repeat entry carries
         // `attempts: 3` with exponential backoff, so this exhausts and stops
         // rather than looping.
-        throw new Error(`Unknown scheduled job '${job.name}'`);
+        return refuseUnknownJob(job.name, this.logger);
     }
   }
 

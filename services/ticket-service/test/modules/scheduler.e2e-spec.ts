@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import {
@@ -138,9 +139,14 @@ describe('The scheduler (e2e)', () => {
     // was afraid of.
     const run = jest.spyOn(fx.moduleRef.get(TicketRollupJob), 'run');
 
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
     await expect(runJob('analytics-weekly-from-2024')).rejects.toThrow(
       "Unknown scheduled job 'analytics-weekly-from-2024'",
     );
+    expect(error).toHaveBeenCalledWith(
+      "Unknown scheduled job 'analytics-weekly-from-2024'",
+    );
+    error.mockRestore();
     expect(run).not.toHaveBeenCalled();
   });
 

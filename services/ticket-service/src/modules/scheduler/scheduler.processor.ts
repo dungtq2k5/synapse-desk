@@ -8,7 +8,11 @@ import {
   SCHEDULER_QUEUE,
   type ScheduledJobName,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg, JobRunRecorder } from '@synapsedesk/nest-common';
+import {
+  formatErrorMsg,
+  JobRunRecorder,
+  refuseUnknownJob,
+} from '@synapsedesk/nest-common';
 import { TicketRollupJob } from '../analytics/ticket-rollup.job';
 import { OutageRetries } from './outage-retries';
 import { StorageReferenceService } from '../storage-client/storage-reference.service';
@@ -67,7 +71,7 @@ export class SchedulerProcessor extends WorkerHost {
         //
         // Retrying cannot bury the real jobs: the repeat entry carries
         // `attempts: 3` with exponential backoff, so this exhausts and stops.
-        throw new Error(`Unknown scheduled job '${job.name}'`);
+        return refuseUnknownJob(job.name, this.logger);
     }
   }
 
