@@ -11,7 +11,12 @@ import {
   REALTIME_SOCKET,
 } from '@synapsedesk/contracts';
 import { useState } from 'react';
-import { AccessibilityInfo, Text } from 'react-native';
+import {
+  AccessibilityInfo,
+  AppState,
+  Text,
+  type AppStateStatus,
+} from 'react-native';
 import { GATEWAY_URL } from './gateway';
 import { RealtimeProvider, useRealtime, useRealtimeEvent } from './realtime';
 
@@ -254,9 +259,27 @@ describe('RealtimeProvider', () => {
         .mocked(AccessibilityInfo.announceForAccessibility)
         .mock.calls.map(([text]) => text);
     const drop = () => fire('disconnect', 'transport close');
+    const home = AppState.currentState;
+    let heard: (state: AppStateStatus) => void = () => undefined;
+    /** The person leaves the app, or comes back to it. */
+    const app = (state: AppStateStatus) =>
+      act(() => {
+        AppState.currentState = state;
+        heard(state);
+      });
 
+    afterEach(() => {
+      AppState.currentState = home;
+    });
     beforeEach(() => {
       jest.useFakeTimers();
+      AppState.currentState = 'active';
+      jest
+        .spyOn(AppState, 'addEventListener')
+        .mockImplementation((event, listener) => {
+          if (event === 'change') heard = listener;
+          return { remove: () => (heard = () => undefined) };
+        });
       jest
         .spyOn(AccessibilityInfo, 'announceForAccessibility')
         .mockImplementation(() => undefined);
@@ -330,6 +353,60 @@ describe('RealtimeProvider', () => {
       expect(said()).toHaveLength(1);
     });
 
+    it.each([
+      ['just after the drop', 100],
+      ['with its 2 seconds almost over', 1900],
+    ])(
+      'doesn’t count while the app is away, left %s: back online on return, it says nothing',
+      async (_when, before) => {
+        await renderProvider(<Status />);
+        await fire(REALTIME_EVENTS.connectionReady);
+        await drop();
+        await wait(before);
+        await app('background');
+        await wait(LIVE_PAUSED_AFTER_MS * 5);
+        expect(screen.getByText(DOWN)).toBeOnTheScreen();
+
+        await app('active');
+        await wait(LIVE_PAUSED_AFTER_MS - 1);
+        expect(screen.getByText(DOWN)).toBeOnTheScreen();
+        await fire(REALTIME_EVENTS.connectionReady);
+        await wait(LIVE_PAUSED_AFTER_MS * 5);
+        expect(screen.getByText(LIVE)).toBeOnTheScreen();
+        expect(said()).toEqual([]);
+      },
+    );
+
+    it('says so 2 seconds after the return when it is still down, a drop while away included', async () => {
+      await renderProvider(<Status />);
+      await fire(REALTIME_EVENTS.connectionReady);
+      await app('background');
+      await drop();
+      await wait(LIVE_PAUSED_AFTER_MS * 5);
+      expect(screen.getByText(DOWN)).toBeOnTheScreen();
+
+      await app('active');
+      await wait(LIVE_PAUSED_AFTER_MS);
+      expect(screen.getByText(LOST)).toBeOnTheScreen();
+
+      // Away and back during the same outage: still shown, and not heard again.
+      await app('background');
+      await app('active');
+      await wait(LIVE_PAUSED_AFTER_MS * 5);
+      expect(screen.getByText(LOST)).toBeOnTheScreen();
+      expect(said()).toHaveLength(1);
+    });
+
+    it('says nothing on a return while it is live', async () => {
+      await renderProvider(<Status />);
+      await fire(REALTIME_EVENTS.connectionReady);
+      await app('background');
+      await app('active');
+      await wait(LIVE_PAUSED_AFTER_MS * 5);
+      expect(screen.getByText(LIVE)).toBeOnTheScreen();
+      expect(said()).toEqual([]);
+    });
+
     it('says nothing about one that was never live', async () => {
       await renderProvider(<Status />);
       await drop();
@@ -343,6 +420,7 @@ describe('RealtimeProvider', () => {
       await fire(REALTIME_EVENTS.connectionReady);
       await drop();
       await view.unmount();
+      await app('active');
       await wait(LIVE_PAUSED_AFTER_MS * 5);
       expect(said()).toEqual([]);
 

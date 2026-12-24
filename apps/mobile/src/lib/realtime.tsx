@@ -28,7 +28,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, AppState } from 'react-native';
 import { io, type Socket } from 'socket.io-client';
 import { useAuth } from './auth';
 import { GATEWAY_URL } from './gateway';
@@ -39,8 +39,8 @@ type Realtime = {
   /** The server said `connection:ready`: the socket may talk. */
   ready: boolean;
   /**
-   * It was ready, and has been down for {@link LIVE_PAUSED_AFTER_MS}: "Live
-   * updates paused".
+   * It was ready, and has been down for {@link LIVE_PAUSED_AFTER_MS} with the
+   * app in front: "Live updates paused".
    */
   lost: boolean;
 };
@@ -88,8 +88,9 @@ export function useRealtimeEvent<T>(
  *   `ORGANIZATION_UNAVAILABLE`: no reconnect; the session is checked again,
  *   which shows what the gateway says.
  *   Anything else, or a second refusal in a row, waits {@link reconnectDelay}.
- * - **A drop is said once,** {@link LIVE_PAUSED_AFTER_MS} after it: `lost` turns
- *   true, for the banner in each screen's header, and a screen reader is told.
+ * - **A drop is said once,** {@link LIVE_PAUSED_AFTER_MS} after it, or after the
+ *   app is back in front: `lost` turns true, for the banner in each screen's
+ *   header, and a screen reader is told.
  * - **Events update the query cache;** they aren't a second store. A ticket
  *   event refetches the ticket lists. A new or updated notification refetches
  *   them, the notifications and the unread count; one read elsewhere sets the
@@ -116,8 +117,24 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     let retry: ReturnType<typeof setTimeout> | undefined;
     let closed = false;
     let wasReady = false;
-    // Runs from the drop, through every reconnect that fails after it.
+    // A drop, through every reconnect that fails after it.
+    let drop: 'unsaid' | 'said' | null = null;
     let saysLost: ReturnType<typeof setTimeout> | undefined;
+
+    // From the start on every return: a phone stops timers in the background,
+    // so one that went on would end before the reconnect had its chance.
+    const countLost = () => {
+      clearTimeout(saysLost);
+      if (drop !== 'unsaid' || AppState.currentState === 'background') return;
+      saysLost = setTimeout(() => {
+        drop = 'said';
+        setLost(true);
+        AccessibilityInfo.announceForAccessibility(
+          `${LIVE_PAUSED.title}. ${LIVE_PAUSED.description}`,
+        );
+      }, LIVE_PAUSED_AFTER_MS);
+    };
+    const appState = AppState.addEventListener('change', countLost);
 
     const reconnectLater = () => {
       clearTimeout(retry);
@@ -163,20 +180,16 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       }
       wasReady = true;
       clearTimeout(saysLost);
-      saysLost = undefined;
+      drop = null;
       setLost(false);
       setReady(true);
     });
     socket.on('disconnect', (reason) => {
       setReady(false);
       if (closed) return;
-      if (wasReady) {
-        saysLost ??= setTimeout(() => {
-          setLost(true);
-          AccessibilityInfo.announceForAccessibility(
-            `${LIVE_PAUSED.title}. ${LIVE_PAUSED.description}`,
-          );
-        }, LIVE_PAUSED_AFTER_MS);
+      if (wasReady && !drop) {
+        drop = 'unsaid';
+        countLost();
       }
       if (reason !== 'io server disconnect') return;
       // The server closed it, which socket.io never retries on its own.
@@ -231,6 +244,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       closed = true;
       clearTimeout(retry);
       clearTimeout(saysLost);
+      appState.remove();
       socket.removeAllListeners();
       socket.disconnect();
     };
