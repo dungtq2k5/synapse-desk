@@ -44,6 +44,9 @@ describe('Schema objects are not seeding (e2e)', () => {
   const INDEXES = [
     'ticket_assignments_current_key',
     'ticket_messages_client_key',
+    'ticket_messages_answer_asked_idx',
+    'tickets_opening_asked_idx',
+    'ticket_messages_unannounced_idx',
   ] as const;
 
   let fx: E2eFixture;

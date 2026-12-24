@@ -178,6 +178,7 @@ describe('job staleness, per schedule', () => {
     );
 
   it.each([
+    [SCHEDULED_JOBS.ANSWER_HANDOVER, 2 * MINUTE],
     [SCHEDULED_JOBS.INGESTION_RECONCILE, 20 * MINUTE],
     [SCHEDULED_JOBS.LEDGER_HOURLY, 2 * HOUR],
     [SCHEDULED_JOBS.ANALYTICS_DAILY, 2 * DAY],

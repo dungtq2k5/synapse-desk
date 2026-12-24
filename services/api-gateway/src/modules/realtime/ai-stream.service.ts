@@ -288,6 +288,20 @@ export class AiStreamService implements OnModuleInit {
     return true;
   }
 
+  /**
+   * {@link cancel} by the person who asked. Recorded, so the question isn't
+   * taken for one whose answer was lost and handed to a person.
+   */
+  stop(client: Socket, streamId: string, context: RequestContext): boolean {
+    const stream = this.streamsOf(client).get(streamId);
+    if (!stream || !this.cancel(client, streamId)) return false;
+
+    inBackground(
+      this.messages.stopAnswer(stream.ticketId, stream.messageId, context),
+    );
+    return true;
+  }
+
   /** Every stream this socket owns — called on disconnect. */
   cancelAll(client: Socket): void {
     for (const streamId of this.streamsOf(client).keys()) {

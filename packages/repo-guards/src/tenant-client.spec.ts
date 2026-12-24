@@ -65,6 +65,8 @@ const UNSCOPED: Record<Service, readonly string[]> = {
     'ops/ops.module.ts',
     'prisma/database.seeder.ts',
     'scheduler/outage-retries.ts',
+    // The minute's hand-over of lost answers, across every tenant.
+    'messages/messages.service.ts',
     // The hourly sweep of old question claims, across every tenant.
     'scheduler/scheduler.processor.ts',
   ],
@@ -122,6 +124,8 @@ const RAW_SQL: Record<Service, readonly string[]> = {
     // A stale question claim taken over on the database's clock (`now()`),
     // the one `claimed_at` was written with, which Prisma has no call for.
     'tickets/create-claims.ts',
+    // A lost answer: anti-joins on the thread, and the ticket's row lock.
+    'messages/lost-answers.ts',
     // The unsent-files sweep: one DELETE … RETURNING, so an object is deleted
     // only with its own row, on the database's clock.
     'attachment-binder/attachment-binder.ts',

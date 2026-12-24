@@ -41,6 +41,7 @@ export const STALENESS_FACTOR = 2;
  * to be silent with.
  */
 const INTERVAL_MS: Record<(typeof SCHEDULE_CRON)[ScheduledJobName], number> = {
+  '* * * * *': 60 * 1000,
   '*/10 * * * *': 10 * 60 * 1000,
   '0 * * * *': 60 * 60 * 1000,
   '0 2 * * *': 24 * 60 * 60 * 1000,

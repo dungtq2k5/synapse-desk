@@ -1,5 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
+import type { NatsConnection } from '@nats-io/transport-node';
+import { firstValueFrom, from, lastValueFrom, timeout } from 'rxjs';
+import { GRPC_DEADLINE_MS } from '@synapsedesk/grpc-proto';
 import { TicketDomainEvent } from '@synapsedesk/contracts';
 import { formatErrorMsg, NATS_CLIENT } from '@synapsedesk/nest-common';
 
@@ -42,5 +45,29 @@ export class TicketEventPublisher {
           `Failed to publish ${event.pattern} for ticket ${event.ticketId}: ${formatErrorMsg(error)}`,
         ),
     });
+  }
+
+  /**
+   * Publishes events that must not be lost with the broker down, in order.
+   * Resolves once the broker has them; whether a consumer was up to read them
+   * is NATS core's at-most-once, as for {@link publish}.
+   *
+   * @throws when it can't be reached or doesn't confirm in time: send them again.
+   *
+   * @example await this.events.publishConfirmed([created, escalated]);
+   */
+  async publishConfirmed(events: TicketDomainEvent[]): Promise<void> {
+    for (const event of events) {
+      await lastValueFrom(this.client.emit(event.pattern, event), {
+        defaultValue: undefined,
+      });
+    }
+    // An emit resolves once the event is buffered. A flush is the broker's own
+    // answer, and while reconnecting it waits, hence the timeout.
+    await firstValueFrom(
+      from(this.client.unwrap<NatsConnection>().flush()).pipe(
+        timeout(GRPC_DEADLINE_MS),
+      ),
+    );
   }
 }

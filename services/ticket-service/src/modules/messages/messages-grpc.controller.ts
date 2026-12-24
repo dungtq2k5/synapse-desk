@@ -3,6 +3,8 @@ import type { Metadata } from '@grpc/grpc-js';
 import {
   AnswerMessageRequest,
   AnswerMessageResponse,
+  StopAnswerRequest,
+  StopAnswerResponse,
   AnswerOpeningRequest,
   AnswerOpeningResponse,
   AppendAiMessageRequest,
@@ -69,6 +71,13 @@ export class MessagesGrpcController implements MessageServiceController {
     metadata?: Metadata,
   ): Promise<AnswerMessageResponse> {
     return this.messages.answerMessage(request, unpackCallerContext(metadata));
+  }
+
+  stopAnswer(
+    request: StopAnswerRequest,
+    metadata?: Metadata,
+  ): Promise<StopAnswerResponse> {
+    return this.messages.stopAnswer(request, unpackCallerContext(metadata));
   }
 
   appendAiMessage(

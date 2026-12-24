@@ -58,10 +58,15 @@ export class MessagesService {
     );
   }
 
+  /**
+   * @param answerStreams The caller streams the answer itself, so
+   *   ticket-service only records that one is on its way.
+   */
   async create(
     ticketId: string,
     dto: CreateMessageDto,
     context: RequestContext,
+    { answerStreams = false }: { answerStreams?: boolean } = {},
   ): Promise<CreateMessageResponseDto> {
     const response = await this.messagesGrpcClient.create(
       {
@@ -69,6 +74,8 @@ export class MessagesService {
         content: dto.content,
         isInternalNote: dto.isInternalNote,
         invokeAi: dto.invokeAi,
+        // Left out unless set: only a socket's question streams.
+        ...(answerStreams ? { answerStreams } : {}),
         clientMessageId: dto.clientMessageId,
         attachments: dto.attachments,
         // Closes the acceptance loop — not sending it made every accepted
@@ -160,6 +167,15 @@ export class MessagesService {
     context: RequestContext,
   ): Promise<void> {
     await this.messagesGrpcClient.answerOpening(ticketId, context);
+  }
+
+  /** The asker stopped the streamed answer to their own message. */
+  async stopAnswer(
+    ticketId: string,
+    messageId: string,
+    context: RequestContext,
+  ): Promise<void> {
+    await this.messagesGrpcClient.stopAnswer(ticketId, messageId, context);
   }
 
   async excludeFromAiContext(

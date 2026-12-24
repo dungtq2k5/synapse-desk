@@ -133,6 +133,11 @@ message CreateMessageRequest {
   // that fails comes back in `skipped_attachments` and the message is still
   // created; that is the only safe outcome.
   repeated NewAttachment attachments = 8;
+
+  // The gateway streams this message's answer itself, so invoke_ai is false.
+  // Recorded, so an answer that never arrives is found and the question goes to
+  // a person. Absent for every other transport.
+  optional bool answer_streams = 9;
 }
 
 
@@ -374,6 +379,13 @@ message AnswerMessageRequest {
 
 message AnswerMessageResponse {}
 
+message StopAnswerRequest {
+  string ticket_id = 1;
+  string message_id = 2;
+}
+
+message StopAnswerResponse {}
+
 service MessageService {
   rpc CreateMessage(CreateMessageRequest) returns (CreateMessageResponse);
   rpc AppendAiMessage(AppendAiMessageRequest) returns (MessageResponse);
@@ -394,6 +406,10 @@ service MessageService {
   // once. Only the message's sender may ask. It answers every time it is
   // called: the caller decides whether an answer is already on its way.
   rpc AnswerMessage(AnswerMessageRequest) returns (AnswerMessageResponse);
+  // The person stopped the streamed answer to their own message, so it isn't
+  // lost and nobody is asked to answer it. Another's message, or one that never
+  // asked, is left as it is.
+  rpc StopAnswer(StopAnswerRequest) returns (StopAnswerResponse);
 
   // UploadAttachment is now the PRESIGN step — it returns a URL rather than a
   // stored row, because no row exists until the bytes have actually landed.

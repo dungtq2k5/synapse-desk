@@ -35,6 +35,32 @@ groups:
             No heartbeat exists for this job. Either the scheduler was never
             registered, or the owning service has never been scraped.
 
+      # cron: * * * * *
+      - alert: ScheduledJobStale
+        expr: time() - job_last_success_timestamp_seconds{scheduled_job="answer-handover"} > 120
+        for: 10m
+        labels: { severity: warning, scheduled_job: answer-handover }
+        annotations:
+          summary: '{{ $labels.scheduled_job }} has not succeeded in over 120s'
+          description: >-
+            The job last succeeded at {{ $value | humanizeTimestamp }}. This
+            fires for "it broke" and for "the schedule was never wired" alike —
+            the two cases that are indistinguishable from outside and equally bad.
+
+      # **A job with NO SERIES at all**, which the gauge exports as ABSENT rather
+      # than as zero. Zero would be 1970 and would satisfy the rule above, so
+      # without this the never-wired case would look like the broken case; with
+      # it, the two alert separately and get different responses.
+      - alert: ScheduledJobMissing
+        expr: absent(job_last_success_timestamp_seconds{scheduled_job="answer-handover"})
+        for: 30m
+        labels: { severity: critical, scheduled_job: answer-handover }
+        annotations:
+          summary: 'answer-handover has never reported a successful run'
+          description: >-
+            No heartbeat exists for this job. Either the scheduler was never
+            registered, or the owning service has never been scraped.
+
       # cron: 0 3 * * *
       - alert: ScheduledJobStale
         expr: time() - job_last_success_timestamp_seconds{scheduled_job="auth-daily"} > 172800

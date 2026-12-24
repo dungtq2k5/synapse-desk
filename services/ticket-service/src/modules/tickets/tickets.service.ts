@@ -43,6 +43,8 @@ import {
   TicketSource,
   TERMINAL_TICKET_STATUSES,
   TicketStatus,
+  type TicketEscalatedEvent,
+  type TicketStatusChangedEvent,
 } from '@synapsedesk/contracts';
 import {
   formatErrorMsg,
@@ -52,7 +54,10 @@ import {
   softDeleteData,
   inBackground,
 } from '@synapsedesk/nest-common';
-import { PrismaService } from '../prisma/prisma.service';
+import {
+  PrismaService,
+  type ScopedTransaction,
+} from '../prisma/prisma.service';
 import {
   claimedTicketId,
   finishClaim,
@@ -537,35 +542,91 @@ export class TicketsService {
     request: TicketStatusActionRequest,
     context: CallerContext,
   ): Promise<TicketResponse> {
-    const ticket = await this.routed(
-      await this.transition(
-        request.ticketId,
-        TicketStatus.ESCALATED,
-        context,
-        request.reason,
-      ),
+    let ticket = await this.transition(
+      request.ticketId,
+      TicketStatus.ESCALATED,
       context,
+      request.reason,
     );
+    try {
+      ticket = await this.routed(ticket, context);
+    } catch (error) {
+      // An escalation never fails for it: the ticket waits in the whole queue.
+      this.logger.error(
+        `Ticket ${ticket.id} is escalated with no department, since its organization's couldn't be read: ${formatErrorMsg(error)}`,
+      );
+    }
 
-    this.events.publish({
-      pattern: TICKET_PATTERNS.escalated,
-      organizationId: ticket.organizationId,
-      ticketId: ticket.id,
-      ticketNumber: Number(ticket.ticketNumber),
-      occurredAt: new Date().toISOString(),
-      escalatedAt: (ticket.escalatedAt ?? new Date()).toISOString(),
-      // The queue that must react. Domain E addresses this one by PERMISSION
-      // inside the department — the only ticket event that does.
-      departmentId: ticket.currentDepartmentId,
-    });
-
-    // Fire-and-forget. Not awaited and its rejection is handled inside —
-    // an escalation is the agent's action and must succeed on its own terms. A
-    // summary that could not be generated is a missing convenience, not a
-    // failed escalation.
-    inBackground(this.ai.generateSummaryOnEscalation(ticket.id, context));
+    this.events.publish(escalatedEvent(ticket));
+    this.summarizeEscalated(ticket.id, context);
 
     return this.respond(ticket, context);
+  }
+
+  /**
+   * Escalates inside the caller's transaction, so what the caller writes with
+   * it is stored together or not at all. Nothing is announced: call
+   * {@link announceEscalation} once the transaction has committed.
+   *
+   * @throws RpcException when the ticket can't be escalated from its status.
+   */
+  async escalateWithin(
+    tx: ScopedTransaction,
+    ticketId: string,
+    reason: string,
+    context: CallerContext,
+  ): Promise<void> {
+    const ticket = await tx.ticket.findUniqueOrThrow({
+      where: { id: ticketId },
+    });
+    await this.writeTransition(
+      tx,
+      ticket,
+      TicketStatus.ESCALATED,
+      reason,
+      context,
+    );
+  }
+
+  /**
+   * Announces an escalation {@link escalateWithin} stored: its department, then
+   * its events, confirmed by the broker. Safe to repeat: a notification is keyed
+   * by the escalation, not the event. A ticket that has moved on says nothing.
+   *
+   * @throws when a department can't be read or the broker doesn't confirm.
+   */
+  async announceEscalation(
+    ticketId: string,
+    context: CallerContext,
+  ): Promise<void> {
+    const stored = await this.load(ticketId, context);
+    if (assertKnownStatus(stored.status) !== TicketStatus.ESCALATED) return;
+
+    const ticket = await this.routed(stored, context);
+    const change = await this.prisma
+      .scoped(context)
+      .ticketStatusChange.findFirstOrThrow({
+        where: { ticketId, toStatus: TicketStatus.ESCALATED },
+        orderBy: { changedAt: 'desc' },
+      });
+    await this.events.publishConfirmed([
+      // Only a creation has no status before it.
+      statusChangedEvent(
+        ticket,
+        assertKnownStatus(change.fromStatus!),
+        change.changedById,
+      ),
+      escalatedEvent(ticket),
+    ]);
+    this.summarizeEscalated(ticketId, context);
+  }
+
+  /**
+   * Fire-and-forget, its rejection handled inside: a summary that could not be
+   * generated is a missing convenience, not a failed escalation.
+   */
+  private summarizeEscalated(ticketId: string, context: CallerContext): void {
+    inBackground(this.ai.generateSummaryOnEscalation(ticketId, context));
   }
 
   /**
@@ -832,51 +893,51 @@ export class TicketsService {
     const existing = await this.load(ticketId, context);
     const from = assertKnownStatus(existing.status);
 
-    assertTransition(from, to);
+    const ticket = await this.prisma
+      .scoped(context)
+      .$transaction((tx) =>
+        this.writeTransition(tx, existing, to, reason, context),
+      );
 
+    this.events.publish(statusChangedEvent(ticket, from, context.sub));
+
+    return ticket;
+  }
+
+  /**
+   * The status and its history row, in the caller's transaction.
+   *
+   * **ONE transaction**, and that is the difference between this history and
+   * the event after it. `ticket.status_changed` is fire-and-forget, so a
+   * history assembled from it loses a row whenever the broker is down —
+   * acceptable for an admin trail, not for a screen showing a customer what
+   * happened to their ticket.
+   */
+  private async writeTransition(
+    tx: ScopedTransaction,
+    existing: Ticket,
+    to: TicketStatus,
+    reason: string | undefined,
+    context: CallerContext,
+  ): Promise<Ticket> {
+    const from = assertKnownStatus(existing.status);
+    assertTransition(from, to);
     const trimmedReason = assertReasonLength(reason);
 
-    // ONE transaction, and that is the difference between this history and the
-    // event below it. `ticket.status_changed` is fire-and-forget, so a history
-    // assembled from it loses a row whenever the broker is down — acceptable
-    // for an admin trail, not for a screen showing a customer what happened to
-    // their ticket.
-    const [ticket] = await this.prisma.scoped(context).$transaction([
-      this.prisma.scoped(context).ticket.update({
-        where: { id: existing.id },
-        data: { status: to, ...transitionSideEffects(to) },
-      }),
-      this.prisma.scoped(context).ticketStatusChange.create({
-        data: {
-          ticketId: existing.id,
-          organizationId: existing.organizationId,
-          fromStatus: from,
-          toStatus: to,
-          // `requireActor` rather than `context.sub ?? null`: `load` above has
-          // already been through `requireActor`, which refuses a caller with no
-          // identity, so a null here would be unreachable defensive code that
-          // reads as a supported case.
-          changedById: requireActor(context),
-          reason: trimmedReason,
-        },
-      }),
-    ]);
-
-    this.events.publish({
-      pattern: TICKET_PATTERNS.statusChanged,
-      organizationId: ticket.organizationId,
-      ticketId: ticket.id,
-      ticketNumber: Number(ticket.ticketNumber),
-      occurredAt: new Date().toISOString(),
-      fromStatus: from,
-      toStatus: to,
-      changedById: context.sub,
-      // Carried so Domain E does not need an RPC per notification (
-      // test 9). A terminal transition is news for the person who opened the
-      // ticket, and `changedById` is whoever closed it.
-      requesterId: ticket.authorId,
+    const ticket = await tx.ticket.update({
+      where: { id: existing.id },
+      data: { status: to, ...transitionSideEffects(to) },
     });
-
+    await tx.ticketStatusChange.create({
+      data: {
+        ticketId: existing.id,
+        organizationId: existing.organizationId,
+        fromStatus: from,
+        toStatus: to,
+        changedById: requireActor(context),
+        reason: trimmedReason,
+      },
+    });
     return ticket;
   }
 
@@ -1167,3 +1228,40 @@ function assertReasonLength(reason: string | undefined): string | undefined {
 
 /** Another create of the same question took its claim over and finished first. */
 class ClaimLostError extends Error {}
+
+/**
+ * The queue that must react is the ticket's department: Domain E addresses this
+ * one by PERMISSION inside it, the only ticket event that does.
+ */
+function escalatedEvent(ticket: Ticket): TicketEscalatedEvent {
+  return {
+    pattern: TICKET_PATTERNS.escalated,
+    organizationId: ticket.organizationId,
+    ticketId: ticket.id,
+    ticketNumber: Number(ticket.ticketNumber),
+    occurredAt: new Date().toISOString(),
+    escalatedAt: (ticket.escalatedAt ?? new Date()).toISOString(),
+    departmentId: ticket.currentDepartmentId,
+  };
+}
+
+function statusChangedEvent(
+  ticket: Ticket,
+  from: TicketStatus,
+  changedById: string | null,
+): TicketStatusChangedEvent {
+  return {
+    pattern: TICKET_PATTERNS.statusChanged,
+    organizationId: ticket.organizationId,
+    ticketId: ticket.id,
+    ticketNumber: Number(ticket.ticketNumber),
+    occurredAt: new Date().toISOString(),
+    fromStatus: from,
+    toStatus: assertKnownStatus(ticket.status),
+    changedById,
+    // Carried so Domain E does not need an RPC per notification. A terminal
+    // transition is news for the person who opened the ticket, and
+    // `changedById` is whoever closed it.
+    requesterId: ticket.authorId,
+  };
+}

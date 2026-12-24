@@ -11,6 +11,7 @@ import {
   holdsAgentPermission,
   MAX_TICKET_TITLE_LENGTH,
   MIN_TICKET_TITLE_LENGTH,
+  STATUSES_BEFORE_ESCALATION,
   TERMINAL_TICKET_STATUSES,
   type PermissionCode,
   type TicketStatus,
@@ -79,11 +80,9 @@ export const SOURCE_LABEL: Record<
 };
 
 /** Statuses before a person has taken over: "Ask a person" is offered. */
-export const BEFORE_ESCALATION: ReadonlySet<TicketResponseDtoStatus> = new Set([
-  'NEW',
-  'OPEN',
-  'PENDING_AGENT',
-]);
+export const BEFORE_ESCALATION: ReadonlySet<TicketResponseDtoStatus> = new Set(
+  STATUSES_BEFORE_ESCALATION,
+);
 
 type Status = NonNullable<TicketResponseDtoStatus>;
 

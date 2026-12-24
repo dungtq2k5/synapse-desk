@@ -85,6 +85,8 @@ erDiagram
     DateTime redacted_at "❓"
     String redacted_by_id "❓"
     String client_message_id "❓"
+    DateTime answer_asked_at "❓"
+    DateTime unannounced_since "❓"
     DateTime created_at
     }
 

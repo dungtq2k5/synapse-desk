@@ -16,6 +16,7 @@ import {
 import { TicketRollupJob } from '../analytics/ticket-rollup.job';
 import { OutageRetries } from './outage-retries';
 import { StorageReferenceService } from '../storage-client/storage-reference.service';
+import { MessagesService } from '../messages/messages.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { sweepClaims } from '../tickets/create-claims';
 import { sweepConfirmed } from '../attachment-binder/attachment-binder';
@@ -44,6 +45,7 @@ export class SchedulerProcessor extends WorkerHost {
     private readonly storage: StorageReferenceService,
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly messages: MessagesService,
   ) {
     super();
   }
@@ -54,6 +56,15 @@ export class SchedulerProcessor extends WorkerHost {
         return this.analyticsDaily(job.name);
       case SCHEDULED_JOBS.TICKET_HOURLY:
         return this.runs.track(job.name, () => this.hourly());
+      case SCHEDULED_JOBS.ANSWER_HANDOVER:
+        return this.runs.track(job.name, async () => {
+          const handedOver = await this.messages.handOverLost();
+          if (handedOver > 0) {
+            this.logger.warn(
+              `answer-handover: ${handedOver} lost answer(s) handed to a person`,
+            );
+          }
+        });
       default:
         // **A defect, not routine cross-talk** — and the difference is what makes
         // throwing correct now.

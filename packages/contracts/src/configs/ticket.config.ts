@@ -441,6 +441,26 @@ export const INGEST_DEADLINE_MS = 30_000;
 export const GENERATION_DEADLINE_MS = 60_000;
 
 /**
+ * How long a question may wait for the assistant before its answer counts as
+ * lost and the question goes to a person: past the longest a generation or the
+ * gateway's claim on one lasts.
+ */
+export const ANSWER_LOST_MS = 5 * 60_000;
+
+/**
+ * How far back lost answers are looked for: an older question has gone cold,
+ * and handing it over would only surprise whoever asked.
+ */
+export const ANSWER_LOST_WINDOW_MS = 24 * 60 * 60_000;
+
+/** The statuses in which the assistant still answers: no person has the ticket yet. */
+export const STATUSES_BEFORE_ESCALATION = [
+  TicketStatus.NEW,
+  TicketStatus.OPEN,
+  TicketStatus.PENDING_AGENT,
+] as const;
+
+/**
  * The longest attachment file name a DTO accepts.
  *
  * **A contract, not a sanity bound**, and that is why it is a constant.

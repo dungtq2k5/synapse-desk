@@ -1060,6 +1060,7 @@ describe('the real-time relay (e2e)', () => {
           }),
         ),
       );
+      fx.stubs.message.stopAnswer.mockReturnValue(of({}));
       // The transcript read the relay performs before opening the stream.
       fx.stubs.message.getAiTranscript.mockReturnValue(of({ turns: [] }));
       // The attachment read, which ticket-service answers. Empty by
@@ -1608,6 +1609,14 @@ describe('the real-time relay (e2e)', () => {
       expect(wasUnsubscribed()).toBe(true);
       // And nothing was written: a canceled answer is a partial answer.
       expect(fx.stubs.message.appendAiMessage).not.toHaveBeenCalled();
+      // The person stopped it, so ticket-service must not take it for lost.
+      await waitUntil(
+        () => fx.stubs.message.stopAnswer.mock.calls.length === 1,
+      );
+      expect(fx.stubs.message.stopAnswer.mock.calls[0][0]).toEqual({
+        ticketId,
+        messageId: ack.data?.messageId,
+      });
     });
 
     it('5. **disconnecting mid-stream cancels it** — the case that happens', async () => {
@@ -1622,6 +1631,8 @@ describe('the real-time relay (e2e)', () => {
 
       await waitUntil(() => wasUnsubscribed());
       expect(wasUnsubscribed()).toBe(true);
+      // Nobody pressed Stop: the question may still be handed to a person.
+      expect(fx.stubs.message.stopAnswer).not.toHaveBeenCalled();
     });
 
     it('6. **at the cap: `done` with an escalation, NEVER `error`**', async () => {
@@ -1794,7 +1805,20 @@ describe('the real-time relay (e2e)', () => {
       await askFrom(author);
 
       const [[request]] = fx.stubs.message.createMessage.mock.calls;
-      expect((request as { invokeAi: boolean }).invokeAi).toBe(false);
+      // Told an answer is on its way all the same, so one that never comes is found.
+      expect(request).toMatchObject({ invokeAi: false, answerStreams: true });
+    });
+
+    it('9b. a message that doesn’t ask expects no answer', async () => {
+      const author = await fx.connectClient({ sub: authorId, organizationId });
+      await author.emitWithAck(CLIENT_EVENTS.messageSend, {
+        ticketId,
+        content: 'Thanks',
+        clientMessageId: faker.string.uuid(),
+      });
+
+      const [[request]] = fx.stubs.message.createMessage.mock.calls;
+      expect(request).not.toHaveProperty('answerStreams');
     });
   });
 

@@ -6,6 +6,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { JobRunsModule } from '../job-runs/job-runs.module';
 import { AiClientModule } from '../ai-client/ai-client.module';
 import { StorageClientModule } from '../storage-client/storage-client.module';
+import { MessagesModule } from '../messages/messages.module';
 import { OutageRetries } from './outage-retries';
 import { SchedulerProcessor } from './scheduler.processor';
 import { SchedulerRegistrar } from '@synapsedesk/nest-common';
@@ -31,6 +32,8 @@ import type { Queue } from 'bullmq';
     // The two clients the hourly retries call ingestion-service through.
     AiClientModule,
     StorageClientModule,
+    // Whose lost answers the minute's run hands over.
+    MessagesModule,
   ],
   providers: [
     SchedulerProcessor,

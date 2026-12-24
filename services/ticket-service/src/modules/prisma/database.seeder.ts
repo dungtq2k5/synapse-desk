@@ -150,6 +150,20 @@ export class DatabaseSeeder implements OnApplicationBootstrap {
         WHERE "client_message_id" IS NOT NULL;
     `);
 
+    // What the lost-answer sweep reads every minute, on the two tables that
+    // only grow. Partial: most messages never asked the assistant.
+    await this.db.$executeRawUnsafe(`
+      CREATE INDEX IF NOT EXISTS "ticket_messages_answer_asked_idx"
+        ON "ticket_messages" ("answer_asked_at")
+        WHERE "answer_asked_at" IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS "tickets_opening_asked_idx"
+        ON "tickets" ("opening_answer_requested_at")
+        WHERE "opening_answer_requested_at" IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS "ticket_messages_unannounced_idx"
+        ON "ticket_messages" ("unannounced_since")
+        WHERE "unannounced_since" IS NOT NULL;
+    `);
+
     // The analytics rollup's uniqueness guard.
     //
     // A PAIR, because `department_id` is NULLable and Postgres treats NULLs as

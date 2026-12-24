@@ -655,7 +655,7 @@ export class RealtimeGateway
     @MessageBody() body: unknown,
   ): Promise<WsAck<AiStreamCancelAckPayload>> {
     return this.acknowledge(client, CLIENT_EVENTS.aiStreamCancel, async () => {
-      this.requireUser(client);
+      const payload = this.requireUser(client);
       await this.requireEventBudget(client, CLIENT_EVENTS.aiStreamCancel);
 
       const streamId = this.requireStreamId(body);
@@ -663,7 +663,13 @@ export class RealtimeGateway
       return {
         success: true,
         message: 'Stream canceled',
-        data: { canceled: this.aiStreams.cancel(client, streamId) },
+        data: {
+          canceled: this.aiStreams.stop(
+            client,
+            streamId,
+            this.requestContext(client, payload),
+          ),
+        },
       };
     });
   }
@@ -1033,6 +1039,7 @@ export class RealtimeGateway
         clientMessageId: dto.clientMessageId,
       },
       this.requestContext(client, payload),
+      { answerStreams: dto.invokeAi === true },
     );
 
     // **The AI answer STREAMS from here rather than from ticket-service** —
