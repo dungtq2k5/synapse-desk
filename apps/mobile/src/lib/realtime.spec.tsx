@@ -1,13 +1,22 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { usersControllerGetCurrentUserV1 } from '@synapsedesk/api-client';
-import { reconnectDelay } from '@synapsedesk/client-logic';
+import {
+  LIVE_PAUSED_AFTER_MS,
+  reconnectDelay,
+} from '@synapsedesk/client-logic';
 import {
   CONNECTION_REFUSED_CODES,
   REALTIME_EVENTS,
   REALTIME_SOCKET,
 } from '@synapsedesk/contracts';
-import { Text } from 'react-native';
+import { useState } from 'react';
+import {
+  AccessibilityInfo,
+  AppState,
+  Text,
+  type AppStateStatus,
+} from 'react-native';
 import { GATEWAY_URL } from './gateway';
 import { RealtimeProvider, useRealtime, useRealtimeEvent } from './realtime';
 
@@ -219,7 +228,7 @@ describe('RealtimeProvider', () => {
     expect(keys()).toEqual([TICKETS]);
   });
 
-  it('is ready once the server says so, and lost only after being ready', async () => {
+  it('is ready once the server says so, and not after a drop', async () => {
     await renderProvider(<Status />);
     expect(
       screen.getByText('socket:true ready:false lost:false'),
@@ -237,8 +246,191 @@ describe('RealtimeProvider', () => {
 
     await fire('disconnect', 'transport close');
     expect(
-      screen.getByText('socket:true ready:false lost:true'),
+      screen.getByText('socket:true ready:false lost:false'),
     ).toBeOnTheScreen();
+  });
+
+  describe('a dropped connection', () => {
+    const LIVE = 'socket:true ready:true lost:false';
+    const DOWN = 'socket:true ready:false lost:false';
+    const LOST = 'socket:true ready:false lost:true';
+    const said = () =>
+      jest
+        .mocked(AccessibilityInfo.announceForAccessibility)
+        .mock.calls.map(([text]) => text);
+    const drop = () => fire('disconnect', 'transport close');
+    const home = AppState.currentState;
+    let heard: (state: AppStateStatus) => void = () => undefined;
+    /** The person leaves the app, or comes back to it. */
+    const app = (state: AppStateStatus) =>
+      act(() => {
+        AppState.currentState = state;
+        heard(state);
+      });
+
+    afterEach(() => {
+      AppState.currentState = home;
+    });
+    beforeEach(() => {
+      jest.useFakeTimers();
+      AppState.currentState = 'active';
+      jest
+        .spyOn(AppState, 'addEventListener')
+        .mockImplementation((event, listener) => {
+          if (event === 'change') heard = listener;
+          return { remove: () => (heard = () => undefined) };
+        });
+      jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation(() => undefined);
+    });
+
+    it('says nothing when it is back within 2 seconds', async () => {
+      await renderProvider(<Status />);
+      await fire(REALTIME_EVENTS.connectionReady);
+      await drop();
+      await wait(1000);
+      expect(screen.getByText(DOWN)).toBeOnTheScreen();
+      await fire(REALTIME_EVENTS.connectionReady);
+      await wait(LIVE_PAUSED_AFTER_MS * 5);
+      expect(screen.getByText(LIVE)).toBeOnTheScreen();
+      expect(said()).toEqual([]);
+    });
+
+    it('says so after 2 seconds, once however many reconnects fail, and stops at once when it is back', async () => {
+      await renderProvider(<Status />);
+      await fire(REALTIME_EVENTS.connectionReady);
+      await drop();
+      await wait(1500);
+      // A reconnect that fails is the same drop.
+      await drop();
+      await fire('connect_error');
+      await wait(499);
+      expect(screen.getByText(DOWN)).toBeOnTheScreen();
+      await wait(1);
+      expect(screen.getByText(LOST)).toBeOnTheScreen();
+      await drop();
+      await wait(LIVE_PAUSED_AFTER_MS * 5);
+      expect(said()).toEqual([
+        'Live updates paused. Reconnecting… New messages will appear when you’re back online.',
+      ]);
+
+      await fire(REALTIME_EVENTS.connectionReady);
+      expect(screen.getByText(LIVE)).toBeOnTheScreen();
+
+      // The next one counts from its own start.
+      await drop();
+      await wait(LIVE_PAUSED_AFTER_MS - 1);
+      expect(screen.getByText(DOWN)).toBeOnTheScreen();
+      await wait(1);
+      expect(screen.getByText(LOST)).toBeOnTheScreen();
+      expect(said()).toHaveLength(2);
+    });
+
+    it('counts from the drop, not from a screen opened during it', async () => {
+      function Screens() {
+        const [opened, setOpened] = useState(0);
+        return (
+          <>
+            <Text onPress={() => setOpened(opened + 1)}>Open another</Text>
+            <Status key={opened} />
+          </>
+        );
+      }
+      const open = () => fireEvent.press(screen.getByText('Open another'));
+      await renderProvider(<Screens />);
+      await fire(REALTIME_EVENTS.connectionReady);
+      await drop();
+      await wait(1500);
+      await open();
+      expect(screen.getByText(DOWN)).toBeOnTheScreen();
+      await wait(500);
+      expect(screen.getByText(LOST)).toBeOnTheScreen();
+
+      // One opened later says so from the start, and it isn't heard again.
+      await open();
+      expect(screen.getByText(LOST)).toBeOnTheScreen();
+      expect(said()).toHaveLength(1);
+    });
+
+    it.each([
+      ['just after the drop', 100],
+      ['with its 2 seconds almost over', 1900],
+    ])(
+      'doesn’t count while the app is away, left %s: back online on return, it says nothing',
+      async (_when, before) => {
+        await renderProvider(<Status />);
+        await fire(REALTIME_EVENTS.connectionReady);
+        await drop();
+        await wait(before);
+        await app('background');
+        await wait(LIVE_PAUSED_AFTER_MS * 5);
+        expect(screen.getByText(DOWN)).toBeOnTheScreen();
+
+        await app('active');
+        await wait(LIVE_PAUSED_AFTER_MS - 1);
+        expect(screen.getByText(DOWN)).toBeOnTheScreen();
+        await fire(REALTIME_EVENTS.connectionReady);
+        await wait(LIVE_PAUSED_AFTER_MS * 5);
+        expect(screen.getByText(LIVE)).toBeOnTheScreen();
+        expect(said()).toEqual([]);
+      },
+    );
+
+    it('says so 2 seconds after the return when it is still down, a drop while away included', async () => {
+      await renderProvider(<Status />);
+      await fire(REALTIME_EVENTS.connectionReady);
+      await app('background');
+      await drop();
+      await wait(LIVE_PAUSED_AFTER_MS * 5);
+      expect(screen.getByText(DOWN)).toBeOnTheScreen();
+
+      await app('active');
+      await wait(LIVE_PAUSED_AFTER_MS);
+      expect(screen.getByText(LOST)).toBeOnTheScreen();
+
+      // Away and back during the same outage: still shown, and not heard again.
+      await app('background');
+      await app('active');
+      await wait(LIVE_PAUSED_AFTER_MS * 5);
+      expect(screen.getByText(LOST)).toBeOnTheScreen();
+      expect(said()).toHaveLength(1);
+    });
+
+    it('says nothing on a return while it is live', async () => {
+      await renderProvider(<Status />);
+      await fire(REALTIME_EVENTS.connectionReady);
+      await app('background');
+      await app('active');
+      await wait(LIVE_PAUSED_AFTER_MS * 5);
+      expect(screen.getByText(LIVE)).toBeOnTheScreen();
+      expect(said()).toEqual([]);
+    });
+
+    it('says nothing about one that was never live', async () => {
+      await renderProvider(<Status />);
+      await drop();
+      await wait(LIVE_PAUSED_AFTER_MS * 5);
+      expect(screen.getByText(DOWN)).toBeOnTheScreen();
+      expect(said()).toEqual([]);
+    });
+
+    it('says nothing once the person signed out, a close reported late included', async () => {
+      const { view } = await renderProvider(<Status />);
+      await fire(REALTIME_EVENTS.connectionReady);
+      await drop();
+      await view.unmount();
+      await app('active');
+      await wait(LIVE_PAUSED_AFTER_MS * 5);
+      expect(said()).toEqual([]);
+
+      const again = await renderProvider(<Status />);
+      await fire(REALTIME_EVENTS.connectionReady);
+      await again.view.unmount();
+      mockHandlers.get('disconnect')?.('io client disconnect');
+      await wait(LIVE_PAUSED_AFTER_MS * 5);
+      expect(said()).toEqual([]);
+    });
   });
 
   it('reconnects a server close later, waiting longer each time, and from the start once ready', async () => {

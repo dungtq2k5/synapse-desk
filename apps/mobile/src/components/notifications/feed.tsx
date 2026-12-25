@@ -39,7 +39,12 @@ import {
   ScrollView,
   View,
 } from 'react-native';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Sheet, SheetLabel, SheetOption } from '@/components/ui/sheet';
@@ -127,9 +132,6 @@ export function NotificationFeed() {
       }
     }
     setMoreFailed(true);
-    AccessibilityInfo.announceForAccessibility(
-      'Couldn’t load more notifications',
-    );
   };
   const filtered = Object.keys(filters).length > 0;
 
@@ -244,9 +246,9 @@ export function NotificationFeed() {
       </View>
 
       {actions.failed && (
-        <Text role="alert" className="text-sm text-destructive">
+        <AlertText>
           Couldn’t update those notifications. Try again in a moment.
-        </Text>
+        </AlertText>
       )}
 
       {selected.size > 0 && (
@@ -374,9 +376,9 @@ export function NotificationFeed() {
             ))}
           </View>
           {moreFailed && (
-            <Text role="alert" className="text-center text-sm text-destructive">
+            <AlertText className="text-center">
               Couldn’t load more notifications. Try again in a moment.
-            </Text>
+            </AlertText>
           )}
           {feed.hasNextPage ? (
             <Button

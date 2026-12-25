@@ -44,7 +44,12 @@ import {
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Markdown } from '@/components/markdown';
 import { PageTitle } from '@/components/shell/page-title';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -566,9 +571,9 @@ function Articles({ organization }: { organization: string }) {
       </View>
       {list.isError && !data ? (
         <View className="gap-2 px-4 pb-4">
-          <Text role="alert" className="text-sm text-destructive">
+          <AlertText>
             Something went wrong on our side. Try again in a moment.
-          </Text>
+          </AlertText>
           <Button
             variant="outline"
             size="sm"

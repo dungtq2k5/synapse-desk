@@ -1,3 +1,4 @@
+import { LIVE_PAUSED } from '@synapsedesk/client-logic';
 import { type Href, router } from 'expo-router';
 import { ArrowLeftIcon, InfoIcon } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
@@ -11,8 +12,9 @@ import { useRealtime } from '@/lib/realtime';
  * its name alone. A pushed screen names where it came from (`trail`) and
  * shows a back button, which goes back, or to `trail` when there's nothing
  * to go back to (opened from a notification); the trail goes there too.
- * Under it, a banner says "Live updates paused" while the socket that was
- * ready is reconnecting.
+ * Under it, a banner says "Live updates paused" while the connection is lost.
+ * The realtime provider announces that: every screen has a banner of its own,
+ * and each would be read out.
  *
  * @example <AppHeader page="Ask" />
  * @example <AppHeader trail={{ label: 'My requests', href: '/requests' }} page="#1042" />
@@ -77,8 +79,6 @@ export function AppHeader({
         // covering the reply box and the bar, and goes when the socket's back.
         <View
           testID="live-paused"
-          role="status"
-          accessibilityLiveRegion="polite"
           className="flex-row gap-2 border-b border-info-border bg-info-subtle px-4 py-2"
         >
           <Icon
@@ -87,10 +87,10 @@ export function AppHeader({
           />
           <View className="min-w-0 flex-1">
             <Text className="text-sm font-medium text-info-subtle-foreground">
-              Live updates paused
+              {LIVE_PAUSED.title}
             </Text>
             <Text className="text-sm text-info-subtle-foreground">
-              Reconnecting… New messages will appear when you’re back online.
+              {LIVE_PAUSED.description}
             </Text>
           </View>
         </View>

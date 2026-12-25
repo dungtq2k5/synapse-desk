@@ -1,8 +1,10 @@
 import {
+  ApiError,
   usersControllerUpdateOwnProfileV1,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import { ProfileForm } from './profile-view';
 
 jest.mock('@synapsedesk/api-client', () => ({
@@ -188,6 +190,51 @@ describe('ProfileForm', () => {
     expect(mockGuard.on).toBe(true);
     expect(warn).toHaveBeenCalled();
   });
+
+  it('says under the name why the server refused it, and saves once it’s changed', async () => {
+    const words = 'A name can’t contain emoji!';
+    const announced = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    update.mockRejectedValueOnce(
+      new ApiError(400, { error: words, details: { fields: ['fullName'] } }),
+    );
+    await renderForm();
+    await fireEvent.changeText(screen.getByTestId('full-name'), 'Priya 😀');
+    await act(() => fireEvent.press(screen.getByTestId('save-profile')));
+
+    expect(screen.getByText(words)).toBeOnTheScreen();
+    expect(announced.mock.calls).toEqual([[words]]);
+    expect(screen.queryByText('Couldn’t save your profile')).toBeNull();
+    expect(screen.queryByText('Saving…')).toBeNull();
+    expect(screen.getByTestId('full-name')).toHaveProp('value', 'Priya 😀');
+
+    update.mockResolvedValue({
+      data: user({ fullName: 'Priya Rao' }),
+    } as never);
+    await fireEvent.changeText(screen.getByTestId('full-name'), 'Priya Rao');
+    await act(() => fireEvent.press(screen.getByTestId('save-profile')));
+    expect(screen.queryByText(words)).toBeNull();
+    expect(mockGuard.on).toBe(false);
+  });
+
+  it.each([
+    ['another field', ['dob']],
+    ['more than the name', ['fullName', 'dob']],
+  ])(
+    'blames no field when the server refused %s: its sentence isn’t the name’s alone',
+    async (_what, fields) => {
+      jest.spyOn(console, 'warn').mockImplementation();
+      update.mockRejectedValueOnce(
+        new ApiError(400, { error: 'Refused!', details: { fields } }),
+      );
+      await renderForm();
+      await fireEvent.changeText(screen.getByTestId('full-name'), 'Priya Rao');
+      await act(() => fireEvent.press(screen.getByTestId('save-profile')));
+      expect(screen.getByText('Couldn’t save your profile')).toBeOnTheScreen();
+      expect(screen.queryByText('Refused!')).toBeNull();
+    },
+  );
 
   it('asks before leaving with unsaved changes: Keep editing stays, Discard goes', async () => {
     await renderForm();

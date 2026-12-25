@@ -1,10 +1,12 @@
 import {
+  ApiError,
   usersControllerUpdateOwnProfileV1,
   type UserResponseDto,
 } from '@synapsedesk/api-client';
 import {
   fullNameNeeds,
   isoDate,
+  serverMessage,
   typedDate,
   usDate,
   GENDERS,
@@ -108,8 +110,14 @@ export function ProfileForm({ user }: { user: UserResponseDto }) {
       if (answer.data) auth.setUser(answer.data);
       AccessibilityInfo.announceForAccessibility('Profile saved.');
     } catch (error) {
-      console.warn('Saving the profile failed', error);
       setStatus('idle');
+      const refused = error instanceof ApiError ? error.refusedFields : [];
+      // Only when the name alone is refused: the sentence covers every field.
+      if (refused.length === 1 && refused[0] === 'fullName') {
+        setErrors({ fullName: serverMessage(error) });
+        return;
+      }
+      console.warn('Saving the profile failed', error);
       setFailed(true);
     }
   };

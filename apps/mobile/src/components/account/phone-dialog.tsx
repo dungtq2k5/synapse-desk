@@ -15,12 +15,17 @@ import {
   RefreshCwIcon,
   TriangleAlertIcon,
 } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import { CodeSlots } from '@/components/auth/code-slots';
 import { Field } from '@/components/auth/field';
 import { RetryAlert } from '@/components/auth/retry-alert';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
@@ -30,7 +35,8 @@ import { useCodeChallenge } from './use-code-challenge';
 
 /**
  * Add or change the phone number, as the web's dialog: the number, then the
- * texted code. The current number stays until a new one is verified.
+ * texted code. The current number stays until a new one is verified. A number
+ * the first code couldn't be sent to comes back as typed, with why under it.
  */
 export function PhoneDialog({
   open,
@@ -45,8 +51,15 @@ export function PhoneDialog({
   onVerified: () => void;
 }) {
   const [number, setNumber] = useState<string | null>(null);
-  const close = () => {
+  const [typed, setTyped] = useState('');
+  const [refused, setRefused] = useState<string | null>(null);
+  const startOver = () => {
     setNumber(null);
+    setTyped('');
+    setRefused(null);
+  };
+  const close = () => {
+    startOver();
     onClose();
   };
   return (
@@ -65,14 +78,29 @@ export function PhoneDialog({
       {number ? (
         <CodeStep
           number={number}
-          onChangeNumber={() => setNumber(null)}
+          onChangeNumber={startOver}
           onVerified={() => {
-            setNumber(null);
+            startOver();
             onVerified();
+          }}
+          onRefused={(reason) => {
+            setRefused(reason);
+            setNumber(null);
           }}
         />
       ) : (
-        <NumberStep current={current} onSend={setNumber} onCancel={close} />
+        <NumberStep
+          // A new one once closed: Cancel leaves it in place, still filled in.
+          key={typed}
+          current={current}
+          typed={typed}
+          refused={refused}
+          onSend={(next, value) => {
+            setTyped(value);
+            setNumber(next);
+          }}
+          onCancel={close}
+        />
       )}
     </Dialog>
   );
@@ -80,15 +108,21 @@ export function PhoneDialog({
 
 function NumberStep({
   current,
+  typed,
+  refused,
   onSend,
   onCancel,
 }: {
   current: string | null;
-  onSend: (number: string) => void;
+  /** What the field starts with: a number the server refused, as it was typed. */
+  typed: string;
+  /** Why the server refused it. */
+  refused: string | null;
+  onSend: (number: string, typed: string) => void;
   onCancel: () => void;
 }) {
-  const [value, setValue] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [value, setValue] = useState(typed);
+  const [error, setError] = useState(refused);
 
   const submit = () => {
     const number = phoneNumberFrom(value);
@@ -96,7 +130,7 @@ function NumberStep({
       setError('Enter the number with its country code, like +1.');
       return;
     }
-    onSend(number);
+    onSend(number, value);
   };
 
   return (
@@ -121,6 +155,9 @@ function NumberStep({
         <Input
           testID="phone-number"
           accessibilityLabel={current ? 'New phone number' : 'Phone number'}
+          // Read with the field: a refused number comes back focused, which cuts
+          // off anything said just before.
+          accessibilityHint={error ?? undefined}
           inputMode="tel"
           autoComplete="tel"
           placeholder="+1 555 010 0199"
@@ -165,10 +202,13 @@ function CodeStep({
   number,
   onChangeNumber,
   onVerified,
+  onRefused,
 }: {
   number: string;
   onChangeNumber: () => void;
   onVerified: () => void;
+  /** The first code couldn't be sent, and why. */
+  onRefused: (reason: string) => void;
 }) {
   const request = useCallback(
     async () =>
@@ -188,6 +228,11 @@ function CodeStep({
   const { challenge, problem, spent, limited } = state;
   const busy = state.phase === 'verifying' || state.phase === 'sending';
   const message = problemText(problem);
+  const refused =
+    !challenge && problem?.kind === 'failed' ? problem.message : null;
+  useEffect(() => {
+    if (refused) onRefused(refused);
+  }, [refused, onRefused]);
 
   return (
     <View className="gap-4">
@@ -204,14 +249,14 @@ function CodeStep({
             . It expires in {challenge.expiresInMinutes} minutes.
           </>
         ) : state.phase === 'ready' ? (
-          // Refused: nothing is on its way, and the alert below says why.
+          // Too many requests: nothing is on its way, and the alert says so.
           number
         ) : (
           'Sending…'
         )}
       </Text>
       {limited && (
-        <Alert variant="warning" icon={TriangleAlertIcon}>
+        <Alert announce variant="warning" icon={TriangleAlertIcon}>
           <AlertTitle>Too many code requests</AlertTitle>
           <AlertDescription>
             {`You can request another code in ${minutesFrom(limited.seconds)} minutes. The last code we sent still works.`}
@@ -225,7 +270,8 @@ function CodeStep({
           seconds={problem.seconds}
         />
       )}
-      {problem?.kind === 'failed' && (
+      {/* Not the first code's refusal: the number's own field says that one. */}
+      {challenge && problem?.kind === 'failed' && (
         <Alert variant="destructive" icon={CircleAlertIcon}>
           <AlertTitle>Something went wrong</AlertTitle>
           <AlertDescription>{problem.message}</AlertDescription>
@@ -241,11 +287,7 @@ function CodeStep({
           invalid={Boolean(message)}
           autoFocus={Boolean(challenge) && !spent}
         />
-        {message && (
-          <Text role="alert" className="text-sm text-destructive">
-            {message}
-          </Text>
-        )}
+        {message && <AlertText>{message}</AlertText>}
       </View>
       {spent ? (
         <Button disabled={busy} onPress={() => void state.send()}>

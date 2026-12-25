@@ -7,7 +7,12 @@ import { serverMessage } from '@synapsedesk/client-logic';
 import { CircleCheckIcon } from 'lucide-react-native';
 import { type ComponentRef, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -131,15 +136,7 @@ export function TwoStepCode({
               onComplete={(value) => void verify({ code: value })}
               invalid={Boolean(error)}
             />
-            {error && (
-              <Text
-                role="alert"
-                accessibilityLiveRegion="assertive"
-                className="text-sm text-destructive"
-              >
-                {error}
-              </Text>
-            )}
+            {error && <AlertText>{error}</AlertText>}
           </View>
         ) : (
           <Field

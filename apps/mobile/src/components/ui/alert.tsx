@@ -1,5 +1,6 @@
 import { Icon } from '@/components/ui/icon';
 import { Text, TextClassContext } from '@/components/ui/text';
+import { sentencesOf, useAnnounced, wordsOf } from '@/lib/announce';
 import { cn } from '@/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { LucideIcon } from 'lucide-react-native';
@@ -34,8 +35,9 @@ const alertTextVariants = cva('text-sm', {
 });
 
 /**
- * A message box with an icon, a title and a description, announced to screen
- * readers (`role="alert"`).
+ * A message box with an icon, a title and a description. An error, the
+ * `destructive` one, is said to a screen reader when it appears; any other kind
+ * only with `announce`, for what answers something the person just did.
  *
  * @example
  * <Alert variant="destructive" icon={CircleAlertIcon}>
@@ -48,11 +50,17 @@ function Alert({
   variant,
   children,
   icon,
+  announce = variant === 'destructive',
   ...props
 }: React.ComponentProps<typeof View> &
   React.RefAttributes<View> &
-  VariantProps<typeof alertVariants> & { icon: LucideIcon }) {
+  VariantProps<typeof alertVariants> & {
+    icon: LucideIcon;
+    /** Or the words to say, when those shown go on changing: a countdown. */
+    announce?: boolean | string;
+  }) {
   const text = alertTextVariants({ variant });
+  useAnnounced(announce === true ? sentencesOf(children) : announce);
   return (
     <TextClassContext.Provider value={text}>
       <View
@@ -85,4 +93,27 @@ function AlertDescription({
   return <Text className={cn('pl-7 leading-5', className)} {...props} />;
 }
 
-export { Alert, AlertDescription, AlertTitle };
+/**
+ * An error in a line of text, beside what it's about, said to a screen reader
+ * when it appears.
+ *
+ * @example {failed && <AlertText className="text-xs">Couldn’t save. Try again.</AlertText>}
+ */
+function AlertText({
+  className,
+  children,
+  ...props
+}: Omit<React.ComponentProps<typeof Text>, 'role'>) {
+  useAnnounced(wordsOf(children));
+  return (
+    <Text
+      role="alert"
+      className={cn('text-sm text-destructive', className)}
+      {...props}
+    >
+      {children}
+    </Text>
+  );
+}
+
+export { Alert, AlertDescription, AlertText, AlertTitle };

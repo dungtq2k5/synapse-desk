@@ -102,6 +102,13 @@ export function useLiveTicket(
     };
   }, [socket, ready, ticketId]);
 
+  // What was streaming can't reach this screen any more; the server stores it.
+  useEffect(() => {
+    if (!ready) {
+      dispatch({ type: 'connection-lost', at: new Date().toISOString() });
+    }
+  }, [ready]);
+
   const onMessage = useCallback(
     (event: TicketDomainEvent) => {
       if (event.ticketId !== ticketId) return;
@@ -202,6 +209,7 @@ export function useLiveTicket(
           type: 'answer-token',
           streamId: data.streamId,
           token: data.token,
+          askedId: data.askedMessageId,
           at: new Date().toISOString(),
         });
       },

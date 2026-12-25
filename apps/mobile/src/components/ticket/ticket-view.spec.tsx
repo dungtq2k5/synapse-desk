@@ -18,7 +18,7 @@ import {
 } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { Dimensions } from 'react-native';
+import { Dimensions, ScrollView } from 'react-native';
 import { leaveOpeningSkipped } from '@/lib/attachments';
 import { router } from 'expo-router';
 import { TicketView } from './ticket-view';
@@ -307,6 +307,7 @@ describe('TicketView', () => {
         },
       });
 
+    await scrolled(1200);
     await scrolled(100);
     given(ticket(), [aiMessage, { ...aiMessage, id: 'ai2' }]);
     await view.rerender(<TicketView ticketId="t1" />);
@@ -316,6 +317,95 @@ describe('TicketView', () => {
     expect(screen.queryByTestId('new-messages')).toBeNull();
   });
 
+  describe('the end of the thread', () => {
+    const thread = () => screen.getByTestId('thread');
+    const scrolled = (y: number, height = 2000) =>
+      fireEvent.scroll(thread(), {
+        nativeEvent: {
+          contentOffset: { y },
+          contentSize: { height },
+          layoutMeasurement: { height: 800 },
+        },
+      });
+
+    it('holds the reply box where it is while the reader is there, and nothing further up', async () => {
+      given(ticket(), [aiMessage]);
+      await render(<TicketView ticketId="t1" />, { wrapper });
+      const { minIndexForVisible } = thread().props
+        .maintainVisibleContentPosition as { minIndexForVisible: number };
+      // The index counts the scrolled content's own views.
+      const [content] = thread()
+        .children as (typeof thread extends () => infer T ? T : never)[];
+      expect(content.children[minIndexForVisible]).toBe(
+        screen.getByTestId('reply-area'),
+      );
+      expect(
+        within(screen.getByTestId('reply-area')).getByTestId('reply'),
+      ).toBeOnTheScreen();
+
+      await scrolled(1200);
+      await scrolled(100);
+      expect(thread().props.maintainVisibleContentPosition).toBeUndefined();
+      // Partway back down is still not there.
+      await scrolled(600);
+      expect(thread().props.maintainVisibleContentPosition).toBeUndefined();
+      await scrolled(1200);
+      expect(thread().props.maintainVisibleContentPosition).toBeDefined();
+    });
+
+    it('isn’t left when the thread grows past it, before the scroll catches up', async () => {
+      given(ticket(), [aiMessage]);
+      const view = await render(<TicketView ticketId="t1" />, { wrapper });
+      const toEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
+      await scrolled(1200);
+      await scrolled(1200, 2200);
+      await scrolled(1300, 2200);
+      await fireEvent(thread(), 'contentSizeChange', 400, 2200);
+      expect(toEnd).toHaveBeenCalledWith({ animated: true });
+
+      given(ticket(), [aiMessage, { ...aiMessage, id: 'ai2' }]);
+      await view.rerender(<TicketView ticketId="t1" />);
+      expect(screen.queryByTestId('new-messages')).toBeNull();
+    });
+
+    it('is gone back to when the thread gets shorter, which moves it too far up', async () => {
+      given(ticket(), [aiMessage]);
+      await render(<TicketView ticketId="t1" />, { wrapper });
+      const toEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
+      await scrolled(1200);
+      toEnd.mockClear();
+      await scrolled(1080, 1940);
+      expect(toEnd).toHaveBeenCalledWith({ animated: false });
+      expect(thread().props.maintainVisibleContentPosition).toBeDefined();
+
+      // A reader further up stays where they are.
+      await scrolled(1140, 1940);
+      await scrolled(100, 1940);
+      toEnd.mockClear();
+      await scrolled(40, 1880);
+      expect(toEnd).not.toHaveBeenCalled();
+      expect(thread().props.maintainVisibleContentPosition).toBeUndefined();
+    });
+
+    it('stays there when the view gets smaller, as a banner makes it, but moves no reader further up', async () => {
+      given(ticket(), [aiMessage]);
+      await render(<TicketView ticketId="t1" />, { wrapper });
+      const toEnd = jest.spyOn(ScrollView.prototype, 'scrollToEnd');
+      const smaller = () =>
+        fireEvent(thread(), 'layout', {
+          nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 700 } },
+        });
+      await smaller();
+      expect(toEnd).toHaveBeenCalledWith({ animated: false });
+
+      toEnd.mockClear();
+      await scrolled(1200);
+      await scrolled(100);
+      await smaller();
+      expect(toEnd).not.toHaveBeenCalled();
+    });
+  });
+
   it('shows no pill for entries that arrive at the bottom, and clears it there', async () => {
     given(ticket(), [aiMessage]);
     const view = await render(<TicketView ticketId="t1" />, { wrapper });
@@ -323,13 +413,14 @@ describe('TicketView', () => {
     await view.rerender(<TicketView ticketId="t1" />);
     expect(screen.queryByTestId('new-messages')).toBeNull();
 
-    await fireEvent.scroll(screen.getByTestId('thread'), {
-      nativeEvent: {
-        contentOffset: { y: 0 },
-        contentSize: { height: 2000 },
-        layoutMeasurement: { height: 800 },
-      },
-    });
+    for (const y of [1200, 0])
+      await fireEvent.scroll(screen.getByTestId('thread'), {
+        nativeEvent: {
+          contentOffset: { y },
+          contentSize: { height: 2000 },
+          layoutMeasurement: { height: 800 },
+        },
+      });
     given(ticket(), [
       aiMessage,
       { ...aiMessage, id: 'ai2' },

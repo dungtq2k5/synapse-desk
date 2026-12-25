@@ -22,6 +22,7 @@ import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 import { useFileNameRoom } from '@/components/attachments';
 import { Citations } from '@/components/knowledge/citations';
 import { Markdown } from '@/components/markdown';
+import { AlertText } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -268,9 +269,9 @@ function AttachmentChip({ attachment }: { attachment: AttachmentResponseDto }) {
         </Text>
       </Pressable>
       {failed && (
-        <Text role="alert" className="text-xs text-destructive">
+        <AlertText className="text-xs">
           {`Couldn’t open ${attachment.fileName}. Check your connection and try again.`}
-        </Text>
+        </AlertText>
       )}
     </View>
   );
@@ -377,16 +378,17 @@ export function AiMessage({
   );
 }
 
-function Writing() {
+/** The assistant is at work: a spinner, and what to expect. */
+function Writing({ children = 'Writing an answer…' }: { children?: string }) {
   return (
     <View className="flex-row items-center gap-2">
       <ActivityIndicator size="small" />
-      <Text className="text-xs">Writing an answer…</Text>
+      <Text className="min-w-0 shrink text-xs">{children}</Text>
     </View>
   );
 }
 
-/** An answer this screen asked for, streaming in, or cut short. */
+/** An answer this screen asked for: streaming in, still on its way, or cut short. */
 export function LiveAnswerEntry({
   answer,
   perspective,
@@ -413,6 +415,9 @@ export function LiveAnswerEntry({
             <Text>Stop</Text>
           </Button>
         </View>
+      )}
+      {answer.state === 'interrupted' && (
+        <Writing>{ANSWER_FOOTER.interrupted[perspective]}</Writing>
       )}
       {answer.state === 'failed' && (
         <Footer icon={CircleAlertIcon}>

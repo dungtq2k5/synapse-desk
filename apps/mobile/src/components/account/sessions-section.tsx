@@ -22,6 +22,7 @@ import {
 } from 'lucide-react-native';
 import { useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
+import { AlertText } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -95,11 +96,9 @@ export function SessionsSection() {
 
   const failure = (at: string) =>
     failed?.at === at && (
-      <View role="alert" className="gap-0.5">
-        <Text className="text-sm font-medium text-destructive">
-          {failed.title}
-        </Text>
-        <Text className="text-sm text-destructive">{failed.message}</Text>
+      <View className="gap-0.5">
+        <AlertText className="font-medium">{failed.title}</AlertText>
+        <AlertText>{failed.message}</AlertText>
       </View>
     );
 

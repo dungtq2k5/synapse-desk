@@ -4,6 +4,7 @@ import {
   otpControllerVerifyPhoneV1,
 } from '@synapsedesk/api-client';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 import { PhoneDialog } from './phone-dialog';
 
 jest.mock('@synapsedesk/api-client', () => ({
@@ -119,9 +120,14 @@ describe('PhoneDialog', () => {
     } as never);
     await renderDialog();
     await send('+15550100199');
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
     await fireEvent.changeText(screen.getByTestId('phone-code'), '000000');
     await flush();
-    expect(screen.getByRole('alert')).toHaveTextContent(/2/);
+    const words = screen.getByRole('alert').props.children as string;
+    expect(words).toMatch(/2/);
+    expect(announce.mock.calls).toEqual([['Code sent.'], [words]]);
   });
 
   it('asks for a new code once the tries are spent', async () => {
@@ -145,21 +151,73 @@ describe('PhoneDialog', () => {
     expect(screen.getByText('Sending…')).toBeOnTheScreen();
   });
 
-  it('says why a number was refused', async () => {
-    request.mockRejectedValue(
-      new ApiError(400, {
-        error: 'phoneNumber must be a valid phone number!',
-      }),
+  describe('a number the first code can’t be sent to', () => {
+    const REFUSED =
+      'That phone number isn’t valid. Check the digits and the country code!';
+    beforeEach(() =>
+      request.mockRejectedValueOnce(new ApiError(400, { error: REFUSED })),
     );
-    await renderDialog();
-    await send('+15550100199');
-    expect(screen.getByText('Something went wrong')).toBeOnTheScreen();
-    expect(
-      screen.getByText('phoneNumber must be a valid phone number!'),
-    ).toBeOnTheScreen();
-    // Nothing is on its way any more: the line names the number instead.
-    expect(screen.queryByText('Sending…')).toBeNull();
-    expect(screen.getByText('+15550100199')).toBeOnTheScreen();
+
+    it('comes back as typed, with why under it, and can be sent again', async () => {
+      const announce = jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation(() => undefined);
+      announce.mockClear();
+      await renderDialog();
+      await send('+1 (555) 010-0199');
+      expect(announce.mock.calls).toEqual([[REFUSED]]);
+      expect(screen.getByText('Add a phone number')).toBeOnTheScreen();
+      expect(screen.queryByTestId('phone-code')).toBeNull();
+      expect(screen.getByText(REFUSED)).toBeOnTheScreen();
+      // Read with the field, which takes the focus as it comes back.
+      expect(screen.getByTestId('phone-number')).toHaveProp(
+        'accessibilityHint',
+        REFUSED,
+      );
+      expect(screen.getByTestId('phone-number')).toHaveProp(
+        'value',
+        '+1 (555) 010-0199',
+      );
+
+      await fireEvent.press(screen.getByTestId('send-code'));
+      await flush();
+      expect(screen.getByText('Enter the code')).toBeOnTheScreen();
+      expect(screen.queryByText(REFUSED)).toBeNull();
+
+      // Changing a number that did get a code starts empty.
+      await fireEvent.press(screen.getByText('Change number'));
+      expect(screen.getByTestId('phone-number')).toHaveProp('value', '');
+      expect(screen.queryByText(REFUSED)).toBeNull();
+    });
+
+    it('is forgotten once the dialog is closed', async () => {
+      const { onClose } = await renderDialog();
+      await send('+15550100199');
+      await fireEvent.press(screen.getByText('Cancel'));
+      expect(onClose).toHaveBeenCalled();
+      expect(screen.getByTestId('phone-number')).toHaveProp('value', '');
+      expect(screen.queryByText(REFUSED)).toBeNull();
+    });
+  });
+
+  it('stays at the code when a second one can’t be sent, since the first may still work', async () => {
+    jest.useFakeTimers();
+    try {
+      await renderDialog();
+      await fireEvent.changeText(
+        screen.getByTestId('phone-number'),
+        '+15550100199',
+      );
+      await fireEvent.press(screen.getByTestId('send-code'));
+      await act(() => jest.advanceTimersByTimeAsync(61_000));
+      request.mockRejectedValueOnce(new ApiError(500, { error: 'No luck!' }));
+      await fireEvent.press(screen.getByText('Resend code'));
+      await act(() => jest.advanceTimersByTimeAsync(10));
+      expect(screen.getByText('Enter the code')).toBeOnTheScreen();
+      expect(screen.getByText('No luck!')).toBeOnTheScreen();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('keeps the current number until the new one is verified, and goes back to change it', async () => {
@@ -185,7 +243,11 @@ describe('PhoneDialog', () => {
     request.mockRejectedValue(new ApiError(429, null, 300));
     await renderDialog();
     await send('+15550100199');
+    expect(screen.getByText('Enter the code')).toBeOnTheScreen();
     expect(screen.getByText('Too many code requests')).toBeOnTheScreen();
+    // Nothing is on its way: the line names the number.
+    expect(screen.queryByText('Sending…')).toBeNull();
+    expect(screen.getByText('+15550100199')).toBeOnTheScreen();
     expect(
       screen.getByText(
         'You can request another code in 5 minutes. The last code we sent still works.',
