@@ -1,5 +1,8 @@
 import {
+  dunningEventId,
   isNotificationType,
+  planChangedEventId,
+  webhookDisabledEventId,
   NOTIFICATION_TYPE_VALUES,
   NotificationChannel,
   PREFERENCE_CHANNELS,
@@ -70,5 +73,13 @@ describe('stored notification and preference types', () => {
       PREFERENCE_WILDCARD_TYPE,
       ...NOTIFICATION_TYPE_VALUES,
     ]);
+  });
+});
+
+describe('event ids', () => {
+  it('**name what happened, so a repeat of it is told once**', () => {
+    expect(dunningEventId('evt_1')).toBe('dunning:evt_1');
+    expect(planChangedEventId('org-1', 'c1')).toBe('plan-changed:org-1:c1');
+    expect(webhookDisabledEventId('e1', 'd1')).toBe('webhook-disabled:e1:d1');
   });
 });

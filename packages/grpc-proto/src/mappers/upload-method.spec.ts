@@ -1,6 +1,6 @@
 import { PeerContractError } from './peer-contract-error';
 import { requireField, requireProtoTimestamp } from './timestamp';
-import { uploadMethodOf } from './upload-method';
+import { toPresignedUpload, uploadMethodOf } from './upload-method';
 
 describe('uploadMethodOf', () => {
   it('reads POST as POST, and anything else as PUT', () => {
@@ -46,5 +46,30 @@ describe('requireField', () => {
     expect(requireField(0, 'count')).toBe(0);
     expect(requireField('', 'name')).toBe('');
     expect(requireField(false, 'flag')).toBe(false);
+  });
+});
+
+describe('toPresignedUpload', () => {
+  const wire = {
+    uploadUrl: 'https://files.test/up',
+    uploadMethod: '',
+    uploadHeaders: { 'content-type': 'image/png' },
+    objectPath: 'organizations/o/tickets/t/f.png',
+  };
+
+  it('carries where, how and with which headers to upload, and until when', () => {
+    expect(
+      toPresignedUpload({ ...wire, expiresAt: { seconds: 60, nanos: 0 } }),
+    ).toEqual({
+      ...wire,
+      uploadMethod: 'PUT',
+      expiresAt: new Date(60_000),
+    });
+  });
+
+  it('refuses one without its expiry, naming the field', () => {
+    expect(() => toPresignedUpload(wire)).toThrow(
+      'Received a message without the required expiresAt',
+    );
   });
 });

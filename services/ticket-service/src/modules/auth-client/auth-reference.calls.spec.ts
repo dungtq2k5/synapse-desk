@@ -101,6 +101,34 @@ describe('AuthReferenceService: the lookups', () => {
     );
   });
 
+  it('**an escalation goes to the oldest active department**, or none', async () => {
+    const listDepartments = jest.fn(() =>
+      of({ items: [{ id: 'oldest', name: 'Support' }] }),
+    );
+
+    await expect(
+      build({ listDepartments }).oldestDepartmentId(context),
+    ).resolves.toBe('oldest');
+    expect(listDepartments).toHaveBeenCalledWith(
+      {
+        page: {
+          page: 1,
+          limit: 1,
+          searchTerm: '',
+          sortBy: 'createdAt',
+          sortOrder: SortOrder.SORT_ORDER_ASC,
+        },
+        includeDeleted: false,
+      },
+      expect.anything(),
+    );
+
+    listDepartments.mockReturnValue(of({ items: [] }));
+    await expect(
+      build({ listDepartments }).oldestDepartmentId(context),
+    ).resolves.toBeNull();
+  });
+
   it('a workspace with no departments is one call and no options', async () => {
     const listDepartments = departmentPages(0);
 

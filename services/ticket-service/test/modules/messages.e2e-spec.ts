@@ -1158,6 +1158,27 @@ describe('Ticket messages & attachments (e2e)', () => {
       },
     );
 
+    it('**a ticket escalated after its lost question is found isn’t handed over again**', async () => {
+      const { ticket } = await asked();
+      const db = fx.prisma.unscoped('cross-tenant job');
+      const unscoped = jest.spyOn(fx.prisma, 'unscoped');
+      unscoped.mockReturnValueOnce({
+        $queryRaw: async (...query: [TemplateStringsArray]) => {
+          const found = await db.$queryRaw(...query);
+          expect(found).toHaveLength(1);
+          await fx.moduleRef
+            .get(TicketsService)
+            .escalateTicket({ ticketId: ticket.id }, author());
+          return found;
+        },
+      } as never);
+
+      await expect(messages.handOverLost()).resolves.toBe(0);
+      unscoped.mockRestore();
+      await backgroundWorkDone();
+      await expect(notices(ticket.id)).resolves.toBe(0);
+    });
+
     it('**waits for a reply still being stored**, then leaves the question to it', async () => {
       const { ticket } = await asked();
       let store!: () => void;

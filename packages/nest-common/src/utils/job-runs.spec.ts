@@ -1,3 +1,4 @@
+import type { Logger } from '@nestjs/common';
 import {
   JobHealthService,
   JobRunRecorder,
@@ -5,6 +6,8 @@ import {
   JobRunStatusRow,
   JobRunStore,
   JobRunUpdate,
+  refuseUnknownJob,
+  runStep,
 } from './job-runs';
 
 /**
@@ -278,5 +281,51 @@ describe('JobHealthService.list', () => {
     await new JobHealthService({ findMany } as unknown as JobRunStore).list();
 
     expect(findMany).toHaveBeenCalledWith({ orderBy: { jobName: 'asc' } });
+  });
+});
+
+describe('a scheduled job’s outcome in the log', () => {
+  const logger = { log: jest.fn(), error: jest.fn() };
+  const asLogger = logger as unknown as Logger;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.useFakeTimers({ now: 1_000 });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  const after = <T>(ms: number, outcome: () => Promise<T>) => {
+    jest.setSystemTime(Date.now() + ms);
+    return outcome();
+  };
+
+  it('**a job this build doesn’t know is logged and fails**, by name', () => {
+    expect(() => refuseUnknownJob('old-job', asLogger)).toThrow(
+      "Unknown scheduled job 'old-job'",
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      "Unknown scheduled job 'old-job'",
+    );
+  });
+
+  it('a step that worked: what it did, and how long it took', async () => {
+    await expect(
+      runStep(asLogger, 'sweep', () =>
+        after(250, () => Promise.resolve('3 deleted')),
+      ),
+    ).resolves.toBe(true);
+    expect(logger.log).toHaveBeenCalledWith('sweep: 3 deleted (250ms)');
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('**a step that failed stops nothing after it**: logged, with why', async () => {
+    await expect(
+      runStep(asLogger, 'sweep', () =>
+        after(40, () => Promise.reject(new Error('down'))),
+      ),
+    ).resolves.toBe(false);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringMatching(/^sweep FAILED after 40ms: .*down/),
+    );
   });
 });
