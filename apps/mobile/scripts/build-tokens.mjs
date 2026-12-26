@@ -16,14 +16,18 @@
  * `bg-primary` means the same token on both. A semantic color or radius
  * without one fails the build.
  *
- *   node scripts/build-tokens.mjs          # into src/theme
- *   node scripts/build-tokens.mjs <folder> # elsewhere, as repo-guards does
+ *   node scripts/build-tokens.mjs               # writes both files
+ *   node scripts/build-tokens.mjs --print-theme # writes neither; theme.json's
+ *                                               # content on stdout, for repo-guards
+ *
+ * Any other argument fails the build.
  */
 import StyleDictionary from 'style-dictionary';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOKENS = dirname(
@@ -31,7 +35,10 @@ const TOKENS = dirname(
     '@synapsedesk/design-tokens/package.json',
   ),
 );
-const OUTPUT = process.argv[2] ?? join(HERE, '../src/theme');
+const OUTPUT = join(HERE, '../src/theme');
+const { values: flags } = parseArgs({
+  options: { 'print-theme': { type: 'boolean' } },
+});
 
 /** The variable name a token's Figma code syntax names: `var(--x)` → `x`. */
 function webName(token) {
@@ -108,14 +115,17 @@ const block = (values, indent) =>
     })
     .join('\n');
 
-mkdirSync(OUTPUT, { recursive: true });
-writeFileSync(
-  join(OUTPUT, 'tokens.css'),
-  `:root {\n${block(light, '  ')}\n}\n\n` +
-    `@media (prefers-color-scheme: dark) {\n  :root {\n${block(dark, '    ')}\n  }\n}\n`,
-);
-writeFileSync(
-  join(OUTPUT, 'theme.json'),
-  `${JSON.stringify({ colors: forms, radius: Number(radius[1]) }, null, 2)}\n`,
-);
-console.log(`Wrote ${colors.length} colors and the radius to ${OUTPUT}`);
+const theme = `${JSON.stringify({ colors: forms, radius: Number(radius[1]) }, null, 2)}\n`;
+
+if (flags['print-theme']) {
+  process.stdout.write(theme);
+} else {
+  mkdirSync(OUTPUT, { recursive: true });
+  writeFileSync(
+    join(OUTPUT, 'tokens.css'),
+    `:root {\n${block(light, '  ')}\n}\n\n` +
+      `@media (prefers-color-scheme: dark) {\n  :root {\n${block(dark, '    ')}\n  }\n}\n`,
+  );
+  writeFileSync(join(OUTPUT, 'theme.json'), theme);
+  console.log(`Wrote ${colors.length} colors and the radius to ${OUTPUT}`);
+}

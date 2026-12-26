@@ -512,6 +512,13 @@ describe('mapper round-trip sweep (unit)', () => {
     it('passes an in-range limit through untouched', () => {
       expect(clampLimit(25)).toBe(25);
     });
+
+    it('takes the default for whichever bound the caller leaves out', () => {
+      expect(clampLimit(10_000, { fallback: 5 })).toBe(
+        DEFAULT_SEARCH.MAX_LIMIT,
+      );
+      expect(clampLimit(0, { max: 5 })).toBe(DEFAULT_SEARCH.LIMIT);
+    });
   });
 
   describe('normalizePage', () => {
