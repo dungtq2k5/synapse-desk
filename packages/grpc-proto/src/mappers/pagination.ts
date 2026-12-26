@@ -77,10 +77,10 @@ export function toPageMeta(
  */
 export function clampLimit(
   limit: number | undefined,
-  { fallback, max }: { fallback: number; max: number } = {
-    fallback: DEFAULT_SEARCH.LIMIT,
-    max: DEFAULT_SEARCH.MAX_LIMIT,
-  },
+  {
+    fallback = DEFAULT_SEARCH.LIMIT,
+    max = DEFAULT_SEARCH.MAX_LIMIT,
+  }: { fallback?: number; max?: number } = {},
 ): number {
   if (limit === undefined || !Number.isFinite(limit) || limit <= 0) {
     return fallback;

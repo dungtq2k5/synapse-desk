@@ -1,7 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   readListed,
@@ -123,24 +121,18 @@ describe('the mobile app’s classes', () => {
   let droppedOf: (names: readonly string[]) => Promise<string[]>;
 
   beforeAll(() => {
-    // The theme is generated and not in git: made here, so a clean checkout
-    // has one and a stale local one isn't read.
-    const folder = mkdtempSync(join(tmpdir(), 'mobile-theme-'));
-    try {
+    // The theme is generated and not in git: printed here, so a clean checkout
+    // has one and a stale local one is neither read nor overwritten.
+    const theme = JSON.parse(
       execFileSync(
         process.execPath,
-        [join(APP, 'scripts/build-tokens.mjs'), folder],
-        { stdio: 'pipe' },
-      );
-      const theme = JSON.parse(
-        readFileSync(join(folder, 'theme.json'), 'utf8'),
-      ) as object;
-      jest.doMock(join(APP, 'src/theme/theme.json'), () => theme, {
-        virtual: true,
-      });
-    } finally {
-      rmSync(folder, { recursive: true });
-    }
+        [join(APP, 'scripts/build-tokens.mjs'), '--print-theme'],
+        { encoding: 'utf8', stdio: 'pipe' },
+      ),
+    ) as object;
+    jest.doMock(join(APP, 'src/theme/theme.json'), () => theme, {
+      virtual: true,
+    });
 
     // From the app: the web has its own Tailwind, a major version ahead.
     const load = createRequire(join(APP, 'tailwind.config.js'));
