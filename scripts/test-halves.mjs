@@ -1,7 +1,7 @@
 /**
- * @file Runs the unit suite as its three halves, one after the other:
- * `test:web`, `test:mobile`, then `test:rest` (services, packages, scripts
- * and the harnesses' own units).
+ * @file Runs the unit suite as its five halves, one after the other:
+ * `test:web`, `test:mobile`, `test:gateway`, `test:services` (every other
+ * service), then `test:rest` (packages, scripts and the harnesses' own units).
  *
  *   npm test [-- jest args…]
  *
@@ -11,15 +11,13 @@
  * says to use `npm test` instead.
  *
  * **One process per half, because one can't hold them all.** Each half runs
- * in-band (one process). The web's and the services' module graphs (Next,
- * React and jsdom; Nest) together peaked at 87% of Node's default heap without
- * coverage, and past it with coverage (CI run 47277212417). The mobile app's
- * (React Native) is a third, kept apart from the web's for the same margin.
- * The `//test` note in `package.json` has each half's measured peak.
+ * in-band (one process), and Jest keeps a few MB of every suite it has run, so
+ * a half's heap grows with its number of suites until Node's default limit
+ * ends it. The `//test` note in `package.json` has each half's measured peak.
  *
  * Extra arguments go to EVERY half, so `npm test -- tickets` filters each;
  * a half the filter leaves empty passes (`--passWithNoTests`). Every half
- * runs even when an earlier one fails, so one run reports all three; the exit
+ * runs even when an earlier one fails, so one run reports all five; the exit
  * code is the first failure's.
  */
 
@@ -36,7 +34,13 @@ if (!npm) {
 const args = process.argv.slice(2);
 let failed = 0;
 
-for (const half of ['test:web', 'test:mobile', 'test:rest']) {
+for (const half of [
+  'test:web',
+  'test:mobile',
+  'test:gateway',
+  'test:services',
+  'test:rest',
+]) {
   const { status, signal } = spawnSync(
     process.execPath,
     [npm, 'run', '--silent', half, '--', ...args],
