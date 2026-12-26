@@ -299,7 +299,7 @@ In the cluster the Ingress sends `/api`, `/graphql` and `/socket.io` to the gate
 ## Running the tests
 
 ```sh
-npm test                 # unit, every workspace, in three halves: the web, the mobile app, then the rest
+npm test                 # unit, every workspace, in five parts: the web, the mobile app, the gateway, the other services, then the rest
 npm run test:py          # pytest, rag-service
 npm run test:py:speech   # pytest, speech-service
 npm run test:e2e:mobile  # the app's Maestro flows, on the one device adb sees
