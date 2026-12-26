@@ -9,17 +9,9 @@
  * for something else from the same master secret.
  */
 
-import {
-  createCipheriv,
-  createDecipheriv,
-  randomBytes,
-  scryptSync,
-} from 'node:crypto';
-import {
-  AES_ALGORITHM,
-  AES_IV_BYTES,
-  AES_KEY_BYTES,
-} from '../configs/app.config';
+import { scryptSync } from 'node:crypto';
+import { AES_KEY_BYTES } from '../configs/app.config';
+import { openText, sealText } from './aes-gcm';
 
 /**
  * The env var is an arbitrary passphrase, so it is stretched to a real 32-byte
@@ -32,19 +24,11 @@ function deriveKey(masterKey: string): Buffer {
 }
 
 export function encryptSecret(plaintext: string, masterKey: string): string {
-  const iv = randomBytes(AES_IV_BYTES);
-  const cipher = createCipheriv(AES_ALGORITHM, deriveKey(masterKey), iv);
+  const { iv, authTag, ciphertext } = sealText(plaintext, deriveKey(masterKey));
 
-  const ciphertext = Buffer.concat([
-    cipher.update(plaintext, 'utf8'),
-    cipher.final(),
-  ]);
-
-  return [
-    iv.toString('hex'),
-    cipher.getAuthTag().toString('hex'),
-    ciphertext.toString('hex'),
-  ].join(':');
+  return [iv, authTag, ciphertext]
+    .map((part) => part.toString('hex'))
+    .join(':');
 }
 
 export function decryptSecret(encrypted: string, masterKey: string): string {
@@ -53,15 +37,12 @@ export function decryptSecret(encrypted: string, masterKey: string): string {
     throw new Error('Malformed encrypted secret');
   }
 
-  const decipher = createDecipheriv(
-    AES_ALGORITHM,
+  return openText(
+    {
+      iv: Buffer.from(ivHex, 'hex'),
+      authTag: Buffer.from(authTagHex, 'hex'),
+      ciphertext: Buffer.from(ciphertextHex, 'hex'),
+    },
     deriveKey(masterKey),
-    Buffer.from(ivHex, 'hex'),
   );
-  decipher.setAuthTag(Buffer.from(authTagHex, 'hex'));
-
-  return Buffer.concat([
-    decipher.update(Buffer.from(ciphertextHex, 'hex')),
-    decipher.final(),
-  ]).toString('utf8');
 }

@@ -1,4 +1,5 @@
 import type Redis from 'ioredis';
+import { waitUntil } from '@synapsedesk/testing/wait';
 import { bootstrapE2eTest } from '../utils';
 import { LIMIT_ALERT_REDIS } from '../../src/modules/limit-alerts/limit-alerts.module';
 
@@ -25,7 +26,8 @@ describe('The limit-alarm Redis connection (e2e)', () => {
 
     await fx.close();
 
-    expect(redis.status).toBe('end');
+    // `quit()` answers just before the socket closes: `end` is a moment later.
+    await expect(waitUntil(() => redis.status === 'end')).resolves.toBe(true);
   });
 
   it('lands in the same logical database as the rest of the service', async () => {

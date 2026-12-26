@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { faker } from '@faker-js/faker';
@@ -7,7 +8,7 @@ import {
   PLAN_GRANT_FIELDS,
 } from '@synapsedesk/contracts';
 import { DEFAULT_SEED, applyRefusal, parseArgs, rerunRefusal } from './args';
-import { SEED_EDGES, STEPS } from './registry';
+import { runStep, SEED_EDGES, STEPS, type StepContext } from './registry';
 import { PROFILES, bytesFor, countFor, type Profile } from './profiles';
 import {
   DEMO_PASSWORD,
@@ -367,6 +368,110 @@ describe('the demo seeder', () => {
     expect(parseArgs(['--only=ticket']).only).toBe('ticket');
   });
 
+  describe('a dry run', () => {
+    const CATALOG = [
+      ['Starter', 5, 'prod_starter'],
+      ['Free', 10, null],
+      ['Pro', 25, 'prod_pro'],
+    ].map(([name, maxAgentSeats, stripeProductId]) => ({
+      ...FREE_TIER_ENTITLEMENTS,
+      id: name,
+      name,
+      maxAgentSeats,
+      stripeProductId,
+    }));
+
+    /** A Prisma client over arrays: what a step wrote, by table. */
+    const standIn = (plans: unknown[] = CATALOG) => {
+      const written: Record<string, Record<string, unknown>[]> = {};
+      const table = (name: string) => {
+        const rows = (written[name] ??= []);
+        const add = (data: Record<string, unknown>) => {
+          rows.push({ id: randomUUID(), ...data });
+          return rows[rows.length - 1];
+        };
+        const addAll = ({ data }: { data: Record<string, unknown>[] }) =>
+          Promise.resolve(data.map(add));
+        return {
+          create: ({ data }: { data: Record<string, unknown> }) =>
+            Promise.resolve(add(data)),
+          createMany: addAll,
+          createManyAndReturn: addAll,
+          update: () => Promise.resolve({}),
+          count: () => Promise.resolve(1),
+          findFirstOrThrow: () => Promise.resolve({ id: 'role' }),
+          findMany: () => Promise.resolve(plans),
+        };
+      };
+      const client: object = new Proxy(
+        {},
+        {
+          get: (_, name: string) =>
+            name === '$transaction'
+              ? (work: (tx: object) => unknown) => work(client)
+              : table(name),
+        },
+      );
+      return { client, written };
+    };
+
+    const run = async (apply: boolean, plans?: unknown[]) => {
+      const auth = standIn(plans);
+      const ticket = standIn();
+      const context = {
+        manifest: { tenants: [] as ManifestTenant[] },
+        profile: PROFILES.demo,
+        apply,
+        clients: { auth: auth.client, ticket: ticket.client },
+      } as unknown as StepContext;
+      const lines: string[] = [];
+      for (const step of STEPS.filter((one) =>
+        ['auth', 'ticket'].includes(one.service),
+      )) {
+        lines.push(...(await runStep(step, DEFAULT_SEED, context)));
+      }
+      return {
+        // The slug is the one word an apply knows better.
+        lines: lines.map((line) =>
+          line.replace(/^(dry-run|org)-\S+ +/, 'slug '),
+        ),
+        planned: context.manifest.tenants.map((tenant) => tenant.planned),
+        auth: auth.written,
+        ticket: ticket.written,
+      };
+    };
+
+    it('**prints what an apply at the same seed writes**', async () => {
+      const dry = await run(false);
+      const applied = await run(true);
+
+      expect(dry.auth.organization ?? []).toEqual([]);
+      expect(dry.lines).toEqual(applied.lines);
+      expect(dry.planned).toEqual(applied.planned);
+
+      // And the lines are what was written, not only what was said.
+      const said = (pattern: RegExp) =>
+        dry.lines.flatMap((line) => {
+          const match = pattern.exec(line);
+          return match ? [Number(match[1])] : [];
+        });
+      const per = (rows: Record<string, unknown>[]) =>
+        applied.auth.organization.map(
+          ({ id }) => rows.filter((row) => row.organizationId === id).length,
+        );
+      expect(said(/(\d+) users/)).toEqual(per(applied.auth.user));
+      expect(said(/(\d+) tickets/)).toEqual(per(applied.ticket.ticket));
+    });
+
+    it('**says what is missing when the catalog holds only the Free plan**', async () => {
+      const { lines } = await run(false, [CATALOG[1]]);
+
+      expect(lines[0]).toContain('npm run plans:seed:apply');
+      expect(lines[0]).toContain('STRIPE_SECRET_KEY');
+      expect((await run(false)).lines.join()).not.toContain('plans:seed');
+    });
+  });
+
   it('The lifecycle spread includes a suspended and an offboarded tenant', () => {
     // A dashboard filter that excludes nothing is untested by a demo where
     // every tenant is ACTIVE.
@@ -437,6 +542,25 @@ describe('a ticket’s history, as the dashboards count it', () => {
     expect(history.messages.map((message) => message.isAiGenerated)).toEqual([
       true,
     ]);
+  });
+
+  it('**the assistant’s answer says what kind it is**, as a stored one does', () => {
+    const kinds = (status: string) =>
+      Array.from(
+        { length: 60 },
+        (_, index) =>
+          historyFor(tenant, ticket(status, 'CHAT'), index).messages[0],
+      ).map((message) => {
+        expect(message.citations).toEqual([]);
+        return message.answerStatus;
+      });
+
+    // Resolved with no person: it answered. Handed to one: it had nothing.
+    expect(new Set(kinds('RESOLVED'))).toEqual(new Set(['DOC_ANSWER']));
+    expect(new Set(kinds('ESCALATED'))).toEqual(new Set(['DOC_MISSING']));
+    expect(new Set(kinds('NEW'))).toEqual(
+      new Set(['DOC_ANSWER', 'GREETING', 'REFUSED']),
+    );
   });
 
   it('gives an escalated ticket an agent who isn’t its author, and a reply', () => {

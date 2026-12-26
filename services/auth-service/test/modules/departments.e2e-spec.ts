@@ -1,7 +1,12 @@
 import { RpcException } from '@nestjs/microservices';
-import { expectRpc, rpcCode } from '@synapsedesk/testing/rpc';
+import {
+  unpackCallerContext,
+  packRequestContext,
+} from '@synapsedesk/grpc-proto';
+import { expectRpc } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import {
+  refusalOf,
   E2eFixture,
   bootstrapE2eTest,
   memberContext,
@@ -16,7 +21,12 @@ import {
 } from '../factories';
 import { DepartmentsService } from '../../src/modules/departments/departments.service';
 import { randomUUID } from 'node:crypto';
-import { BATCH_ID_LIMIT } from '@synapsedesk/contracts';
+import {
+  systemContext,
+  type CallerContext,
+  RefusalCode,
+  BATCH_ID_LIMIT,
+} from '@synapsedesk/contracts';
 
 describe('Departments (e2e)', () => {
   let fx: E2eFixture;
@@ -126,13 +136,12 @@ describe('Departments (e2e)', () => {
       await createUserDepartment(fx.prisma, one.id, dept.id);
       await createUserDepartment(fx.prisma, two.id, dept.id);
 
-      const error = await departments
-        .deleteDepartment({ id: dept.id }, ctx(t))
-        .catch((e: unknown) => e);
-
-      expect(rpcCode(error)).toBe(status.ABORTED);
-      expect((error as RpcException).getError()).toMatchObject({
+      expect(
+        await refusalOf(departments.deleteDepartment({ id: dept.id }, ctx(t))),
+      ).toEqual({
+        code: status.ABORTED,
         message: expect.stringContaining('2 member'),
+        details: { code: RefusalCode.DEPARTMENT_HAS_MEMBERS, memberCount: 2 },
       });
     });
 
@@ -147,6 +156,43 @@ describe('Departments (e2e)', () => {
         ctx(t),
       );
       expect(list.items.map((d) => d.id)).not.toContain(dept.id);
+    });
+  });
+
+  describe('listDepartments for a job', () => {
+    /** The context as it arrives: packed by the caller, unpacked here. */
+    const received = (context: CallerContext) =>
+      unpackCallerContext(packRequestContext(context));
+
+    it('**answers a job acting as a ticket’s author with its organization’s, no other’s**', async () => {
+      // What ticket-service sends to route a lost question: metadata names the
+      // system or a user, so the author's id doesn't travel.
+      const mine = await seedTenantWithUser(fx.prisma);
+      await seedForeignTenant(fx.prisma);
+
+      const list = await departments.listDepartments(
+        { page: pageRequest(), includeDeleted: false },
+        received({ ...systemContext(mine.org.id), sub: mine.user.id }),
+      );
+
+      expect(list.items.map(({ id }) => id)).toEqual([mine.department.id]);
+    });
+
+    it('refuses a job with no organization, and a caller with no identity', async () => {
+      const t = await seedTenantWithUser(fx.prisma);
+      const list = (context: CallerContext) =>
+        departments.listDepartments(
+          { page: pageRequest(), includeDeleted: false },
+          received(context),
+        );
+
+      await expect(list(systemContext(null))).rejects.toBeInstanceOf(
+        RpcException,
+      );
+      await expectRpc(
+        list({ ...systemContext(t.org.id), isSystem: undefined }),
+        status.UNAUTHENTICATED,
+      );
     });
   });
 
@@ -259,13 +305,17 @@ describe('Departments (e2e)', () => {
       });
       await createUserDepartment(fx.prisma, member.id, secondary.id);
 
-      await expectRpc(
-        departments.removeDepartmentMember(
-          { departmentId: primary.id, userId: member.id },
-          ctx(t),
+      expect(
+        await refusalOf(
+          departments.removeDepartmentMember(
+            { departmentId: primary.id, userId: member.id },
+            ctx(t),
+          ),
         ),
-        status.ABORTED,
-      );
+      ).toMatchObject({
+        code: status.ABORTED,
+        details: { code: RefusalCode.PRIMARY_DEPARTMENT },
+      });
 
       const still = await fx.prisma.userDepartment.findUniqueOrThrow({
         where: {

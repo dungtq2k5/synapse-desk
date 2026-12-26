@@ -29,7 +29,17 @@ export default defineConfig({
   snapshotPathTemplate: '{testDir}/__screenshots__/{testFileName}/{arg}{ext}',
   expect: {
     timeout: 15_000,
-    toHaveScreenshot: { animations: 'disabled', caret: 'hide' },
+    toHaveScreenshot: {
+      animations: 'disabled',
+      caret: 'hide',
+      // Playwright's own 0.2 takes two near colors for one: it hid the gray
+      // loading placeholders, the dark dialogs' new surface, and 20 baselines
+      // that no longer matched the app. This still misses the palest tints
+      // (teal-50 on white), so look() reads the surfaces' colors itself.
+      threshold: 0.05,
+      // Text smoothing moves a pixel between two runs of the same page.
+      maxDiffPixels: 1,
+    },
   },
   // Traces and failure context, beside the rows (git-ignored).
   outputDir: './test-results',

@@ -1,8 +1,7 @@
+import { REPO_ROOT } from '@synapsedesk/testing/repo-files';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-
-const REPO_ROOT = join(__dirname, '../../..');
 
 describe('The AI tier (unit)', () => {
   describe('Ticket-service names no model', () => {

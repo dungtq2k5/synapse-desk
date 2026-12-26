@@ -125,6 +125,7 @@ describe('JetStream retry constants (unit)', () => {
 
     expect(streamFor('audit.record')).toBe('AUDIT');
     expect(streamFor('notification.email.send')).toBe('NOTIFICATIONS');
+    expect(streamFor('ticket.assigned')).toBe('TICKETS');
   });
 
   it('**6b. and a subject no stream captures throws rather than returning**', () => {
@@ -132,7 +133,7 @@ describe('JetStream retry constants (unit)', () => {
     // `filter_subject` matches nothing, so a typo yields a healthy-looking
     // service that receives nothing forever. Verified against the broker — a
     // filter outside the stream's subjects is accepted without complaint.
-    expect(() => streamFor('ticket.assigned')).toThrow(/no jetstream stream/iu);
+    expect(() => streamFor('ticket.created')).toThrow(/no jetstream stream/iu);
   });
 
   it('6c. and the DLQ is never chosen, since nothing consumes it', () => {

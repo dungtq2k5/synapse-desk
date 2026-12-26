@@ -32,6 +32,8 @@ import {
   PresignAttachmentResponse,
   RedactMessageRequest,
   RedactMessageResponse,
+  StopAnswerRequest,
+  StopAnswerResponse,
   toPageMeta,
   toPrismaPage,
   toSearchFilter,
@@ -46,10 +48,10 @@ import {
   TICKET_MESSAGE_SORTABLE_FIELDS,
   TICKET_PATTERNS,
   SupersededReason,
-  ticketMessageGroupKey,
   TicketStatus,
   AT_CAP_REASON,
   AI_TRANSCRIPT_TURNS,
+  systemContext,
   transcriptRole,
 } from '@synapsedesk/contracts';
 import { isUniqueConstraintViolation, exceedsLimit } from '@synapsedesk/core';
@@ -60,17 +62,25 @@ import {
   inBackground,
 } from '@synapsedesk/nest-common';
 import { editWindowEnd } from '../../common/utils/edit-window';
-import { PrismaService } from '../prisma/prisma.service';
+import {
+  PrismaService,
+  type ScopedTransaction,
+} from '../prisma/prisma.service';
+import { claimLost, findLost, lockWaiting } from './lost-answers';
 import {
   AiAttachmentService,
   OPENING_WITHHELD,
 } from '../ai-attachments/ai-attachment.service';
-import { isAtCap, isDraftRefusal } from '../ai-client/refusal';
+import { isAtCap } from '../ai-client/refusal';
 import {
   recordInboundEmail,
   refuseRedelivery,
   withInboundDedup,
 } from '../tickets/inbound-dedup';
+import {
+  createdEvent,
+  type NotifiableTicket,
+} from '../events/message-created.event';
 import { TicketEventPublisher } from '../events/ticket-event.publisher';
 import { TicketAccessService } from '../ticket-access/ticket-access.service';
 import { TicketsService } from '../tickets/tickets.service';
@@ -97,30 +107,15 @@ import {
 } from './message.mapper';
 import { consumeConfirmed } from '../attachment-binder/attachment-binder';
 
-/** What the thread says when the opening question couldn't be answered. */
-export const OPENING_HAND_OVER =
+/** What the thread says when the assistant couldn't answer a question. */
+export const HAND_OVER =
   'The assistant couldn’t answer this just now. A person from the support team will reply here.';
 /** The escalation's recorded reason, beside it. */
-export const OPENING_HAND_OVER_REASON =
-  'Escalated automatically: the assistant could not answer the opening question';
+export const HAND_OVER_REASON =
+  'Escalated automatically: the assistant could not answer';
 
 /** A message plus the tenant of the ticket it hangs off. */
 type LoadedMessage = TicketMessage & { organizationId: string };
-
-/**
- * The ticket fields a `message_created` event needs.
- *
- * A structural type rather than the Prisma model, so the AI-reply path can pass
- * the same object it already loaded without a second read — and so adding a
- * column to `tickets` does not silently widen what this depends on.
- */
-type NotifiableTicket = {
-  id: string;
-  organizationId: string;
-  ticketNumber: bigint | number;
-  authorId: string;
-  currentAssigneeId: string | null;
-};
 
 /**
  * `editableUntil` for an edit with no window (a moderator's, on an internal
@@ -215,12 +210,7 @@ export class MessagesService {
     // Not awaited: the caller has a conversation to open. The handler
     // catches everything it can throw, and leaves an outcome in the thread
     // whatever happens: the answer, the cap's escalation, or a hand-over.
-    inBackground(
-      this.tryAppendAiReply(ticket, context, {
-        escalateAtCap: true,
-        handOverOnFailure: true,
-      }),
-    );
+    inBackground(this.tryAppendAiReply(ticket, context));
     return {};
   }
 
@@ -276,8 +266,8 @@ export class MessagesService {
    * Post a message, and optionally ask the assistant to answer it.
    *
    * With `invokeAi` the answer is a second message, written after this returns
-   * and announced like any other. One that fails is logged and leaves no
-   * message; the caller's own is kept either way.
+   * and announced like any other. One that fails is logged and the question goes
+   * to a person; the caller's own message is kept either way.
    *
    * **Attachments are bound HERE, in the same call**. Presign and
    * confirm both took a `messageId`, so an attachment row could only be written
@@ -333,12 +323,17 @@ export class MessagesService {
       // `confirmUpload` collapses "already confirmed once" into the same
       // NOT_FOUND as an expiry, so a re-emit would report every attachment as
       // skipped for a message that has them.
-      if (existing)
+      if (existing) {
+        // Its answer is streamed again, so it is waited for again.
+        if (request.answerStreams) {
+          await this.markAsked(existing.id, context);
+        }
         return {
           message: this.respond(existing, context),
           skippedAttachments: [],
           alreadyStored: true,
         };
+      }
     }
 
     // A redelivered mail is refused before its files are confirmed, so they
@@ -382,6 +377,8 @@ export class MessagesService {
       content,
       isInternalNote: request.isInternalNote,
       clientMessageId: request.clientMessageId ?? null,
+      answerAskedAt:
+        request.invokeAi || request.answerStreams ? new Date() : null,
       // Written WITH the message rather than after it, so there is no instant
       // at which the message exists without the files it was sent with — which
       // is the instant `invokeAi` used to run in.
@@ -508,8 +505,78 @@ export class MessagesService {
       });
     }
 
+    await this.markAsked(message.id, context);
     inBackground(this.tryAppendAiReply(ticket, context));
     return {};
+  }
+
+  /**
+   * The person stopped the streamed answer to their own message: it isn't lost,
+   * so nobody is asked to answer it. Nothing happens for another's message.
+   */
+  async stopAnswer(
+    request: StopAnswerRequest,
+    context: CallerContext,
+  ): Promise<StopAnswerResponse> {
+    await this.prisma.scoped(context).ticketMessage.updateMany({
+      where: {
+        id: request.messageId,
+        ticketId: request.ticketId,
+        senderId: requireActor(context),
+      },
+      data: { answerAskedAt: null },
+    });
+    return {};
+  }
+
+  /**
+   * Hands every question whose answer was lost to a person, as its author: a
+   * pod that died or a stop that cut the answer off left nothing in the thread.
+   *
+   * Then announces the earlier hand-overs nobody was told about.
+   *
+   * @returns how many were handed over.
+   * @throws when any failed, once the rest are done, so the run is recorded as
+   *   failed. A failed hand-over stored nothing, so its question is found again.
+   */
+  async handOverLost(): Promise<number> {
+    const lost = await findLost(this.prisma.unscoped('cross-tenant job'));
+    let handedOver = 0;
+    let failed = 0;
+    for (const question of lost) {
+      const context = asAuthor(question.organizationId, question.authorId);
+      try {
+        if (
+          await this.handOver(question, context, (tx) =>
+            claimLost(tx, question),
+          )
+        ) {
+          handedOver += 1;
+        }
+      } catch (error) {
+        failed += 1;
+        this.logger.error(
+          `Could not hand over ticket ${question.id}, whose answer was lost: ${formatErrorMsg(error)}`,
+        );
+      }
+    }
+    const unannounced = await this.tickets.announceEscalations();
+    if (failed + unannounced > 0) {
+      throw new Error(
+        `${failed} lost answer(s) not handed over, ${unannounced} escalation(s) not announced`,
+      );
+    }
+    return handedOver;
+  }
+
+  private async markAsked(
+    messageId: string,
+    context: CallerContext,
+  ): Promise<void> {
+    await this.prisma.scoped(context).ticketMessage.update({
+      where: { id: messageId },
+      data: { answerAskedAt: new Date() },
+    });
   }
 
   /**
@@ -1123,18 +1190,6 @@ export class MessagesService {
   private async tryAppendAiReply(
     ticket: NotifiableTicket,
     context: CallerContext,
-    {
-      escalateAtCap = false,
-      handOverOnFailure = false,
-    }: {
-      escalateAtCap?: boolean;
-      /**
-       * The opening question: nothing else will ever answer it, and the person
-       * is watching for an answer. A failure leaves a message saying a person
-       * will reply, and escalates so one does.
-       */
-      handOverOnFailure?: boolean;
-    } = {},
   ): Promise<void> {
     const { id: ticketId } = ticket;
 
@@ -1142,7 +1197,7 @@ export class MessagesService {
       this.logger.debug(
         `AI reply skipped for ticket ${ticketId}: rag-service is not configured`,
       );
-      if (handOverOnFailure) await this.handOver(ticket, context);
+      await this.tryHandOver(ticket, context);
       return;
     }
 
@@ -1213,47 +1268,80 @@ export class MessagesService {
       // Swallowed like everything else in this handler. The caller's own
       // message is already committed and is what the RPC promises to return; a
       // failed bookkeeping write must not turn that into an error.
-      await this.excludeRefused(ticketId, error, context);
+      await this.aiAttachments.excludeRefused(ticketId, error, context, {
+        includeNotes: false,
+      });
 
-      // At the budget cap an opening question goes to a person, as a streamed
-      // answer at the cap does: nothing else would ever answer it.
-      if (escalateAtCap && isAtCap(error)) {
+      // At the budget cap the question goes to a person, as a streamed answer
+      // at the cap does: nothing else would ever answer it.
+      if (isAtCap(error)) {
         await this.escalateAtCap(ticketId, context);
-      } else if (handOverOnFailure) {
-        await this.handOver(ticket, context);
+      } else {
+        await this.tryHandOver(ticket, context);
       }
     }
   }
 
-  /**
-   * The opening question couldn't be answered: says so in the thread, and
-   * escalates so the person who'll reply is real. Swallowed like the rest of
-   * the handler: the conversation already exists.
-   */
-  private async handOver(
+  /** {@link handOver}, logged when it fails: the question itself is stored. */
+  private async tryHandOver(
     ticket: NotifiableTicket,
     context: CallerContext,
   ): Promise<void> {
     try {
-      const notice = await this.prisma.scoped(context).ticketMessage.create({
-        data: {
-          ticketId: ticket.id,
-          senderId: null,
-          content: OPENING_HAND_OVER,
-          isAiGenerated: true,
-          modelName: '',
-        },
-      });
-      this.publishCreated(ticket, notice);
-      await this.tickets.escalateTicket(
-        { ticketId: ticket.id, reason: OPENING_HAND_OVER_REASON },
-        context,
-      );
+      await this.handOver(ticket, context, () => Promise.resolve(true));
     } catch (error) {
       this.logger.error(
-        `Could not hand over ticket ${ticket.id} after a failed opening answer: ${formatErrorMsg(error)}`,
+        `Could not hand over ticket ${ticket.id} after a failed answer: ${formatErrorMsg(error)}`,
       );
     }
+  }
+
+  /**
+   * Gives a question the assistant couldn't answer to a person: says so in the
+   * thread, and escalates so the person who'll reply is real.
+   *
+   * `take` runs in the notice's transaction, with the ticket locked, and says
+   * whether the question still needs one.
+   *
+   * The notice, the escalation and what `take` writes are stored together or
+   * not at all. The announcement follows; one that fails is made again by
+   * `TicketsService.announceEscalations`.
+   *
+   * @returns `false`, with nothing written, when a person already has the
+   *   ticket or `take` declined.
+   */
+  private async handOver(
+    ticket: NotifiableTicket,
+    context: CallerContext,
+    take: (tx: ScopedTransaction) => Promise<boolean>,
+  ): Promise<boolean> {
+    const change = await this.prisma
+      .scoped(context)
+      .$transaction(async (tx) => {
+        if (!(await lockWaiting(tx, ticket.id)) || !(await take(tx))) {
+          return null;
+        }
+        const notice = await tx.ticketMessage.create({
+          data: {
+            ticketId: ticket.id,
+            senderId: null,
+            content: HAND_OVER,
+            isAiGenerated: true,
+            modelName: '',
+          },
+        });
+        return this.tickets.escalateWithin(
+          tx,
+          ticket.id,
+          HAND_OVER_REASON,
+          notice.id,
+          context,
+        );
+      });
+    if (!change) return false;
+
+    await this.tickets.escalated(change, context);
+    return true;
   }
 
   private async escalateAtCap(
@@ -1276,32 +1364,6 @@ export class MessagesService {
   }
 
   /**
-   * Marks a refused message so it cannot reach a later prompt.
-   *
-   * **Only on an actual refusal.** A timeout, an outage or a cap are different
-   * failures whose message is perfectly usable next time, and excluding on
-   * those would shrink a thread's context whenever the provider had a bad
-   * minute.
-   */
-  private async excludeRefused(
-    ticketId: string,
-    error: unknown,
-    context: CallerContext,
-  ): Promise<void> {
-    if (!isDraftRefusal(error)) return;
-
-    try {
-      await this.aiAttachments.markRefused(ticketId, context, {
-        includeNotes: false,
-      });
-    } catch (writeError) {
-      this.logger.error(
-        `Could not exclude a refused message from AI context: ${formatErrorMsg(writeError)}`,
-      );
-    }
-  }
-
-  /**
    * Takes the TICKET, not just its tenant.
    *
    * The event now carries `requesterId` and `assigneeId` so Domain E can notify
@@ -1315,28 +1377,12 @@ export class MessagesService {
     ticket: NotifiableTicket,
     message: TicketMessage,
   ): void {
-    this.events.publish({
-      pattern: TICKET_PATTERNS.messageCreated,
-      organizationId: ticket.organizationId,
-      ticketId: message.ticketId,
-      ticketNumber: Number(ticket.ticketNumber),
-      occurredAt: new Date().toISOString(),
-      messageId: message.id,
-      senderId: message.senderId,
-      requesterId: ticket.authorId,
-      assigneeId: ticket.currentAssigneeId,
-      isAiGenerated: message.isAiGenerated,
-      isInternalNote: message.isInternalNote,
-      // Computed by the shared helper, never assembled here. Domain E groups on
-      // exact string equality, and a second spelling would produce a duplicate
-      // notification group nobody would notice until a user complained.
-      groupKey: ticketMessageGroupKey(message.ticketId),
-    });
+    this.events.publish(createdEvent(ticket, message));
   }
 
   /**
    * The message as this caller reads it: with `editableUntil`, when they may
-   * still edit it.
+   * still edit it, and its `clientMessageId`, when they sent it.
    */
   private respond(
     message: MessageWithAttachments,
@@ -1345,6 +1391,10 @@ export class MessagesService {
     return {
       ...toMessageResponse(message),
       editableUntil: toProtoTimestamp(this.editableUntil(message, context)),
+      clientMessageId:
+        message.senderId === context.sub
+          ? (message.clientMessageId ?? undefined)
+          : undefined,
     };
   }
 
@@ -1565,4 +1615,9 @@ export class MessagesService {
 
     return { attachment, message: attachment.message, ticket };
   }
+}
+
+/** The ticket's author, acting through a job: their own ticket, no permission. */
+function asAuthor(organizationId: string, authorId: string): CallerContext {
+  return { ...systemContext(organizationId), sub: authorId };
 }

@@ -10,6 +10,7 @@ import {
   NotificationPriority,
   PREFERENCE_WILDCARD_TYPE,
   PreferenceSource,
+  quotaThresholdEventId,
 } from '@synapsedesk/contracts';
 import {
   DigestMode as ProtoDigestMode,
@@ -92,9 +93,10 @@ describe('Preferences and quiet hours (e2e)', () => {
       kind: 'permission' as const,
       permission: 'organization.update' as const,
     },
-    eventId: `quota:${ORG}:100`,
+    eventId: quotaThresholdEventId(ORG, new Date(), 100),
     title: 'AI budget 100% used',
     body: 'Every self-service question now routes to your agents.',
+    data: { threshold: 100 as const },
     priority: NotificationPriority.CRITICAL,
     occurredAt: new Date().toISOString(),
     ...overrides,

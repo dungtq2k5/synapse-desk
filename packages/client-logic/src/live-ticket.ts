@@ -57,7 +57,17 @@ export type LiveTicketAction =
       at: string;
     }
   | { type: 'answer-skipped-files'; fileNames: string[] }
-  | { type: 'answer-token'; streamId: string; token: string; at: string }
+  | {
+      type: 'answer-token';
+      streamId: string;
+      token: string;
+      at: string;
+      /**
+       * The question's message, which the ack may not have named yet. Absent
+       * from a gateway that doesn't send it.
+       */
+      askedId?: string;
+    }
   | {
       type: 'answer-done';
       streamId: string;
@@ -67,6 +77,8 @@ export type LiveTicketAction =
     }
   | { type: 'answer-failed'; streamId: string; at: string }
   | { type: 'answer-stopped'; streamId: string; at: string }
+  /** The socket dropped: whatever was streaming reaches this client no more. */
+  | { type: 'connection-lost'; at: string }
   /** `until` null: they stopped. */
   | { type: 'typing'; userId: string; until: number | null }
   | { type: 'typing-expired'; now: number };
@@ -104,7 +116,9 @@ export function liveTicket(
           names: action.skippedAttachments,
         });
       }
-      return streamId ? withAnswer(next, streamId, action.at, {}) : next;
+      return streamId
+        ? withAnswer(next, streamId, action.at, { askedId: messageId })
+        : next;
     }
     case 'answer-skipped-files': {
       const streaming = state.answers
@@ -124,6 +138,7 @@ export function liveTicket(
       if (found && found.state !== 'streaming') return state;
       return withAnswer(state, action.streamId, action.at, {
         text: (found?.text ?? '') + action.token,
+        ...(action.askedId && { askedId: action.askedId }),
       });
     }
     case 'answer-done': {
@@ -155,6 +170,17 @@ export function liveTicket(
       return withAnswer(state, action.streamId, action.at, {
         state: 'stopped',
       });
+    case 'connection-lost':
+      return state.answers.some((answer) => answer.state === 'streaming')
+        ? {
+            ...state,
+            answers: state.answers.map((answer) =>
+              answer.state === 'streaming'
+                ? { ...answer, state: 'interrupted', interruptedAt: action.at }
+                : answer,
+            ),
+          }
+        : state;
     case 'typing': {
       const typing = { ...state.typing };
       if (action.until === null) delete typing[action.userId];

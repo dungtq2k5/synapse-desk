@@ -22,7 +22,12 @@ import {
 } from 'react-native';
 import { Markdown } from '@/components/markdown';
 import { AppHeader } from '@/components/shell/app-header';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text, TextClassContext } from '@/components/ui/text';
@@ -348,9 +353,9 @@ function Download({
         <Text>Download original</Text>
       </Button>
       {failed && (
-        <Text role="alert" className="text-xs text-destructive">
+        <AlertText className="text-xs">
           Couldn’t download the original. Try again in a moment.
-        </Text>
+        </AlertText>
       )}
     </View>
   );

@@ -113,7 +113,14 @@ describe('invitations', () => {
     async () => {
       peers.auth.on('InvitationService/CreateInvitations').reply({
         created: [wireInvitation('i2')],
-        failed: [{ email: 'bad@example.com', reason: 'already a member' }],
+        failed: [
+          {
+            email: 'bad@example.com',
+            reason: 'already a member',
+            code: 'INVITATION_REFUSAL_CODE_ALREADY_HAS_ACCOUNT',
+          },
+          { email: 'odd@example.com', reason: 'not an address' },
+        ],
       });
 
       const response = await new Session(gateway.baseUrl).post(
@@ -129,9 +136,16 @@ describe('invitations', () => {
 
       expect(response.status).toBe(207);
       expect(response.body).toMatchObject({
-        warning: '1 invitation(s) could not be created',
+        warning: '2 invitation(s) could not be created',
         data: {
-          failed: [{ email: 'bad@example.com', reason: 'already a member' }],
+          failed: [
+            {
+              email: 'bad@example.com',
+              reason: 'already a member',
+              code: 'ALREADY_HAS_ACCOUNT',
+            },
+            { email: 'odd@example.com', reason: 'not an address', code: null },
+          ],
         },
       });
     },

@@ -8,7 +8,6 @@ import {
   NotificationPriority,
   NotificationResourceType,
   NOTIFICATION_TYPES,
-  type PaymentFailedData,
   EmailContent,
   systemContext,
   DeliverySkipReason,
@@ -118,6 +117,14 @@ export class InAppNotificationService {
     private readonly webhooks: WebhookDispatchService,
   ) {}
 
+  /**
+   * Tells the tenant's webhooks and everyone in the audience, each once however
+   * often the command is delivered. One that can't be told doesn't stop the
+   * others.
+   *
+   * @throws after the whole fan-out, when a webhook or a recipient wasn't
+   * reached: delivered again, the command reaches only those.
+   */
   async deliver(
     command: CreateInAppNotificationCommand,
   ): Promise<DeliveryOutcome> {
@@ -127,7 +134,7 @@ export class InAppNotificationService {
     // wants the event BECAUSE somebody did something. Hooked any later, a
     // self-assigned ticket (zero notification rows by design, measured by the
     // system test) would silently never reach the tenant's endpoint.
-    await this.webhooks.dispatch(command);
+    const missed = await this.webhooks.dispatch(command);
 
     const recipients = await this.resolveAudience(
       command.organizationId,
@@ -160,6 +167,7 @@ export class InAppNotificationService {
       if (command.audience.kind === 'permission') this.logger.warn(message);
       else this.logger.debug(message);
 
+      refuseMissed(command, missed);
       return {
         recipients: 0,
         created: 0,
@@ -204,6 +212,7 @@ export class InAppNotificationService {
         this.logger.error(
           `Could not notify ${recipient.userId} of '${command.title}': ${formatErrorMsg(error)}`,
         );
+        missed.push(`recipient ${recipient.userId}`);
       }
     }
 
@@ -222,6 +231,7 @@ export class InAppNotificationService {
       `'${command.title}' (${command.type}) → ${created} new, ${grouped} grouped, ` +
         `${duplicates} duplicate, ${emailed} emailed, ${pushed} pushed`,
     );
+    refuseMissed(command, missed);
 
     return {
       recipients: audience.length,
@@ -346,6 +356,11 @@ export class InAppNotificationService {
     // `markTicketRead` gives: two deliveries racing would both read the row,
     // both find their id absent, and both increment. The `NOT (... = ANY(...))`
     // has to be part of the UPDATE for the database to decide it.
+    //
+    // A redelivery that arrives after the person read the group finds none open,
+    // and starts a second notification for an event already told. Accepted: it
+    // needs a failed delivery and a read within minutes of each other, and
+    // telling twice is better than not at all.
     //
     // `[1:GROUP_EVENT_WINDOW]` after the prepend keeps the newest ids and drops
     // the rest, so a thread with ten thousand replies does not carry ten
@@ -566,12 +581,12 @@ export class InAppNotificationService {
     // The command carries `resourceId` — a uuid — and the reply token encodes
     // the NUMBER, because a uuid does not fit inside a 64-octet local part
     // beside the tenant token.
-    const ticketNumber = (command.data as { ticketNumber?: number } | undefined)
-      ?.ticketNumber;
+    if (!command.data || !('ticketNumber' in command.data)) return undefined;
 
-    if (typeof ticketNumber !== 'number') return undefined;
-
-    return this.replyAddress.forTicket(command.organizationId, ticketNumber);
+    return this.replyAddress.forTicket(
+      command.organizationId,
+      command.data.ticketNumber,
+    );
   }
 
   /**
@@ -987,10 +1002,7 @@ function emailFor(
           // already decided whether there is a retry; parsing its sentence back
           // out would be a second place deciding what the message means, and
           // the final-attempt wording is the whole reason this template exists.
-          nextAttempt: asString(
-            (command.data as Partial<PaymentFailedData> | undefined)
-              ?.nextAttempt,
-          ),
+          nextAttempt: command.data.nextAttempt,
         },
       };
 
@@ -1010,7 +1022,11 @@ function emailFor(
   }
 }
 
-/** `data` is `Record<string, unknown>`, so every read out of it is narrowed. */
-function asString(value: unknown): string | null {
-  return typeof value === 'string' ? value : null;
+/** Asks for the command again when somebody wasn't reached, naming them. */
+function refuseMissed(
+  { type, eventId }: CreateInAppNotificationCommand,
+  missed: string[],
+): void {
+  if (missed.length === 0) return;
+  throw new Error(`${type} (${eventId}) didn't reach ${missed.join(', ')}`);
 }

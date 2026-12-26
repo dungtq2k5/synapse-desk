@@ -20,7 +20,7 @@ export function FullName(): PropertyDecorator {
     IsString(),
     MinLength(MIN_FULL_NAME_LENGTH),
     MaxLength(MAX_FULL_NAME_LENGTH),
-    NoEmoji() as PropertyDecorator,
+    NoEmoji({ message: 'A name can’t contain emoji' }) as PropertyDecorator,
     Transform(trimIfString),
     // Said here because the Swagger plugin reads bounds only off decorators
     // written on the property itself.

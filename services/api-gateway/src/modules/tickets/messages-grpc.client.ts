@@ -84,6 +84,19 @@ export class MessagesGrpcClient extends BaseGrpcClient implements OnModuleInit {
     );
   }
 
+  /** Tells ticket-service the asker stopped their answer, so it isn't lost. */
+  stopAnswer(
+    ticketId: string,
+    messageId: string,
+    context: RequestContext,
+  ): Promise<unknown> {
+    return this.call(
+      (metadata) =>
+        this.messageGrpcService.stopAnswer({ ticketId, messageId }, metadata),
+      context,
+    );
+  }
+
   answerMessage(
     ticketId: string,
     messageId: string,

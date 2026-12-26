@@ -1,11 +1,17 @@
 import { transcriptionsControllerTranscribeV1 } from '@synapsedesk/api-client';
-import { DOUBLE_PRESS_MS, WAVE_BAR_MS } from '@synapsedesk/client-logic';
+import {
+  DICTATION_LIMIT_MS,
+  DOUBLE_PRESS_MS,
+  WAVE_BAR_MS,
+} from '@synapsedesk/client-logic';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Composer } from '@/components/ticket/composer';
 import { startRecorder } from '@/lib/recorder';
 import { announce } from '@/lib/toast';
 
+const push = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 jest.mock('@/lib/recorder', () => ({ startRecorder: jest.fn() }));
 jest.mock('@/lib/toast', () => ({
   ...jest.requireActual<object>('@/lib/toast'),
@@ -53,12 +59,13 @@ const prompt = () => {
 const setup = (
   generateDraft?: () => Promise<never>,
   presign?: () => Promise<never>,
+  agent = true,
 ) => {
   const onTyping = jest.fn();
   const onSend = jest.fn();
   const view = render(
     <Composer
-      agent
+      agent={agent}
       requesterName="Priya Shah"
       onSend={onSend}
       onTyping={onTyping}
@@ -78,6 +85,10 @@ const settle = () => {
 
 afterEach(() => {
   jest.clearAllMocks();
+  push.mockReset();
+  // With what a row queued and never used.
+  start.mockReset();
+  transcribe.mockReset();
   jest.restoreAllMocks();
 });
 
@@ -299,6 +310,150 @@ describe('dictation', () => {
     await act(() => Promise.resolve(arrive(answer('Approved.'))));
     expect(await screen.findByDisplayValue('Approved.')).toBeVisible();
     expect(asked()).toBe(false);
+  });
+
+  describe('a link to another page while recording or transcribing', () => {
+    const NAME = 'Discard your recording?';
+    const dialog = () => screen.queryByRole('alertdialog', { name: NAME });
+    const button = (name: string) => screen.getByRole('button', { name });
+    /** Recording, beside the links a page has. */
+    const recording = async (agent = true) => {
+      const opened = recorder();
+      start.mockResolvedValueOnce(opened);
+      let arrive: (value: never) => void = () => {};
+      let fail: (error: Error) => void = () => {};
+      transcribe.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          arrive = resolve;
+          fail = reject;
+        }),
+      );
+      const view = setup(undefined, undefined, agent);
+      render(
+        <>
+          {/* As Next's Link: it stops the browser and goes itself. */}
+          <a
+            href="/knowledge"
+            onClick={(event) => {
+              event.preventDefault();
+              push('/knowledge');
+            }}
+          >
+            Knowledge
+          </a>
+          <a href="#main">Skip to content</a>
+        </>,
+      );
+      await view.user.click(mic());
+      await screen.findByRole('button', { name: 'Stop recording' });
+      return {
+        ...view,
+        opened,
+        arrive: (words: string) =>
+          act(() => Promise.resolve(arrive(answer(words)))),
+        fail: () => act(() => Promise.resolve(fail(new Error('down')))),
+        leave: () =>
+          view.user.click(screen.getByRole('link', { name: 'Knowledge' })),
+        stop: async () => {
+          settle();
+          await view.user.click(button('Stop recording'));
+        },
+      };
+    };
+
+    it('**asks while recording**; Stay keeps recording, and so does Escape', async () => {
+      const { opened, leave, user } = await recording();
+      await leave();
+
+      expect(dialog()).toHaveAccessibleDescription(
+        'If you leave this page, you’ll lose what you said.',
+      );
+      expect(button('Stay on this page')).toHaveFocus();
+      await user.click(button('Stay on this page'));
+      expect(dialog()).toBeNull();
+
+      await leave();
+      await user.keyboard('{Escape}');
+      expect(dialog()).toBeNull();
+      expect(opened.cancel).not.toHaveBeenCalled();
+      expect(opened.stop).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it('**Discard releases the microphone, then goes there**', async () => {
+      const { opened, leave, user } = await recording();
+      push.mockImplementation(() =>
+        expect(opened.cancel).toHaveBeenCalledTimes(1),
+      );
+      await leave();
+      await user.click(button('Discard recording'));
+
+      expect(push.mock.calls).toEqual([['/knowledge']]);
+      expect(transcribe).not.toHaveBeenCalled();
+    });
+
+    it('**asks in the requester’s reply box too**', async () => {
+      const { opened, leave, user } = await recording(false);
+      await leave();
+      expect(dialog()).toBeInTheDocument();
+      await user.click(button('Discard recording'));
+
+      expect(opened.cancel).toHaveBeenCalledTimes(1);
+      expect(push.mock.calls).toEqual([['/knowledge']]);
+    });
+
+    it('**asks while transcribing**; Discard cancels it', async () => {
+      const { leave, stop, user } = await recording();
+      await stop();
+      await leave();
+      expect(dialog()).toBeInTheDocument();
+      await user.click(button('Discard recording'));
+
+      expect(transcribe.mock.calls[0][1]?.signal?.aborted).toBe(true);
+      expect(push.mock.calls).toEqual([['/knowledge']]);
+    });
+
+    it.each(['the words land', 'it fails'])(
+      '**the dialog stays as it is when %s behind it**, with the focus',
+      async (what) => {
+        const { arrive, fail, leave, stop, user } = await recording();
+        await stop();
+        await leave();
+        if (what === 'it fails') await fail();
+        else await arrive('Approved.');
+
+        expect(dialog()).toBeInTheDocument();
+        expect(dialog()).toContainElement(
+          document.activeElement as HTMLElement,
+        );
+        await user.click(button('Discard recording'));
+        expect(push.mock.calls).toEqual([['/knowledge']]);
+      },
+    );
+
+    it('**at the minute it stops and is transcribed behind the dialog**', async () => {
+      jest.useFakeTimers({ advanceTimers: true });
+      const { opened, leave } = await recording();
+      await leave();
+      await act(() => jest.advanceTimersByTimeAsync(DICTATION_LIMIT_MS));
+      jest.useRealTimers();
+
+      expect(opened.stop).toHaveBeenCalledTimes(1);
+      expect(transcribe).toHaveBeenCalledTimes(1);
+      expect(dialog()).toBeInTheDocument();
+    });
+
+    it('**a link within the page passes**, and any link does when nothing is recorded', async () => {
+      const { leave, user, arrive, stop } = await recording();
+      await user.click(screen.getByRole('link', { name: 'Skip to content' }));
+      expect(dialog()).toBeNull();
+
+      await stop();
+      await arrive('Approved.');
+      await leave();
+      expect(push.mock.calls).toEqual([['/knowledge']]);
+      expect(dialog()).toBeNull();
+    });
   });
 
   describe('a microphone lost while recording', () => {

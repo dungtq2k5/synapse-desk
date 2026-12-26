@@ -17,6 +17,7 @@
  * particular cannot do that cheaply for every notification it fans out.
  */
 
+import type { NotificationEventId } from './notification.contract';
 import {
   ReassignmentReason,
   TicketSource,
@@ -90,6 +91,11 @@ export type TicketEscalatedEvent = TicketEventBase & {
 export type TicketAssignedEvent = TicketEventBase & {
   pattern: typeof TICKET_PATTERNS.assigned;
   ticketNumber: number;
+  /**
+   * The assignment's row, which tells one from the next between the same two
+   * people: a notification is made once per id.
+   */
+  assignmentId: string;
   assignedToId: string;
   departmentId: string;
   /** Always a person: the only writer takes an actor (known-gaps #12). */
@@ -99,6 +105,11 @@ export type TicketAssignedEvent = TicketEventBase & {
 export type TicketReassignedEvent = TicketEventBase & {
   pattern: typeof TICKET_PATTERNS.reassigned;
   ticketNumber: number;
+  /**
+   * The assignment's row, which tells one from the next between the same two
+   * people: a notification is made once per id.
+   */
+  assignmentId: string;
   /** null when the ticket was previously unassigned. */
   fromAssigneeId: string | null;
   toAssigneeId: string;
@@ -115,6 +126,11 @@ export type TicketUnassignedEvent = TicketEventBase & {
 export type TicketStatusChangedEvent = TicketEventBase & {
   pattern: typeof TICKET_PATTERNS.statusChanged;
   ticketNumber: number;
+  /**
+   * The history row, which tells a second resolve from the first: a notification
+   * is made once per id.
+   */
+  statusChangeId: string;
   fromStatus: TicketStatus;
   toStatus: TicketStatus;
   changedById: string | null;
@@ -214,6 +230,55 @@ export type TicketEventOf<P extends TicketPattern> = Extract<
   TicketDomainEvent,
   { pattern: P }
 >;
+
+/**
+ * The events somebody is told about. They travel over JetStream, so one
+ * published while notification-service is down waits for it; the rest are for
+ * whoever is connected now, and stay on core NATS.
+ */
+export const DURABLE_TICKET_PATTERNS = [
+  TICKET_PATTERNS.assigned,
+  TICKET_PATTERNS.reassigned,
+  TICKET_PATTERNS.escalated,
+  TICKET_PATTERNS.messageCreated,
+  TICKET_PATTERNS.statusChanged,
+] as const;
+
+/** One of {@link DURABLE_TICKET_PATTERNS}' events. */
+export type DurableTicketEvent = TicketEventOf<
+  (typeof DURABLE_TICKET_PATTERNS)[number]
+>;
+
+/** Whether an event is one of {@link DURABLE_TICKET_PATTERNS}'. */
+export function isDurableTicketEvent(
+  event: TicketDomainEvent,
+): event is DurableTicketEvent {
+  return (DURABLE_TICKET_PATTERNS as readonly string[]).includes(event.pattern);
+}
+
+/**
+ * What a ticket event is published, told and sent to webhooks once under: the
+ * row it is about.
+ *
+ * @example ticketEventId(assigned) // 'ticket.assigned:<assignmentId>'
+ */
+export function ticketEventId(event: DurableTicketEvent): NotificationEventId {
+  switch (event.pattern) {
+    // Without a row only during a rollout: an older ticket-service names none,
+    // and one id for all of them would tell a person only once. Delete these
+    // fallbacks once no publisher from before the fields remains.
+    case TICKET_PATTERNS.assigned:
+      return `${event.pattern}:${event.assignmentId || `${event.ticketId}:${event.assignedToId}`}`;
+    case TICKET_PATTERNS.reassigned:
+      return `${event.pattern}:${event.assignmentId || `${event.ticketId}:${event.toAssigneeId}`}`;
+    case TICKET_PATTERNS.statusChanged:
+      return `${event.pattern}:${event.statusChangeId || `${event.ticketId}:${event.toStatus}`}`;
+    case TICKET_PATTERNS.escalated:
+      return `${event.pattern}:${event.ticketId}:${event.escalatedAt}`;
+    case TICKET_PATTERNS.messageCreated:
+      return `${event.pattern}:${event.messageId}`;
+  }
+}
 
 /**
  * THE group key for message activity on a ticket.

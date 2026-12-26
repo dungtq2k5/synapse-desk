@@ -17,7 +17,6 @@ import {
   toProtoTicketPriority,
 } from '@synapsedesk/grpc-proto';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
-import { isDraftRefusal } from '../ai-client/refusal';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   AiAttachmentService,
@@ -199,7 +198,9 @@ export class AiService {
       // defense.
       //
       // Rethrown either way: the agent still gets the refusal. This records it.
-      await this.excludeRefused(ticket.id, error, context);
+      await this.aiAttachments.excludeRefused(ticket.id, error, context, {
+        includeNotes: true,
+      });
       throw error;
     }
 
@@ -400,37 +401,6 @@ export class AiService {
       role: transcriptRole(message),
       content: message.content,
     }));
-  }
-
-  /**
-   * Marks the refused message so it cannot reach a later prompt.
-   *
-   * **Only on an actual refusal.** rag-service refuses a draft with
-   * `FAILED_PRECONDITION` and the `[http:422]` marker; a timeout, an outage or
-   * a cap are different failures whose message is perfectly usable next time,
-   * and excluding on those would quietly shrink a thread's context every time
-   * the provider had a bad minute.
-   *
-   * **Never allowed to replace the original error.** The agent's answer is the
-   * refusal; a bookkeeping write that failed must not turn that into something
-   * else.
-   */
-  private async excludeRefused(
-    ticketId: string,
-    error: unknown,
-    context: CallerContext,
-  ): Promise<void> {
-    if (!isDraftRefusal(error)) return;
-
-    try {
-      await this.aiAttachments.markRefused(ticketId, context, {
-        includeNotes: true,
-      });
-    } catch (writeError) {
-      this.logger.error(
-        `Could not exclude a refused message from AI context: ${formatErrorMsg(writeError)}`,
-      );
-    }
   }
 
   /** The tenant's departments, as classification candidates. */

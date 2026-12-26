@@ -23,7 +23,12 @@ import { Field } from '@/components/auth/field';
 import { PasswordInput } from '@/components/auth/password-input';
 import { RetryAlert } from '@/components/auth/retry-alert';
 import { BackupCodeList } from '@/components/auth/two-step-setup';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -475,11 +480,7 @@ function TurnOffDialog({
           invalid={Boolean(error.code)}
           autoFocus={false}
         />
-        {error.code && (
-          <Text role="alert" className="text-sm text-destructive">
-            {error.code}
-          </Text>
-        )}
+        {error.code && <AlertText>{error.code}</AlertText>}
       </View>
       <View className="gap-2">
         {blocked ? (

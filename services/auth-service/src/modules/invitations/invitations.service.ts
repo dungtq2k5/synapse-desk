@@ -28,6 +28,8 @@ import {
   emptyPage,
   toPrismaPage,
   toSearchFilter,
+  type FailedInvitation,
+  InvitationRefusalCode as ProtoInvitationRefusalCode,
 } from '@synapsedesk/grpc-proto';
 import {
   asMember,
@@ -42,6 +44,7 @@ import {
   RESTRICTING_ORG_STATUSES,
   systemContext,
   WEB_ROUTES,
+  maskEmail,
 } from '@synapsedesk/contracts';
 import {
   exceedsLimit,
@@ -71,7 +74,6 @@ import {
   addDays,
   generateSecureToken,
   hashToken,
-  maskEmail,
 } from '../../common/utils';
 import { Prisma, UserInvitation } from '../../generated/prisma/client';
 
@@ -176,7 +178,7 @@ export class InvitationsService {
     // unit later.
     const batchId = crypto.randomUUID();
     const created: InvitationResponse[] = [];
-    const failed: { email: string; reason: string }[] = [];
+    const failed: FailedInvitation[] = [];
 
     for (const input of request.invitations) {
       const email = normalizeEmail(input.email);
@@ -196,7 +198,7 @@ export class InvitationsService {
 
         created.push(this.toResponse(invitation, inviter.fullName));
       } catch (error) {
-        failed.push({ email, reason: this.describeFailure(error) });
+        failed.push({ email, ...this.describeFailure(error) });
       }
     }
 
@@ -341,14 +343,19 @@ export class InvitationsService {
       );
 
       let reason: string | undefined;
+      let code = ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_UNSPECIFIED;
       if (!isEmail(email) || !isPlainAddress(email)) {
         reason = 'Not a valid email address';
       } else if (seen.has(email)) {
         reason = 'Duplicated within this batch';
       } else if (taken.has(email)) {
         reason = 'Already has an account here';
+        code =
+          ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_ALREADY_HAS_ACCOUNT;
       } else if (pending.has(email)) {
         reason = 'An invitation is already pending';
+        code =
+          ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_ALREADY_PENDING;
       }
       seen.add(email);
 
@@ -359,6 +366,7 @@ export class InvitationsService {
         email,
         ok,
         reason,
+        code,
         // Reported even on an OK row: unresolvable ids are SKIPPED at
         // redemption rather than fatal, so the caller should still see them.
         unknownRoleIds,
@@ -941,33 +949,53 @@ export class InvitationsService {
   }
 
   /**
-   * Per-address failure text for the batch report.
+   * Per-address failure for the batch report: its text, and its code where a
+   * screen says more.
    *
    * Only messages this service authored are surfaced; anything else collapses
    * to a generic string rather than leaking an internal error into a response
    * body (production silence, per the conventions).
    */
-  private describeFailure(error: unknown): string {
+  private describeFailure(error: unknown): Omit<FailedInvitation, 'email'> {
     if (error instanceof RpcException) {
       const payload = error.getError();
       if (typeof payload === 'object' && payload && 'message' in payload) {
         // The batch reports a reason, not a status: drop a 402 marker.
-        return readHttpStatusHint(String(payload.message)).message;
+        const reason = readHttpStatusHint(String(payload.message)).message;
+        const { code } = payload as { code?: status };
+        return {
+          reason,
+          code:
+            code === status.ALREADY_EXISTS
+              ? ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_ALREADY_HAS_ACCOUNT
+              : code === status.RESOURCE_EXHAUSTED
+                ? ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_NO_SEATS
+                : ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_UNSPECIFIED,
+        };
       }
     }
     // Named so the batch report can say WHICH constraint rejected the address
     // rather than "something went wrong".
     if (isUniqueConstraintViolation(error, 'user_invitations_pending_key')) {
-      return 'An invitation is already pending for that address';
+      return {
+        reason: 'An invitation is already pending for that address',
+        code: ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_ALREADY_PENDING,
+      };
     }
     if (isUniqueConstraintViolation(error)) {
-      return 'That address already has an account here';
+      return {
+        reason: 'That address already has an account here',
+        code: ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_ALREADY_HAS_ACCOUNT,
+      };
     }
 
     this.logger.error(
       `Unexpected invitation failure: ${formatErrorMsg(error)}`,
     );
-    return 'Could not create this invitation';
+    return {
+      reason: 'Could not create this invitation',
+      code: ProtoInvitationRefusalCode.INVITATION_REFUSAL_CODE_UNSPECIFIED,
+    };
   }
 }
 

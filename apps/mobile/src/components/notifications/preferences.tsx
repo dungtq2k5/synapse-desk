@@ -33,7 +33,12 @@ import {
   ScrollView,
   View,
 } from 'react-native';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Sheet, SheetOption } from '@/components/ui/sheet';
@@ -173,10 +178,10 @@ export function NotificationPreferences() {
       </View>
 
       {failed && (
-        <Text role="alert" className="text-sm text-destructive">
+        <AlertText>
           Couldn’t save that change. It’s back to how it was. Try again in a
           moment.
-        </Text>
+        </AlertText>
       )}
 
       {pushAllowed === false && (

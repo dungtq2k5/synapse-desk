@@ -3,13 +3,20 @@ import { of, throwError } from 'rxjs';
 import { status as GrpcStatus } from '@grpc/grpc-js';
 import { SCHEDULED_JOBS, jobsOwnedBy } from '@synapsedesk/contracts';
 import { expectedIntervalMs } from '@synapsedesk/core';
+import type {
+  OrganizationResponse,
+  OverviewResponse,
+} from '@synapsedesk/grpc-proto';
 import {
   API,
   E2eFixture,
   authenticatedAgent,
   bootstrapE2eTest,
+  flushTestRedis,
 } from '../utils';
 import { grpcError, timestamp } from '../fixtures/wire';
+import { CacheService } from '../../src/common/cache/cache.service';
+import { CACHE_SCOPES } from '../../src/common/config/cache.config';
 
 /**
  * `/platform/jobs`
@@ -475,6 +482,96 @@ describe('Platform job health (e2e)', () => {
           expect.anything(),
         );
       }
+    });
+
+    describe('the analytics pages after a backfill', () => {
+      const RANGE = 'from=2026-01-01&to=2026-01-31';
+      const [mine, theirs] = [faker.string.uuid(), faker.string.uuid()];
+
+      /** What `organizationId` reads for a past range, the service answering `created`. */
+      const reads = async (organizationId: string, created: number) => {
+        fx.stubs.analytics.getOverview.mockReturnValue(
+          of({ ticketsCreated: created } as OverviewResponse),
+        );
+        const response = await authenticatedAgent(fx.app, {
+          organizationId,
+          permissionCodes: ['analytics.read'],
+        })
+          .get(`${API}/analytics/overview?${RANGE}`)
+          .expect(200);
+        return (response.body as { data: { ticketsCreated: number } }).data
+          .ticketsCreated;
+      };
+      const JOBS = [
+        SCHEDULED_JOBS.ANALYTICS_DAILY,
+        SCHEDULED_JOBS.LEDGER_DAILY,
+      ];
+      const backfill = (job: string, organizationId?: string) =>
+        superAdmin().post(`${API}/platform/jobs/${job}/backfill`).send({
+          from: '2026-01-01',
+          to: '2026-01-31',
+          reason: 'Rollups lost part of each day',
+          organizationId,
+        });
+
+      beforeEach(async () => {
+        await flushTestRedis();
+        fx.stubs.organization.getCurrentOrganization.mockReturnValue(
+          of({ maxAnalyticsRangeDays: 400 } as OrganizationResponse),
+        );
+        fx.stubs.analytics.runRollup.mockReturnValue(
+          of({ tenants: 1, ticketRows: 3, agentRows: 0 }),
+        );
+        fx.stubs.ledger.runAiRollup.mockReturnValue(
+          of({ tenants: 1, rows: 3 }),
+        );
+        expect([await reads(mine, 10), await reads(theirs, 10)]).toEqual([
+          10, 10,
+        ]);
+      });
+
+      it.each(JOBS)(
+        '**11d. %s for one organization: its opened range is read again, another’s isn’t**',
+        async (job) => {
+          await backfill(job, mine).expect(200);
+
+          expect(await reads(mine, 12)).toBe(12);
+          expect(await reads(theirs, 12)).toBe(10);
+        },
+      );
+
+      it.each(JOBS)(
+        '**11e. %s for every organization: every opened range is read again**',
+        async (job) => {
+          await backfill(job).expect(200);
+
+          expect(await reads(mine, 12)).toBe(12);
+          expect(await reads(theirs, 12)).toBe(12);
+        },
+      );
+
+      it('11f. a run that fails part-way clears too: some days are already rewritten', async () => {
+        fx.stubs.analytics.runRollup.mockReturnValue(
+          throwError(() => grpcError(GrpcStatus.DEADLINE_EXCEEDED, 'too slow')),
+        );
+
+        await backfill(SCHEDULED_JOBS.ANALYTICS_DAILY).expect(504);
+
+        expect(await reads(mine, 12)).toBe(12);
+      });
+
+      it('11g. nothing but analytics is cleared', async () => {
+        const cache = fx.app.get(CacheService);
+        const roles = { organizationId: mine, scope: CACHE_SCOPES.roles };
+        await cache.wrap(roles, 60, () => Promise.resolve('kept'));
+
+        await backfill(SCHEDULED_JOBS.ANALYTICS_DAILY, mine).expect(200);
+        await backfill(SCHEDULED_JOBS.LEDGER_DAILY).expect(200);
+
+        expect(
+          await cache.wrap(roles, 60, () => Promise.resolve('read again')),
+        ).toBe('kept');
+      });
     });
 
     it('11c. an organization that isn’t an id is a 400', async () => {

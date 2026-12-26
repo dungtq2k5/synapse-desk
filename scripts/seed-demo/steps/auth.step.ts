@@ -292,7 +292,7 @@ export async function seedAuth(
 
   if (systemRoles === 0) {
     throw new Error(
-      'No global system roles in `roles`. Start auth-service once (`npm run dev`) so its DatabaseSeeder writes the permission catalog and the system roles, then re-run.',
+      'No global system roles in `roles`. Run `npm run db:apply`, which writes the permission catalog and the system roles, then re-run.',
     );
   }
 
@@ -316,10 +316,17 @@ export async function seedAuth(
   const tenants: ManifestTenant[] = [];
   const lines: string[] = [];
 
-  for (let index = 0; index < profile.tenants; index++) {
-    const plan = plans[index % plans.length];
-    const shape = planTenant(plan, profile, index, index === 0);
+  if (plans.every((plan) => plan.stripeProductId === null)) {
+    lines.push(
+      'Only the Free plan is in the catalog, so every tenant is on it. The sold plans come from `npm run plans:seed:apply`, which reads them from Stripe: it needs STRIPE_SECRET_KEY (a test key) and the products `npm run stripe:provision:apply` makes there.',
+    );
+  }
 
+  const shapes = Array.from({ length: profile.tenants }, (_, index) => {
+    const plan = plans[index % plans.length];
+    return { plan, shape: planTenant(plan, profile, index, index === 0) };
+  });
+  for (const [index, { plan, shape }] of shapes.entries()) {
     // A plan that grants no seats gets no tenant. Skipped rather than floored
     // at one user — see `planTenant`.
     if (shape.users === 0) {

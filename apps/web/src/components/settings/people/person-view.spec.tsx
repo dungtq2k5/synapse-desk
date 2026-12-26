@@ -1,3 +1,4 @@
+import { RefusalCode } from '@synapsedesk/contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fail, ok, stubApi } from '@/test/api';
@@ -222,7 +223,11 @@ describe('security and sessions', () => {
 
 describe('delete and restore', () => {
   it('refuses deleting the last active Org Admin, in words', async () => {
-    open({ 'DELETE /api/v1/users/sam': fail(409, LAST_ADMIN) });
+    open({
+      'DELETE /api/v1/users/sam': fail(409, LAST_ADMIN, undefined, {
+        code: RefusalCode.LAST_ORG_ADMIN,
+      }),
+    });
     const dialog = await confirm('Delete');
     expect(
       await within(dialog).findByText(
@@ -254,6 +259,41 @@ describe('delete and restore', () => {
     expect(await screen.findByText(/by Maya Chen/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
     expect(await screen.findByText('Sam Okafor restored.')).toBeInTheDocument();
+  });
+
+  it('**counts the seats in the refusal even when they load after it**', async () => {
+    stubApi({
+      ...viewer([...ADMIN, 'organization.read']),
+      'GET /api/v1/users/sam': ok(
+        summary({ deletedAt: '2026-09-12T09:00:00Z' }),
+      ),
+      'GET /api/v1/users/sam/permissions': ok({ permissionCodes: [] }),
+      'GET /api/v1/organizations/current/usage': ok({
+        seats: { used: 20, limit: 20 },
+      }),
+      'POST /api/v1/users/sam/restore': fail(402, 'No seats left!'),
+    });
+    const answer = globalThis.fetch;
+    let load = () => {};
+    const loaded = new Promise<void>((resolve) => (load = resolve));
+    globalThis.fetch = (async (input: string, init?: RequestInit) => {
+      if (input.toString().includes('/usage')) await loaded;
+      return answer(input, init);
+    }) as typeof fetch;
+    renderSettings(<PersonView userId="sam" />);
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Restore' }),
+    );
+    expect(
+      await screen.findByText('No free seat to restore Sam Okafor'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/seats are taken/)).not.toBeInTheDocument();
+
+    load();
+    expect(
+      await screen.findByText(/All 20 seats are taken\./),
+    ).toBeInTheDocument();
   });
 
   it('says why a restore was refused when it isn’t the seats', async () => {

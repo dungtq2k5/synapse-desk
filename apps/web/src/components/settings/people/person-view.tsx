@@ -193,42 +193,41 @@ function DeletedBanner({
   const usage = useOrganizationsControllerGetUsageV1({
     query: { enabled: can('organization.read') },
   });
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [refused, setRefused] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const { user } = summary;
   const seats = usage.data?.data?.seats.limit;
 
+  // Built when drawn, not when refused: the seats can load after the refusal.
+  const noSeat: Refusal = {
+    title: `No free seat to restore ${user.fullName}`,
+    description: (
+      <>
+        {seats ? `All ${seats} seats are taken. ` : ''}Revoke a pending
+        invitation or change the plan, then restore.{' '}
+        {can('organization.update') ? (
+          <Link
+            href="/settings/billing"
+            className="font-medium underline underline-offset-4"
+          >
+            Plans and billing
+          </Link>
+        ) : (
+          'Ask an administrator to change the plan.'
+        )}
+      </>
+    ),
+  };
+
   const restore = async () => {
     setBusy(true);
-    setRefusal(null);
+    setRefused(null);
     try {
       await userAdminControllerRestoreV1(user.id);
       toast.success(`${user.fullName} restored.`);
       await onDone();
     } catch (error) {
-      setRefusal(
-        error instanceof ApiError && error.status === 402
-          ? {
-              title: `No free seat to restore ${user.fullName}`,
-              description: (
-                <>
-                  {seats ? `All ${seats} seats are taken. ` : ''}Revoke a
-                  pending invitation or change the plan, then restore.{' '}
-                  {can('organization.update') ? (
-                    <Link
-                      href="/settings/billing"
-                      className="font-medium underline underline-offset-4"
-                    >
-                      Plans and billing
-                    </Link>
-                  ) : (
-                    'Ask an administrator to change the plan.'
-                  )}
-                </>
-              ),
-            }
-          : serverRefusal('Couldn’t restore them', error),
-      );
+      setRefused(error);
     } finally {
       setBusy(false);
     }
@@ -259,7 +258,15 @@ function DeletedBanner({
           )}
         </AlertDescription>
       </Alert>
-      {refusal && <RefusalAlert refusal={refusal} />}
+      {refused !== null && (
+        <RefusalAlert
+          refusal={
+            refused instanceof ApiError && refused.status === 402
+              ? noSeat
+              : serverRefusal('Couldn’t restore them', refused)
+          }
+        />
+      )}
     </div>
   );
 }

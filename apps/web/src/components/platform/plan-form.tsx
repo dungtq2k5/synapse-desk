@@ -1,5 +1,7 @@
 'use client';
 
+import { asSentence } from '@/lib/documents';
+import { MIB } from '@/lib/bytes';
 import {
   ApiError,
   platformControllerCreatePlanV1,
@@ -11,6 +13,7 @@ import {
   type UpdatePlanDto,
 } from '@synapsedesk/api-client';
 import {
+  RefusalCode,
   MAX_ANALYTICS_RANGE_DAYS,
   MAX_ATTACHMENT_BYTES,
   MAX_DOCUMENT_BYTES,
@@ -66,7 +69,6 @@ import { ConsoleCard, ConsolePage } from './console-page';
 import { bytesOf, gbOf, microsOf, UnitInput, usdOf, wholeOf } from './fields';
 import { priceLine } from './plans-view';
 
-const MIB = 1024 ** 2;
 const REQUIRED = 'Required.';
 
 type Grant =
@@ -210,9 +212,12 @@ export function grantsOf(form: Form): {
   return { errors, values };
 }
 
+const unknownPrice = (id: string) =>
+  `Stripe has no price ${id}, or it has no single amount. Check its id in Stripe.`;
+
 /**
- * A plan's refusal in the console's words: a Stripe price that doesn't
- * exist (400), or Stripe not answering (503).
+ * A plan's refusal in the console's words: a price Stripe doesn't know, Stripe
+ * not answering (503), or the server's own sentence for any other 400.
  */
 export function planRefusal(error: unknown): {
   title: string;
@@ -225,48 +230,52 @@ export function planRefusal(error: unknown): {
         'The prices couldn’t be checked with Stripe just now. Nothing was saved. Try again in a moment.',
     };
   }
-  if (error instanceof ApiError && error.status === 400) {
-    const id = /price (\S+)/.exec(error.message)?.[1]?.replace(/[!.]$/, '');
+  if (
+    error instanceof ApiError &&
+    error.refusal?.code === RefusalCode.STRIPE_PRICE_UNKNOWN
+  ) {
     return {
       title: 'Stripe doesn’t know a price',
-      description: id
-        ? `Stripe has no price ${id}, or it has no single amount. Check its id in Stripe.`
-        : error.message.replace(/!$/, '.'),
+      description: unknownPrice(error.refusal.stripePriceId),
     };
   }
   return {
     title: 'Couldn’t save the plan',
-    description: 'Something went wrong on our side. Try again in a moment.',
+    description:
+      error instanceof ApiError && error.status === 400
+        ? asSentence(error.message)
+        : 'Something went wrong on our side. Try again in a moment.',
   };
 }
 
 /**
  * A refusal about ONE new price, in the words shown under its field: Stripe
- * has no such price or no single amount (400), it's another product's (400),
- * or it's already on a plan (409). `null` for any other refusal.
+ * has no such price or no single amount, it's another product's, or it's
+ * already on a plan. `null` for any other refusal.
  *
  * @example priceRefusal(error) // { stripePriceId: 'price_x', message: 'price_x is already on Pro. …' }
  */
 export function priceRefusal(
   error: unknown,
 ): { stripePriceId: string; message: string } | null {
-  if (!(error instanceof ApiError) || ![400, 409].includes(error.status)) {
-    return null;
+  const refusal = error instanceof ApiError ? error.refusal : null;
+  switch (refusal?.code) {
+    case RefusalCode.STRIPE_PRICE_UNKNOWN:
+      return {
+        stripePriceId: refusal.stripePriceId,
+        message: unknownPrice(refusal.stripePriceId),
+      };
+    case RefusalCode.STRIPE_PRICE_OTHER_PRODUCT:
+    case RefusalCode.STRIPE_PRICE_IN_USE:
+      return refusal.stripePriceId
+        ? {
+            stripePriceId: refusal.stripePriceId,
+            message: asSentence((error as ApiError).message),
+          }
+        : null;
+    default:
+      return null;
   }
-  const message = error.message.replace(/!$/, '.');
-  const unknown =
-    /^Stripe has no price (\S+?)\.?$/.exec(message) ??
-    /^Stripe price (\S+) has no single amount/.exec(message);
-  if (unknown) {
-    return {
-      stripePriceId: unknown[1],
-      message: `Stripe has no price ${unknown[1]}, or it has no single amount. Check its id in Stripe.`,
-    };
-  }
-  const named =
-    /^(\S+) belongs to another Stripe product, not /.exec(message) ??
-    /^(\S+) is already on /.exec(message);
-  return named ? { stripePriceId: named[1], message } : null;
 }
 
 /** A new plan: every grant required; its prices' amounts come after saving. */

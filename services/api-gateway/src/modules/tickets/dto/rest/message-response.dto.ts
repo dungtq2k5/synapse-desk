@@ -3,9 +3,9 @@ import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
   AnswerStatus,
   type AllowedAttachmentMimeType,
+  type UploadMethod,
 } from '@synapsedesk/contracts';
 import { UserReferenceResponseDto } from '../../../../common/dto/rest/reference-response.dto';
-import type { UploadMethod } from '@synapsedesk/grpc-proto';
 
 /**
  * One passage an AI answer cited.
@@ -79,6 +79,12 @@ export class MessageResponseDto {
    * while it's ahead.
    */
   editableUntil!: Date | null;
+  /**
+   * The `clientMessageId` the caller sent this message with, so a client that
+   * never got the answer knows its message was stored. `null` for a message
+   * somebody else sent, and for one sent without an id.
+   */
+  clientMessageId!: string | null;
   attachments!: AttachmentResponseDto[];
   /**
    * Kept OUT of AI prompts: the assistant refused it. The message itself stays

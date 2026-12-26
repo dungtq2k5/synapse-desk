@@ -1138,6 +1138,8 @@ const PACKAGES = {
       'modules/ops/ops.module.ts',
       // messages.e2e-spec.
       'modules/messages/messages.service.ts',
+      // Raw SQL: messages.e2e-spec, "a lost answer".
+      'modules/messages/lost-answers.ts',
       'modules/ticket-access/ticket-access.service.ts',
       'modules/ai-client/ledger-client.service.ts',
       // tickets.e2e-spec.

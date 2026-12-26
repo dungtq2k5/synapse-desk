@@ -128,6 +128,7 @@ export const JOB_WORDS: Record<TrackedJobName, string> = {
   [SCHEDULED_JOBS.INGESTION_RECONCILE]: 'Document processing check',
   [SCHEDULED_JOBS.SCOPE_RECONCILE]: 'Sharing check',
   [SCHEDULED_JOBS.WEBHOOK_RETENTION]: 'Webhook history cleanup',
+  [SCHEDULED_JOBS.ANSWER_HANDOVER]: 'Lost answers, to a person',
   'ticket-rollup': 'Ticket rollup',
   'attachment-extraction': 'Attachment text retry',
   'draft-outcomes': 'Draft outcomes retry',

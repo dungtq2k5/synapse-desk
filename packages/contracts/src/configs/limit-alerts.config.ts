@@ -142,7 +142,7 @@ export function limitThresholdEventId(
   dimension: LimitAlertDimension,
   threshold: AlertThreshold,
   generation: number,
-): string {
+): `limit:${string}` {
   return `limit:${organizationId}:${dimension}:${threshold}:${generation}`;
 }
 

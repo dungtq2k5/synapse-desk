@@ -8,6 +8,7 @@ import {
 import type { PendingSend } from './thread';
 
 const AT = '2026-10-10T09:13:00.000Z';
+const LATER = '2026-10-10T09:14:00.000Z';
 const after = (...actions: LiveTicketAction[]) =>
   actions.reduce(liveTicket, EMPTY_LIVE_TICKET);
 
@@ -89,7 +90,13 @@ describe('a reply', () => {
   it('starts an answer only when one streams here', () => {
     expect(after(sent, stored({ unstreamed: true })).answers).toEqual([]);
     expect(after(sent, stored({ streamId: 's1' })).answers).toEqual([
-      { streamId: 's1', text: '', startedAt: AT, state: 'streaming' },
+      {
+        streamId: 's1',
+        text: '',
+        startedAt: AT,
+        state: 'streaming',
+        askedId: 'm1',
+      },
     ]);
   });
 });
@@ -122,6 +129,71 @@ describe('an answer', () => {
     expect(live.answers[0]).toMatchObject({ state: 'done', messageId: 'm9' });
     expect(live.skipped.m9).toEqual({ by: 'assistant', names: ['a.heic'] });
     expect(live.notices).toEqual([]);
+  });
+
+  it('**cut off by a dropped connection is still on its way**', () => {
+    const ask = stored({ streamId: 's1' });
+    const live = after(sent, ask, token('Five'), {
+      type: 'connection-lost',
+      at: LATER,
+    });
+
+    expect(live.answers).toMatchObject([
+      {
+        state: 'interrupted',
+        text: 'Five',
+        askedId: 'm1',
+        interruptedAt: LATER,
+      },
+    ]);
+    // Nothing more can reach it.
+    expect(liveTicket(live, token(' days.'))).toBe(live);
+  });
+
+  it('**cut off before the ack named its question knows it all the same**', () => {
+    const early: LiveTicketAction = {
+      type: 'answer-token',
+      streamId: 's1',
+      token: 'Five',
+      askedId: 'm1',
+      at: AT,
+    };
+    const live = after(sent, early, { type: 'connection-lost', at: LATER });
+
+    expect(live.answers).toMatchObject([
+      { state: 'interrupted', askedId: 'm1' },
+    ]);
+  });
+
+  it('keeps the question the ack named when a token names none', () => {
+    const live = after(sent, stored({ streamId: 's1' }), token('Five'));
+
+    expect(live.answers[0].askedId).toBe('m1');
+  });
+
+  it('a dropped connection leaves alone what had ended, and replies that asked nothing', () => {
+    const idle = after(sent, stored(), token('Five'), done());
+
+    expect(liveTicket(idle, { type: 'connection-lost', at: LATER })).toBe(idle);
+    const other: LiveTicketAction = {
+      type: 'sent',
+      send: { ...send, clientMessageId: 'c2', messageId: 'm2' },
+    };
+    const live = after(
+      sent,
+      other,
+      stored({ streamId: 's1' }),
+      done({ streamId: 's0' }),
+      {
+        type: 'connection-lost',
+        at: LATER,
+      },
+    );
+    expect(live.answers.map(({ state }) => state)).toEqual([
+      'interrupted',
+      'done',
+    ]);
+    expect(live.pending[1].unstreamed).toBeUndefined();
   });
 
   it('at the cap is no message, and a notice that the assistant is out', () => {

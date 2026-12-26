@@ -6,7 +6,11 @@ import {
   documentsControllerReplaceV1,
   type DocumentResponseDto,
 } from '@synapsedesk/api-client';
-import { parseOcrLanguages, type OcrLanguage } from '@synapsedesk/contracts';
+import {
+  RefusalCode,
+  parseOcrLanguages,
+  type OcrLanguage,
+} from '@synapsedesk/contracts';
 import {
   CircleAlertIcon,
   FileTextIcon,
@@ -133,11 +137,20 @@ function ReplaceForm({
       setPercent(null);
       if (error instanceof ApiError && error.status === 409) {
         setConflict(true);
-      } else if (error instanceof ApiError && error.status === 402) {
+      } else if (
+        error instanceof ApiError &&
+        error.refusal?.code === RefusalCode.DOCUMENT_STORAGE_FULL
+      ) {
         setFailure({
-          title: /storage/i.test(error.message)
-            ? 'Storage is full'
-            : 'The document limit is reached',
+          title: 'Storage is full',
+          description: asSentence(error.message),
+        });
+      } else if (
+        error instanceof ApiError &&
+        error.refusal?.code === RefusalCode.DOCUMENT_LIMIT_REACHED
+      ) {
+        setFailure({
+          title: 'The document limit is reached',
           description: asSentence(error.message),
         });
       } else if (error instanceof ApiError && error.status === 429) {

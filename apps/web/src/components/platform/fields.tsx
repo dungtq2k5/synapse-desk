@@ -1,5 +1,6 @@
 'use client';
 
+import { GIB } from '@/lib/bytes';
 import type { ComponentProps } from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -66,8 +67,6 @@ export function ReasonField({
     </Field>
   );
 }
-
-const GIB = 1024 ** 3;
 
 /** GB typed into bytes; null for an empty box, NaN for a bad one. */
 export function bytesOf(gb: string): number | null {

@@ -4,6 +4,7 @@ import { type LayoutChangeEvent, View } from 'react-native';
 import { Icon } from '@/components/ui/icon';
 import { Label } from '@/components/ui/label';
 import { Text } from '@/components/ui/text';
+import { useAnnounced } from '@/lib/announce';
 
 /**
  * A labeled control with its help and its error, as the web's field draws
@@ -33,6 +34,8 @@ export function Field({
   onLayout?: (event: LayoutChangeEvent) => void;
   children: ReactNode;
 }) {
+  useAnnounced(announce && error);
+
   return (
     <View className="gap-2" onLayout={onLayout}>
       <View className="flex-row items-center justify-between gap-2">
@@ -46,7 +49,6 @@ export function Field({
       {error && (
         <View
           className="flex-row items-start gap-1.5"
-          accessibilityLiveRegion={announce ? 'assertive' : 'none'}
           role={announce ? 'alert' : undefined}
         >
           <Icon

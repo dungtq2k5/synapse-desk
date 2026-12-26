@@ -59,6 +59,18 @@ class AiGenerationStatus(StrEnum):
     CANCELLED = "CANCELLED"
 
 
+class AnswerStatus(StrEnum):
+    """What kind of answer was produced, as `ANSWER_STATUS_*` names them.
+
+    CANCELLED is this service's own: the client left, so nothing is answered
+    and only the ledger row is written.
+    """
+
+    DOC_ANSWER = "DOC_ANSWER"
+    DOC_MISSING = "DOC_MISSING"
+    CANCELLED = "CANCELLED"
+
+
 #: Every purpose, for the round-trip test and for exhaustiveness checks.
 ALL_PURPOSES: tuple[str, ...] = tuple(member.value for member in AiGenerationPurpose)
 ALL_STATUSES: tuple[str, ...] = tuple(member.value for member in AiGenerationStatus)

@@ -4,12 +4,16 @@ import {
   RollupWindow,
   safeTimezone,
   trailingWindow,
+  wholeLocalDays,
   toIsoDay,
 } from '@synapsedesk/core';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthReferenceService } from '../auth-client/auth-reference.service';
-import { systemContext } from '@synapsedesk/contracts';
+import {
+  systemContext,
+  TERMINAL_TICKET_STATUSES,
+} from '@synapsedesk/contracts';
 
 /** What one rollup run wrote — read by the log line and by the tests. */
 export type RollupOutcome = {
@@ -80,10 +84,10 @@ export class TicketRollupJob {
   }
 
   private async rollup(
-    window: RollupWindow,
+    asked: RollupWindow,
     only?: string,
   ): Promise<RollupOutcome> {
-    const organizationIds = only ? [only] : await this.activeTenants(window);
+    const organizationIds = only ? [only] : await this.activeTenants(asked);
     if (organizationIds.length === 0) {
       // **No rows for a quiet tenant, and that is correct** (
       // 5). Absent is not broken: the endpoints read a missing row as zero, and
@@ -102,6 +106,7 @@ export class TicketRollupJob {
 
     for (const organizationId of organizationIds) {
       const timezone = safeTimezone(timezones.get(organizationId));
+      const window = wholeLocalDays(asked, timezone);
 
       try {
         // Per tenant rather than one statement over all of them, because the
@@ -181,15 +186,14 @@ export class TicketRollupJob {
   ): Promise<number> {
     const db = this.prisma.scoped(systemContext(organizationId));
     const [, inserted] = await db.$transaction([
-      // The days this window can touch, cleared first. Bounded by the same
-      // timezone cast the insert uses, so the two agree by construction rather
-      // than by arithmetic done twice.
+      // The days counted below, cleared first. `wholeLocalDays` put both ends
+      // on a local midnight, so no day is cleared that isn't counted whole.
       db.$executeRawUnsafe(
         `
         DELETE FROM ticket_daily_stats
         WHERE organization_id = $1::uuid
           AND day >= ($2::timestamptz AT TIME ZONE $4)::date
-          AND day <= ($3::timestamptz AT TIME ZONE $4)::date
+          AND day < ($3::timestamptz AT TIME ZONE $4)::date
         `,
         organizationId,
         window.since,
@@ -215,7 +219,7 @@ export class TicketRollupJob {
                -- quietly picked up by an agent was not deflected either.
                COUNT(*) FILTER (
                  WHERE t.source = 'CHAT'
-                   AND t.status IN ('RESOLVED', 'CLOSED')
+                   AND t.status = ANY($5::text[])
                    AND t.escalated_at IS NULL
                    AND t.current_assignee_id IS NULL
                )::int AS chat_deflected
@@ -372,6 +376,7 @@ export class TicketRollupJob {
         window.since,
         window.until,
         timezone,
+        TERMINAL_TICKET_STATUSES,
       ),
     ]);
 
@@ -397,7 +402,7 @@ export class TicketRollupJob {
         DELETE FROM agent_daily_stats
         WHERE organization_id = $1::uuid
           AND day >= ($2::timestamptz AT TIME ZONE $4)::date
-          AND day <= ($3::timestamptz AT TIME ZONE $4)::date
+          AND day < ($3::timestamptz AT TIME ZONE $4)::date
         `,
         organizationId,
         window.since,

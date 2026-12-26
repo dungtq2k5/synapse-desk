@@ -1,14 +1,16 @@
 /**
  * @file Presigned uploads, as the suites build and send them.
  *
- * Dependency-free on purpose: the web's jest, Playwright and the load scripts
+ * Types only from other packages, on purpose: the web's jest, Playwright and the load scripts
  * import it beside the services' suites.
  */
+
+import type { UploadMethod } from '@synapsedesk/contracts';
 
 /** What a presign answers with that sending the bytes needs. */
 export type SignedUpload = {
   uploadUrl: string;
-  uploadMethod: string;
+  uploadMethod: UploadMethod;
   uploadHeaders: Record<string, string>;
 };
 

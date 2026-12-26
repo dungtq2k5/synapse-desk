@@ -29,7 +29,7 @@ import {
   PreferenceResponse,
   UnreadCountResponse,
   unpackCallerContext,
-  toProtoTimestamp,
+  toJobHealthRow,
   CreateWebhookEndpointRequest,
   DeleteWebhookEndpointResponse,
   ListWebhookDeliveriesRequest,
@@ -262,18 +262,7 @@ export class NotificationsGrpcController implements NotificationServiceControlle
     const rows = await this.jobHealth.list();
 
     return {
-      items: rows.map((row) => ({
-        jobName: row.jobName,
-        lastStartedAt: row.lastStartedAt
-          ? toProtoTimestamp(row.lastStartedAt)
-          : undefined,
-        lastSucceededAt: row.lastSucceededAt
-          ? toProtoTimestamp(row.lastSucceededAt)
-          : undefined,
-        lastDurationMs: row.lastDurationMs ?? undefined,
-        lastError: row.lastError ?? undefined,
-        consecutiveFailures: row.consecutiveFailures,
-      })),
+      items: rows.map(toJobHealthRow),
     };
   }
 }

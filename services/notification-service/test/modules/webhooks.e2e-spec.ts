@@ -1,3 +1,5 @@
+import { getQueueToken } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
 import { Logger } from '@nestjs/common';
 import { createServer, type Server } from 'node:https';
 
@@ -21,14 +23,27 @@ import {
   type NotificationType,
   NotificationPriority,
   type CallerContext,
+  dunningEventId,
+  limitThresholdEventId,
+  type NotificationEventId,
+  planChangedEventId,
+  quotaThresholdEventId,
+  ReassignmentReason,
+  TICKET_PATTERNS,
+  ticketMessageGroupKey,
+  TicketStatus,
+  webhookDisabledEventId,
   type CreateInAppNotificationCommand,
+  type NotificationData,
   WebhookDeliveryStatus,
   WebhookDisabledCode,
 } from '@synapsedesk/contracts';
+import { TicketNotificationConsumer } from '../../src/modules/in-app/ticket-notification.consumer';
 import { compareAlphabetically } from '@synapsedesk/core';
 import {
   AuditPublisher,
   WEBHOOK_DISABLE_AFTER_FAILURES,
+  WEBHOOK_QUEUE,
   WEBHOOK_SIGNATURE_HEADER,
   verifyWebhookSignature,
 } from '@synapsedesk/nest-common';
@@ -74,18 +89,18 @@ describe('Outbound webhooks (e2e)', () => {
   });
 
   const command = (
-    overrides: Partial<CreateInAppNotificationCommand> = {},
-  ): CreateInAppNotificationCommand => ({
+    overrides: Partial<CreateInAppNotificationCommand<'ticket.assigned'>> = {},
+  ): CreateInAppNotificationCommand<'ticket.assigned'> => ({
     organizationId: ORG,
     type: NOTIFICATION_TYPES.ticketAssigned,
     audience: { kind: 'users', userIds: [randomUUID()] },
-    eventId: randomUUID(),
+    eventId: `ticket.assigned:${randomUUID()}`,
     title: 'Ticket assigned',
     body: 'A human sentence that must never reach an integration.',
     priority: NotificationPriority.HIGH,
     occurredAt: new Date().toISOString(),
     resourceId: randomUUID(),
-    data: { ticketNumber: 1042 },
+    data: { ticketId: randomUUID(), ticketNumber: 1042 },
     ...overrides,
   });
 
@@ -263,6 +278,180 @@ describe('Outbound webhooks (e2e)', () => {
     await inApp.deliver(one);
 
     await expect(fx.prisma.webhookDelivery.count()).resolves.toBe(1);
+  });
+
+  /**
+   * What each producer really sends: the ticket ones through their consumer,
+   * the rest under the id their producer's own function makes. A type added to
+   * the vocabulary fails to compile here until it has its row.
+   */
+  const sent = (): Record<NotificationType, () => Promise<unknown>> => {
+    const consumer = fx.moduleRef.get(TicketNotificationConsumer);
+    const ticket = {
+      organizationId: ORG,
+      ticketId: randomUUID(),
+      ticketNumber: 1042,
+      occurredAt: new Date().toISOString(),
+    };
+    const as =
+      <T extends NotificationType>(
+        type: T,
+        eventId: NotificationEventId,
+        data: NotificationData[T],
+      ) =>
+      () =>
+        inApp.deliver({
+          ...command(),
+          type,
+          eventId,
+          data,
+        } as CreateInAppNotificationCommand);
+    return {
+      [NOTIFICATION_TYPES.ticketAssigned]: () =>
+        consumer.ticketAssigned({
+          ...ticket,
+          pattern: TICKET_PATTERNS.assigned,
+          assignmentId: randomUUID(),
+          assignedToId: randomUUID(),
+          departmentId: randomUUID(),
+          assignedById: randomUUID(),
+        }),
+      [NOTIFICATION_TYPES.ticketReassigned]: () =>
+        consumer.ticketReassigned({
+          ...ticket,
+          pattern: TICKET_PATTERNS.reassigned,
+          assignmentId: randomUUID(),
+          fromAssigneeId: randomUUID(),
+          toAssigneeId: randomUUID(),
+          departmentId: randomUUID(),
+          assignedById: randomUUID(),
+          reason: ReassignmentReason.MANUAL,
+        }),
+      [NOTIFICATION_TYPES.ticketEscalated]: () =>
+        consumer.ticketEscalated({
+          ...ticket,
+          pattern: TICKET_PATTERNS.escalated,
+          escalatedAt: new Date().toISOString(),
+          departmentId: randomUUID(),
+        }),
+      [NOTIFICATION_TYPES.ticketStatusChanged]: () =>
+        consumer.statusChanged({
+          ...ticket,
+          pattern: TICKET_PATTERNS.statusChanged,
+          statusChangeId: randomUUID(),
+          fromStatus: TicketStatus.OPEN,
+          toStatus: TicketStatus.RESOLVED,
+          changedById: randomUUID(),
+          requesterId: randomUUID(),
+        }),
+      [NOTIFICATION_TYPES.ticketMessageCreated]: () =>
+        consumer.messageCreated({
+          ...ticket,
+          pattern: TICKET_PATTERNS.messageCreated,
+          messageId: randomUUID(),
+          senderId: randomUUID(),
+          requesterId: randomUUID(),
+          assigneeId: null,
+          isAiGenerated: false,
+          isInternalNote: false,
+          groupKey: ticketMessageGroupKey(ticket.ticketId),
+        }),
+      [NOTIFICATION_TYPES.quotaThreshold]: as(
+        NOTIFICATION_TYPES.quotaThreshold,
+        quotaThresholdEventId(ORG, new Date(), 80),
+        { threshold: 80 },
+      ),
+      [NOTIFICATION_TYPES.limitThreshold]: as(
+        NOTIFICATION_TYPES.limitThreshold,
+        limitThresholdEventId(ORG, 'documents', 100, 12),
+        { dimension: 'documents', threshold: 100 },
+      ),
+      [NOTIFICATION_TYPES.paymentFailed]: as(
+        NOTIFICATION_TYPES.paymentFailed,
+        dunningEventId('evt_1Q2w3E4r5T6y7U8i9O0pAsDf'),
+        {
+          nextAttempt: null,
+          amountDue: 4_900,
+          currency: 'usd',
+          attemptCount: 4,
+        },
+      ),
+      [NOTIFICATION_TYPES.planChanged]: as(
+        NOTIFICATION_TYPES.planChanged,
+        planChangedEventId(ORG, randomUUID()),
+        undefined,
+      ),
+      [NOTIFICATION_TYPES.webhookEndpointDisabled]: as(
+        NOTIFICATION_TYPES.webhookEndpointDisabled,
+        webhookDisabledEventId(randomUUID(), randomUUID()),
+        {
+          endpointId: randomUUID(),
+          url: 'https://hooks.test',
+          reason: 'failed',
+        },
+      ),
+    };
+  };
+
+  it.each(NOTIFICATION_TYPE_VALUES)(
+    '1c. **%s reaches the endpoint**, under its producer’s own id',
+    async (type) => {
+      openHatch();
+      await endpointAt([type]);
+
+      await sent()[type]();
+
+      const { id, eventId } = await lastDelivery();
+      await runAttempt(id);
+      expect(received).toHaveLength(1);
+      expect(JSON.parse(received[0].body)).toMatchObject({ id: eventId, type });
+    },
+  );
+
+  it('1d. **a ticket resolved a second time is sent a second time**', async () => {
+    openHatch();
+    await endpointAt([NOTIFICATION_TYPES.ticketStatusChanged]);
+    const { [NOTIFICATION_TYPES.ticketStatusChanged]: resolve } = sent();
+
+    await resolve();
+    await resolve();
+
+    const rows = await fx.prisma.webhookDelivery.findMany();
+    for (const { id } of rows) await runAttempt(id);
+    expect(received).toHaveLength(2);
+  });
+
+  it('1e. **an event stored but never queued is queued by its redelivery**, and people are told meanwhile', async () => {
+    const queue = fx.moduleRef.get<Queue>(getQueueToken(WEBHOOK_QUEUE));
+    await queue.obliterate({ force: true });
+    const person = randomUUID();
+    jest
+      .spyOn(fx.moduleRef.get(AuthReferenceService), 'listUsersByIds')
+      .mockResolvedValueOnce([
+        { userId: person, email: 'a@example.test', fullName: 'A' } as never,
+      ]);
+    const { id } = await endpointAt();
+    const event = command({ audience: { kind: 'users', userIds: [person] } });
+    const add = jest
+      .spyOn(queue, 'add')
+      .mockRejectedValueOnce(new Error('Redis is down'));
+
+    await expect(inApp.deliver(event)).rejects.toThrow(
+      `didn't reach webhook endpoint ${id}`,
+    );
+    await expect(fx.prisma.notification.count()).resolves.toBe(1);
+    await expect(queue.getJobCountByTypes('waiting')).resolves.toBe(0);
+
+    // Twice: a row already queued doesn't get a second job.
+    await inApp.deliver(event);
+    await inApp.deliver(event);
+    add.mockRestore();
+
+    const row = await fx.prisma.webhookDelivery.findFirstOrThrow();
+    const jobs = await queue.getJobs(['waiting']);
+    expect(jobs.map(({ data }) => data as unknown)).toEqual([
+      { deliveryId: row.id },
+    ]);
   });
 
   // ------------------------------------------------------------------- §2

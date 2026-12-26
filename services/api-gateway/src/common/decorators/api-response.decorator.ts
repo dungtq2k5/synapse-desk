@@ -63,7 +63,15 @@ export const ERROR_ENVELOPE_PROPERTIES = {
       '`overLimit` (`[{ dimension: SEATS | STORAGE | DOCUMENTS, inUse, allowed }]`) ' +
       'when a plan change or Checkout does not fit, and `organizationStatus` ' +
       '(`SUSPENDED_PAST_DUE` | `FROZEN`) when the organization’s status ' +
-      'refuses the request.',
+      'refuses the request, `fields` (`["phoneNumber", "attachments.0.fileName"]`) ' +
+      'when a 400 is about fields of the request, and `code` with the data ' +
+      'it names: `DOCUMENT_TOO_LARGE` (`limitBytes`), `STRIPE_PRICE_UNKNOWN`, ' +
+      '`STRIPE_PRICE_OTHER_PRODUCT` and `STRIPE_PRICE_IN_USE` ' +
+      '(`stripePriceId`), `PERMISSION_NOT_HELD` (`permissions`), ' +
+      '`DEPARTMENT_HAS_MEMBERS` (`memberCount`), and with nothing beside it ' +
+      '`DOCUMENT_STORAGE_FULL`, `DOCUMENT_LIMIT_REACHED`, `SLUG_TAKEN`, ' +
+      '`DOMAIN_TAKEN`, `STATUS_CHANGE_REFUSED`, `LAST_ORG_ADMIN` and ' +
+      '`PRIMARY_DEPARTMENT`. `POST /transcriptions` has its own codes.',
   },
 } as const satisfies Record<string, SchemaObject>;
 

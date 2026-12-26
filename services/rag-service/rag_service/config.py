@@ -10,6 +10,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from rag_service.settings import AI_PROVIDERS, AiProvider
+
 
 @dataclass(frozen=True)
 class Config:
@@ -62,8 +64,8 @@ class Config:
 
     #: `gemini` or `ollama`, per role. Generation can switch with a restart;
     #: embedding is a migration (`npm run ai:reembed`).
-    generation_provider: str = "gemini"
-    embedding_provider: str = "gemini"
+    generation_provider: AiProvider = "gemini"
+    embedding_provider: AiProvider = "gemini"
     ollama_base_url: str = ""
     #: The context every Ollama call asks for. Ollama's own default is small
     #: and truncates a long prompt silently.
@@ -129,16 +131,17 @@ def load_config() -> Config:
     )
 
 
-def _provider(name: str, raw: str) -> str:
+def _provider(name: str, raw: str) -> AiProvider:
     """`gemini` (the default) or `ollama`; anything else fails the boot.
 
     The value is read by the caller, literally, so the env-contract test sees
     the variable's name.
     """
     value = raw.strip().lower() or "gemini"
-    if value not in {"gemini", "ollama"}:
-        raise RuntimeError(f"{name} is {value!r}; it must be gemini or ollama.")
-    return value
+    for provider in AI_PROVIDERS:
+        if value == provider:
+            return provider
+    raise RuntimeError(f"{name} is {value!r}; it must be gemini or ollama.")
 
 
 def _flag(name: str, *, default: bool) -> bool:

@@ -19,6 +19,7 @@ describe('StorageGrpcController', () => {
     presignUpload: jest.fn().mockResolvedValue('presigned'),
     confirmUpload: jest.fn().mockResolvedValue('confirmed'),
     ingestFromUrl: jest.fn().mockResolvedValue('ingested'),
+    deleteObjects: jest.fn().mockResolvedValue('deleted'),
     getSignedReadUrls: jest.fn().mockResolvedValue('signed'),
     sweepPendingUploads: jest.fn().mockResolvedValue('swept'),
     downloadObject: jest.fn().mockReturnValue('stream'),
@@ -32,6 +33,7 @@ describe('StorageGrpcController', () => {
     ['presignUpload', 'presigned'],
     ['confirmUpload', 'confirmed'],
     ['ingestFromUrl', 'ingested'],
+    ['deleteObjects', 'deleted'],
     ['getSignedReadUrls', 'signed'],
   ] as const)(
     '**%s passes the request on with the caller unpacked from the metadata**',

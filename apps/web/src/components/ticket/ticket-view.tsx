@@ -26,12 +26,14 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
 import {
+  answerComing,
   awaitsAnswer,
   BEFORE_ESCALATION,
   buildThread,
   type Entry,
   lastNonAnswerId,
   readUntilAnswered,
+  settleAnswers,
   PRIORITY_LABEL,
   STATUS_LABEL,
   THREAD_PAGE,
@@ -140,8 +142,20 @@ function Loaded({
 
   const { pending, refetch } = live;
   const items = messages.data?.data?.items;
+  const { dataUpdatedAt } = messages;
+  const answers = useMemo(
+    () =>
+      settleAnswers({
+        answers: live.answers,
+        messages: items ?? [],
+        readAt: dataUpdatedAt,
+      }),
+    [live.answers, items, dataUpdatedAt],
+  );
+  const interrupted = answers.some(({ state }) => state === 'interrupted');
   useEffect(() => {
     const waits = () =>
+      interrupted ||
       pending.some((send) =>
         awaitsAnswer({
           send,
@@ -153,7 +167,7 @@ function Loaded({
     return readUntilAnswered(waits, () =>
       refetch({ messages: true, ticket: true }),
     );
-  }, [pending, items, ticket.status, refetch]);
+  }, [interrupted, pending, items, ticket.status, refetch]);
 
   const entries = useMemo(
     () =>
@@ -163,7 +177,7 @@ function Loaded({
         history: history.data?.data ?? [],
         viewerId,
         pending: live.pending,
-        answers: live.answers,
+        answers,
         notices: live.notices,
       }),
     [
@@ -172,7 +186,7 @@ function Loaded({
       history.data,
       viewerId,
       live.pending,
-      live.answers,
+      answers,
       live.notices,
     ],
   );
@@ -223,7 +237,6 @@ function Loaded({
     }
   }, []);
 
-  const streaming = live.answers.some((answer) => answer.state === 'streaming');
   const answering = useOpeningAnswer(
     requester &&
       open &&
@@ -234,7 +247,9 @@ function Loaded({
     refetch,
   );
   const offerFor =
-    requester && open && !streaming ? lastNonAnswerId(entries) : null;
+    requester && open && !answerComing(answers)
+      ? lastNonAnswerId(entries)
+      : null;
   const askButton = (
     <Button
       variant="outline"
@@ -316,6 +331,7 @@ function Loaded({
                   <ThreadAiMessage
                     ticket={ticket}
                     message={message}
+                    isNotice={entry.isNotice}
                     skipped={live.skipped[message.id]}
                     perspective={perspective}
                     askAPerson={offerFor === entry.id ? askButton : undefined}

@@ -35,10 +35,9 @@ import { Switch } from '@/components/ui/switch';
 import { useViewer } from '@/hooks/use-viewer';
 import { toast } from 'sonner';
 import { toastError } from '@/lib/toast';
+import { MIB } from '@/lib/bytes';
 import { cn } from '@/lib/utils';
 import { useOrganizationCache } from './use-organization-cache';
-
-const MB = 1024 * 1024;
 
 /** Who joins automatically, and whether everyone needs two-step. */
 export function SecurityCard({
@@ -273,15 +272,15 @@ const LIMITS: Limit[] = [
   {
     key: 'maxDocumentBytesOverride',
     label: 'Largest document',
-    help: `Up to ${MAX_DOCUMENT_BYTES / MB} MB, the product’s limit. Leave it empty to use that.`,
-    ceiling: MAX_DOCUMENT_BYTES / MB,
+    help: `Up to ${MAX_DOCUMENT_BYTES / MIB} MB, the product’s limit. Leave it empty to use that.`,
+    ceiling: MAX_DOCUMENT_BYTES / MIB,
     megabytes: true,
   },
   {
     key: 'maxAttachmentBytesOverride',
     label: 'Largest attachment',
-    help: `Up to ${MAX_ATTACHMENT_BYTES / MB} MB, the product’s limit.`,
-    ceiling: MAX_ATTACHMENT_BYTES / MB,
+    help: `Up to ${MAX_ATTACHMENT_BYTES / MIB} MB, the product’s limit.`,
+    ceiling: MAX_ATTACHMENT_BYTES / MIB,
     megabytes: true,
   },
   {
@@ -295,7 +294,7 @@ const LIMITS: Limit[] = [
 
 function shown(limit: Limit, value: number | null): string {
   if (value === null) return '';
-  return String(limit.megabytes ? Math.round(value / MB) : value);
+  return String(limit.megabytes ? Math.round(value / MIB) : value);
 }
 
 /** The three caps, each below the product's own. */
@@ -348,7 +347,7 @@ export function UploadLimitsCard({
           `Choose ${limit.ceiling}${limit.megabytes ? ' MB' : ''} or less.`;
         continue;
       }
-      body[limit.key] = limit.megabytes ? number * MB : number;
+      body[limit.key] = limit.megabytes ? number * MIB : number;
     }
     setErrors(found);
     if (Object.keys(found).length > 0) return;

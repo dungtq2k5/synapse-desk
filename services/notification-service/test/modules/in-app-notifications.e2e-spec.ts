@@ -7,7 +7,6 @@ import {
   EmailTemplateName,
   NOTIFICATION_REALTIME_PATTERNS,
   NOTIFICATION_TYPES,
-  type PaymentFailedData,
   NotificationChannel,
   NotificationPriority,
   NotificationResourceType,
@@ -15,6 +14,8 @@ import {
   limitThresholdEventId,
   type PermissionCode,
   type AlertThreshold,
+  dunningEventId,
+  planChangedEventId,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { of, throwError } from 'rxjs';
@@ -82,13 +83,14 @@ describe('In-app notification delivery (e2e)', () => {
     eventId: limitThresholdEventId(ORG, 'seats', threshold, 0),
     title: `Seats ${threshold}% used`,
     body: 'Inviting another teammate will be refused at 100%.',
+    data: { dimension: 'seats' as const, threshold },
   });
 
   /** `DunningService`'s command — always CRITICAL, retry date in `data`. */
   const paymentFailed = ({ nextAttempt }: { nextAttempt: string | null }) => ({
     ...quotaAlert(100),
     type: NOTIFICATION_TYPES.paymentFailed,
-    eventId: `dunning:evt_${nextAttempt ?? 'final'}`,
+    eventId: dunningEventId(`evt_${nextAttempt ?? 'final'}`),
     title: 'A payment did not go through',
     body: 'We could not take payment for your subscription.',
     data: {
@@ -96,7 +98,7 @@ describe('In-app notification delivery (e2e)', () => {
       amountDue: 4_900,
       currency: 'usd',
       attemptCount: 1,
-    } satisfies PaymentFailedData,
+    },
   });
 
   /**
@@ -112,9 +114,10 @@ describe('In-app notification delivery (e2e)', () => {
   const planChanged = () => ({
     ...quotaAlert(80),
     type: NOTIFICATION_TYPES.planChanged,
-    eventId: `plan-changed:${ORG}:evt_1`,
+    eventId: planChangedEventId(ORG, 'evt_1'),
     title: 'Your plan was updated',
     body: 'The limits on your workspace have changed.',
+    data: undefined,
     priority: NotificationPriority.CRITICAL,
   });
 
@@ -129,6 +132,7 @@ describe('In-app notification delivery (e2e)', () => {
       eventId: quotaThresholdEventId(ORG, CYCLE_START, threshold),
       title: `AI budget ${threshold}% used`,
       body: 'At 100%, all self-service questions will route to your agents.',
+      data: { threshold },
       priority:
         threshold >= 100
           ? NotificationPriority.CRITICAL
@@ -772,20 +776,54 @@ describe('In-app notification delivery (e2e)', () => {
       }
     });
 
-    it('28. One recipient failing does not cost the others theirs', async () => {
-      // Existing posture in `deliver()`, kept under the new fan-out. A fan-out
-      // that aborts halfway is worse than one that loses a single row: the
-      // recipients it never reached have no record anything was attempted.
+    it('**28. One recipient failing is told on the redelivery**, and the others once', async () => {
+      const controller = fx.moduleRef.get(NotificationsController);
+      const alert = quotaAlert(100);
       const restore = failNextCreate(fx.prisma, 'notification');
-
       try {
-        const outcome = await inApp.deliver(quotaAlert(80));
-
-        expect(outcome.created).toBe(1);
-        await expect(fx.prisma.notification.count()).resolves.toBe(1);
+        await expect(controller.handleInAppNotification(alert)).rejects.toThrow(
+          /didn't reach recipient [\w-]+$/,
+        );
       } finally {
         restore();
       }
+      // The other one has been told already.
+      await expect(fx.prisma.notification.count()).resolves.toBe(1);
+      expect(sendEmail).toHaveBeenCalledTimes(1);
+
+      await controller.handleInAppNotification(alert);
+      await controller.handleInAppNotification(alert);
+
+      const rows = await fx.prisma.notification.findMany();
+      expect(
+        rows.map((row) => row.recipientId).sort(compareAlphabetically),
+      ).toEqual(
+        ADMINS.map((admin) => admin.userId).sort(compareAlphabetically),
+      );
+      expect(sendEmail).toHaveBeenCalledTimes(ADMINS.length);
+    });
+
+    it('**28a. The database down for the first delivery: everyone is told by the second**, once', async () => {
+      const controller = fx.moduleRef.get(NotificationsController);
+      const alert = quotaAlert(100);
+      const refused = () => Promise.reject(new Error('connection refused'));
+      const model = new Proxy({}, { get: () => refused });
+      const down = jest
+        .spyOn(fx.prisma, 'scoped')
+        .mockReturnValue(new Proxy({}, { get: () => model }) as never);
+      try {
+        await expect(controller.handleInAppNotification(alert)).rejects.toThrow(
+          "didn't reach",
+        );
+      } finally {
+        down.mockRestore();
+      }
+      expect(sendEmail).not.toHaveBeenCalled();
+
+      await controller.handleInAppNotification(alert);
+
+      await expect(fx.prisma.notification.count()).resolves.toBe(ADMINS.length);
+      expect(sendEmail).toHaveBeenCalledTimes(ADMINS.length);
     });
 
     it('30. Routes a limit alert through LIMIT_ALERT, not the budget template', async () => {

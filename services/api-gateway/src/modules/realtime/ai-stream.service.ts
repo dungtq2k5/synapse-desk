@@ -16,11 +16,11 @@ import {
 } from '@synapsedesk/grpc-proto';
 import {
   AnswerStatus as DomainAnswerStatus,
-  NodeEnv,
   REALTIME_EVENTS,
   RequestContext,
   AT_CAP_REASON,
   UNSPECIFIED_FRAME_STATUS,
+  UNWATCHED_ANSWER_MS,
   type FrameAnswerStatus,
 } from '@synapsedesk/contracts';
 import { inBackground } from '@synapsedesk/nest-common';
@@ -28,7 +28,10 @@ import type { ErrorResponse } from '../../common/interfaces/http-response.interf
 import { wsRefusal } from '../../common/filters/ws-refusal';
 import { WsResponse } from '../../common/interfaces/ws-response.interface';
 import { MessagesService } from '../tickets/messages.service';
-import { AnswerClaimsService } from '../tickets/answer-claims.service';
+import {
+  AnswerClaimsService,
+  WRITING_SECONDS,
+} from '../tickets/answer-claims.service';
 import { TicketsService } from '../tickets/tickets.service';
 import { CitationResponseDto } from '../tickets/dto/rest/message-response.dto';
 import { toCitationResponseDto } from '../tickets/citation.mapper';
@@ -39,6 +42,7 @@ import {
   AiStreamErrorPayloadDto,
 } from './dto/realtime-payload.dto';
 import { socketStore } from './socket-store';
+import { isProduction } from '../../common/config/production';
 
 /**
  * The most frames Socket.IO may have queued for a socket before the stream is
@@ -64,6 +68,8 @@ type LiveStream = {
   /** The question's, whose claim is given back if the stream is cut off. */
   messageId: string;
   subscription: Subscription;
+  /** Nothing more of it is relayed; it is only stored. See {@link AiStreamService.detachAll}. */
+  unwatched?: true;
 };
 
 /**
@@ -98,8 +104,7 @@ export class AiStreamService implements OnModuleInit {
     private readonly answerClaims: AnswerClaimsService,
     configService: ConfigService,
   ) {
-    this.isProduction =
-      configService.getOrThrow<NodeEnv>('NODE_ENV') === 'production';
+    this.isProduction = isProduction(configService);
   }
 
   onModuleInit(): void {
@@ -247,11 +252,20 @@ export class AiStreamService implements OnModuleInit {
         },
       });
 
+    // An answer may outlast its claim; one still being written keeps it.
+    const renewal = setInterval(
+      () => inBackground(this.answerClaims.renew(messageId)),
+      (WRITING_SECONDS * 1000) / 3,
+    );
+    subscription.add(() => clearInterval(renewal));
+
     this.streamsOf(client).set(streamId, {
       ticketId,
       messageId,
       subscription,
     });
+    // Dropped while the stream was being opened, before it could be detached.
+    if (client.disconnected) this.detachAll(client);
 
     return streamId;
   }
@@ -263,8 +277,8 @@ export class AiStreamService implements OnModuleInit {
    * the design rather than a limitation to route around. A socket lives on one
    * instance, so the in-flight gRPC call is reachable from the socket that
    * started it and from nowhere else. A client that reconnected to another
-   * instance cannot cancel; {@link cancelAll} covers the case that actually
-   * happens, which is the user closing the tab.
+   * instance cannot cancel, and its answer is written to the end
+   * ({@link detachAll}).
    *
    * **A stream this socket does not own is IGNORED**, not refused — the map is
    * per-socket, so an id belonging to somebody else simply is not in it. That is
@@ -288,11 +302,58 @@ export class AiStreamService implements OnModuleInit {
     return true;
   }
 
-  /** Every stream this socket owns — called on disconnect. */
-  cancelAll(client: Socket): void {
+  /**
+   * {@link cancel} by the person who asked. Recorded, so the question isn't
+   * taken for one whose answer was lost and handed to a person.
+   */
+  stop(client: Socket, streamId: string, context: RequestContext): boolean {
+    const stream = this.streamsOf(client).get(streamId);
+    if (!stream || !this.cancel(client, streamId)) return false;
+
+    inBackground(
+      this.messages.stopAnswer(stream.ticketId, stream.messageId, context),
+    );
+    return true;
+  }
+
+  /**
+   * The connection dropped, which nobody decided: each answer it was sent goes
+   * on being written and is stored, so its asker finds it in the thread.
+   */
+  detachAll(client: Socket): void {
     for (const streamId of this.streamsOf(client).keys()) {
-      this.cancel(client, streamId);
+      this.detach(client, streamId);
     }
+  }
+
+  /**
+   * Stops relaying a stream, which goes on to be stored. One still going after
+   * {@link UNWATCHED_ANSWER_MS} is cut off, and a shutdown waits for it no
+   * longer than for any background work; either way the question then goes to a
+   * person.
+   */
+  private detach(client: Socket, streamId: string): void {
+    const stream = this.streamsOf(client).get(streamId);
+    if (!stream || stream.unwatched) return;
+
+    stream.unwatched = true;
+    const { ticketId, messageId, subscription } = stream;
+    inBackground(
+      new Promise<void>((resolve) => {
+        const cap = setTimeout(() => {
+          this.cancel(client, streamId);
+          this.fail(client, streamId, ticketId, messageId, {
+            statusCode: 502,
+            error: 'The answer took too long',
+          });
+        }, UNWATCHED_ANSWER_MS);
+        // Runs however the stream ends: complete, an error, or the cap.
+        subscription.add(() => {
+          clearTimeout(cap);
+          resolve();
+        });
+      }),
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -304,21 +365,22 @@ export class AiStreamService implements OnModuleInit {
     messageId: string,
     token: string,
   ): void {
+    // Skipped for good once behind: a gap would read as the whole answer.
+    if (this.streamsOf(client).get(streamId)?.unwatched) return;
     if (this.isWedged(client)) {
       // The buffered frames are already unread; adding to them helps nobody.
-      // The stream is dropped, and the answer still lands as a message.
-      this.cancel(client, streamId);
-      this.fail(client, streamId, ticketId, messageId, {
-        statusCode: 502,
-        error: 'The stream fell too far behind',
-      });
+      // The answer is stored, and `done` replaces what was shown of it.
+      this.logger.warn(
+        `Stream ${streamId} is no longer relayed: too far behind`,
+      );
+      this.detach(client, streamId);
       return;
     }
 
     client.emit(REALTIME_EVENTS.aiStreamChunk, {
       success: true,
       message: 'Streaming',
-      data: { streamId, ticketId, token },
+      data: { streamId, ticketId, askedMessageId: messageId, token },
     } satisfies WsResponse<AiStreamChunkPayloadDto>);
   }
 

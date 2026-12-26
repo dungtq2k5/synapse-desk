@@ -440,7 +440,10 @@ model WebhookDelivery {
   /// The payload `id` the receiver deduplicates on. **Fixed at enqueue**, so
   /// five retries of one event send one id five times — the property the
   /// customer's idempotency depends on.
-  eventId String @map("event_id") @db.Uuid
+  ///
+  /// The command's `eventId`, a name and not a UUID (`ticket.escalated:…`), as
+  /// `notifications.event_id` holds it.
+  eventId String @map("event_id") @db.VarChar(100)
 
   /// `NotificationType` — the public vocabulary, matching the payload's `type`.
   eventType String @map("event_type") @db.VarChar(100)

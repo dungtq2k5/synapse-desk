@@ -1,12 +1,12 @@
 # Scheduled jobs
 
-The ten jobs, what each runs, where it runs, and how you know it stopped. An **axis**, not a flow — several flows depend on these and none of them owns the schedule.
+The eleven jobs, what each runs, where it runs, and how you know it stopped. An **axis**, not a flow — several flows depend on these and none of them owns the schedule.
 
 The decision behind the mechanism is [ADR 0003](../decisions/0003-bullmq-over-nest-cron.md): repeats on BullMQ, never `@Cron`.
 
 ---
 
-## The ten
+## The eleven
 
 | Job | Cron | Service | Steps, in order |
 | :--- | :--- | :--- | :--- |
@@ -20,6 +20,7 @@ The decision behind the mechanism is [ADR 0003](../decisions/0003-bullmq-over-ne
 | `INGESTION_RECONCILE` | `*/10 * * * *` | ingestion | `ingestion-reconcile` |
 | `SCOPE_RECONCILE` | `0 * * * *` | ingestion | `scope-reconcile` |
 | `WEBHOOK_RETENTION` | `0 4 * * *` | notification | `webhook-retention` |
+| `ANSWER_HANDOVER` | `* * * * *` | ticket | `answer-handover` |
 
 `SCHEDULE_CRON`, `JOB_SEQUENCES` and `JOB_SERVICE` are three records over one key set, each `satisfies Record<ScheduledJobName, …>` — so adding a job without a cron, a sequence or an owner is a compile error rather than a job that never runs.
 

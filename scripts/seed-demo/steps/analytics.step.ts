@@ -1,3 +1,4 @@
+import { toIsoDay } from '@synapsedesk/contracts';
 /**
  * @file The rollups over what the earlier steps wrote, so Analytics shows it.
  *
@@ -18,7 +19,7 @@ const BACKFILL_DAYS = 92;
 const day = (offset: number) => {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() + offset);
-  return date.toISOString().slice(0, 10);
+  return toIsoDay(date);
 };
 
 export const analyticsStep: SeedStep = {

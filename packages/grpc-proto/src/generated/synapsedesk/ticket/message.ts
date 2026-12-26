@@ -104,7 +104,14 @@ export interface MessageResponse {
    * no window: 9999-12-31T23:59:59.999Z, the end of time, so "Edit while it's
    * ahead" stays one rule for a client.
    */
-  editableUntil?: Timestamp | undefined;
+  editableUntil?:
+    | Timestamp
+    | undefined;
+  /**
+   * The CreateMessageRequest.client_message_id it was sent with, for its sender
+   * only; absent for anyone else, and for a message sent without one.
+   */
+  clientMessageId?: string | undefined;
 }
 
 export interface CreateMessageRequest {
@@ -165,6 +172,12 @@ export interface CreateMessageRequest {
    * created; that is the only safe outcome.
    */
   attachments: NewAttachment[];
+  /**
+   * The gateway streams this message's answer itself, so invoke_ai is false.
+   * Recorded, so an answer that never arrives is found and the question goes to
+   * a person. Absent for every other transport.
+   */
+  answerStreams?: boolean | undefined;
 }
 
 /**
@@ -476,6 +489,14 @@ export interface AnswerMessageRequest {
 export interface AnswerMessageResponse {
 }
 
+export interface StopAnswerRequest {
+  ticketId: string;
+  messageId: string;
+}
+
+export interface StopAnswerResponse {
+}
+
 export interface MessageServiceClient {
   createMessage(request: CreateMessageRequest, metadata?: Metadata): Observable<CreateMessageResponse>;
 
@@ -512,6 +533,14 @@ export interface MessageServiceClient {
    */
 
   answerMessage(request: AnswerMessageRequest, metadata?: Metadata): Observable<AnswerMessageResponse>;
+
+  /**
+   * The person stopped the streamed answer to their own message, so it isn't
+   * lost and nobody is asked to answer it. Another's message, or one that never
+   * asked, is left as it is.
+   */
+
+  stopAnswer(request: StopAnswerRequest, metadata?: Metadata): Observable<StopAnswerResponse>;
 
   /**
    * UploadAttachment is now the PRESIGN step — it returns a URL rather than a
@@ -625,6 +654,17 @@ export interface MessageServiceController {
   ): Promise<AnswerMessageResponse> | Observable<AnswerMessageResponse> | AnswerMessageResponse;
 
   /**
+   * The person stopped the streamed answer to their own message, so it isn't
+   * lost and nobody is asked to answer it. Another's message, or one that never
+   * asked, is left as it is.
+   */
+
+  stopAnswer(
+    request: StopAnswerRequest,
+    metadata?: Metadata,
+  ): Promise<StopAnswerResponse> | Observable<StopAnswerResponse> | StopAnswerResponse;
+
+  /**
    * UploadAttachment is now the PRESIGN step — it returns a URL rather than a
    * stored row, because no row exists until the bytes have actually landed.
    */
@@ -712,6 +752,7 @@ export function MessageServiceControllerMethods() {
       "excludeFromAiContext",
       "answerOpening",
       "answerMessage",
+      "stopAnswer",
       "uploadAttachment",
       "ingestAttachment",
       "confirmAttachment",

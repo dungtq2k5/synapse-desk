@@ -1,4 +1,7 @@
 import {
+  type DurableTicketEvent,
+  isDurableTicketEvent,
+  ticketEventId,
   TICKET_PATTERNS,
   TicketDomainEvent,
   ticketMessageGroupKey,
@@ -64,5 +67,61 @@ describe('TICKET_PATTERNS (unit)', () => {
     const covered: TicketDomainEvent['pattern'][] = patterns;
 
     expect(covered).toHaveLength(patterns.length);
+  });
+});
+
+describe('ticketEventId', () => {
+  const id = (event: object) => ticketEventId(event as DurableTicketEvent);
+
+  it('**names what happened, once**: the row it wrote, or the moment', () => {
+    expect(id({ pattern: 'ticket.assigned', assignmentId: 'a1' })).toBe(
+      'ticket.assigned:a1',
+    );
+    expect(id({ pattern: 'ticket.reassigned', assignmentId: 'a2' })).toBe(
+      'ticket.reassigned:a2',
+    );
+    expect(id({ pattern: 'ticket.status_changed', statusChangeId: 's1' })).toBe(
+      'ticket.status_changed:s1',
+    );
+    expect(id({ pattern: 'ticket.message_created', messageId: 'm1' })).toBe(
+      'ticket.message_created:m1',
+    );
+    expect(
+      id({
+        pattern: 'ticket.escalated',
+        ticketId: 't1',
+        escalatedAt: '2026-12-25T00:00:00.000Z',
+      }),
+    ).toBe('ticket.escalated:t1:2026-12-25T00:00:00.000Z');
+  });
+
+  it('**without a row, from an older ticket-service, still tells two of them apart**', () => {
+    expect(
+      id({ pattern: 'ticket.assigned', ticketId: 't1', assignedToId: 'u1' }),
+    ).toBe('ticket.assigned:t1:u1');
+    expect(
+      id({ pattern: 'ticket.reassigned', ticketId: 't1', toAssigneeId: 'u2' }),
+    ).toBe('ticket.reassigned:t1:u2');
+    expect(
+      id({
+        pattern: 'ticket.status_changed',
+        ticketId: 't1',
+        toStatus: 'OPEN',
+      }),
+    ).toBe('ticket.status_changed:t1:OPEN');
+  });
+
+  it('**an event that makes a notification is durable; the rest aren’t**', () => {
+    const durable = Object.values(TICKET_PATTERNS).filter((pattern) =>
+      isDurableTicketEvent({ pattern } as TicketDomainEvent),
+    );
+
+    expect(durable.sort()).toEqual([
+      'ticket.assigned',
+      'ticket.escalated',
+      'ticket.message_created',
+      'ticket.reassigned',
+      'ticket.status_changed',
+    ]);
   });
 });

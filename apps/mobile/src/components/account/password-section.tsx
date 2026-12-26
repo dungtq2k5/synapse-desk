@@ -214,7 +214,7 @@ function SetPassword({
 
   if (sent) {
     return (
-      <Alert variant="success" icon={CircleCheckIcon}>
+      <Alert announce variant="success" icon={CircleCheckIcon}>
         <AlertTitle>Check your email</AlertTitle>
         <AlertDescription>
           We sent a link to{' '}

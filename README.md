@@ -79,7 +79,7 @@ Backing services, all from `docker-compose.yml`: four Postgres instances (one pe
 | If you want to | Read |
 | :--- | :--- |
 | Write code in this repo | [`docs/development-conventions.md`](docs/development-conventions.md) |
-| Know why something is the way it is | [`docs/decisions/`](docs/decisions/) — 55 ADRs, append-only |
+| Know why something is the way it is | [`docs/decisions/`](docs/decisions/) — 56 ADRs, append-only |
 | Follow an end-to-end path | [`docs/reference/flows/`](docs/reference/flows/) |
 | Build a client | [`docs/graphql-api.md`](docs/graphql-api.md), [`docs/websocket-api.md`](docs/websocket-api.md), [`docs/webhooks.md`](docs/webhooks.md) |
 | Know what is currently broken | [`docs/reference/known-gaps.md`](docs/reference/known-gaps.md) |
@@ -131,7 +131,7 @@ docker compose up -d prometheus                     # naming it activates its pr
 docker compose --profile observability down         # the teardown; see below
 ```
 
-Then `http://localhost:9090` — `/targets`, `/rules` (18 today, 9 jobs x 2) and `/alerts`.
+Then `http://localhost:9090` — `/targets`, `/rules` (22 today, 11 jobs x 2) and `/alerts`.
 
 **Set `METRICS_HOST = 0.0.0.0` in `services/api-gateway/.env` first.** It defaults to `127.0.0.1` and should, but a container scraping the host then reaches a socket that is not listening for it: the target reads `DOWN` on `/targets` and nothing on that page points at a bind address. It is the one failure worth knowing in advance.
 
@@ -299,7 +299,7 @@ In the cluster the Ingress sends `/api`, `/graphql` and `/socket.io` to the gate
 ## Running the tests
 
 ```sh
-npm test                 # unit, every workspace, in three halves: the web, the mobile app, then the rest
+npm test                 # unit, every workspace, in five parts: the web, the mobile app, the gateway, the other services, then the rest
 npm run test:py          # pytest, rag-service
 npm run test:py:speech   # pytest, speech-service
 npm run test:e2e:mobile  # the app's Maestro flows, on the one device adb sees

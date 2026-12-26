@@ -42,87 +42,90 @@ export class WebhookDispatchService {
   ) {}
 
   /**
-   * Fans one command out to the tenant's subscribed endpoints.
+   * Stores and queues one delivery per subscribed endpoint, each once however
+   * often the command arrives. An endpoint that fails doesn't stop the others.
    *
-   * **Failure here must not cost the person-facing path**: a Redis hiccup that
-   * refused an enqueue is a webhook problem, and swallowing it into a log is
-   * the same call `fanOutEmail` makes for its own arm. The delivery rows that
-   * did get written are picked up by nothing — visibly PENDING with zero
-   * attempts, which is what `GET .../deliveries` is for.
+   * @returns the endpoints not queued, named for an error message; delivered
+   * again, the command queues only those.
    */
-  async dispatch(command: CreateInAppNotificationCommand): Promise<number> {
+  async dispatch(command: CreateInAppNotificationCommand): Promise<string[]> {
+    const db = this.prisma.scoped(systemContext(command.organizationId));
+    const missed: string[] = [];
+    let endpoints: { id: string }[];
     try {
-      return await this.enqueue(command);
+      endpoints = await db.webhookEndpoint.findMany({
+        where: { isActive: true, eventTypes: { has: command.type } },
+        select: { id: true },
+      });
     } catch (error) {
       this.logger.error(
-        `Could not enqueue webhooks for ${command.type} in ${command.organizationId}: ${formatErrorMsg(error)}`,
+        `Could not read the webhook endpoints of ${command.organizationId} for ${command.type}: ${formatErrorMsg(error)}`,
       );
-
-      return 0;
+      return ['its webhook endpoints'];
     }
+
+    for (const { id } of endpoints) {
+      try {
+        await this.enqueue(command, id);
+      } catch (error) {
+        this.logger.error(
+          `Could not queue ${command.type} for webhook endpoint ${id}: ${formatErrorMsg(error)}`,
+        );
+        missed.push(`webhook endpoint ${id}`);
+      }
+    }
+    return missed;
   }
 
   private async enqueue(
     command: CreateInAppNotificationCommand,
-  ): Promise<number> {
+    endpointId: string,
+  ): Promise<void> {
     const db = this.prisma.scoped(systemContext(command.organizationId));
-    const endpoints = await db.webhookEndpoint.findMany({
-      where: {
-        isActive: true,
-        eventTypes: { has: command.type },
-      },
-      select: { id: true },
-    });
-
-    if (endpoints.length === 0) return 0;
-
-    let enqueued = 0;
-
-    for (const endpoint of endpoints) {
-      // **`(endpointId, eventId)` unique is the idempotency**, the same
-      // mechanism `billing_events` uses for Stripe redelivery: the command
-      // subject is JetStream and delivery is at-least-once, so the second
-      // arrival of one event is a duplicate-key no-op rather than a second
-      // POST the receiver has to deduplicate.
-      const delivery = await db.webhookDelivery
-        .create({
-          data: {
-            endpointId: endpoint.id,
-            eventId: command.eventId,
-            eventType: command.type,
+    // `(endpointId, eventId)` is unique, so a second arrival of one event finds
+    // the first one's row, if that is still to be sent.
+    const delivery = await db.webhookDelivery
+      .create({
+        data: {
+          endpointId,
+          eventId: command.eventId,
+          eventType: command.type,
+          status: WebhookDeliveryStatus.PENDING,
+          occurredAt: new Date(command.occurredAt),
+          // Through `InputJsonValue`: Prisma's JSON input type cannot
+          // absorb `Record<string, unknown>` directly, and the payload is by
+          // construction JSON — it exists to be serialized once and signed.
+          payload: WebhookDispatchService.payloadFor(
+            command,
+          ) as unknown as Prisma.InputJsonValue,
+        },
+        select: { id: true },
+      })
+      .catch((error: unknown) => {
+        if (!isUniqueConstraintViolation(error)) throw error;
+        return db.webhookDelivery.findUnique({
+          where: {
+            endpointId_eventId: { endpointId, eventId: command.eventId },
             status: WebhookDeliveryStatus.PENDING,
-            occurredAt: new Date(command.occurredAt),
-            // Through `InputJsonValue`: Prisma's JSON input type cannot
-            // absorb `Record<string, unknown>` directly, and the payload is by
-            // construction JSON — it exists to be serialized once and signed.
-            payload: WebhookDispatchService.payloadFor(
-              command,
-            ) as unknown as Prisma.InputJsonValue,
           },
           select: { id: true },
-        })
-        .catch((error: unknown) => {
-          if (isUniqueConstraintViolation(error)) return null;
-          throw error;
         });
+      });
+    if (!delivery) return;
 
-      if (!delivery) continue;
-
-      await this.queue.add(
-        'deliver',
-        { deliveryId: delivery.id },
-        {
-          attempts: WEBHOOK_MAX_ATTEMPTS,
-          backoff: { type: 'exponential', delay: WEBHOOK_BACKOFF_MS },
-          removeOnComplete: 1000,
-          removeOnFail: 5000,
-        },
-      );
-
-      enqueued += 1;
-    }
-
-    return enqueued;
+    await this.queue.add(
+      'deliver',
+      { deliveryId: delivery.id },
+      {
+        // The row's own id, so a row stored but never queued gets its job on
+        // the next delivery, and one already queued doesn't get a second.
+        jobId: delivery.id,
+        attempts: WEBHOOK_MAX_ATTEMPTS,
+        backoff: { type: 'exponential', delay: WEBHOOK_BACKOFF_MS },
+        removeOnComplete: 1000,
+        removeOnFail: 5000,
+      },
+    );
   }
 
   /** The payload the processor sends — built once, from the ROW plus command data. */

@@ -40,7 +40,12 @@ import {
   View,
 } from 'react-native';
 import { UnreadCount } from '@/components/ask/ask-view';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Alert,
+  AlertDescription,
+  AlertText,
+  AlertTitle,
+} from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
@@ -298,13 +303,9 @@ export function RequestList() {
         ListFooterComponent={
           list.isFetchNextPageError && !list.isFetchingNextPage ? (
             <View className="items-center gap-2 py-4">
-              <Text
-                role="alert"
-                accessibilityLiveRegion="polite"
-                className="text-center text-sm text-destructive"
-              >
+              <AlertText className="text-center">
                 Couldn’t load more requests. Try again in a moment.
-              </Text>
+              </AlertText>
               <Button
                 variant="outline"
                 size="sm"

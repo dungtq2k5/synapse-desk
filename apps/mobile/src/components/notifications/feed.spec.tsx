@@ -406,6 +406,9 @@ describe('NotificationFeed', () => {
     expect(
       await screen.findByText('Couldn’t load notifications'),
     ).toBeOnTheScreen();
+    expect(announced()).toEqual([
+      'Couldn’t load notifications. Something went wrong on our side. Try again in a moment.',
+    ]);
 
     list.mockResolvedValue(page([note()]) as never);
     await fireEvent.press(screen.getByText('Try again'));
@@ -489,7 +492,9 @@ describe('NotificationFeed', () => {
       ),
     ).toHaveProp('role', 'alert');
     expect(list).toHaveBeenCalledTimes(4);
-    expect(announced()).toEqual(['Couldn’t load more notifications']);
+    expect(announced()).toEqual([
+      'Couldn’t load more notifications. Try again in a moment.',
+    ]);
     expect(screen.getByText(first.title)).toBeOnTheScreen();
     expect(screen.getByText('Try again')).toBeOnTheScreen();
   });
@@ -506,7 +511,9 @@ describe('NotificationFeed', () => {
         'Couldn’t load more notifications. Try again in a moment.',
       ),
     ).toHaveProp('role', 'alert');
-    expect(announced()).toEqual(['Couldn’t load more notifications']);
+    expect(announced()).toEqual([
+      'Couldn’t load more notifications. Try again in a moment.',
+    ]);
     expect(screen.getByText(first.title)).toBeOnTheScreen();
     expect(list).toHaveBeenCalledTimes(2);
 
@@ -519,7 +526,7 @@ describe('NotificationFeed', () => {
     );
     expect(screen.queryByRole('alert')).toBeNull();
     expect(announced()).toEqual([
-      'Couldn’t load more notifications',
+      'Couldn’t load more notifications. Try again in a moment.',
       '1 more loaded',
     ]);
   });

@@ -78,23 +78,3 @@ export function parseOrganizationDomain(requested: string): string | null {
 
   return domain;
 }
-
-/**
- * Hides most of an address while leaving enough to recognize it:
- * `alice@acme.com` -> `a***e@acme.com`.
- *
- * Used on the password-reset pre-flight so the UI can confirm which account is
- * being reset without the endpoint becoming a way to read addresses out of the
- * database given a stolen token.
- */
-export function maskEmail(email: string): string {
-  const [local, domain] = email.split('@');
-  if (!domain) return '***';
-
-  const visible =
-    local.length <= 2
-      ? `${local[0] ?? ''}***`
-      : `${local[0]}***${local.at(-1)}`;
-
-  return `${visible}@${domain}`;
-}

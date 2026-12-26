@@ -1,7 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { builtinModules } from 'node:module';
-import { join } from 'node:path';
-import { readRepoFiles, repoFiles } from '@synapsedesk/testing/repo-files';
+import {
+  readRepoFiles,
+  repoFiles,
+  REPO_ROOT,
+} from '@synapsedesk/testing/repo-files';
 import { stripComments } from '@synapsedesk/testing/strip-comments';
 import { parseEnvFile } from '@synapsedesk/testing/env-file';
 
@@ -27,8 +30,6 @@ import { parseEnvFile } from '@synapsedesk/testing/env-file';
  *   variable is baked into the build, so none is wanted.
  */
 describe('the web client', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
-
   /** The files allowed to call `fetch` directly. */
   const FETCHERS = new Set([
     'packages/api-client/src/session-fetcher.ts',

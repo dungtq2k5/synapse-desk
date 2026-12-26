@@ -126,6 +126,7 @@ describe('the ticket mappers', () => {
       changedById: 'u1',
       reason: null,
       changedAt: new Date(T1),
+      noticeId: null,
     } as unknown as TicketStatusChange;
 
     expect(toTicketStatusChangeResponse(row)).toEqual({
@@ -136,10 +137,14 @@ describe('the ticket mappers', () => {
       changedById: 'u1',
       reason: undefined,
       changedAt: at(T1),
+      noticeId: undefined,
     });
     expect(
       toTicketStatusChangeResponse({ ...row, reason: 'done' }).reason,
     ).toBe('done');
+    expect(
+      toTicketStatusChangeResponse({ ...row, noticeId: 'm1' }).noticeId,
+    ).toBe('m1');
   });
 
   it('maps an assignment', () => {

@@ -27,6 +27,14 @@ describe('two-step secrets at rest', () => {
     expect(one).not.toBe(two);
   });
 
+  it('**refuses a shortened authentication tag**, which is easier to forge', () => {
+    const [iv, tag, text] = encryptSecret('secret', 'master').split(':');
+
+    expect(() =>
+      decryptSecret([iv, tag.slice(0, 8), text].join(':'), 'master'),
+    ).toThrow();
+  });
+
   it('**another master key, or a tampered ciphertext, fails to decrypt**', () => {
     const sealed = encryptSecret('secret', 'master');
     const [iv, tag, body] = sealed.split(':');

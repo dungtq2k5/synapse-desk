@@ -32,7 +32,7 @@ import { aiMoney } from '@/lib/billing';
 import { fileSize } from '@synapsedesk/client-logic';
 import { toastError } from '@/lib/toast';
 import { ConsoleCard, ConsolePage } from './console-page';
-import { conflictField } from './organization-create';
+import { takenField } from '@/lib/taken-field';
 import { bytesOf, gbOf, microsOf, UnitInput, usdOf, wholeOf } from './fields';
 import { awaitNewAct } from './recent-acts';
 
@@ -165,16 +165,10 @@ function EditForm({ data }: { data: PlatformOrganizationDetailResponseDto }) {
       router.push(back);
     } catch (failed) {
       setBusy(false);
-      if (failed instanceof ApiError && failed.status === 409) {
-        const field = conflictField(failed.message);
-        const next: Errors = {
-          [field]:
-            field === 'slug'
-              ? 'That address is already taken by another organization.'
-              : 'That domain is already used by another organization.',
-        };
-        setErrors(next);
-        return focus(next);
+      const taken = takenField(failed);
+      if (taken) {
+        setErrors(taken);
+        return focus(taken);
       }
       toastError(
         'Couldn’t save the changes',

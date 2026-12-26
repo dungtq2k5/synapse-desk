@@ -22,7 +22,7 @@ describe('CacheService at its edges', () => {
   };
   const spy = (level: 'warn' | 'error') =>
     jest.spyOn(Logger.prototype, level).mockImplementation(() => undefined);
-  const KEY = (cache: CacheService) => `${cache.buildKey(INPUT)}|#4`;
+  const KEY = (cache: CacheService) => `${cache.buildKey(INPUT)}|#4.4`;
   afterEach(() => jest.restoreAllMocks());
 
   it('keys a version, zero included, and nothing for an absent one', () => {
@@ -249,5 +249,18 @@ describe('CacheService at its edges', () => {
         ),
       ]);
     });
+  });
+
+  it('a clearing for every tenant that fails is logged, never thrown', async () => {
+    const failed = spy('error');
+    const { cache } = build({ incr: down });
+
+    await expect(
+      cache.invalidateScopeForEveryone(CACHE_SCOPES.tickets),
+    ).resolves.toBeUndefined();
+
+    expect(failed).toHaveBeenCalledWith(
+      'Cache generation increment failed for cache-gen:every-tenant|tickets: Redis is down!',
+    );
   });
 });

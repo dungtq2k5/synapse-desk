@@ -4,18 +4,23 @@ import type { LiveAnswerState } from './thread';
 /** Who is reading a thread: the footers under an AI answer differ for each. */
 export type Perspective = 'agent' | 'requester' | 'requester-escalated';
 
+const INTERRUPTED = 'The full answer will show here when it’s ready.';
+
 /**
  * The footer copy under an AI answer, per outcome and perspective.
  *
  * Keyed from two sources on purpose: `DOC_MISSING` and `REFUSED` are
- * `AnswerStatus` values the server stored on the message; `failed`, `stopped`
+ * `AnswerStatus` values the server stored on the message; `interrupted`, `failed`, `stopped`
  * and `unreached` are `LiveAnswerState`s this tab saw while it streamed. A
  * rename on either side fails the typecheck here.
  */
 export const ANSWER_FOOTER: Record<
   | AnswerStatus.DOC_MISSING
   | AnswerStatus.REFUSED
-  | Extract<LiveAnswerState, 'failed' | 'stopped' | 'unreached'>,
+  | Extract<
+      LiveAnswerState,
+      'interrupted' | 'failed' | 'stopped' | 'unreached'
+    >,
   Record<Perspective, string>
 > = {
   [AnswerStatus.DOC_MISSING]: {
@@ -30,6 +35,12 @@ export const ANSWER_FOOTER: Record<
     'requester-escalated':
       'You can rephrase your message. The support team will reply here too.',
     agent: 'Not answered: refused as written.',
+  },
+  // Nothing to do but wait: the server is still writing it.
+  interrupted: {
+    requester: INTERRUPTED,
+    'requester-escalated': INTERRUPTED,
+    agent: INTERRUPTED,
   },
   failed: {
     requester:

@@ -1,7 +1,8 @@
 import { RpcException } from '@nestjs/microservices';
-import { readHttpStatusHint } from '@synapsedesk/core';
+import { withErrorDetails, readHttpStatusHint } from '@synapsedesk/core';
 import { randomUUID } from 'node:crypto';
 import {
+  RefusalCode,
   BATCH_CHUNK_LIMIT,
   BATCH_ID_LIMIT,
   DOCUMENT_PATTERNS,
@@ -61,6 +62,7 @@ import { signedUploadHeaders } from '@synapsedesk/testing/upload';
 async function expectPlanLimit(
   promise: Promise<unknown>,
   message: string,
+  code: RefusalCode,
 ): Promise<void> {
   await expectRpc(promise, status.RESOURCE_EXHAUSTED);
   await promise.catch((error: unknown) =>
@@ -68,7 +70,10 @@ async function expectPlanLimit(
       readHttpStatusHint(
         ((error as RpcException).getError() as { message: string }).message,
       ),
-    ).toEqual({ httpStatus: 402, message }),
+    ).toEqual({
+      httpStatus: 402,
+      message: withErrorDetails(message, { code }),
+    }),
   );
 }
 
@@ -262,13 +267,17 @@ describe('Documents (e2e)', () => {
       // their admin.
       getDocumentSizeLimitBytes.mockResolvedValue(2_000_000);
 
-      await expectRpc(
-        documents.presignDocument(
-          { ...presignRequest(), sizeBytes: 3_000_000 },
-          manager(),
-        ),
-        status.INVALID_ARGUMENT,
+      const refused = documents.presignDocument(
+        { ...presignRequest(), sizeBytes: 3_000_000 },
+        manager(),
       );
+      await expectRpc(refused, status.INVALID_ARGUMENT);
+      await expect(refused).rejects.toMatchObject({
+        message: withErrorDetails(
+          'This workspace does not accept documents over 2000000 bytes',
+          { code: RefusalCode.DOCUMENT_TOO_LARGE, limitBytes: 2_000_000 },
+        ),
+      });
 
       // Never signed. A tenant that narrowed its limit must not receive a URL
       // that would have worked.
@@ -318,6 +327,7 @@ describe('Documents (e2e)', () => {
       await expectPlanLimit(
         documents.presignDocument(presignRequest(), manager()),
         STORAGE_FULL_MESSAGE,
+        RefusalCode.DOCUMENT_STORAGE_FULL,
       );
 
       expect(presignDocument).not.toHaveBeenCalled();
@@ -336,6 +346,7 @@ describe('Documents (e2e)', () => {
       await expectPlanLimit(
         documents.presignDocument(presignRequest(), manager()),
         DOCUMENT_LIMIT_MESSAGE,
+        RefusalCode.DOCUMENT_LIMIT_REACHED,
       );
 
       // Nothing was taken away to make room.

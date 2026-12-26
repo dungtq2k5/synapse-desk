@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
+import {
+  readListed,
+  repoFiles,
+  REPO_ROOT,
+} from '@synapsedesk/testing/repo-files';
 
 /**
  * No workspace can be published, and every manifest names the same license.
@@ -32,8 +36,6 @@ import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
  * arrival rather than when somebody remembers this file.
  */
 describe('nothing here can be published, and the license is one string', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
-
   /**
    * The SPDX identifier for what `LICENSE` actually grants.
    *

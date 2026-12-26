@@ -15,6 +15,7 @@ import {
   within,
 } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { AccessibilityInfo } from 'react-native';
 import { RequestList } from './request-list';
 
 jest.mock('@synapsedesk/api-client', () => ({
@@ -444,10 +445,18 @@ describe('RequestList', () => {
   });
 
   it('says it couldn’t load, and tries again', async () => {
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
     failing.add(1);
     await renderList();
 
     expect(screen.getByText('Couldn’t load your requests')).toBeOnTheScreen();
+    expect(announce.mock.calls).toEqual([
+      [
+        'Couldn’t load your requests. Something went wrong on our side. Try again in a moment.',
+      ],
+    ]);
     failing.clear();
     await fireEvent.press(screen.getByText('Try again'));
     await settled();

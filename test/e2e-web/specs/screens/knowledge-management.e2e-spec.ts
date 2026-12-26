@@ -1,3 +1,5 @@
+import { RefusalCode } from '@synapsedesk/contracts';
+import { failed } from '../../utils/screens/settings-data';
 import { expect, test, type Page, type Route } from '../../utils/coverage';
 import { api } from '../../utils/support';
 import { look } from '../../utils/screens/look';
@@ -21,16 +23,6 @@ import {
 /** The gateway's envelope around `data`, or its error. */
 const ok = (data: unknown) => ({
   json: { success: true, statusCode: 200, message: 'OK', data },
-});
-const failed = (status: number, error = 'Failed!') => ({
-  status,
-  json: {
-    success: false,
-    statusCode: status,
-    path: '/api/v1',
-    timestamp: '2026-10-17T00:00:00.000Z',
-    error,
-  },
 });
 const paged = (items: unknown[], total = items.length, perPage = 8) =>
   ok({
@@ -397,6 +389,17 @@ test.describe('documents', () => {
     await look(page, 'documents');
   });
 
+  test('the filters on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
+    await look(page, 'documents-filters', {
+      viewportOnly: true,
+      widths: ['phone'],
+    });
+  });
+
   test('a title that is one long token', async ({ page }) => {
     await open(page, {
       list: paged([...documents().slice(0, 7), doc('d9', LONG_TITLE)], 23),
@@ -725,14 +728,16 @@ test.describe('upload', () => {
     await look(page, 'upload-done', { viewportOnly: true });
   });
 
-  for (const [name, sentence, title] of [
+  for (const [name, code, sentence, title] of [
     [
       'storage',
+      RefusalCode.DOCUMENT_STORAGE_FULL,
       'Your document storage is full. New uploads will be refused until space is freed or your plan is changed!',
       'Storage is full',
     ],
     [
       'count',
+      RefusalCode.DOCUMENT_LIMIT_REACHED,
       'You have reached the document limit on your plan. New uploads will be refused until documents are removed or your plan is changed!',
       'The document limit is reached',
     ],
@@ -741,7 +746,7 @@ test.describe('upload', () => {
       const dialog = await open(page);
       await add(page, FILES);
       await presign(page, (index) =>
-        index < 2 ? signed : failed(402, sentence),
+        index < 2 ? signed : failed(402, sentence, { code }),
       );
       await page.route('**/upload/fake*', (route) =>
         route.fulfill({ status: 200 }),

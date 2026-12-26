@@ -1,3 +1,4 @@
+import { InvitationRefusalCode, RefusalCode } from '@synapsedesk/contracts';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fail, ok, stubApi } from '@/test/api';
@@ -191,7 +192,13 @@ describe('members: row actions', () => {
   });
 
   it('refuses deleting the last active Org Admin, in words, and deletes otherwise', async () => {
-    stubApi(routes({ 'DELETE /api/v1/users/sam': fail(409, LAST_ADMIN) }));
+    stubApi(
+      routes({
+        'DELETE /api/v1/users/sam': fail(409, LAST_ADMIN, undefined, {
+          code: RefusalCode.LAST_ORG_ADMIN,
+        }),
+      }),
+    );
     renderSettings(<MembersView />);
     await act('Sam Okafor', 'Delete');
     const dialog = await confirmIn('Delete');
@@ -246,11 +253,12 @@ describe('invite', () => {
     reason: string | null = null,
     unknown: Partial<
       Record<'unknownRoleIds' | 'unknownDepartmentIds', string[]>
-    > = {},
+    > & { code?: InvitationRefusalCode } = {},
   ) => ({
     email,
     ok: reason === null,
     reason,
+    code: unknown.code ?? null,
     unknownRoleIds: unknown.unknownRoleIds ?? [],
     unknownDepartmentIds: unknown.unknownDepartmentIds ?? [],
   });
@@ -302,7 +310,17 @@ describe('invite', () => {
       routes({
         'POST /api/v1/users/invitations/preview': ok({
           rows: [
-            row('a@acme.test', 'Already has an account here'),
+            row('a@acme.test', 'Already has an account here', {
+              code: InvitationRefusalCode.ALREADY_HAS_ACCOUNT,
+            }),
+            row('e@acme.test', 'An invitation is already pending', {
+              code: InvitationRefusalCode.ALREADY_PENDING,
+            }),
+            // An older server's row has no code: its own words.
+            {
+              ...row('f@acme.test', 'An invitation is already pending'),
+              code: undefined,
+            },
             row('b@acme.test', null, { unknownRoleIds: ['r-gone'] }),
             row('c@acme.test', null, { unknownDepartmentIds: ['d-gone'] }),
             row('d@acme.test', 'Something new!'),
@@ -325,6 +343,14 @@ describe('invite', () => {
     expect(screen.getByText('Unknown role: r-gone.')).toBeInTheDocument();
     expect(screen.getByText('Unknown department: d-gone.')).toBeInTheDocument();
     expect(screen.getByText('Something new.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'An invitation is already pending. Resend it from Invitations instead.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('An invitation is already pending'),
+    ).toBeInTheDocument();
   });
 
   it('a failed preview says why', async () => {
@@ -392,7 +418,18 @@ describe('invite', () => {
             failed: [
               {
                 email: 'b@acme.test',
-                reason: 'An invitation is already pending',
+                reason: 'An invitation is already pending for that address',
+                code: InvitationRefusalCode.ALREADY_PENDING,
+              },
+              {
+                email: 'c@acme.test',
+                reason: 'No seats left. Revoke a pending invitation.',
+                code: InvitationRefusalCode.NO_SEATS,
+              },
+              // An older server's.
+              {
+                email: 'd@acme.test',
+                reason: 'That address already has an account here',
               },
             ],
           },
@@ -412,7 +449,13 @@ describe('invite', () => {
       await screen.findByRole('button', { name: 'Done' }),
     ).toBeInTheDocument();
     expect(screen.getByText('a@acme.test')).toBeInTheDocument();
-    expect(screen.getByText(/already pending/)).toBeInTheDocument();
+    for (const words of [
+      'Not sent: an invitation is already pending.',
+      'Not sent: no seats left.',
+      'Not sent: that address already has an account here',
+    ]) {
+      expect(screen.getByText(words)).toBeInTheDocument();
+    }
   });
 
   it('sends the batch’s roles and departments with a primary; too few seats holds the send', async () => {

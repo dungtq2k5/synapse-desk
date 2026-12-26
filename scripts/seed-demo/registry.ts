@@ -8,6 +8,7 @@
  * consistent. A partial run is a smaller demo, not an invalid one.
  */
 
+import { faker } from '@faker-js/faker';
 import type { SeedClients } from './clients';
 import { authStep } from './steps/auth.step';
 import { ticketStep } from './steps/ticket.step';
@@ -104,3 +105,20 @@ export const STEPS: readonly SeedStep[] = [
   ingestionStep,
   analyticsStep,
 ];
+
+/**
+ * Runs a step from the start of `seed`'s sequence, so what it decides doesn't
+ * depend on how much the steps before it drew: a dry run writes nothing, and
+ * draws less.
+ *
+ * A step decides all it will write before it writes any of it, for the same
+ * reason.
+ */
+export function runStep(
+  step: SeedStep,
+  seed: number,
+  context: StepContext,
+): Promise<string[]> {
+  faker.seed(seed);
+  return step.run(context);
+}

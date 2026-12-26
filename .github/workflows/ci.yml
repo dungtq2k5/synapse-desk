@@ -463,17 +463,17 @@ jobs:
   # with nothing started." Do not let a unit suite acquire an infrastructure
   # dependency to make a test easier.
   #
-  # **Three jobs, one per half of the suite** (`test:web`, `test:mobile`,
-  # `test:rest`; see the `//test` note in package.json): one process couldn't
-  # hold the module graphs together, and ran out of heap with coverage (run
-  # 47277212417). Each writes its own lcov; `sonar` reads all three.
+  # **Five jobs, one per half of the suite** (`test:web`, `test:mobile`,
+  # `test:gateway`, `test:services`, `test:rest`; see the `//test` note in
+  # package.json): Jest keeps a few MB of every suite, so one process runs out
+  # of heap. Each writes its own lcov; `sonar` reads all five.
   unit:
     name: unit (${{ matrix.half }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        half: [web, mobile, rest]
+        half: [web, mobile, gateway, services, rest]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-node-deps
@@ -504,7 +504,7 @@ jobs:
       # language packs because tenants upload in eight, and no suite OCRs in
       # anything but English. A suite that does needs its pack added here.
       - name: OCR binaries
-        if: matrix.half == 'rest'
+        if: matrix.half == 'services'
         run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng
 
       # Coverage for Sonar: one lcov per half, at the repository root.
@@ -514,6 +514,10 @@ jobs:
         run: npm run test:web -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
       - if: matrix.half == 'mobile'
         run: npm run test:mobile -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
+      - if: matrix.half == 'gateway'
+        run: npm run test:gateway -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
+      - if: matrix.half == 'services'
+        run: npm run test:services -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
       - if: matrix.half == 'rest'
         run: npm run test:rest -- --coverage --coverageReporters=lcov --coverageDirectory=${{ github.workspace }}/coverage
       - uses: actions/upload-artifact@v7
@@ -823,7 +827,8 @@ jobs:
         if: env.SONAR_TOKEN != ''
         run: >-
           node scripts/merge-lcov.mjs --out coverage-merged/lcov.info
-          --same coverage/coverage-unit-web/lcov.info coverage/coverage-unit-mobile/lcov.info coverage/coverage-unit-rest/lcov.info
+          --same coverage/coverage-unit-web/lcov.info coverage/coverage-unit-mobile/lcov.info
+          coverage/coverage-unit-gateway/lcov.info coverage/coverage-unit-services/lcov.info coverage/coverage-unit-rest/lcov.info
           coverage-e2e/api-gateway/lcov.info
           coverage-e2e/auth-service/lcov.info coverage-e2e/ticket-service/lcov.info
           coverage-e2e/notification-service/lcov.info

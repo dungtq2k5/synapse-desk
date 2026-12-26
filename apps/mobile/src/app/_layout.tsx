@@ -10,6 +10,7 @@ import {
   Unreachable,
   useLaunchSplash,
 } from '@/components/shell/launch';
+import { announcingScreen } from '@/lib/announce';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { discardLeftovers } from '@/lib/dictation';
 import { RealtimeProvider } from '@/lib/realtime';
@@ -73,7 +74,10 @@ function Screens() {
   }
 
   const stack = (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack
+      screenOptions={{ headerShown: false }}
+      screenLayout={announcingScreen}
+    >
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="tickets/[ticketId]" />

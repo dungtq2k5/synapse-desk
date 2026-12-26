@@ -9,6 +9,9 @@
 export const SORT_ORDER_OPTIONS = ['ASC', 'DESC'] as const;
 export type SortOrder = (typeof SORT_ORDER_OPTIONS)[number];
 
+/** {@link SortOrder} as Prisma spells it. */
+export type SortDirection = Lowercase<SortOrder>;
+
 /**
  * Pagination defaults and bounds, shared by BOTH edges.
  *

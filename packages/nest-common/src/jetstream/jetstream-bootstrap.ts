@@ -6,10 +6,8 @@ import {
   StorageType,
 } from '@nats-io/jetstream';
 import { connect, type NatsConnection } from '@nats-io/transport-node';
-import { DUPLICATE_WINDOW_MS, JETSTREAM_STREAMS } from './jetstream.config';
+import { DUPLICATE_WINDOW_MS, type JetStreamStream } from './jetstream.config';
 import { assertDurableStore } from '../configs/nats.config';
-
-type StreamSpec = (typeof JETSTREAM_STREAMS)[keyof typeof JETSTREAM_STREAMS];
 
 /**
  * Declares one durable stream, idempotently, after proving the store survives.
@@ -29,7 +27,7 @@ type StreamSpec = (typeof JETSTREAM_STREAMS)[keyof typeof JETSTREAM_STREAMS];
  */
 export async function ensureStream(
   connection: NatsConnection,
-  spec: StreamSpec,
+  spec: JetStreamStream,
   monitorUrl: string,
 ): Promise<void> {
   const logger = new Logger('JetStream');
@@ -51,6 +49,7 @@ export async function ensureStream(
     // Covers re-PUBLISHES keyed on `Nats-Msg-Id`. The consumer's unique key
     // covers re-DELIVERIES; neither substitutes for the other.
     duplicate_window: DUPLICATE_WINDOW_MS * 1_000_000,
+    ...(spec.maxAgeMs && { max_age: spec.maxAgeMs * 1_000_000 }),
   };
 
   try {

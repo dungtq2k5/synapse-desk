@@ -9,6 +9,7 @@ import {
   systemContext,
   WebhookDeliveryStatus,
   WebhookDisabledCode,
+  webhookDisabledEventId,
 } from '@synapsedesk/contracts';
 import {
   JetStreamPublisher,
@@ -198,7 +199,7 @@ export class WebhookDeliveryProcessor extends WorkerHost {
       audience: { kind: 'permission', permission: 'organization.update' },
       // Derived from the delivery that tipped the threshold, so a JetStream
       // redelivery of this very notice cannot duplicate it.
-      eventId: `webhook-disabled:${endpointId}:${deliveryId}`,
+      eventId: webhookDisabledEventId(endpointId, deliveryId),
       title: 'A webhook endpoint was disabled',
       body:
         `Deliveries to ${endpoint.url} failed ${endpoint.consecutiveFailures} times in a row, ` +

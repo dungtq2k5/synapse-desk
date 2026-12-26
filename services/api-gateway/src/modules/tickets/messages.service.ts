@@ -8,7 +8,7 @@ import {
   toProtoMessageAnswerStatus,
 } from '@synapsedesk/grpc-proto';
 import { PaginationResponseDto } from '../../common/dto/rest/pagination-response.dto';
-import { AnswerClaimsService } from './answer-claims.service';
+import { AnswerClaimsService, STORED_SECONDS } from './answer-claims.service';
 import { MessagesGrpcClient } from './messages-grpc.client';
 import {
   attachmentMimeType,
@@ -58,17 +58,30 @@ export class MessagesService {
     );
   }
 
+  /**
+   * @param answerStreams The caller streams the answer itself, so
+   *   ticket-service only records that one is on its way.
+   */
   async create(
     ticketId: string,
     dto: CreateMessageDto,
     context: RequestContext,
+    { answerStreams = false }: { answerStreams?: boolean } = {},
   ): Promise<CreateMessageResponseDto> {
+    const sent = `${ticketId}:${dto.clientMessageId}`;
+    const asks = dto.invokeAi === true || answerStreams;
+    const sentBefore =
+      asks && dto.clientMessageId
+        ? await this.sentBefore(sent, answerStreams)
+        : false;
     const response = await this.messagesGrpcClient.create(
       {
         ticketId,
         content: dto.content,
         isInternalNote: dto.isInternalNote,
         invokeAi: dto.invokeAi,
+        // Left out unless set: only a socket's question streams.
+        ...(answerStreams ? { answerStreams } : {}),
         clientMessageId: dto.clientMessageId,
         attachments: dto.attachments,
         // Closes the acceptance loop — not sending it made every accepted
@@ -78,47 +91,55 @@ export class MessagesService {
       context,
     );
     const created = toCreateMessageResponseDto(response);
-    if (dto.invokeAi) {
-      await this.claimAnswer(
-        ticketId,
-        created.message.id,
-        response.alreadyStored,
-        context,
-      );
+    const { id } = created.message;
+    const { alreadyStored } = response;
+    if (asks && (alreadyStored ? sentBefore : !answerStreams)) {
+      // ticket-service's to answer, unless the caller streams it. Kept from the
+      // start: nothing tells the gateway when that answer lands.
+      await this.answerClaims.keep(id);
+    } else if (asks && !answerStreams) {
+      await this.askAgain(ticketId, id, sent, context);
     }
 
     return created;
   }
 
   /**
-   * One answer per message, over REST. ticket-service is already answering a
-   * message it just stored. One sent again is answered only when nothing holds
-   * its claim: its first answer failed, or was cut off with the socket that
-   * asked for it.
+   * Whether this reply was sent over REST before. If ticket-service has it, it
+   * is answering it, even when that request got no reply.
+   *
+   * ponytail: a reply whose socket answer failed, then sent over REST to a
+   * timeout, counts as sent and isn't asked again; the lost-answer job hands it
+   * to a person. Have ticket-service say who was asked if that is ever seen.
    */
-  private async claimAnswer(
+  private async sentBefore(
+    sent: string,
+    answerStreams: boolean,
+  ): Promise<boolean> {
+    return answerStreams
+      ? this.answerClaims.held(sent)
+      : !(await this.answerClaims.take(sent, STORED_SECONDS));
+  }
+
+  /**
+   * Has a stored message answered whose asking over a socket came to nothing:
+   * its answer failed, or was stopped. One still being written, or stored, holds
+   * its claim and is left alone.
+   */
+  private async askAgain(
     ticketId: string,
     messageId: string,
-    alreadyStored: boolean,
+    sent: string,
     context: RequestContext,
   ): Promise<void> {
-    // Not covered: a create the gateway gave up on after ticket-service stored
-    // the message. Its claim was never taken, so the same reply sent again asks
-    // a second time.
-    if (alreadyStored) {
-      if (!(await this.answerClaims.take(messageId))) return;
-      try {
-        await this.messagesGrpcClient.answerMessage(
-          ticketId,
-          messageId,
-          context,
-        );
-      } catch (error) {
-        await this.answerClaims.release(messageId);
-        throw error;
-      }
+    if (!(await this.answerClaims.take(messageId))) return;
+    try {
+      await this.messagesGrpcClient.answerMessage(ticketId, messageId, context);
+    } catch (error) {
+      await this.answerClaims.release(messageId);
+      await this.answerClaims.release(sent);
+      throw error;
     }
-    // Kept from the start: nothing tells the gateway when that answer lands.
     await this.answerClaims.keep(messageId);
   }
 
@@ -160,6 +181,15 @@ export class MessagesService {
     context: RequestContext,
   ): Promise<void> {
     await this.messagesGrpcClient.answerOpening(ticketId, context);
+  }
+
+  /** The asker stopped the streamed answer to their own message. */
+  async stopAnswer(
+    ticketId: string,
+    messageId: string,
+    context: RequestContext,
+  ): Promise<void> {
+    await this.messagesGrpcClient.stopAnswer(ticketId, messageId, context);
   }
 
   async excludeFromAiContext(

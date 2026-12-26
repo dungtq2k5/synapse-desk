@@ -278,7 +278,7 @@ The package is deliberately **unversioned** (no `.v1`), so there is no v2-beside
 
 ### 6.2 Bootstrap
 
-Server (`main.ts`) and client (`ClientsModule.register`) **MUST** both pass `GRPC_LOADER_OPTIONS` and spread `GRPC_CHANNEL_OPTIONS`, using `AUTH_PACKAGE_NAME` / `AUTH_PROTO_PATHS` from `@synapsedesk/grpc-proto`.
+A service's bootstrap connects its servers through `connectGrpcServer` (`@synapsedesk/grpc-proto`) and `connectNatsServer` (`@synapsedesk/nest-common`), and its Redis client through `createServiceRedis`; none is written out per service. Server (`main.ts`) and client (`ClientsModule.register`) **MUST** both pass `GRPC_LOADER_OPTIONS` and spread `GRPC_CHANNEL_OPTIONS`, using `AUTH_PACKAGE_NAME` / `AUTH_PROTO_PATHS` from `@synapsedesk/grpc-proto`.
 
 ### 6.3 Client adapters
 
@@ -327,6 +327,8 @@ Services throw `RpcException({ code: status.X, message })`. The gateway maps:
 | `DEADLINE_EXCEEDED` | 504 | peer too slow |
 
 **An unmapped status becomes a 500 and is logged as a bug.**
+
+**A refusal a client acts on carries a code, and no client reads the sentence.** The service throws it with `withRefusalCode` (`@synapsedesk/core`), which takes a `RefusalCode` from `packages/contracts/src/configs/refusal.config.ts` and the data that code is typed to carry; the gateway passes it on as `details.code`. A refused field is named in `details.fields`, which the gateway's `RequestValidationPipe` fills, so the sentence is written for a person and may be reworded. A new code needs a contract row with its status and data; `refusal-codes.spec.ts` fails without one, and `refusal-sentences.spec.ts` fails a web file that tests an error's sentence.
 
 **A peer's answer that breaks its contract is a 502.** `requireProtoTimestamp`, `requireField` and the gateway's `requiredEnum()` throw `PeerContractError` (`packages/grpc-proto/src/mappers/peer-contract-error.ts`) when a field the peer must always set is missing, or an always-filled enum arrives as its zero value or an unknown number. The gateway's error filter answers 502 with the generic "A service sent an incomplete answer!" and logs the route and the field; the field never reaches the client (§8.4). The error knows no transport, so a gRPC service that uses the same helpers lets it surface as any unhandled `Error`.
 
@@ -526,6 +528,7 @@ Subjects and payloads live in `packages/contracts/src/contracts/*.contract.ts` a
 - Magic numbers and literal unions go in a topic-named `common/config(s)/<topic>.config.ts`, not inline. Cross-service values go in `packages/contracts/src/configs/<topic>.config.ts`.
 - `.env` is git-ignored. **Every service MUST ship an `env.example`** (plus `serviceAccountKey.json.example` where applicable).
 - The only pre-`ConfigModule` `process.env` reads are in `main.ts`, where transport options are computed before DI exists.
+- **The variables every service reads have one set of rules,** in `@synapsedesk/nest-common`; a service's schema takes them from there and adds its own. A guard compares each variable's rule across the services, so `REDIS_DB` can't be an integer in one and anything in another.
 
 ---
 
@@ -536,6 +539,8 @@ Subjects and payloads live in `packages/contracts/src/contracts/*.contract.ts` a
 - Levels: `debug` = dev aid; `warn` = suspicious but handled; `error` = a bug or failed dependency, with the stack.
 - Security-relevant events **MUST** be logged at `warn` or above *and* written to `audit_logs`.
 - **Work a handler doesn't wait for is started with `inBackground(promise)`** (`@synapsedesk/nest-common`), never a bare `void promise`. A Node service's process ends as soon as its shutdown steps return (`exitAfterShutdown(app)`, in place of `enableShutdownHooks()`), exit 0 or 1 when a step failed, so a bare promise is cut off mid-write. Shutdown waits for background work for up to 15 seconds, then warns how much it cut.
+- **A shutdown has one deadline, five seconds under the grace the platform gives.** The steps of a phase close side by side; at `SHUTDOWN_DEADLINE_MS` (40 s, under `STOP_GRACE_MS`, 45 s, both in `packages/nest-common/src/shutdown/shutdown.coordinator.ts`) the run is cut, the process exits 1, and the log says `Shutdown cut off after 40000 ms, unfinished: <phase:step,…>`. A resource registers its own step beside its code. `shutdown-grace.spec.ts` holds Kubernetes' and Compose's grace for each Node service to the constant.
+- **A consumer that catches its own failure and logs it has acknowledged the message.** A handler behind a durable subject finishes what it can, then throws naming what it missed, so the redelivery reaches only that ([ADR 0056](./decisions/0056-ticket-events-that-make-a-notification-are-durable.md)).
 - **MUST NOT** swallow an error to satisfy a type. If it is genuinely ignorable, comment why (`GuestGuard`'s `catch` is the reference).
 
 ---

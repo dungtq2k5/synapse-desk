@@ -24,6 +24,7 @@ import {
   TicketSource,
   OrgStatus,
   type PermissionCode,
+  type DocumentFlagType,
 } from '@synapsedesk/contracts';
 
 /**
@@ -635,7 +636,7 @@ export async function documentFlag(
   organizationId: string,
   documentId: string,
   flag: {
-    flagType: string;
+    flagType: `${DocumentFlagType}`;
     severity: 'INFO' | 'WARNING' | 'CRITICAL';
     detail: string;
     confidenceScore?: number;

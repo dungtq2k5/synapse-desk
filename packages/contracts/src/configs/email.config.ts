@@ -1,4 +1,4 @@
-/** @file The one normalization every email address gets, on servers and clients alike. */
+/** @file What servers and clients alike do to an email address. */
 
 /**
  * The single normalization applied to every address before it is stored or
@@ -34,4 +34,22 @@ export function normalizeEmail(email: string): string {
 export function isPlainAddress(email: string): boolean {
   const at = email.indexOf('@');
   return at > -1 && at === email.lastIndexOf('@') && !email.includes('"');
+}
+
+/**
+ * An address with only the first and last letters of its name showing (just the
+ * first for one or two), and its domain; `***` for anything else.
+ *
+ * Shared so a screen that masks an address itself shows what auth-service sends.
+ *
+ * @example maskEmail('maya@northwind.health') // 'm***a@northwind.health'
+ */
+export function maskEmail(email: string): string {
+  const [local = '', domain] = email.split('@');
+  if (!domain) return '***';
+  const visible =
+    local.length <= 2
+      ? `${local[0] ?? ''}***`
+      : `${local[0]}***${local.at(-1)}`;
+  return `${visible}@${domain}`;
 }

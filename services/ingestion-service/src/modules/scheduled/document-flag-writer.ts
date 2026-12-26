@@ -13,13 +13,12 @@ import {
   UNCITED_MIN_RETRIEVALS,
   systemContext,
   dateText,
+  DAY_MS,
 } from '@synapsedesk/contracts';
 import { formatErrorMsg } from '@synapsedesk/nest-common';
 import type { CitedDocumentFeedback } from '@synapsedesk/grpc-proto';
 import { PrismaService } from '../prisma/prisma.service';
 import { TicketReferenceService } from '../ticket-client/ticket-reference.service';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The moment `days` ago. */
 function daysAgo(days: number): Date {

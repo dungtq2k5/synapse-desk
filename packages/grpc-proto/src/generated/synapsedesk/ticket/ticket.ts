@@ -191,7 +191,11 @@ export interface TicketStatusChangeResponse {
    */
   changedById: string;
   reason?: string | undefined;
-  changedAt: Timestamp | undefined;
+  changedAt:
+    | Timestamp
+    | undefined;
+  /** The message that told the thread of this escalation; absent when none did. */
+  noticeId?: string | undefined;
 }
 
 /**

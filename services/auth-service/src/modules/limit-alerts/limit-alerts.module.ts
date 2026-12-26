@@ -1,14 +1,16 @@
-import { Inject, Module, Logger } from '@nestjs/common';
-import Redis from 'ioredis';
+import { Inject, Module } from '@nestjs/common';
+import type Redis from 'ioredis';
 import { ConfigService } from '@nestjs/config';
+import { systemContext } from '@synapsedesk/contracts';
 import {
+  createServiceRedis,
   JetStreamPublisher,
+  LimitAlertGenerations,
   LimitAlertPublisher,
   ShutdownCoordinator,
-  logRedisErrors,
 } from '@synapsedesk/nest-common';
 import { PrismaModule } from '../prisma/prisma.module';
-import { AuthGenerationStore } from './generation.store';
+import { PrismaService } from '../prisma/prisma.service';
 
 /**
  * This service's Redis: the alarm LEVELS, and the sign-up attempt notice's
@@ -20,38 +22,32 @@ export const LIMIT_ALERT_REDIS = Symbol('AUTH_LIMIT_ALERT_REDIS');
 @Module({
   imports: [PrismaModule],
   providers: [
-    AuthGenerationStore,
+    {
+      provide: LimitAlertGenerations,
+      useFactory: (prisma: PrismaService) =>
+        new LimitAlertGenerations(
+          (organizationId) =>
+            prisma.scoped(systemContext(organizationId)).limitAlertGeneration,
+        ),
+      inject: [PrismaService],
+    },
     {
       provide: LIMIT_ALERT_REDIS,
       useFactory: (configService: ConfigService) =>
-        logRedisErrors(
-          new Redis(configService.getOrThrow<string>('REDIS_URL'), {
-            // **The SAME logical database the rest of this service's keys live
-            // in.** Omitting it lands on db 0, which happens to be where auth
-            // also lands under the current config — so the alarm worked, and
-            // would have stopped working the day somebody set `REDIS_DB`, with
-            // the symptom being alerts that re-fire forever because the level
-            // was written to a database nothing reads.
-            db: configService.get<number>('REDIS_DB') ?? 0,
-            // Two retries, then fail. `evaluate` swallows its own errors, so a
-            // long retry budget only delays the enforcement path that called it.
-            maxRetriesPerRequest: 2,
-          }),
-          new Logger('LimitAlertRedis'),
-        ),
+        createServiceRedis(configService, 'LimitAlertRedis'),
       inject: [ConfigService],
     },
     {
       provide: LimitAlertPublisher,
       useFactory: (
         redis: Redis,
-        generations: AuthGenerationStore,
+        generations: LimitAlertGenerations,
         jetstream: JetStreamPublisher,
       ) => new LimitAlertPublisher(redis, generations, jetstream),
-      inject: [LIMIT_ALERT_REDIS, AuthGenerationStore, JetStreamPublisher],
+      inject: [LIMIT_ALERT_REDIS, LimitAlertGenerations, JetStreamPublisher],
     },
   ],
-  exports: [LimitAlertPublisher, AuthGenerationStore, LIMIT_ALERT_REDIS],
+  exports: [LimitAlertPublisher, LimitAlertGenerations, LIMIT_ALERT_REDIS],
 })
 export class LimitAlertsModule {
   /**

@@ -9,6 +9,7 @@ import {
   ScheduledJobName,
 } from '@synapsedesk/contracts';
 import { checkStaleness, JobHeartbeat } from '@synapsedesk/core';
+import { AnalyticsCacheService } from '../analytics/analytics-cache.service';
 import { BackfillRange, PlatformJobsClient } from './platform-jobs.client';
 import { BackfillJobDto, RunJobDto } from './dto/platform-jobs.dto';
 import {
@@ -66,7 +67,10 @@ function jobOwner(name: ScheduledJobName): GrpcPeer {
 export class PlatformJobsService {
   private readonly logger = new Logger(PlatformJobsService.name);
 
-  constructor(private readonly client: PlatformJobsClient) {}
+  constructor(
+    private readonly client: PlatformJobsClient,
+    private readonly analytics: AnalyticsCacheService,
+  ) {}
 
   /**
    * Every expected job, with a verdict.
@@ -106,7 +110,7 @@ export class PlatformJobsService {
 
     for (const leg of [ticketLeg, ingestionLeg, authLeg, notificationLeg]) {
       if ('failure' in leg) {
-        unavailable.push(leg.failure);
+        unavailable.push(leg.failure.source);
         continue;
       }
       rows.push(...leg.value.rows);
@@ -217,16 +221,16 @@ export class PlatformJobsService {
   ): Promise<JobRunResultResponseDto> {
     switch (jobName) {
       case SCHEDULED_JOBS.ANALYTICS_DAILY: {
-        const outcome = await this.client.runTicketRollup(
-          context,
-          reason,
-          range,
+        const outcome = await this.rollUp(range, () =>
+          this.client.runTicketRollup(context, reason, range),
         );
 
         return { service: 'ticket-service', jobName, ...outcome };
       }
       case SCHEDULED_JOBS.LEDGER_DAILY: {
-        const outcome = await this.client.runAiRollup(context, reason, range);
+        const outcome = await this.rollUp(range, () =>
+          this.client.runAiRollup(context, reason, range),
+        );
 
         return { service: 'ingestion-service', jobName, ...outcome };
       }
@@ -237,6 +241,24 @@ export class PlatformJobsService {
         throw new BadRequestException(
           `'${jobName}' is not a job that can be triggered by hand`,
         );
+    }
+  }
+
+  /**
+   * Runs a rollup, then clears the analytics answers cached from before it: the
+   * range's organization, or every one. Also when it fails, since it may have
+   * rewritten some days by then.
+   */
+  private async rollUp<T>(
+    range: BackfillRange | undefined,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await run();
+    } finally {
+      await (range?.organizationId
+        ? this.analytics.invalidateTenant(range.organizationId)
+        : this.analytics.invalidateEveryTenant());
     }
   }
 }

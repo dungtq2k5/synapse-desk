@@ -1,4 +1,4 @@
-import { PERMISSION_CODES } from '@synapsedesk/contracts';
+import { RefusalCode, PERMISSION_CODES } from '@synapsedesk/contracts';
 import { expect, test, type Page } from '../../utils/coverage';
 import { look } from '../../utils/screens/look';
 import {
@@ -99,6 +99,10 @@ test('no escalation: the refusal in words', async ({ page }) => {
     'PUT /roles/r-billing/permissions': failed(
       403,
       'You cannot grant permission(s) you do not hold: audit.export!',
+      {
+        code: RefusalCode.PERMISSION_NOT_HELD,
+        permissions: ['audit.export'],
+      },
     ),
   });
   await page.getByRole('checkbox', { name: 'View analytics' }).click();
@@ -132,6 +136,7 @@ test('Org Admin: the last active Org Admin', async ({ page }) => {
     [`DELETE /roles/r-admin/users/${maya.id}`]: failed(
       409,
       'This is the last active Org Admin. Promote another before removing this one!',
+      { code: RefusalCode.LAST_ORG_ADMIN },
     ),
   });
   await page

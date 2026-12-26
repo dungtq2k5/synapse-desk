@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { ClientGrpc } from '@nestjs/microservices';
 import {
   AI_LEDGER_SERVICE_NAME,
@@ -15,9 +15,9 @@ import {
   NOTIFICATION_SERVICE_NAME,
   NotificationServiceClient,
   type GrpcPeer,
+  type JobHealthRow,
 } from '@synapsedesk/grpc-proto';
 import { RequestContext, RequestOrigin } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
 import { BaseGrpcClient } from '../../common/grpc/base-grpc.client';
 import { JobRunStatusResponseDto } from './dto/platform-jobs-response.dto';
 
@@ -52,6 +52,24 @@ export type ServiceHeartbeats = {
   rows: Omit<JobRunStatusResponseDto, 'health'>[];
 };
 
+/** A service's heartbeat rows off the wire, each naming the service. */
+function heartbeatRows(
+  service: GrpcPeer,
+  items: JobHealthRow[],
+): ServiceHeartbeats['rows'] {
+  return items.map((item) => ({
+    service,
+    jobName: item.jobName,
+    lastStartedAt:
+      fromProtoTimestamp(item.lastStartedAt)?.toISOString() ?? null,
+    lastSucceededAt:
+      fromProtoTimestamp(item.lastSucceededAt)?.toISOString() ?? null,
+    lastDurationMs: item.lastDurationMs ?? null,
+    lastError: item.lastError ?? null,
+    consecutiveFailures: item.consecutiveFailures,
+  }));
+}
+
 /**
  * Reads and drives the schedulers in both owning services
  *
@@ -66,8 +84,6 @@ export class PlatformJobsClient extends BaseGrpcClient implements OnModuleInit {
   // The default peer only: each job-health leg names the process it reaches, so a
   // failing auth poll is counted against `auth-service`, not this one.
   protected readonly serviceName = 'ticket-service';
-
-  private readonly logger = new Logger(PlatformJobsClient.name);
 
   private analyticsService!: AnalyticsServiceClient;
   private ledgerService!: AiLedgerServiceClient;
@@ -111,17 +127,7 @@ export class PlatformJobsClient extends BaseGrpcClient implements OnModuleInit {
 
     return {
       service: 'auth-service',
-      rows: response.items.map((item) => ({
-        service: 'auth-service',
-        jobName: item.jobName,
-        lastStartedAt:
-          fromProtoTimestamp(item.lastStartedAt)?.toISOString() ?? null,
-        lastSucceededAt:
-          fromProtoTimestamp(item.lastSucceededAt)?.toISOString() ?? null,
-        lastDurationMs: item.lastDurationMs ?? null,
-        lastError: item.lastError ?? null,
-        consecutiveFailures: item.consecutiveFailures,
-      })),
+      rows: heartbeatRows('auth-service', response.items),
     };
   }
 
@@ -141,17 +147,7 @@ export class PlatformJobsClient extends BaseGrpcClient implements OnModuleInit {
 
     return {
       service: 'notification-service',
-      rows: response.items.map((item) => ({
-        service: 'notification-service',
-        jobName: item.jobName,
-        lastStartedAt:
-          fromProtoTimestamp(item.lastStartedAt)?.toISOString() ?? null,
-        lastSucceededAt:
-          fromProtoTimestamp(item.lastSucceededAt)?.toISOString() ?? null,
-        lastDurationMs: item.lastDurationMs ?? null,
-        lastError: item.lastError ?? null,
-        consecutiveFailures: item.consecutiveFailures,
-      })),
+      rows: heartbeatRows('notification-service', response.items),
     };
   }
 
@@ -165,17 +161,7 @@ export class PlatformJobsClient extends BaseGrpcClient implements OnModuleInit {
 
     return {
       service: 'ticket-service',
-      rows: response.items.map((item) => ({
-        service: 'ticket-service',
-        jobName: item.jobName,
-        lastStartedAt:
-          fromProtoTimestamp(item.lastStartedAt)?.toISOString() ?? null,
-        lastSucceededAt:
-          fromProtoTimestamp(item.lastSucceededAt)?.toISOString() ?? null,
-        lastDurationMs: item.lastDurationMs ?? null,
-        lastError: item.lastError ?? null,
-        consecutiveFailures: item.consecutiveFailures,
-      })),
+      rows: heartbeatRows('ticket-service', response.items),
     };
   }
 
@@ -191,17 +177,7 @@ export class PlatformJobsClient extends BaseGrpcClient implements OnModuleInit {
 
     return {
       service: 'ingestion-service',
-      rows: response.items.map((item) => ({
-        service: 'ingestion-service',
-        jobName: item.jobName,
-        lastStartedAt:
-          fromProtoTimestamp(item.lastStartedAt)?.toISOString() ?? null,
-        lastSucceededAt:
-          fromProtoTimestamp(item.lastSucceededAt)?.toISOString() ?? null,
-        lastDurationMs: item.lastDurationMs ?? null,
-        lastError: item.lastError ?? null,
-        consecutiveFailures: item.consecutiveFailures,
-      })),
+      rows: heartbeatRows('ingestion-service', response.items),
     };
   }
 
@@ -239,25 +215,5 @@ export class PlatformJobsClient extends BaseGrpcClient implements OnModuleInit {
     );
 
     return { tenants: response.tenants, rows: response.rows };
-  }
-
-  /**
-   * Wraps one leg so a failure becomes a REPORTED absence.
-   *
-   * A 500 because one service is restarting is the least useful possible answer
-   * to "are the scheduled jobs running" — the whole question is about what is
-   * and is not working.
-   */
-  async tryLeg<T>(
-    source: GrpcPeer,
-    leg: () => Promise<T>,
-  ): Promise<{ value: T } | { failure: GrpcPeer }> {
-    try {
-      return { value: await leg() };
-    } catch (error) {
-      this.logger.warn(`${source} leg failed: ${formatErrorMsg(error)}`);
-
-      return { failure: source };
-    }
   }
 }

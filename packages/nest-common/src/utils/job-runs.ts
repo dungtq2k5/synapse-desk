@@ -1,4 +1,7 @@
-import { type TrackedJobName } from '@synapsedesk/contracts';
+import {
+  type SortDirection,
+  type TrackedJobName,
+} from '@synapsedesk/contracts';
 import { Injectable, Logger } from '@nestjs/common';
 import { formatErrorMsg } from './format-error';
 import type { JobHeartbeat } from '@synapsedesk/core';
@@ -62,7 +65,7 @@ export interface JobRunStore {
   }): Promise<unknown>;
 
   findMany(args?: {
-    orderBy?: { jobName: 'asc' | 'desc' };
+    orderBy?: { jobName: SortDirection };
   }): Promise<JobRunStatusRow[]>;
 }
 
@@ -186,6 +189,19 @@ export class JobRunRecorder {
 }
 
 /**
+ * Refuses a scheduled job this build doesn't know (a repeat entry an older or
+ * newer deploy left): logged, since it fails before any run is recorded, and
+ * thrown, so BullMQ keeps it in `failed`.
+ *
+ * @example default: return refuseUnknownJob(job.name, this.logger)
+ */
+export function refuseUnknownJob(name: string, logger: Logger): never {
+  const message = `Unknown scheduled job '${name}'`;
+  logger.error(message);
+  throw new Error(message);
+}
+
+/**
  * Reads the heartbeat.
  *
  * **Every row, unfiltered.** The caller decides what is stale, because the
@@ -223,5 +239,30 @@ export class JobHealthService {
       lastSucceededAt: row.lastSucceededAt,
       consecutiveFailures: row.consecutiveFailures,
     }));
+  }
+}
+
+/**
+ * Runs one step of a job that must not stop the steps after it: its outcome is
+ * logged with its duration, a failure included.
+ *
+ * @returns whether the step succeeded.
+ * @example if (!(await runStep(this.logger, name, run))) failed.push(name);
+ */
+export async function runStep(
+  logger: Logger,
+  name: string,
+  run: () => Promise<string>,
+): Promise<boolean> {
+  const startedAt = Date.now();
+  try {
+    const summary = await run();
+    logger.log(`${name}: ${summary} (${Date.now() - startedAt}ms)`);
+    return true;
+  } catch (error) {
+    logger.error(
+      `${name} FAILED after ${Date.now() - startedAt}ms: ${formatErrorMsg(error)}`,
+    );
+    return false;
   }
 }

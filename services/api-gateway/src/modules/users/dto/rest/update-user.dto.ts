@@ -1,3 +1,4 @@
+import { PHONE_NUMBER_MESSAGE } from '../../../../common/config/dto.config';
 import { FullName } from '../../../../common/decorators/full-name.decorator';
 import { IsEnum, IsPhoneNumber } from 'class-validator';
 import { Gender } from '@synapsedesk/contracts';
@@ -25,7 +26,7 @@ export class UpdateUserDto {
    * code, for example +14155552671. `null` clears it.
    */
   @OptionalNullable()
-  @IsPhoneNumber()
+  @IsPhoneNumber(undefined, { message: PHONE_NUMBER_MESSAGE })
   readonly phoneNumber?: string | null;
 
   @OptionalNullable()

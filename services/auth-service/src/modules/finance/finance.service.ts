@@ -7,6 +7,7 @@ import {
   MAX_FINANCE_RANGE_DAYS,
   OrgStatus,
   REVENUE_EXCLUSIONS,
+  DAY_MS,
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { toProtoTimestamp } from '@synapsedesk/grpc-proto';
@@ -68,9 +69,6 @@ const OFFBOARDED_EVENT_TYPE = 'organization.offboarded';
 
 /** One grouped `(day, eventType)` row, as both queries project it. */
 type DayCount = { day: string; eventType: string; count: number };
-
-/** Milliseconds in a day, for the range check. */
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The finance figures auth-service owns.

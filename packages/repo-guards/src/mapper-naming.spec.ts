@@ -1,6 +1,10 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
+import {
+  readListed,
+  repoFiles,
+  REPO_ROOT,
+} from '@synapsedesk/testing/repo-files';
 
 /**
  * `to<ReturnTypeName>` — the destination type's name, verbatim.
@@ -26,8 +30,6 @@ import { readListed, repoFiles } from '@synapsedesk/testing/repo-files';
  * `export function` declaration and its own return annotation.
  */
 describe('mapper functions name their return type verbatim', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
-
   /**
    * One `function to…(…): ReturnType {` declaration, exported or not.
    *

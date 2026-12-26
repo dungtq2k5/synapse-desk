@@ -8,6 +8,7 @@ import {
   readRepoFiles,
   type RepoFile,
   repoFiles,
+  REPO_ROOT,
 } from '@synapsedesk/testing/repo-files';
 
 /**
@@ -24,8 +25,6 @@ import {
  * a pattern that stops matching fails instead of passing.
  */
 describe('the CI contract', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
-
   const read = (repoRelative: string): string =>
     readFileSync(join(REPO_ROOT, repoRelative), 'utf8');
 
@@ -211,7 +210,7 @@ describe('the CI contract', () => {
         script: 'proto:lint',
         why: 'buf naming rules; the proto package has no version suffix to fall back on',
       },
-      // The unit suite, as CI runs it: its three halves, one job each (the
+      // The unit suite, as CI runs it: its five halves, one job each (the
       // `//test` note in package.json says why).
       {
         script: 'test:web',
@@ -220,6 +219,14 @@ describe('the CI contract', () => {
       {
         script: 'test:mobile',
         why: "the mobile app's unit suites",
+      },
+      {
+        script: 'test:gateway',
+        why: "the gateway's unit suites",
+      },
+      {
+        script: 'test:services',
+        why: "every other service's unit suites",
       },
       {
         script: 'test:rest',
@@ -298,6 +305,35 @@ describe('the CI contract', () => {
       expect(invoked('- run: npm run test:web', 'test:web')).toBe(true);
       expect(invoked('- run: npm run test:rest', 'test:web')).toBe(false);
     });
+  });
+
+  // ------------------------------------------------------ the unit halves
+
+  it('**every unit Jest config runs in exactly one half** of the suite', () => {
+    const { scripts } = JSON.parse(read('package.json')) as {
+      scripts: Record<string, string>;
+    };
+    const halves = [
+      ...read('scripts/test-halves.mjs').matchAll(/^ {2}'(test:\w+)',$/gm),
+    ].map((match) => match[1]);
+    const patterns = halves.flatMap((half) =>
+      scripts[half].split(' ').filter((arg) => arg.endsWith('config.ts')),
+    );
+    const configs = repoFiles('*jest.config.ts', '*jest.unit.config.ts').filter(
+      // The harnesses' own suites need a started stack, through their scripts.
+      (path) => !matchesGlob(path, 'test/*/jest.config.ts'),
+    );
+
+    expect(halves).toHaveLength(5);
+    expect(configs.length).toBeGreaterThanOrEqual(15);
+    expect(
+      configs
+        .map((path) => [
+          path,
+          patterns.filter((pattern) => matchesGlob(path, pattern)).length,
+        ])
+        .filter(([, count]) => count !== 1),
+    ).toEqual([]);
   });
 
   // ------------------------------------------------- the stack's own env file

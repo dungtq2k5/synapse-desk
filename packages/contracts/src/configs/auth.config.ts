@@ -23,6 +23,13 @@ export enum InvitationStatus {
   EXPIRED = 'EXPIRED',
 }
 
+/** Why an address in a batch of invitations is refused, where a screen says more than the reason. */
+export enum InvitationRefusalCode {
+  ALREADY_PENDING = 'ALREADY_PENDING',
+  ALREADY_HAS_ACCOUNT = 'ALREADY_HAS_ACCOUNT',
+  NO_SEATS = 'NO_SEATS',
+}
+
 export enum OtpPurpose {
   EMAIL_VERIFICATION = 'EMAIL_VERIFICATION',
   PHONE_VERIFICATION = 'PHONE_VERIFICATION',

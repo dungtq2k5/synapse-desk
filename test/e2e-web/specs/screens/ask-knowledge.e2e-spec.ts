@@ -379,6 +379,13 @@ test.describe('Ask, as an end user', () => {
     await page.getByRole('textbox', { name: 'Your question' }).fill(QUESTION);
     await recordToTwelveSeconds(page);
     await look(page, 'ask-dictating-less-motion', { heldClock: true });
+    // A link pressed now asks first.
+    await page.getByRole('link', { name: 'My requests', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Stay on this page' }),
+    ).toBeFocused();
+    await page.mouse.move(0, 0);
+    await look(page, 'ask-leaving-recording', { heldClock: true });
   });
 
   test('dictating: transcribing', async ({ page }) => {
@@ -399,6 +406,13 @@ test.describe('Ask, as an end user', () => {
     await page.mouse.move(0, 0);
     await expect(page.getByText('This takes a few seconds.')).toBeVisible();
     await look(page, 'ask-dictating-transcribing', { heldClock: true });
+    // A link pressed now asks first.
+    await page.getByRole('link', { name: 'My requests', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Stay on this page' }),
+    ).toBeFocused();
+    await page.mouse.move(0, 0);
+    await look(page, 'ask-leaving-transcribing', { heldClock: true });
   });
 
   test('dictating: microphone access is off', async ({ page }) => {

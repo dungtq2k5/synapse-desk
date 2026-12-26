@@ -60,7 +60,7 @@ test('an agent is assigned a ticket: the badge rises, the toast opens it by numb
   await expect(toast).toBeVisible();
   await expect.poll(() => unread(page)).toBe(before + 1);
 
-  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await page.getByRole('link', { name: 'Open', exact: true }).click();
   await expect(page).toHaveURL(
     new RegExp(`/tickets/${tickets.mobile}\\?from=notification$`),
   );

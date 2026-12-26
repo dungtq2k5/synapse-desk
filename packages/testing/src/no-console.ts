@@ -18,7 +18,7 @@ import { format } from 'node:util';
  *
  * Wired into every `npm test` project and every e2e suite (`setupFilesAfterEnv`).
  *
- * @example TEST_LOGS=1 npm run test:rest -- tickets
+ * @example TEST_LOGS=1 npm run test:services -- tickets
  */
 if (process.env.TEST_LOGS !== '1') {
   const calls: string[] = [];

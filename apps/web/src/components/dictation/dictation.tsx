@@ -21,6 +21,16 @@ import {
   type ReactNode,
 } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
@@ -81,8 +91,14 @@ export function VoiceBar({
   const cancel = useRef<HTMLButtonElement>(null);
   const recording = dictation.phase === 'recording';
 
+  const { leaving, setNext } = dictation;
   useEffect(() => {
-    (recording ? stop : cancel).current?.focus();
+    const button = (recording ? stop : cancel).current;
+    setNext(button);
+    if (!leaving) button?.focus();
+    return () => setNext(null);
+    // When the buttons change, not when the leave dialog goes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recording]);
 
   const meant = (press: () => void) => () => {
@@ -214,5 +230,34 @@ export function DictationAlertView({ dictation }: { dictation: Dictation }) {
         )}
       </AlertDescription>
     </Alert>
+  );
+}
+
+/**
+ * Asked when a link is pressed while recording or transcribing. The words are
+ * the same for both, since one turns into the other behind the dialog, and it
+ * stays open when either ends: an unsent message isn't kept.
+ */
+export function LeaveDictationDialog({ dictation }: { dictation: Dictation }) {
+  return (
+    <AlertDialog
+      open={dictation.leaving}
+      onOpenChange={(open) => !open && dictation.stay()}
+    >
+      <AlertDialogContent onCloseAutoFocus={dictation.onLeaveClosed}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard your recording?</AlertDialogTitle>
+          <AlertDialogDescription>
+            If you leave this page, you’ll lose what you said.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel autoFocus>Stay on this page</AlertDialogCancel>
+          <AlertDialogAction onClick={dictation.discard}>
+            Discard recording
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

@@ -1,61 +1,21 @@
 import * as Joi from 'joi';
-import { DEFAULT_SHUTDOWN_GRACE_MS } from '@synapsedesk/nest-common';
-import {
-  AI_PROVIDERS,
-  NODE_ENV_OPTIONS,
-  DEFAULT_AI_PROVIDERS,
-} from '@synapsedesk/contracts';
+import { DATABASE_SERVICE_ENV, REDIS_DB_ENV } from '@synapsedesk/nest-common';
+import { AI_PROVIDERS, DEFAULT_AI_PROVIDERS } from '@synapsedesk/contracts';
 
 /**
- * Keys in the shared section order (RUNTIME, BUILD, DATA, MESSAGING, PEERS,
- * THIRD PARTY, POLICY, DEVELOPMENT), the same order `.env.example` uses — one
- * of them is the schema and the other is the documentation, and a reader
- * comparing them should not have to search.
+ * The variables this service reads. The common ones come from nest-common's
+ * fragments; the rest follow `.env.example`'s section order.
  */
 export const envValidationSchema = Joi.object({
-  // ------------------------------------------------------------- 1 RUNTIME
-
-  NODE_ENV: Joi.string()
-    .valid(...NODE_ENV_OPTIONS)
-    .required(),
-
-  GRPC_HOST: Joi.string().required(),
-  GRPC_PORT: Joi.number().required(),
-
-  // --------------------------------------------------------------- 2 BUILD
-  // **Which build is this?**. Baked at image build time, never read
-  // from git at runtime: a container has no `.git`, so a runtime lookup returns
-  // nothing and the natural fallback is `"unknown"` — the answer you get at
-  // exactly the moment you need the real one.
-  //
-  // `required()` rather than a default, and that IS the enforcement: an image
-  // that cannot identify itself fails to BOOT rather than lying about what it
-  // is. The Dockerfile's `test -n "$GIT_SHA"` guard is the same rule one stage
-  // earlier.
-
-  APP_VERSION: Joi.string().required(),
-  BUILD_SHA: Joi.string().required(),
-  BUILD_TIME: Joi.string().isoDate().required(),
+  ...DATABASE_SERVICE_ENV,
+  ...REDIS_DB_ENV,
 
   // ---------------------------------------------------------------- 3 DATA
-
-  DATABASE_URL: Joi.string().required(),
-
-  // BullMQ's queue, and from build-order step 2 the AI quota counter.
-  REDIS_URL: Joi.string().required(),
-  // A distinct index in the test environment, so a suite's flush cannot take a
-  // developer's dev data with it.
-  REDIS_DB: Joi.number().default(0),
 
   // Required: the vector store is not optional infrastructure for a service
   // whose whole purpose is producing vectors, and a worker that boots without
   // it fails on the first document rather than at startup.
   QDRANT_URL: Joi.string().required(),
-
-  // ----------------------------------------------------------- 4 MESSAGING
-
-  NATS_URL: Joi.string().required(),
-  NATS_MONITOR_URL: Joi.string().uri().required(),
 
   // --------------------------------------------------------------- 5 PEERS
 
@@ -132,11 +92,6 @@ export const envValidationSchema = Joi.object({
   GEMINI_EMBED_TIMEOUT_MS: Joi.number().integer().min(1000).default(30_000),
   OLLAMA_EMBED_TIMEOUT_MS: Joi.number().integer().min(1000).default(120_000),
 
-  // -------------------------------------------------------------- 8 POLICY
-
-  // Mirrors every audit event AuditPublisher sends to the log as well.
-  AUDIT_LOG_TO_CONSOLE: Joi.boolean().default(true),
-
   // --------------------------------------------------------- 9 DEVELOPMENT
 
   // The model-free embedding client, for the end-to-end stack only: rag-service's
@@ -145,11 +100,4 @@ export const envValidationSchema = Joi.object({
   INGESTION_OFFLINE_MODEL: Joi.boolean()
     .default(false)
     .when('NODE_ENV', { is: 'production', then: Joi.invalid(true) }),
-
-  // How long readiness is red before the servers stop accepting at shutdown
-  // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
-  SHUTDOWN_GRACE_MS: Joi.number()
-    .integer()
-    .min(0)
-    .default(DEFAULT_SHUTDOWN_GRACE_MS),
 });

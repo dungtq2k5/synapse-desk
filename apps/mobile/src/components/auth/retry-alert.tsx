@@ -3,6 +3,12 @@ import { useEffect, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { minutesFrom } from '@synapsedesk/client-logic';
 
+/** @example wait(61) // '2 minutes' */
+const wait = (seconds: number) => {
+  const minutes = minutesFrom(seconds);
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+};
+
 /**
  * A 429, counting down from `Retry-After`; it goes once the wait is over.
  * Without `Retry-After` (auth-service's own 429s) it says to wait a few
@@ -46,13 +52,16 @@ export function RetryAlert({
   }
   if (left <= 0) return null;
 
-  const minutes = minutesFrom(left);
   return (
-    <Alert variant="destructive" icon={CircleAlertIcon}>
+    <Alert
+      variant="destructive"
+      icon={CircleAlertIcon}
+      // Once, with the wait it started from, and not at each minute that goes.
+      announce={`${title}. For your security, ${what}. Try again in ${wait(seconds ?? 0)}.`}
+    >
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
-        For your security, {what}. Try again in {minutes}{' '}
-        {minutes === 1 ? 'minute' : 'minutes'}.
+        For your security, {what}. Try again in {wait(left)}.
       </AlertDescription>
     </Alert>
   );

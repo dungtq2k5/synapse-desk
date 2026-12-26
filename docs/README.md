@@ -96,6 +96,7 @@ Append-only. A decision is never edited; superseding one means writing a new one
 | [0053](./decisions/0053-every-query-on-tenant-data-goes-through-a-tenant-scoped-client.md) | Every query on tenant data goes through a tenant-scoped client |
 | [0054](./decisions/0054-a-rotated-refresh-token-presented-again-within-ten-seconds-gets-the-same-successor.md) | A rotated refresh token presented again within ten seconds gets the same successor |
 | [0055](./decisions/0055-voice-input-runs-on-a-local-whisper-service-of-its-own-and-is-recorded-not-charged.md) | Voice input runs on a local Whisper service of its own, and is recorded, not charged |
+| [0056](./decisions/0056-ticket-events-that-make-a-notification-are-durable.md) | Ticket events that make a notification are durable |
 
 ## `reference/` — what is true today
 

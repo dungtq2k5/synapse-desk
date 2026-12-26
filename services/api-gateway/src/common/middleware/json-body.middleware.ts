@@ -1,3 +1,4 @@
+import { mimeEssence } from '@synapsedesk/core';
 import {
   Injectable,
   type NestMiddleware,
@@ -73,7 +74,7 @@ function carriesABody(request: Request): boolean {
  * (`application/vnd.api+json`). Neither is a reason to refuse.
  */
 function isJson(contentType: string): boolean {
-  const essence = contentType.split(';')[0].trim().toLowerCase();
+  const essence = mimeEssence(contentType);
 
   return essence === 'application/json' || essence.endsWith('+json');
 }

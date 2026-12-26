@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
   expect,
   test,
+  type Locator,
   type Page,
   type WebSocketRoute,
 } from '../../utils/coverage';
@@ -228,7 +229,12 @@ test.describe('an answer from the AI, live', () => {
       });
       server.onMessage((frame) => ws.send(frame));
     });
-    return async (event: string, data: unknown) => {
+    const drop = async () => {
+      // No way back: the page stays without a connection.
+      await page.routeWebSocket(/\/socket\.io\//, (ws) => void ws.close());
+      await socket!.close();
+    };
+    const play = async (event: string, data: unknown) => {
       // The page connects after it hydrates; play once it has.
       await expect.poll(() => socket !== undefined).toBe(true);
       await page.waitForTimeout(500);
@@ -236,11 +242,51 @@ test.describe('an answer from the AI, live', () => {
         `42/ws,${JSON.stringify([event, { success: true, message: 'OK', data }])}`,
       );
     };
+    return { play, drop };
   }
+
+  test('cut off by a dropped connection: still on its way', async ({
+    page,
+  }) => {
+    const { priya, tickets } = await tenant('thread');
+    const { play, drop } = await tap(page);
+    await open(page, priya, tickets.desk);
+    await play(REALTIME_EVENTS.aiStreamChunk, {
+      streamId: 'stream-4',
+      ticketId: tickets.desk,
+      token: 'Yes. The home-office allowance covers',
+    });
+    await expect(page.getByText('Writing an answer…')).toBeVisible();
+    await drop();
+    await expect(
+      page.getByText('The full answer will show here when it’s ready.'),
+    ).toBeVisible();
+    // The shell says so too, a moment later, and stays in view at the thread's
+    // end, where its header isn't.
+    const paused = page.getByRole('region', { name: 'Live updates' });
+    await expect(paused).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(page.getByRole('banner')).not.toBeInViewport();
+    await expect(paused).toBeInViewport({ ratio: 1 });
+    // Going back up by keyboard, no control is focused under it.
+    const size = page.viewportSize()!;
+    for (const width of [size.width, 390]) {
+      await page.setViewportSize({ ...size, width });
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.getByPlaceholder('Write a message…').focus();
+      expect(await coveredGoingUp(page, paused), `at ${width}`).toEqual([]);
+    }
+    await page.setViewportSize(size);
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement).blur();
+      window.scrollTo(0, 0);
+    });
+    await look(page, 'ticket-ai-interrupted');
+  });
 
   test('streaming, then stopped by the person who asked', async ({ page }) => {
     const { priya, tickets } = await tenant('thread');
-    const play = await tap(page);
+    const { play } = await tap(page);
     await open(page, priya, tickets.desk);
     await play(REALTIME_EVENTS.aiStreamChunk, {
       streamId: 'stream-1',
@@ -259,7 +305,7 @@ test.describe('an answer from the AI, live', () => {
 
   test('at the AI limit: the assistant isn’t available', async ({ page }) => {
     const { priya, tickets } = await tenant('thread');
-    const play = await tap(page);
+    const { play } = await tap(page);
     await open(page, priya, tickets.desk);
     await play(REALTIME_EVENTS.aiStreamDone, {
       streamId: 'stream-3',
@@ -275,7 +321,7 @@ test.describe('an answer from the AI, live', () => {
 
   test('broken off before it finished', async ({ page }) => {
     const { priya, tickets } = await tenant('thread');
-    const play = await tap(page);
+    const { play } = await tap(page);
     await open(page, priya, tickets.desk);
     await play(REALTIME_EVENTS.aiStreamChunk, {
       streamId: 'stream-2',
@@ -294,6 +340,33 @@ test.describe('an answer from the AI, live', () => {
     await look(page, 'ticket-ai-failed');
   });
 });
+
+/** The thread's controls Shift+Tab focuses behind `banner`, up to the banner. */
+async function coveredGoingUp(page: Page, banner: Locator): Promise<string[]> {
+  const covered: string[] = [];
+  let seen = 0;
+  for (; seen < 60; seen += 1) {
+    await page.keyboard.press('Shift+Tab');
+    const top = (await banner.boundingBox())!;
+    const focused = await page.evaluate(() => {
+      const element = document.activeElement!;
+      const { y, height } = element.getBoundingClientRect();
+      return {
+        y,
+        height,
+        inThread: element.closest('[role=log]') !== null,
+        name: element.getAttribute('aria-label') ?? element.textContent,
+      };
+    });
+    if (!focused.inThread) {
+      if (seen > 5) break;
+      continue;
+    }
+    if (focused.y < top.y + top.height) covered.push(focused.name ?? '');
+  }
+  expect(seen, 'controls passed').toBeGreaterThan(5);
+  return covered;
+}
 
 /** Settles when the page's socket is told it joined a ticket's room. */
 function joined(page: Page): Promise<void> {

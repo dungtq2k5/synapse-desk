@@ -369,6 +369,39 @@ describe('CacheService', () => {
       expect([read.value, again.value]).toEqual([null, null]);
     });
 
+    it('**a clearing for every tenant reaches each one’s nested scopes, and no other scope**', async () => {
+      const read = (organizationId: string | null, scope: CacheScopeKey) => ({
+        organizationId,
+        scope,
+      });
+      const cleared = [
+        read('org-1', 'analytics:overview'),
+        read('org-2', 'analytics:volume'),
+        read(null, 'analytics:overview'),
+      ];
+      for (const input of [...cleared, roles]) {
+        await cache.wrap(input, 60, () => Promise.resolve('before'));
+      }
+      // And one still being produced while it happens.
+      await cache.wrap(read('org-3', 'analytics:overview'), 60, async () => {
+        await cache.invalidateScopeForEveryone('analytics');
+        return 'before';
+      });
+
+      const entries = await cache.mget<string>([
+        ...cleared,
+        read('org-3', 'analytics:overview'),
+        roles,
+      ]);
+      expect(entries.map(({ value }) => value)).toEqual([
+        null,
+        null,
+        null,
+        null,
+        'before',
+      ]);
+    });
+
     it('a nested invalidation reaches its own branch and no other', async () => {
       const user = {
         organizationId: 'org-1',

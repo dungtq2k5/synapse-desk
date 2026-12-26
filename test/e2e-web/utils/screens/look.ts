@@ -65,6 +65,8 @@ export async function look(
      * leaves and comes back to: a panel mounted again fetches again.
      */
     shows?: Locator;
+    /** The hover is what the row draws: the pointer stays for the captures. */
+    hovered?: boolean;
   } = {},
 ): Promise<void> {
   const initial = page.viewportSize();
@@ -90,6 +92,10 @@ export async function look(
       found.push(...inScheme.map((finding) => ({ scheme, ...finding })));
     }
     expect(found, `${name}: axe, light and dark`).toEqual([]);
+    // After axe, which so reads the hover of the control the row clicked last;
+    // before the captures, where that hover would depend on what each width and
+    // reflow puts under the pointer.
+    if (!options.hovered) await page.mouse.move(0, 0);
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
       for (const { name: width, ...size } of options.widths
@@ -110,6 +116,12 @@ export async function look(
             `${name} at ${width}: what overflows`,
           ).toEqual([]);
         }
+        // Held here, not by the baselines: their tolerance takes the page's dark
+        // gray and the popover's for one color.
+        expect(
+          await page.evaluate(offSurface),
+          `${name} at ${width}, ${scheme}: what isn't the popover color`,
+        ).toEqual([]);
         await page.evaluate(keepNormalized);
         // From the top: a full-page capture draws the fixed sidebar wherever the
         // scroll left it, and focus (an escalation notice) scrolls by timing.
@@ -209,6 +221,31 @@ function overflowing(): string[] {
     if (out) found.push(`out of ${named(box).slice(0, 60)}…: ${named(out)}`);
   }
   return found;
+}
+
+/**
+ * What should have the `popover` color and doesn't, each by its slot and the
+ * color it has: the open dialogs and sheets (the phone's menu is its own
+ * `sidebar`, with a slot of its own), and the round behind a notification's type
+ * icon. Runs in the page.
+ */
+function offSurface(): string[] {
+  const probe = document.createElement('div');
+  probe.style.background = 'var(--popover)';
+  document.body.append(probe);
+  const popover = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      '[data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-slot="type-icon"]',
+    ),
+  ]
+    .map((surface) => ({
+      slot: surface.dataset.slot,
+      color: getComputedStyle(surface).backgroundColor,
+    }))
+    .filter(({ color }) => color !== popover)
+    .map(({ slot, color }) => `${slot}: ${color}, not ${popover}`);
 }
 
 /**

@@ -1,9 +1,6 @@
-import {
-  COOKIE_SAMESITE_OPTIONS,
-  NODE_ENV_OPTIONS,
-} from '@synapsedesk/contracts';
+import { COOKIE_SAMESITE_OPTIONS } from '@synapsedesk/contracts';
 import * as Joi from 'joi';
-import { DEFAULT_SHUTDOWN_GRACE_MS } from '@synapsedesk/nest-common';
+import { BASE_ENV } from '@synapsedesk/nest-common';
 
 /**
  * A legal cookie name: RFC 6265 `token`, minus the separators.
@@ -21,17 +18,13 @@ const validCookieName = Joi.string()
   .message('{{#label}} is not a valid cookie name');
 
 /**
- * Keys in the shared section order (RUNTIME, BUILD, DATA, MESSAGING, PEERS,
- * AUTH & SECRETS, POLICY), the same order `.env.example` uses — one of them
- * is the schema and the other is the documentation, and a reader comparing
- * them should not have to search.
+ * The variables this service reads. The common ones come from nest-common's
+ * fragments; the rest follow `.env.example`'s section order.
  */
 export const envValidationSchema = Joi.object({
-  // ------------------------------------------------------------- 1 RUNTIME
+  ...BASE_ENV,
 
-  NODE_ENV: Joi.string()
-    .valid(...NODE_ENV_OPTIONS)
-    .required(),
+  // ------------------------------------------------------------- 1 RUNTIME
 
   PORT: Joi.number().required(),
   // The prefix ALONE. URI versioning adds `/v1`, so a value that carries the
@@ -61,34 +54,6 @@ export const envValidationSchema = Joi.object({
   // reach it, so this is a real knob — but the default must be the closed one,
   // so a deployment that never thought about it is safe rather than exposed.
   METRICS_HOST: Joi.string().default('127.0.0.1'),
-
-  // --------------------------------------------------------------- 2 BUILD
-  // **Which build is this?**. Baked at image build time, never read
-  // from git at runtime: a container has no `.git`, so a runtime lookup returns
-  // nothing and the natural fallback is `"unknown"` — the answer you get at
-  // exactly the moment you need the real one.
-  //
-  // `required()` rather than a default, and that is the enforcement: an image
-  // that cannot identify itself fails to BOOT, loudly and immediately, instead
-  // of starting happily and lying to the person trying to end an outage. The
-  // Dockerfile's `test -n "$GIT_SHA"` guard is the same rule one stage earlier.
-
-  APP_VERSION: Joi.string().required(),
-  BUILD_SHA: Joi.string().required(),
-  BUILD_TIME: Joi.string().isoDate().required(),
-
-  // ---------------------------------------------------------------- 3 DATA
-
-  // Rate-limit counters live in Redis rather than in-process memory: with the
-  // in-memory default every replica keeps its own tally, so a 5-per-15-minutes
-  // login limit silently becomes 5 x N.
-  REDIS_URL: Joi.string().required(),
-
-  // ----------------------------------------------------------- 4 MESSAGING
-
-  // The gateway is a hybrid app: HTTP for clients, and a NATS CONSUMER for the
-  // domain events it relays to WebSocket rooms. It publishes nothing.
-  NATS_URL: Joi.string().required(),
 
   // --------------------------------------------------------------- 5 PEERS
 
@@ -213,11 +178,4 @@ export const envValidationSchema = Joi.object({
   WS_HANDSHAKE_FAILED_TTL: Joi.number().required(),
   WS_HANDSHAKE_USER_LIMIT: Joi.number().required(),
   WS_HANDSHAKE_USER_TTL: Joi.number().required(),
-
-  // How long readiness is red before the servers stop accepting at shutdown
-  // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
-  SHUTDOWN_GRACE_MS: Joi.number()
-    .integer()
-    .min(0)
-    .default(DEFAULT_SHUTDOWN_GRACE_MS),
 });

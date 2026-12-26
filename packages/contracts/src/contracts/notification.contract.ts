@@ -9,6 +9,8 @@
  */
 
 import type { InboundRejectionReason } from './inbound-email.contract';
+import type { AlertThreshold } from '../configs/ai-pricing.config';
+import type { LimitAlertDimension } from '../configs/limit-alerts.config';
 import type { PermissionCode } from '../configs/rbac.config';
 
 /**
@@ -551,8 +553,80 @@ export type PaymentFailedData = {
   attemptCount: number;
 };
 
-/** A request to write one in-app notification per resolved recipient. */
-export type CreateInAppNotificationCommand = {
+/** `data` on every ticket notification: where it leads. */
+export type TicketNotificationData = { ticketId: string; ticketNumber: number };
+
+/** `data` on each notification type, as its producer sends it. */
+export type NotificationData = {
+  [NOTIFICATION_TYPES.ticketAssigned]: TicketNotificationData;
+  [NOTIFICATION_TYPES.ticketReassigned]: TicketNotificationData;
+  [NOTIFICATION_TYPES.ticketEscalated]: TicketNotificationData;
+  [NOTIFICATION_TYPES.ticketStatusChanged]: TicketNotificationData;
+  [NOTIFICATION_TYPES.ticketMessageCreated]: TicketNotificationData;
+  [NOTIFICATION_TYPES.quotaThreshold]: { threshold: AlertThreshold };
+  [NOTIFICATION_TYPES.limitThreshold]: {
+    dimension: LimitAlertDimension;
+    threshold: AlertThreshold;
+  };
+  [NOTIFICATION_TYPES.paymentFailed]: PaymentFailedData;
+  /** Nothing: the billing page it leads to shows the plan. */
+  [NOTIFICATION_TYPES.planChanged]: undefined;
+  [NOTIFICATION_TYPES.webhookEndpointDisabled]: {
+    endpointId: string;
+    url: string;
+    reason: string;
+  };
+};
+
+/** What makes notifications: the first part of a {@link NotificationEventId}. */
+export type NotificationEventSource =
+  | Extract<NotificationType, `ticket.${string}`>
+  | 'quota'
+  | 'limit'
+  | 'dunning'
+  | 'plan-changed'
+  | 'webhook-disabled';
+
+/**
+ * What a notification and a webhook delivery are made once for: the thing that
+ * happened, named by its producer. A type and not a `string`, so a generated
+ * UUID, which would make every redelivery a new notification, doesn't compile,
+ * in a test either.
+ *
+ * @example const eventId: NotificationEventId = `ticket.message_created:${messageId}`;
+ */
+export type NotificationEventId = `${NotificationEventSource}:${string}`;
+
+/** A failed payment, by Stripe's event: its retries are one notification. */
+export function dunningEventId(stripeEventId: string): NotificationEventId {
+  return `dunning:${stripeEventId}`;
+}
+
+/** One change of an organization's plan. */
+export function planChangedEventId(
+  organizationId: string,
+  changeId: string,
+): NotificationEventId {
+  return `plan-changed:${organizationId}:${changeId}`;
+}
+
+/** An endpoint disabled, by the delivery that tipped it over. */
+export function webhookDisabledEventId(
+  endpointId: string,
+  deliveryId: string,
+): NotificationEventId {
+  return `webhook-disabled:${endpointId}:${deliveryId}`;
+}
+
+/**
+ * A request to write one in-app notification per resolved recipient: a union
+ * by `type`, so `data` is what that type carries.
+ */
+export type CreateInAppNotificationCommand<
+  T extends NotificationType = NotificationType,
+> = T extends NotificationType ? CommandOf<T> : never;
+
+type CommandOf<T extends NotificationType> = {
   organizationId: string;
 
   /**
@@ -561,7 +635,7 @@ export type CreateInAppNotificationCommand = {
    * Never the transport subject: `?type=` filtering and preference resolution
    * both key on this, and a constant value makes both useless.
    */
-  type: NotificationType;
+  type: T;
 
   audience: NotificationAudience;
 
@@ -571,7 +645,7 @@ export type CreateInAppNotificationCommand = {
    * Derive it from the event; a generated uuid makes every redelivery a new
    * notification.
    */
-  eventId: string;
+  eventId: NotificationEventId;
 
   title: string;
   body: string;
@@ -580,9 +654,6 @@ export type CreateInAppNotificationCommand = {
 
   /** Who caused it. Excluded from the recipients. */
   actorId?: string;
-
-  /** Deep-link payload for the SPA: `{ ticketId, ticketNumber, actorName }`. */
-  data?: Record<string, unknown>;
 
   /** Relative SPA path — `/tickets/1042`. */
   actionUrl?: string;
@@ -597,7 +668,9 @@ export type CreateInAppNotificationCommand = {
    * incremented rather than duplicated.
    */
   groupKey?: string;
-};
+} & (NotificationData[T] extends undefined
+  ? { data?: undefined }
+  : { data: NotificationData[T] });
 
 // ----------------------------------------------------------------  Real-time — notification-service publishes, the gateway relays
 

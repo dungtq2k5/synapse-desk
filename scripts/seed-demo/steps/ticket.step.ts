@@ -10,6 +10,7 @@
 
 import { faker } from '@faker-js/faker';
 import {
+  AnswerStatus,
   ReassignmentReason,
   TicketSource,
   TicketStatus,
@@ -83,8 +84,11 @@ export async function seedTickets(
 ): Promise<string[]> {
   const lines: string[] = [];
 
-  for (const tenant of tenants) {
-    const count = ticketCountFor(tenant, profile);
+  const planned = tenants.map((tenant) => ({
+    tenant,
+    count: ticketCountFor(tenant, profile),
+  }));
+  for (const { tenant, count } of planned) {
     lines.push(
       `${tenant.slug.padEnd(24)} ${String(count).padStart(4)} tickets`,
     );
@@ -115,6 +119,24 @@ function agentFor(tenant: ManifestTenant, authorId: string, index: number) {
   const agents = tenant.agentIds ?? [tenant.adminUserId];
   const others = agents.filter((id) => id !== authorId);
   return others.length ? others[index % others.length] : null;
+}
+
+/**
+ * What the assistant's answer in a chat concluded: an answer when nobody else
+ * was needed, nothing found when a person took it, and any other kind while it
+ * waits.
+ */
+function answerStatusFor(
+  deflected: boolean,
+  agent: string | null,
+): AnswerStatus {
+  if (deflected) return AnswerStatus.DOC_ANSWER;
+  if (agent) return AnswerStatus.DOC_MISSING;
+  return faker.helpers.arrayElement([
+    AnswerStatus.DOC_ANSWER,
+    AnswerStatus.GREETING,
+    AnswerStatus.REFUSED,
+  ]);
 }
 
 /**
@@ -180,6 +202,8 @@ export function historyFor(
       buildMessage(ticket.id, {
         senderId: null,
         isAiGenerated: true,
+        answerStatus: answerStatusFor(deflected, agent),
+        citations: [],
         createdAt: after(ticket.createdAt, 0.1),
       }),
     );

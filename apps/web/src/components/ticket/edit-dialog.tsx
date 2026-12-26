@@ -1,3 +1,4 @@
+import { isKeyOf } from '@/lib/utils';
 import {
   ticketsControllerUpdateV1,
   type ApiResponseTicketResponseDto,
@@ -179,7 +180,9 @@ function EditForm({
         {(aria) => (
           <Select
             value={priority}
-            onValueChange={(value) => setPriority(value as Priority)}
+            onValueChange={(value) => {
+              if (isKeyOf(PRIORITY_LABEL, value)) setPriority(value);
+            }}
             disabled={busy}
           >
             <SelectTrigger id="edit-priority" className="w-full" {...aria}>

@@ -8,10 +8,16 @@ import {
   SCHEDULER_QUEUE,
   type ScheduledJobName,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg, JobRunRecorder } from '@synapsedesk/nest-common';
+import {
+  formatErrorMsg,
+  JobRunRecorder,
+  refuseUnknownJob,
+  runStep,
+} from '@synapsedesk/nest-common';
 import { TicketRollupJob } from '../analytics/ticket-rollup.job';
 import { OutageRetries } from './outage-retries';
 import { StorageReferenceService } from '../storage-client/storage-reference.service';
+import { MessagesService } from '../messages/messages.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { sweepClaims } from '../tickets/create-claims';
 import { sweepConfirmed } from '../attachment-binder/attachment-binder';
@@ -40,6 +46,7 @@ export class SchedulerProcessor extends WorkerHost {
     private readonly storage: StorageReferenceService,
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly messages: MessagesService,
   ) {
     super();
   }
@@ -50,6 +57,15 @@ export class SchedulerProcessor extends WorkerHost {
         return this.analyticsDaily(job.name);
       case SCHEDULED_JOBS.TICKET_HOURLY:
         return this.runs.track(job.name, () => this.hourly());
+      case SCHEDULED_JOBS.ANSWER_HANDOVER:
+        return this.runs.track(job.name, async () => {
+          const handedOver = await this.messages.handOverLost();
+          if (handedOver > 0) {
+            this.logger.warn(
+              `answer-handover: ${handedOver} lost answer(s) handed to a person`,
+            );
+          }
+        });
       default:
         // **A defect, not routine cross-talk** — and the difference is what makes
         // throwing correct now.
@@ -67,7 +83,7 @@ export class SchedulerProcessor extends WorkerHost {
         //
         // Retrying cannot bury the real jobs: the repeat entry carries
         // `attempts: 3` with exponential backoff, so this exhausts and stops.
-        throw new Error(`Unknown scheduled job '${job.name}'`);
+        return refuseUnknownJob(job.name, this.logger);
     }
   }
 
@@ -81,7 +97,7 @@ export class SchedulerProcessor extends WorkerHost {
   private async hourly(): Promise<void> {
     const failed: string[] = [];
     const step = async (name: string, run: () => Promise<string>) => {
-      if (!(await this.step(name, run))) failed.push(name);
+      if (!(await runStep(this.logger, name, run))) failed.push(name);
     };
 
     await step('attachment-extraction', async () => {
@@ -125,23 +141,6 @@ export class SchedulerProcessor extends WorkerHost {
   }
 
   /** One step: its result or its failure logged. @returns whether it succeeded. */
-  private async step(
-    name: string,
-    run: () => Promise<string>,
-  ): Promise<boolean> {
-    const startedAt = Date.now();
-    try {
-      const summary = await run();
-      this.logger.log(`${name}: ${summary} (${Date.now() - startedAt}ms)`);
-      return true;
-    } catch (error) {
-      this.logger.error(
-        `${name} FAILED after ${Date.now() - startedAt}ms: ${formatErrorMsg(error)}`,
-      );
-      return false;
-    }
-  }
-
   private async analyticsDaily(name: ScheduledJobName): Promise<void> {
     const startedAt = Date.now();
 

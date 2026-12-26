@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  ApiError,
   organizationsControllerUpdateV1,
   useOrganizationsControllerGetSettingsV1,
   useOrganizationsControllerGetUsageV1,
@@ -18,7 +17,6 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useViewer } from '@/hooks/use-viewer';
-import { asSentence } from '@/lib/documents';
 import { dayDate, serverMessage, nameNeeds } from '@synapsedesk/client-logic';
 import {
   ORGANIZATION_SLUG_PATTERN,
@@ -39,13 +37,8 @@ import { LoadError, PageHeading, SettingsFrame } from './settings-frame';
 import { useOrganizationCache } from './use-organization-cache';
 import { UsageMeters } from './usage-meter';
 import { PageUnavailable } from '@/components/shell/page-unavailable';
+import { takenField } from '@/lib/taken-field';
 import { tierWords } from '@/lib/tier';
-
-/** The 409s that name a field, in the server's words. */
-export const SLUG_TAKEN =
-  'That address is already taken by another organization.';
-export const DOMAIN_TAKEN =
-  'That domain is already used by another organization.';
 
 /**
  * Settings › Organization: the profile, plan and usage, security, upload
@@ -155,17 +148,9 @@ export function ProfileCard({
       await refresh();
       toast.success('Changes saved.');
     } catch (error) {
-      const sentence =
-        error instanceof ApiError ? asSentence(error.message) : null;
-      if (error instanceof ApiError && error.status === 409) {
-        setErrors(
-          sentence === DOMAIN_TAKEN
-            ? { domain: DOMAIN_TAKEN }
-            : { slug: sentence ?? SLUG_TAKEN },
-        );
-      } else {
-        toastError('Couldn’t save the profile', serverMessage(error));
-      }
+      const taken = takenField(error);
+      if (taken) setErrors(taken);
+      else toastError('Couldn’t save the profile', serverMessage(error));
     } finally {
       setSaving(false);
     }

@@ -1,6 +1,16 @@
 import { isPermissionCode, PermissionCode } from '@synapsedesk/contracts';
 
 /** The minimum a row must expose to be flattened. */
+/**
+ * The Prisma filter for a user whose roles grant `code`. Typed, since a typo in
+ * a bare string finds nobody and says nothing.
+ *
+ * @example where: { deletedAt: null, ...holdsPermission('organization.update') }
+ */
+export function holdsPermission(code: PermissionCode) {
+  return { roles: { some: { permissions: { some: { code } } } } };
+}
+
 type RoleWithPermissions = { permissions: { code: string }[] };
 
 /**

@@ -2,9 +2,17 @@ import { MAX_SELECTION } from '@synapsedesk/client-logic';
 import type { NotificationResponseDto } from '@synapsedesk/api-client';
 import { REALTIME_EVENTS } from '@synapsedesk/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  within,
+  fireEvent,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
+import { useLeaveGuard } from '@/hooks/use-leave-guard';
 import { toast, Toaster } from 'sonner';
 import { RealtimeProvider } from '@/components/realtime/realtime-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -384,6 +392,60 @@ describe('live', () => {
       await screen.findByText('4 new replies on #1042'),
     ).toBeInTheDocument();
     expect(screen.queryByText('3 new replies on #1042')).toBeNull();
+  });
+
+  describe('a toast’s Open on a page with something to lose', () => {
+    function Unsaved() {
+      const { pending, stay, leave, linkGone } = useLeaveGuard(true);
+      return (
+        <>
+          <p>{pending ? `Leave for ${pending}?` : 'Unsaved'}</p>
+          <button onClick={stay}>Stay</button>
+          <button onClick={leave}>Leave</button>
+          <button onClick={() => (gone = linkGone())}>Gone?</button>
+        </>
+      );
+    }
+    let gone: boolean | undefined;
+    const title = 'Jordan Lee assigned #1052 to you';
+    const pressed = async () => {
+      const shown = show(<Unsaved />, {
+        ...routes,
+        'POST /api/v1/notifications/read': ok({ updated: 1 }),
+      });
+      act(() =>
+        shown.socket.receive(REALTIME_EVENTS.notificationNew, payload()),
+      );
+      const open = await screen.findByRole('link', { name: 'Open' });
+      const to = open.getAttribute('href')!;
+      expect(to).toMatch(/^\/tickets\//);
+      // The click alone: jsdom has no pointer capture, which Sonner's swipe takes.
+      fireEvent.click(open);
+      expect(screen.getByText(`Leave for ${to}?`)).toBeInTheDocument();
+      // Out of the dialog's way.
+      await waitFor(() => expect(screen.queryByText(title)).toBeNull());
+      return { ...shown, to };
+    };
+    const writes = (calls: ReturnType<typeof stubApi>) =>
+      calls.filter(({ method }) => method !== 'GET');
+
+    it('**makes way at once, and staying leaves it unread**', async () => {
+      const { calls, user } = await pressed();
+      await user.click(screen.getByRole('button', { name: 'Stay' }));
+      await user.click(screen.getByRole('button', { name: 'Gone?' }));
+
+      expect(gone).toBe(true);
+      expect(writes(calls)).toEqual([]);
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it('**leaving goes there and marks it read**, though the toast has gone', async () => {
+      const { calls, user, to } = await pressed();
+      await user.click(screen.getByRole('button', { name: 'Leave' }));
+
+      expect(push.mock.calls).toEqual([[to]]);
+      await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    });
   });
 
   it('says nothing about the ticket on screen', async () => {

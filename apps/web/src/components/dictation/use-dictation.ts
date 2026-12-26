@@ -24,6 +24,7 @@ import {
   type RefObject,
 } from 'react';
 import type { Recorder } from '@/lib/recorder';
+import { useLeaveGuard } from '@/hooks/use-leave-guard';
 import { announce } from '@/lib/toast';
 
 /** Where a dictation is; the box is locked in all but `idle`. */
@@ -76,8 +77,7 @@ export function useCanRecord(): boolean {
  * One dictation into a box: record (60 s at most), transcribe, and put the
  * words at the caret, unsent. The recording is kept in memory for Try again
  * until it succeeds, another starts, the message is sent (`reset`), or the
- * box goes away; reloading or closing the tab meanwhile asks first. A
- * microphone lost while recording ends it, and what was said is transcribed.
+ * box goes away; leaving the page meanwhile asks first. A microphone lost while recording ends it, and what was said is transcribed.
  * Nothing is announced while recording, since a screen reader's voice would be
  * recorded.
  *
@@ -109,6 +109,8 @@ export function useDictation({
   const held = useRef<Blob | null>(null);
   const unplaced = useRef<string | null>(null);
   const touched = useRef(false);
+  // The voice bar's button to press next, while it shows.
+  const next = useRef<HTMLButtonElement | null>(null);
   // Bumped by every start and every way out, so whatever was still being waited
   // for (the permission prompt, a recording's last chunk) is dropped when it comes.
   const run = useRef(0);
@@ -137,13 +139,11 @@ export function useDictation({
     if (locked) run.current += 1;
   }, [locked]);
 
-  // Reloading or closing the tab would lose the words.
-  useEffect(() => {
-    if (phase === 'idle') return;
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
-    globalThis.addEventListener('beforeunload', ask);
-    return () => globalThis.removeEventListener('beforeunload', ask);
-  }, [phase]);
+  // Leaving the page would lose the words.
+  const guard = useLeaveGuard(phase !== 'idle');
+  // Its dialog has the focus, and what ends behind it leaves it there.
+  const leaving = useRef(false);
+  leaving.current = guard.pending !== null;
 
   // Recording: the clock, and the stop at the limit.
   useEffect(() => {
@@ -167,7 +167,7 @@ export function useDictation({
     const at = caretAfter.current;
     if (at === null || !box.current) return;
     caretAfter.current = null;
-    box.current.focus();
+    if (!leaving.current) box.current.focus();
     box.current.setSelectionRange(at, at);
   });
 
@@ -195,7 +195,7 @@ export function useDictation({
     if (!touched.current) {
       element.setSelectionRange(element.value.length, element.value.length);
     }
-    element.focus();
+    if (!leaving.current) element.focus();
   };
 
   const place = (words: string) => {
@@ -340,6 +340,25 @@ export function useDictation({
     start: () => void start(),
     stop: () => void stop(),
     cancel,
+    /** A link was pressed meanwhile, and waits for `stay` or `discard`. */
+    leaving: leaving.current,
+    stay: guard.stay,
+    /** The voice bar's button to press next, or none once the bar goes. */
+    setNext: (button: HTMLButtonElement | null) => {
+      next.current = button;
+    },
+    /** The dialog closed: back to the link, or to the dictation if it's gone. */
+    onLeaveClosed: (event: Event) => {
+      if (!guard.linkGone()) return;
+      event.preventDefault();
+      if (next.current) next.current.focus();
+      else focusBox();
+    },
+    discard: () => {
+      // Before the page goes: its going can wait on the next one's load.
+      if (phase !== 'idle') cancel();
+      guard.leave();
+    },
     retry,
     /** The message was sent: its alert and kept recording go. */
     reset: () => {

@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import {
@@ -187,9 +188,14 @@ describe('The scheduler (e2e)', () => {
       //
       // With one queue per service an unrecognized name can only be a repeat
       // entry from an older deploy, which is a defect worth seeing in `failed`.
+      const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
       await expect(runJob('auth-weekly-from-2024')).rejects.toThrow(
         "Unknown scheduled job 'auth-weekly-from-2024'",
       );
+      expect(error).toHaveBeenCalledWith(
+        "Unknown scheduled job 'auth-weekly-from-2024'",
+      );
+      error.mockRestore();
 
       // And it still records no run, so `last_succeeded_at` cannot be refreshed
       // by a job that did nothing's staleness alert depends on it.

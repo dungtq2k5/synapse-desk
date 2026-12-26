@@ -141,7 +141,7 @@ const unknownKeys: Case[] = routes.flatMap((request) => {
     else setAt(body, [...at, UNKNOWN], true);
     const where = [...at, UNKNOWN].join('.');
 
-    return { key: `${route} ${where}`, route, body, field: UNKNOWN };
+    return { key: `${route} ${where}`, route, body, field: where };
   });
 });
 
@@ -182,7 +182,7 @@ const wrongTypes: (Case & { kind: Kind })[] = routes.flatMap((request) => {
         key: `${route} ${path.join('.')} as ${what}`,
         route,
         body,
-        field: String(path[path.length - 1]),
+        field: path.join('.'),
         kind,
       };
     });
@@ -257,7 +257,9 @@ describe('a body that does not fit its declared shape', () => {
       status: 400,
       asked: [],
     });
-    expect(error).toContain(testCase.field);
+    expect(after.body).toMatchObject({
+      details: { fields: [testCase.field] },
+    });
     expect(error).not.toMatch(TYPE_NAME);
   };
 
@@ -361,7 +363,9 @@ describe('a body that does not fit its declared shape', () => {
         status: 400,
         asked: [],
       });
-      expect(error).toContain('password');
+      expect(outcome.body).toMatchObject({
+        details: { fields: ['password'] },
+      });
       expect(error).not.toMatch(TYPE_NAME);
     },
   );

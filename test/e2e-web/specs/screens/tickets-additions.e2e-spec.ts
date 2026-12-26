@@ -371,6 +371,7 @@ test.describe('a new ticket', () => {
     await priya.hover();
     await expect(priya).toHaveAttribute('aria-selected', 'true');
     await look(page, 'new-ticket-requester-search', {
+      hovered: true,
       disabled: ['aria-hidden-focus'],
     });
   });

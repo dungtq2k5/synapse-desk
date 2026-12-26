@@ -9,6 +9,7 @@ import {
   NotificationPriority,
   NotificationResourceType,
   WEB_ROUTES,
+  planChangedEventId,
 } from '@synapsedesk/contracts';
 import {
   formatErrorMsg,
@@ -93,7 +94,7 @@ export class BillingEventPublisher {
     occurredAt: string,
   ): void {
     try {
-      const eventId = `plan-changed:${organizationId}:${changeId}`;
+      const eventId = planChangedEventId(organizationId, changeId);
 
       const command: CreateInAppNotificationCommand = {
         organizationId,

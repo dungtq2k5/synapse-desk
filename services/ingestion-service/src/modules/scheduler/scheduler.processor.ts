@@ -6,12 +6,12 @@ import {
   SCHEDULER_QUEUE,
   type ScheduledJobStep,
 } from '@synapsedesk/contracts';
-import { JobRunRecorder } from '@synapsedesk/nest-common';
+import { JobRunRecorder, refuseUnknownJob } from '@synapsedesk/nest-common';
 import { DiscardedDraftSweep } from '../scheduled/discarded-draft.sweep';
 import { QuotaReconciliationJob } from '../scheduled/quota-reconciliation.job';
 import { ScopeReconcileSweep } from '../ingestion/scope-reconcile.sweep';
 import { IngestionReconcileSweep } from '../ingestion/ingestion-reconcile.sweep';
-import { LedgerDailySequence, runStep } from './ledger-daily.sequence';
+import { LedgerDailySequence, runTrackedStep } from './ledger-daily.sequence';
 
 /**
  * The thing that was missing
@@ -88,7 +88,7 @@ export class SchedulerProcessor extends WorkerHost {
         // Retrying cannot bury the real jobs: the repeat entry carries
         // `attempts: 3` with exponential backoff, so this exhausts and stops
         // rather than looping.
-        throw new Error(`Unknown scheduled job '${job.name}'`);
+        return refuseUnknownJob(job.name, this.logger);
     }
   }
 
@@ -126,6 +126,6 @@ export class SchedulerProcessor extends WorkerHost {
     name: ScheduledJobStep,
     run: () => Promise<string>,
   ): Promise<void> {
-    await runStep(this.runs, this.logger, name, run);
+    await runTrackedStep(this.runs, this.logger, name, run);
   }
 }

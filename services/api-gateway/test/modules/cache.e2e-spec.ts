@@ -184,8 +184,8 @@ describe('The shared cache (e2e)', () => {
       const client = fx.app.get(RedisService).client;
       const keys = await client.keys(`cache:${ORG_A}|permissions|*`);
 
-      // `|#0`: the scope's generation, never invalidated yet.
-      expect(keys).toEqual([`cache:${ORG_A}|permissions||#0`]);
+      // `|#0.0`: every tenant's and this one's generation, never invalidated yet.
+      expect(keys).toEqual([`cache:${ORG_A}|permissions||#0.0`]);
 
       const ttl = await client.ttl(keys[0]);
 
@@ -499,7 +499,7 @@ describe('The shared cache (e2e)', () => {
       const keys = await client.keys('cache:org-a|analytics:*');
 
       expect(keys).toEqual([
-        'cache:org-a|analytics:overview|to=2026-01-01|#0.0',
+        'cache:org-a|analytics:overview|to=2026-01-01|#0.0.0',
       ]);
 
       // And the generic scope invalidation reaches it — the property that
@@ -537,9 +537,10 @@ describe('The shared cache (e2e)', () => {
 
       survivors.sort(compareAlphabetically);
       expect(survivors).toEqual(
-        ['cache:org-a|entity:user:abc||#0.0.0', 'cache:org-a|roles||#0'].sort(
-          compareAlphabetically,
-        ),
+        [
+          'cache:org-a|entity:user:abc||#0.0.0.0',
+          'cache:org-a|roles||#0.0',
+        ].sort(compareAlphabetically),
       );
     });
   });

@@ -1,4 +1,4 @@
-import { Controller, Logger } from '@nestjs/common';
+import { Controller } from '@nestjs/common';
 import { EventPattern, Payload } from '@nestjs/microservices';
 import {
   NOTIFICATION_REALTIME_PATTERNS,
@@ -6,9 +6,8 @@ import {
   NotificationRealtimePayload,
   REALTIME_EVENTS,
   userRoom,
-  type NotificationRealtimePattern,
 } from '@synapsedesk/contracts';
-import { formatErrorMsg } from '@synapsedesk/nest-common';
+import { EventRelay } from './event-relay';
 import { RealtimeGateway } from './realtime.gateway';
 import { UnreadCountPayloadDto } from './dto/realtime-payload.dto';
 
@@ -32,10 +31,10 @@ import { UnreadCountPayloadDto } from './dto/realtime-payload.dto';
  * counter that is wrong the moment the user reads something on another device.
  */
 @Controller()
-export class NotificationEventsConsumer {
-  private readonly logger = new Logger(NotificationEventsConsumer.name);
-
-  constructor(private readonly gateway: RealtimeGateway) {}
+export class NotificationEventsConsumer extends EventRelay {
+  constructor(gateway: RealtimeGateway) {
+    super(gateway);
+  }
 
   @EventPattern(NOTIFICATION_REALTIME_PATTERNS.created)
   notificationCreated(@Payload() payload: NotificationRealtimePayload): void {
@@ -70,24 +69,5 @@ export class NotificationEventsConsumer {
         countedAt: payload.countedAt,
       } satisfies UnreadCountPayloadDto);
     });
-  }
-
-  /**
-   * Swallows after logging, like the ticket relay.
-   *
-   * An unhandled rejection in a NATS handler takes the process down, and this
-   * process is the API gateway — losing every open socket in order to fail one
-   * toast is not a trade worth making, especially when the notification itself
-   * is already durably written.
-   */
-  private relay(pattern: NotificationRealtimePattern, emit: () => void): void {
-    try {
-      emit();
-      // See `TicketEventsConsumer.relay` — counted at the one boundary every
-      // relayed event crosses.
-      this.gateway.countEvent(pattern);
-    } catch (error) {
-      this.logger.error(`Could not relay ${pattern}: ${formatErrorMsg(error)}`);
-    }
   }
 }

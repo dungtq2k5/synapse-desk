@@ -98,7 +98,9 @@ describe('the lock date', () => {
       const response = await lock(lockedUntil);
 
       expect(response.status).toBe(400);
-      expect(JSON.stringify(response.body?.error)).toContain('lockedUntil');
+      expect(response.body).toMatchObject({
+        details: { fields: ['lockedUntil'] },
+      });
       expect(peers.auth.calls('UserService/LockUser')).toHaveLength(0);
     },
   );

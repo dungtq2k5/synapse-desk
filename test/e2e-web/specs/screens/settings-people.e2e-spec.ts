@@ -1,3 +1,4 @@
+import { InvitationRefusalCode, RefusalCode } from '@synapsedesk/contracts';
 import { expect, test, type Page } from '../../utils/coverage';
 import { look } from '../../utils/screens/look';
 import {
@@ -89,6 +90,17 @@ test.describe('members', () => {
     await look(page, 'people-row-actions', { viewportOnly: true, ...MENU });
   });
 
+  test('the filters on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '/settings/people');
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Filters' })).toBeVisible();
+    await look(page, 'people-filters', {
+      viewportOnly: true,
+      widths: ['phone'],
+    });
+  });
+
   test('no one matches', async ({ page }) => {
     await open(page, '/settings/people');
     await page
@@ -159,14 +171,8 @@ test.describe('a person', () => {
         'No seats left. Revoke a pending invitation or change the plan to add people!',
       ),
     });
-    // The refusal counts the seats known when Restore is pressed, and nothing
-    // on the page shows when they have loaded: press until it counts them.
-    await expect(async () => {
-      await page.getByRole('button', { name: 'Restore' }).click();
-      await expect(page.getByText('All 20 seats are taken.')).toBeVisible({
-        timeout: 2_000,
-      });
-    }).toPass({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Restore' }).click();
+    await expect(page.getByText('All 20 seats are taken.')).toBeVisible();
     await expect(
       page.getByText('No free seat to restore Chris Park'),
     ).toBeVisible();
@@ -200,6 +206,7 @@ test.describe('a person', () => {
       [`PUT /users/${maya.id}/roles`]: failed(
         409,
         'This is the last active Org Admin. Promote another before removing this one!',
+        { code: RefusalCode.LAST_ORG_ADMIN },
       ),
     });
     await page.getByRole('button', { name: 'Edit roles' }).click();
@@ -288,7 +295,10 @@ test.describe('invitations', () => {
     await open(page, '/settings/people', {
       'POST /users/invitations/preview': preview([
         row('omar@northwind.health'),
-        row('lena@northwind.health', 'An invitation is already pending'),
+        {
+          ...row('lena@northwind.health', 'An invitation is already pending'),
+          code: InvitationRefusalCode.ALREADY_PENDING,
+        },
         row('sam@northwind.health', 'Already a member'),
       ]),
     });
@@ -356,7 +366,8 @@ test.describe('invitations', () => {
           failed: [
             {
               email: 'lena@northwind.health',
-              reason: 'An invitation is already pending',
+              reason: 'An invitation is already pending for that address',
+              code: InvitationRefusalCode.ALREADY_PENDING,
             },
           ],
         },

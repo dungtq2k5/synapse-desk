@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  RefusalCode,
   MAX_LOCK_REASON_LENGTH,
   MAX_ROLES_PER_USER,
 } from '@synapsedesk/contracts';
@@ -44,8 +45,7 @@ import { useRoles } from './shared';
 export function isLastAdmin(error: unknown): boolean {
   return (
     error instanceof ApiError &&
-    error.status === 409 &&
-    /last active org admin/i.test(error.message)
+    error.refusal?.code === RefusalCode.LAST_ORG_ADMIN
   );
 }
 

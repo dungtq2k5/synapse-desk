@@ -3,7 +3,7 @@ import type {
   TicketResponseDto,
   TicketStatusChangeResponseDto,
 } from '@synapsedesk/api-client';
-import { AT_CAP_REASON } from '@synapsedesk/contracts';
+import { AT_CAP_REASON, INTERRUPTED_ANSWER_MS } from '@synapsedesk/contracts';
 import type { Perspective } from './answer-footer';
 import { ANSWER_REFETCH_MS, OPENING_ANSWER_MS } from './realtime';
 import { BEFORE_ESCALATION } from './tickets';
@@ -29,7 +29,7 @@ export type PendingSend = {
  * an answer's conclusion as an `AnswerStatus`, never these.
  */
 export type LiveAnswerState =
-  'streaming' | 'failed' | 'stopped' | 'done' | 'unreached';
+  'streaming' | 'interrupted' | 'failed' | 'stopped' | 'done' | 'unreached';
 
 /**
  * Whether a reply that asked the assistant without a socket still waits for
@@ -55,10 +55,18 @@ export function awaitsAnswer({
   if (!send.unstreamed || !send.messageId) return false;
   if (!BEFORE_ESCALATION.has(status)) return false;
   if (now >= Date.parse(send.createdAt) + OPENING_ANSWER_MS) return false;
-  const asked = messages.find((message) => message.id === send.messageId);
-  return !messages.some(
+  return !isAnswered(send.messageId, messages);
+}
+
+/** Whether the assistant's message came after the question `askedId`. */
+function isAnswered(
+  askedId: string | undefined,
+  messages: MessageResponseDto[],
+): boolean {
+  const asked = messages.find((message) => message.id === askedId);
+  return messages.some(
     (message) =>
-      asked &&
+      asked !== undefined &&
       message.isAiGenerated &&
       Date.parse(message.createdAt) >= Date.parse(asked.createdAt),
   );
@@ -85,18 +93,74 @@ export function readUntilAnswered(
   return () => clearInterval(timer);
 }
 
+/**
+ * Whether an answer is on its way, streaming here or not: no "Ask a person" is
+ * offered while one is.
+ */
+export function answerComing(answers: LiveAnswer[]): boolean {
+  return answers.some(
+    ({ state }) => state === 'streaming' || state === 'interrupted',
+  );
+}
+
+/** Whether an answer cut off here was stored, or handed to a person, after all. */
+function storedSince(
+  { state, askedId }: LiveAnswer,
+  messages: MessageResponseDto[],
+): boolean {
+  return (
+    (state === 'failed' || state === 'interrupted') &&
+    isAnswered(askedId, messages)
+  );
+}
+
+/**
+ * The live answers as the thread bears them out. One cut off here gives way to
+ * the message stored since: the answer, or the notice that a person has the
+ * question. An interrupted one has failed once a read of the thread, completed
+ * {@link INTERRUPTED_ANSWER_MS} after its connection dropped, is still without
+ * it. No read completes offline, so until then it waits.
+ *
+ * @param readAt when `messages` were read, in epoch ms by this client's clock.
+ *
+ * @example settleAnswers({ answers: live.answers, messages, readAt: query.dataUpdatedAt })
+ */
+export function settleAnswers({
+  answers,
+  messages,
+  readAt,
+}: {
+  answers: LiveAnswer[];
+  messages: MessageResponseDto[];
+  readAt: number;
+}): LiveAnswer[] {
+  return answers
+    .filter((answer) => !storedSince(answer, messages))
+    .map((answer) =>
+      answer.state === 'interrupted' &&
+      readAt >= Date.parse(answer.interruptedAt!) + INTERRUPTED_ANSWER_MS
+        ? { ...answer, state: 'failed' }
+        : answer,
+    );
+}
+
 /** An AI answer this tab asked for, as it streams in. Never stored as such. */
 export type LiveAnswer = {
   streamId: string;
   text: string;
   startedAt: string;
   /**
+   * `interrupted`: the connection dropped, and the server goes on writing it.
    * `unreached`: never streamed at all, which the thread infers when the
    * opening's answer hasn't come in its wait (never a server state).
    */
   state: LiveAnswerState;
   /** Set when done: the stored message that replaces this entry. */
   messageId?: string;
+  /** The question's stored message, once known. */
+  askedId?: string;
+  /** When the connection dropped, for an `interrupted` one. */
+  interruptedAt?: string;
 };
 
 /** Something that happened TO the ticket, shown centered, with no author. */
@@ -114,6 +178,8 @@ export type Entry =
       at: string;
       mine: boolean;
       message: MessageResponseDto;
+      /** It tells of an escalation. It isn't an answer, so it takes no rating. */
+      isNotice: boolean;
     }
   | {
       kind: 'pending';
@@ -133,7 +199,10 @@ export type Entry =
  * stored).
  *
  * A pending reply or a finished answer gives way to its stored message as
- * soon as the thread has it, so nothing shows twice.
+ * soon as the thread has it, so nothing shows twice; so does an answer cut off
+ * here that the server went on to store. A live answer never comes before the
+ * question it names. An escalation whose notice is in the thread has no line of
+ * its own.
  *
  * @example buildThread({ ticket, messages, history, viewerId, pending: [], answers: [], notices: [] })
  */
@@ -154,7 +223,18 @@ export function buildThread({
   answers: LiveAnswer[];
   notices: Notice[];
 }): Entry[] {
+  const noticeIds = new Set(history.map(({ noticeId }) => noticeId));
   const stored = new Set(messages.map((message) => message.id));
+  const storedSends = new Set(
+    messages.map(({ clientMessageId }) => clientMessageId),
+  );
+  // A live answer's time is this client's clock, its question's the server's.
+  const answerAt = ({ startedAt, askedId }: LiveAnswer) => {
+    const asked = messages.find(({ id }) => id === askedId)?.createdAt;
+    return asked && Date.parse(asked) > Date.parse(startedAt)
+      ? asked
+      : startedAt;
+  };
 
   const entries: Entry[] = [
     {
@@ -169,9 +249,13 @@ export function buildThread({
       at: message.createdAt,
       mine: !message.isAiGenerated && message.senderId === viewerId,
       message,
+      isNotice: noticeIds.has(message.id),
     })),
     ...history
-      .filter((change) => change.toStatus === 'ESCALATED')
+      .filter(
+        ({ toStatus, noticeId }) =>
+          toStatus === 'ESCALATED' && !(noticeId && stored.has(noticeId)),
+      )
       .flatMap((change): Entry[] => [
         // An escalation at the cap says first that the assistant wasn't there.
         ...(change.reason === AT_CAP_REASON
@@ -205,7 +289,11 @@ export function buildThread({
       notice,
     })),
     ...pending
-      .filter((send) => !(send.messageId && stored.has(send.messageId)))
+      .filter(
+        (send) =>
+          !(send.messageId && stored.has(send.messageId)) &&
+          !storedSends.has(send.clientMessageId),
+      )
       .map((send): Entry => ({
         kind: 'pending',
         id: `pending:${send.clientMessageId}`,
@@ -216,10 +304,11 @@ export function buildThread({
     ...answers
       .filter((answer) => !(answer.messageId && stored.has(answer.messageId)))
       .filter((answer) => answer.state !== 'done' || answer.messageId)
+      .filter((answer) => !storedSince(answer, messages))
       .map((answer): Entry => ({
         kind: 'answer',
         id: `answer:${answer.streamId}`,
-        at: answer.startedAt,
+        at: answerAt(answer),
         mine: false,
         answer,
       })),

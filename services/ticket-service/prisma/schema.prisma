@@ -83,7 +83,8 @@ model Ticket {
   /// When the opening question's first answer was asked for: claimed once, by
   /// a conditional update, so a retried `AnswerOpening` (a lost answer on the
   /// create, a second tab) never starts a second generation. NULL until then,
-  /// and on tickets that were never a conversation.
+  /// on tickets that were never a conversation, and once a lost answer was
+  /// handed to a person.
   openingAnswerRequestedAt DateTime? @map("opening_answer_requested_at") @db.Timestamptz
 
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -232,6 +233,16 @@ model TicketStatusChange {
   reason String? @db.Text
 
   changedAt DateTime @default(now()) @map("changed_at") @db.Timestamptz
+
+  /// Set on an escalation, with the row, until the broker has its events: one
+  /// still set after a minute is announced again.
+  unannouncedSince DateTime? @map("unannounced_since") @db.Timestamptz
+
+  /// The message that told the thread of this escalation, announced with it:
+  /// only a question the assistant couldn't answer has one. No foreign key: a
+  /// message goes only with its ticket, as this row does, and a key would scan
+  /// this table for every message a purge deletes.
+  noticeId String? @map("notice_id") @db.Uuid
 
   ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
@@ -444,6 +455,12 @@ model TicketMessage {
   /// so a full unique index would admit unlimited NULL rows while still costing
   /// a full index. The filter makes that explicit rather than accidental.
   clientMessageId String? @map("client_message_id") @db.Uuid
+
+  /// When the assistant was last asked to answer this message, over REST or by
+  /// the gateway's stream. NULL when it never was, when the person stopped the
+  /// answer, and once the question was handed to a person. Set with no answer
+  /// after `ANSWER_LOST_MS`, the answer was lost.
+  answerAskedAt DateTime? @map("answer_asked_at") @db.Timestamptz
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
-import { repoFiles } from '@synapsedesk/testing/repo-files';
+import { repoFiles, REPO_ROOT } from '@synapsedesk/testing/repo-files';
 
 /**
  * Every directory holding TypeScript is claimed by a typecheck.
@@ -19,8 +19,6 @@ import { repoFiles } from '@synapsedesk/testing/repo-files';
  * what it ran.
  */
 describe('every TypeScript directory is inside a typecheck', () => {
-  const REPO_ROOT = join(__dirname, '../../..');
-
   /**
    * Directories deliberately OUTSIDE the root program, each with its reason.
    *

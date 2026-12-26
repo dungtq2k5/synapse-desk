@@ -547,3 +547,20 @@ export interface OverLimitItem {
   inUse: number;
   allowed: number;
 }
+
+/**
+ * One over-limit item as a refusal's sentence names it. Clients read the items
+ * themselves (`details.overLimit`), never this text.
+ *
+ * @example overLimitText({ dimension: 'SEATS', inUse: 12, allowed: 10 }) // 'maxAgentSeats: 12 in use, plan grants 10'
+ */
+export function overLimitText(item: OverLimitItem): string {
+  switch (item.dimension) {
+    case 'SEATS':
+      return `maxAgentSeats: ${item.inUse} in use, plan grants ${item.allowed}`;
+    case 'STORAGE':
+      return `maxStorageBytes: ${item.inUse} used, plan grants ${item.allowed}`;
+    case 'DOCUMENTS':
+      return `maxDocumentUploads: ${item.inUse} held, plan grants ${item.allowed}`;
+  }
+}

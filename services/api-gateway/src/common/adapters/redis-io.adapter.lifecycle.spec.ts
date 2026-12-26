@@ -1,3 +1,7 @@
+import {
+  SOCKET_PING_INTERVAL_MS,
+  SOCKET_PING_TIMEOUT_MS,
+} from '@synapsedesk/contracts';
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { INestApplicationContext } from '@nestjs/common';
@@ -79,6 +83,19 @@ describe('RedisIoAdapter’s servers and lifecycle', () => {
     expect(warned).toHaveBeenCalledWith(
       'Socket.IO is running WITHOUT the Redis adapter — events will not ' +
         'cross replicas. connect() was not awaited before useWebSocketAdapter().',
+    );
+  });
+
+  it('**sets the heartbeat a client’s wait is counted from**, whatever Socket.IO’s defaults become', () => {
+    spy('warn');
+    build().adapter.createIOServer(0);
+
+    expect(IoAdapter.prototype.createIOServer).toHaveBeenCalledWith(
+      0,
+      expect.objectContaining({
+        pingInterval: SOCKET_PING_INTERVAL_MS,
+        pingTimeout: SOCKET_PING_TIMEOUT_MS,
+      }),
     );
   });
 

@@ -3,7 +3,7 @@ import type {
   DocumentResponseDto,
   IngestionJobResponseDto,
 } from '@synapsedesk/api-client';
-import { REALTIME_EVENTS } from '@synapsedesk/contracts';
+import { RefusalCode, REALTIME_EVENTS } from '@synapsedesk/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -287,6 +287,8 @@ describe('uploading', () => {
       'POST /api/v1/documents/presign': fail(
         402,
         'Your document storage is full. New uploads will be refused until space is freed or your plan is changed!',
+        undefined,
+        { code: RefusalCode.DOCUMENT_STORAGE_FULL },
       ),
     });
     await user.click(await screen.findByRole('button', { name: 'Upload' }));
@@ -321,6 +323,46 @@ describe('uploading', () => {
       1,
     );
   });
+
+  it.each([
+    [
+      'the document limit',
+      402,
+      { code: RefusalCode.DOCUMENT_LIMIT_REACHED },
+      'The document limit is reached.',
+    ],
+    [
+      'this organization’s size limit',
+      400,
+      { code: RefusalCode.DOCUMENT_TOO_LARGE, limitBytes: 5 * 1024 * 1024 },
+      'Larger than this organization accepts (5.0 MB).',
+    ],
+    ['**a 402 with no code**', 402, undefined, 'Your storage is full.'],
+    ['**a 400 with no code**', 400, undefined, 'Your storage is full.'],
+  ])(
+    'says why a file is refused: %s',
+    async (_name, status, details, shown) => {
+      const { user } = show(<UploadButton />, MANAGER, {
+        'POST /api/v1/documents/presign': fail(
+          status,
+          'Your storage is full!',
+          undefined,
+          details,
+        ),
+      });
+      await user.click(await screen.findByRole('button', { name: 'Upload' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.upload(
+        dialog.querySelector('input[type="file"]') as HTMLInputElement,
+        new File(['%PDF'], 'Policy.pdf', { type: 'application/pdf' }),
+      );
+      await user.click(
+        within(dialog).getByRole('button', { name: 'Upload 1 document' }),
+      );
+
+      expect(await within(dialog).findByText(shown)).toBeInTheDocument();
+    },
+  );
 
   it('asks for at least one department before sending', async () => {
     const { user, calls } = show(<UploadButton />, MANAGER);
@@ -540,43 +582,62 @@ describe('one document', () => {
     ).toBeInTheDocument();
   });
 
-  it('a replace presigns as that document’s replace', async () => {
-    // The id is what lets a replace through at the document limit and keeps a
-    // failed update's pending file out of the total.
-    const { user, calls } = show(<DocumentView documentId="d1" />, MANAGER, {
-      'GET /api/v1/documents/d1': ok(doc({ status: 'FAILED', chunkCount: 0 })),
-      'GET /api/v1/documents/d1/ingestion-jobs': page([
-        job({
-          status: 'FAILED',
-          errorCode: 'NO_READABLE_TEXT',
-          failedStage: 'PARSING',
-        }),
-      ]),
-      'POST /api/v1/documents/presign': fail(
-        402,
-        'Your document storage is full. New uploads will be refused until space is freed or your plan is changed.',
-      ),
-    });
+  it.each([
+    [
+      'says the storage is full',
+      { code: RefusalCode.DOCUMENT_STORAGE_FULL },
+      'Storage is full',
+    ],
+    [
+      '**with no code, says it failed**',
+      undefined,
+      'Couldn’t replace the file',
+    ],
+  ])(
+    'a replace presigns as that document’s replace, and %s',
+    async (_name, details, shown) => {
+      // The id is what lets a replace through at the document limit and keeps a
+      // failed update's pending file out of the total.
+      const { user, calls } = show(<DocumentView documentId="d1" />, MANAGER, {
+        'GET /api/v1/documents/d1': ok(
+          doc({ status: 'FAILED', chunkCount: 0 }),
+        ),
+        'GET /api/v1/documents/d1/ingestion-jobs': page([
+          job({
+            status: 'FAILED',
+            errorCode: 'NO_READABLE_TEXT',
+            failedStage: 'PARSING',
+          }),
+        ]),
+        'POST /api/v1/documents/presign': fail(
+          402,
+          'Your document storage is full. New uploads will be refused until space is freed or your plan is changed.',
+          undefined,
+          details,
+        ),
+      });
 
-    const alert = await screen.findByRole('alert');
-    await user.click(
-      within(alert).getByRole('button', { name: 'Replace file' }),
-    );
-    const dialog = await screen.findByRole('dialog');
-    await user.upload(
-      dialog.querySelector('input[type="file"]') as HTMLInputElement,
-      new File(['%PDF'], 'Policy v2.pdf', { type: 'application/pdf' }),
-    );
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Replace file' }),
-    );
+      const alert = await screen.findByRole('alert');
+      await user.click(
+        within(alert).getByRole('button', { name: 'Replace file' }),
+      );
+      const dialog = await screen.findByRole('dialog');
+      await user.upload(
+        dialog.querySelector('input[type="file"]') as HTMLInputElement,
+        new File(['%PDF'], 'Policy v2.pdf', { type: 'application/pdf' }),
+      );
+      await user.click(
+        within(dialog).getByRole('button', { name: 'Replace file' }),
+      );
 
-    await waitFor(() =>
-      expect(
-        calls.find((call) => call.url.endsWith('/documents/presign'))?.body,
-      ).toMatchObject({ fileName: 'Policy v2.pdf', replaceDocumentId: 'd1' }),
-    );
-  });
+      await waitFor(() =>
+        expect(
+          calls.find((call) => call.url.endsWith('/documents/presign'))?.body,
+        ).toMatchObject({ fileName: 'Policy v2.pdf', replaceDocumentId: 'd1' }),
+      );
+      expect(await within(dialog).findByText(shown)).toBeInTheDocument();
+    },
+  );
 
   it('a failure stops the stepper at its stage and says it plainly, with only the actions that help', async () => {
     show(<DocumentView documentId="d1" />, MANAGER, {

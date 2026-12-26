@@ -68,11 +68,13 @@ type Filters = {
  */
 export function PlatformAuditView() {
   const params = useSearchParams();
-  const [filters, setFilters] = useState<Filters>(() => ({
-    resourceType:
-      (params.get('resourceType') as ResourceType | null) ?? undefined,
-    resourceId: params.get('resourceId') ?? undefined,
-  }));
+  const [filters, setFilters] = useState<Filters>(() => {
+    const kind = params.get('resourceType') ?? '';
+    return {
+      resourceType: isKeyOf(PLATFORM_KIND_WORDS, kind) ? kind : undefined,
+      resourceId: params.get('resourceId') ?? undefined,
+    };
+  });
   const [range, setRange] = useState<Range>(
     filters.resourceId ? 'year' : 'month',
   );
@@ -150,9 +152,9 @@ export function PlatformAuditView() {
           all="All actions"
           value={filters.action}
           options={(actions.data?.data?.actions ?? []).map(
-            (action): [string, string] => [action, platformActionWords(action)],
+            (action): [Action, string] => [action, platformActionWords(action)],
           )}
-          onValue={(action) => change({ action: action as Action | undefined })}
+          onValue={(action) => change({ action })}
         />
         <ChoiceFilter
           label="Person"
@@ -187,7 +189,12 @@ export function PlatformAuditView() {
             value={filters.resourceType}
             options={Object.entries(PLATFORM_KIND_WORDS)}
             onValue={(resourceType) =>
-              change({ resourceType: resourceType as ResourceType | undefined })
+              change({
+                resourceType:
+                  resourceType && isKeyOf(PLATFORM_KIND_WORDS, resourceType)
+                    ? resourceType
+                    : undefined,
+              })
             }
           />
         )}

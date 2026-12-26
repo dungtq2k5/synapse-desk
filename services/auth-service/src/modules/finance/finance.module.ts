@@ -1,12 +1,15 @@
-import { Inject, Module, Logger } from '@nestjs/common';
+import { Inject, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import Redis from 'ioredis';
+import type Redis from 'ioredis';
 import { PrismaModule } from '../prisma/prisma.module';
 import { BillingModule } from '../billing/billing.module';
 import { BillingSnapshotJob } from './billing-snapshot.job';
 import { BillingSnapshotStore, FINANCE_REDIS } from './billing-snapshot.store';
 import { FinanceService } from './finance.service';
-import { ShutdownCoordinator, logRedisErrors } from '@synapsedesk/nest-common';
+import {
+  createServiceRedis,
+  ShutdownCoordinator,
+} from '@synapsedesk/nest-common';
 
 /**
  * The platform finance surface.
@@ -27,19 +30,7 @@ import { ShutdownCoordinator, logRedisErrors } from '@synapsedesk/nest-common';
     {
       provide: FINANCE_REDIS,
       useFactory: (configService: ConfigService) =>
-        logRedisErrors(
-          new Redis(configService.getOrThrow<string>('REDIS_URL'), {
-            // The same logical database as the rest of this service's keys, for
-            // the reason `LIMIT_ALERT_REDIS` states: omitting it lands on db 0,
-            // which happens to be where auth lands today and would stop being so
-            // the day somebody sets `REDIS_DB`.
-            db: configService.get<number>('REDIS_DB') ?? 0,
-            // The reader degrades on failure and the writer runs hourly, so a
-            // long retry budget buys nothing and delays both.
-            maxRetriesPerRequest: 2,
-          }),
-          new Logger('FinanceRedis'),
-        ),
+        createServiceRedis(configService, 'FinanceRedis'),
       inject: [ConfigService],
     },
   ],

@@ -398,7 +398,7 @@ export function AiMessage({
   );
 }
 
-/** An answer this tab asked for, streaming in, or cut short. */
+/** An answer this tab asked for: streaming in, still on its way, or cut short. */
 export function LiveAnswerEntry({
   answer,
   perspective,
@@ -428,6 +428,11 @@ export function LiveAnswerEntry({
             Stop
           </Button>
         </div>
+      )}
+      {answer.state === 'interrupted' && (
+        <Footer icon={<Spinner />}>
+          {ANSWER_FOOTER.interrupted[perspective]}
+        </Footer>
       )}
       {answer.state === 'failed' && (
         <Footer icon={<CircleAlertIcon aria-hidden />}>

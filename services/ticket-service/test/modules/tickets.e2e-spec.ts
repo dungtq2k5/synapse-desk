@@ -1,4 +1,10 @@
+import { Logger } from '@nestjs/common';
+import {
+  requireActorOrSystem,
+  backgroundWorkDone,
+} from '@synapsedesk/nest-common';
 import { RpcException } from '@nestjs/microservices';
+import { defer, of, throwError } from 'rxjs';
 import { randomUUID } from 'node:crypto';
 import {
   BATCH_ID_LIMIT,
@@ -13,9 +19,11 @@ import {
 } from '@synapsedesk/contracts';
 import { compareAlphabetically } from '@synapsedesk/core';
 import { expectRpc, rpcCode } from '@synapsedesk/testing/rpc';
-import { status } from '@grpc/grpc-js';
+import { type Metadata, status } from '@grpc/grpc-js';
 import { faker } from '@faker-js/faker';
 import {
+  unpackCallerContext,
+  SortOrder,
   TicketPriority as ProtoTicketPriority,
   TicketSource as ProtoTicketSource,
   TicketStatus as ProtoTicketStatus,
@@ -53,6 +61,7 @@ describe('Tickets (e2e)', () => {
   /** Spies, installed once. auth-service and NATS are not running for this suite. */
   let assertUserExists: jest.SpyInstance;
   let publish: jest.SpyInstance;
+  let publishConfirmed: jest.SpyInstance;
 
   let tenant: TenantFixture;
 
@@ -66,6 +75,12 @@ describe('Tickets (e2e)', () => {
       ...overrides,
     };
   };
+
+  /** Every escalation event the broker was asked to confirm, in order. */
+  const announced = () =>
+    publishConfirmed.mock.calls.flatMap(
+      ([sent]) => sent as { pattern: string; departmentId?: string }[],
+    );
 
   /** An ordinary member: their own tickets and nothing else. */
   const member = (t = tenant) =>
@@ -98,6 +113,9 @@ describe('Tickets (e2e)', () => {
       .spyOn(authReference, 'assertDepartmentExists')
       .mockResolvedValue(undefined);
     publish = jest.spyOn(events, 'publish').mockImplementation(() => {});
+    publishConfirmed = jest
+      .spyOn(events, 'publishConfirmed')
+      .mockResolvedValue(undefined);
   });
 
   beforeEach(async () => {
@@ -536,9 +554,13 @@ describe('Tickets (e2e)', () => {
         agent(),
       );
 
+      const change = await fx.prisma.ticketStatusChange.findFirstOrThrow({
+        where: { ticketId: ticket.id },
+      });
       expect(publish).toHaveBeenCalledWith(
         expect.objectContaining({
           pattern: TICKET_PATTERNS.statusChanged,
+          statusChangeId: change.id,
           fromStatus: TicketStatus.OPEN,
           toStatus: TicketStatus.ESCALATED,
           changedById: tenant.agentId,
@@ -669,6 +691,7 @@ describe('Tickets (e2e)', () => {
     it('escalate stamps escalatedAt and publishes ticket.escalated', async () => {
       const ticket = await createTicket(fx.prisma, tenant, {
         status: TicketStatus.OPEN,
+        currentDepartmentId: faker.string.uuid(),
       });
 
       const escalated = await tickets.escalateTicket(
@@ -677,9 +700,213 @@ describe('Tickets (e2e)', () => {
       );
 
       expect(escalated.escalatedAt).toBeDefined();
-      expect(publish).toHaveBeenCalledWith(
+      await backgroundWorkDone();
+      expect(announced()).toEqual([
+        expect.objectContaining({ pattern: TICKET_PATTERNS.statusChanged }),
         expect.objectContaining({ pattern: TICKET_PATTERNS.escalated }),
+      ]);
+    });
+
+    it('**an escalation the broker didn’t take is announced again until it does**', async () => {
+      const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const { id } = await createTicket(fx.prisma, tenant, {
+        status: TicketStatus.OPEN,
+        currentDepartmentId: faker.string.uuid(),
+      });
+      const down = () =>
+        publishConfirmed.mockRejectedValueOnce(new Error('broker is down'));
+      const waiting = () =>
+        fx.prisma.ticketStatusChange.count({
+          where: { ticketId: id, unannouncedSince: { not: null } },
+        });
+      const aMinuteLater = () =>
+        fx.prisma.ticketStatusChange.updateMany({
+          where: { ticketId: id },
+          data: { unannouncedSince: new Date(Date.now() - 61_000) },
+        });
+
+      // "Ask a person" and the AI cap both come through here: neither waits for
+      // the broker, nor fails with it.
+      down();
+      await tickets.escalateTicket({ ticketId: id }, member());
+      await backgroundWorkDone();
+      await expect(waiting()).resolves.toBe(1);
+      // Too soon: the first try may still be under way.
+      await expect(tickets.announceEscalations()).resolves.toBe(0);
+      await expect(waiting()).resolves.toBe(1);
+
+      await aMinuteLater();
+      down();
+      await expect(tickets.announceEscalations()).resolves.toBe(1);
+      await expect(waiting()).resolves.toBe(1);
+
+      publishConfirmed.mockClear();
+      await expect(tickets.announceEscalations()).resolves.toBe(0);
+      expect(announced().map(({ pattern }) => pattern)).toEqual([
+        TICKET_PATTERNS.statusChanged,
+        TICKET_PATTERNS.escalated,
+      ]);
+      await expect(waiting()).resolves.toBe(0);
+      error.mockRestore();
+    });
+
+    it('no other transition waits to be announced', async () => {
+      const { id } = await createTicket(fx.prisma, tenant, {
+        status: TicketStatus.OPEN,
+      });
+      await tickets.resolveTicket({ ticketId: id }, agent());
+
+      await expect(
+        fx.prisma.ticketStatusChange.findFirstOrThrow({
+          where: { ticketId: id },
+        }),
+      ).resolves.toMatchObject({ unannouncedSince: null, noticeId: null });
+    });
+
+    describe('escalating a ticket no department holds', () => {
+      const OLDEST = '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a';
+      const listDepartments = jest.fn();
+      let original: unknown;
+
+      beforeAll(() => {
+        original = Reflect.get(authReference, 'departmentService');
+        Reflect.set(authReference, 'departmentService', { listDepartments });
+      });
+      afterAll(() => {
+        Reflect.set(authReference, 'departmentService', original);
+      });
+      beforeEach(() =>
+        listDepartments.mockReturnValue(
+          of({ items: [{ id: OLDEST, name: 'Support' }], meta: undefined }),
+        ),
       );
+
+      /** Escalates as its requester, as "Ask a person" does. */
+      const escalate = async (over: Record<string, unknown> = {}) => {
+        const { id } = await createTicket(fx.prisma, tenant, over);
+        const answer = await tickets.escalateTicket({ ticketId: id }, member());
+        await backgroundWorkDone();
+        const event = announced().find(
+          ({ pattern }) => pattern === TICKET_PATTERNS.escalated,
+        );
+        const row = await fx.prisma.ticket.findUniqueOrThrow({ where: { id } });
+        expect(row.status).toBe('ESCALATED');
+        return {
+          row: row.currentDepartmentId,
+          event: event!.departmentId,
+          answer: answer.currentDepartmentId,
+        };
+      };
+
+      it('**goes to the oldest active one, so somebody is told**', async () => {
+        await expect(escalate()).resolves.toEqual({
+          row: OLDEST,
+          event: OLDEST,
+          answer: OLDEST,
+        });
+        expect(listDepartments.mock.calls[0][0]).toEqual({
+          page: {
+            page: 1,
+            limit: 1,
+            searchTerm: '',
+            sortBy: 'createdAt',
+            sortOrder: SortOrder.SORT_ORDER_ASC,
+          },
+          includeDeleted: false,
+        });
+      });
+
+      it('**a hand-over by the sweep is told to it too**, auth-service checking the caller it is sent', async () => {
+        // auth-service's own check, on the metadata as sent: a job's context
+        // travels as the system, with no user id.
+        listDepartments.mockImplementation(
+          (_request: unknown, metadata: Metadata) => {
+            requireActorOrSystem(unpackCallerContext(metadata));
+            return of({ items: [{ id: OLDEST, name: 'Support' }] });
+          },
+        );
+        const error = jest
+          .spyOn(Logger.prototype, 'error')
+          .mockImplementation(() => {});
+        const { id } = await createTicket(fx.prisma, tenant);
+        await tickets.escalateTicket(
+          { ticketId: id },
+          { ...systemContext(tenant.organizationId), sub: tenant.userId },
+        );
+        await backgroundWorkDone();
+
+        expect(error.mock.calls).toEqual([]);
+        expect(announced().at(-1)).toMatchObject({
+          pattern: TICKET_PATTERNS.escalated,
+          departmentId: OLDEST,
+        });
+        error.mockRestore();
+      });
+
+      it('stays with the department it has', async () => {
+        const theirs = randomUUID();
+        await expect(
+          escalate({ currentDepartmentId: theirs }),
+        ).resolves.toEqual({ row: theirs, event: theirs, answer: theirs });
+        expect(listDepartments).not.toHaveBeenCalled();
+      });
+
+      it('**keeps the department an agent gave it meanwhile**', async () => {
+        const theirs = randomUUID();
+        listDepartments.mockReturnValue(
+          defer(async () => {
+            await fx.prisma.ticket.updateMany({
+              data: { currentDepartmentId: theirs },
+            });
+            return { items: [{ id: OLDEST, name: 'Support' }] };
+          }),
+        );
+        await expect(escalate()).resolves.toEqual({
+          row: theirs,
+          event: theirs,
+          answer: theirs,
+        });
+      });
+
+      it('waits in the whole queue when the organization has none', async () => {
+        listDepartments.mockReturnValue(of({ items: [] }));
+        await expect(escalate()).resolves.toEqual({
+          row: null,
+          event: null,
+          answer: undefined,
+        });
+      });
+
+      it('**still escalates when auth-service is down**, and its department is told once it answers', async () => {
+        const error = jest
+          .spyOn(Logger.prototype, 'error')
+          .mockImplementation(() => {});
+        listDepartments.mockReturnValue(throwError(() => new Error('down')));
+        const { id } = await createTicket(fx.prisma, tenant);
+        const answer = await tickets.escalateTicket({ ticketId: id }, member());
+        await backgroundWorkDone();
+        expect(answer.currentDepartmentId).toBeUndefined();
+        expect(error).toHaveBeenCalledWith(
+          expect.stringContaining('escalated with no department'),
+        );
+        expect(announced().map(({ pattern }) => pattern)).toEqual([
+          TICKET_PATTERNS.statusChanged,
+        ]);
+
+        listDepartments.mockReturnValue(
+          of({ items: [{ id: OLDEST, name: 'Support' }], meta: undefined }),
+        );
+        await fx.prisma.ticketStatusChange.updateMany({
+          where: { ticketId: id },
+          data: { unannouncedSince: new Date(Date.now() - 61_000) },
+        });
+        await expect(tickets.announceEscalations()).resolves.toBe(0);
+        expect(announced().at(-1)).toMatchObject({
+          pattern: TICKET_PATTERNS.escalated,
+          departmentId: OLDEST,
+        });
+        error.mockRestore();
+      });
     });
 
     it('6. reopen on CLOSED clears resolvedAt', async () => {
@@ -1266,6 +1493,7 @@ describe('Tickets (e2e)', () => {
           'changedById',
           'fromStatus',
           'id',
+          'noticeId',
           'reason',
           'ticketId',
           'toStatus',

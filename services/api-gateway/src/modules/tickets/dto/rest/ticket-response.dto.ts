@@ -109,6 +109,11 @@ export class TicketStatusChangeResponseDto {
   /** Null when the caller may not read it — see the route's docblock. */
   reason!: string | null;
   changedAt!: Date;
+  /**
+   * The message that told the thread of this escalation: a notice, not an
+   * answer. `null` when none did.
+   */
+  noticeId!: string | null;
 }
 
 /** The partial-success shape a bulk operation returns. */

@@ -4,6 +4,8 @@ import { expectRpc } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import { faker } from '@faker-js/faker';
 import {
+  ANSWER_LOST_MS,
+  ANSWER_LOST_WINDOW_MS,
   MAX_ATTACHMENTS_PER_MESSAGE,
   REDACTED_MESSAGE_PLACEHOLDER,
   SupersededReason,
@@ -31,9 +33,11 @@ import {
 } from '../factories';
 import {
   MessagesService,
-  OPENING_HAND_OVER,
-  OPENING_HAND_OVER_REASON,
+  HAND_OVER,
+  HAND_OVER_REASON,
 } from '../../src/modules/messages/messages.service';
+import { AuthReferenceService } from '../../src/modules/auth-client/auth-reference.service';
+import { TicketsService } from '../../src/modules/tickets/tickets.service';
 import { TicketEventPublisher } from '../../src/modules/events/ticket-event.publisher';
 import { RagClientService } from '../../src/modules/ai-client/rag-client.service';
 import { StorageReferenceService } from '../../src/modules/storage-client/storage-reference.service';
@@ -53,10 +57,15 @@ describe('Ticket messages & attachments (e2e)', () => {
   let rag: RagClientService;
 
   let publish: jest.SpyInstance;
+  let publishConfirmed: jest.SpyInstance;
+  let oldestDepartmentId: jest.SpyInstance;
   let isAvailable: jest.SpyInstance;
   let generateReplyDraft: jest.SpyInstance;
 
   let tenant: TenantFixture;
+
+  /** The organization's oldest, where an escalation with none goes. */
+  const DEPARTMENT = '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a';
 
   /** The ticket's author: an end user, no permissions at all. */
   const author = (t = tenant) =>
@@ -80,6 +89,9 @@ describe('Ticket messages & attachments (e2e)', () => {
     page: pageRequest(),
   });
 
+  const statusOf = async (id: string) =>
+    (await fx.prisma.ticket.findUniqueOrThrow({ where: { id } })).status;
+
   beforeAll(async () => {
     fx = await bootstrapE2eTest();
     messages = fx.moduleRef.get(MessagesService);
@@ -87,6 +99,11 @@ describe('Ticket messages & attachments (e2e)', () => {
     rag = fx.moduleRef.get(RagClientService);
 
     publish = jest.spyOn(events, 'publish').mockImplementation(() => {});
+    publishConfirmed = jest.spyOn(events, 'publishConfirmed');
+    oldestDepartmentId = jest.spyOn(
+      fx.moduleRef.get(AuthReferenceService),
+      'oldestDepartmentId',
+    );
 
     // Spied once and RE-STATED every test below. `clearAllMocks` resets call
     // records but keeps implementations, so a suite that mocked availability to
@@ -103,6 +120,8 @@ describe('Ticket messages & attachments (e2e)', () => {
     // The real default in .env.test: RAG_SERVICE_URL is unset, so rag-service
     // is unavailable unless a test says otherwise.
     isAvailable.mockReturnValue(false);
+    publishConfirmed.mockResolvedValue(undefined);
+    oldestDepartmentId.mockResolvedValue(DEPARTMENT);
     generateReplyDraft.mockRejectedValue(
       new Error('rag-service is not configured'),
     );
@@ -639,13 +658,14 @@ describe('Ticket messages & attachments (e2e)', () => {
 
     it('**23c. a stored question can be answered again**, and only a message its caller sent', async () => {
       isAvailable.mockReturnValue(true);
-      generateReplyDraft.mockRejectedValueOnce(new Error('cut off'));
       const ticket = await createTicket(fx.prisma, tenant);
       const request = {
         ticketId: ticket.id,
         content: 'Please help',
         isInternalNote: false,
-        invokeAi: true,
+        invokeAi: false,
+        // The gateway's stream, cut off before its answer was stored.
+        answerStreams: true,
         clientMessageId: faker.string.uuid(),
         attachments: [],
       };
@@ -685,6 +705,34 @@ describe('Ticket messages & attachments (e2e)', () => {
         ),
         status.NOT_FOUND,
       );
+    });
+
+    it('**its sender reads its clientMessageId back, and nobody else does**', async () => {
+      const ticket = await createTicket(fx.prisma, tenant);
+      const clientMessageId = faker.string.uuid();
+      const { message } = await messages.createMessage(
+        {
+          ticketId: ticket.id,
+          content: 'Sent once',
+          isInternalNote: false,
+          invokeAi: false,
+          attachments: [],
+          clientMessageId,
+        },
+        author(),
+      );
+      const readBy = async (context: ReturnType<typeof author>) =>
+        (
+          await messages.listMessages(listRequest(ticket.id), context)
+        ).items.map((item) => [item.id, item.clientMessageId]);
+
+      expect(message!.clientMessageId).toBe(clientMessageId);
+      await expect(readBy(author())).resolves.toEqual([
+        [message!.id, clientMessageId],
+      ]);
+      await expect(readBy(agent())).resolves.toEqual([
+        [message!.id, undefined],
+      ]);
     });
 
     it('24. an HTTP-style call with NO clientMessageId is never deduped', async () => {
@@ -731,10 +779,35 @@ describe('Ticket messages & attachments (e2e)', () => {
 
       const rows = await fx.prisma.ticketMessage.findMany({
         where: { ticketId: ticket.id },
+        orderBy: { createdAt: 'asc' },
       });
-      expect(rows).toHaveLength(1);
-      expect(rows[0].id).toBe(message.id);
-      expect(rows[0].content).toBe('Please help');
+      expect(rows.map(({ id }) => id)).toContain(message.id);
+      expect(rows.map(({ content }) => content)).toEqual([
+        'Please help',
+        HAND_OVER,
+      ]);
+      await expect(statusOf(ticket.id)).resolves.toBe('ESCALATED');
+    });
+
+    it('**says nothing when a person already has the ticket**', async () => {
+      const ticket = await createTicket(fx.prisma, tenant, {
+        status: 'ESCALATED',
+      });
+      await createTestMessage(
+        messages,
+        {
+          ticketId: ticket.id,
+          content: 'Any news?',
+          isInternalNote: false,
+          invokeAi: true,
+        },
+        author(),
+      );
+      await backgroundWorkDone();
+
+      expect(
+        await fx.prisma.ticketMessage.count({ where: { ticketId: ticket.id } }),
+      ).toBe(1);
     });
 
     it('2. does not FAIL the request when the AI call fails', async () => {
@@ -889,9 +962,458 @@ describe('Ticket messages & attachments (e2e)', () => {
       await backgroundWorkDone();
 
       expect(generateReplyDraft).not.toHaveBeenCalled();
+      // Nothing else would ever answer it, so a person does.
+      await expect(statusOf(ticket.id)).resolves.toBe('ESCALATED');
+    });
+  });
+
+  describe('a lost answer', () => {
+    const ago = (ms: number) => new Date(Date.now() - ms);
+    const LOST = ago(ANSWER_LOST_MS + 60_000);
+
+    /** A question asked `at`, on its own ticket. */
+    const asked = async (
+      at: Date | null = LOST,
+      ticketOver: Record<string, unknown> = {},
+    ) => {
+      const ticket = await createTicket(fx.prisma, tenant, ticketOver);
+      const message = await fx.prisma.ticketMessage.create({
+        data: {
+          ticketId: ticket.id,
+          senderId: tenant.userId,
+          content: 'Can I carry over leave?',
+          createdAt: at ?? LOST,
+          answerAskedAt: at,
+        },
+      });
+      return { ticket, message };
+    };
+    const reply = (ticketId: string, over: Record<string, unknown> = {}) =>
+      fx.prisma.ticketMessage.create({
+        data: {
+          ticketId,
+          senderId: faker.string.uuid(),
+          content: 'Reply',
+          ...over,
+        },
+      });
+    const notices = (ticketId: string) =>
+      fx.prisma.ticketMessage.count({
+        where: { ticketId, content: HAND_OVER },
+      });
+
+    /** Every event the broker confirmed or was asked to, in order. */
+    const announced = () =>
+      publishConfirmed.mock.calls.flatMap(([events]) => events as object[]);
+    const waiting = () =>
+      fx.prisma.ticketStatusChange.count({
+        where: { unannouncedSince: { not: null } },
+      });
+    /** As if the first announcement failed a while ago. */
+    const aMinuteLater = () =>
+      fx.prisma.ticketStatusChange.updateMany({
+        where: { unannouncedSince: { not: null } },
+        data: { unannouncedSince: ago(61_000) },
+      });
+
+    it('**is handed to a person, once**: said in the thread, escalated, announced', async () => {
+      const { ticket, message } = await asked();
+
+      await expect(messages.handOverLost()).resolves.toBe(1);
+      await expect(messages.handOverLost()).resolves.toBe(0);
+
+      await expect(notices(ticket.id)).resolves.toBe(1);
+      // Its asker's history names the message that told them.
+      const notice = await fx.prisma.ticketMessage.findFirstOrThrow({
+        where: { ticketId: ticket.id, content: HAND_OVER },
+      });
+      const { items } = await fx.moduleRef
+        .get(TicketsService)
+        .listTicketStatusChanges({ id: ticket.id }, author());
+      expect(items.map(({ noticeId }) => noticeId)).toEqual([notice.id]);
       expect(
-        await fx.prisma.ticketMessage.count({ where: { ticketId: ticket.id } }),
-      ).toBe(1);
+        await fx.prisma.ticketStatusChange.findMany({
+          where: { ticketId: ticket.id },
+          select: { toStatus: true, reason: true, changedById: true },
+        }),
+      ).toEqual([
+        {
+          toStatus: 'ESCALATED',
+          reason: HAND_OVER_REASON,
+          changedById: tenant.userId,
+        },
+      ]);
+      expect(announced()).toEqual([
+        expect.objectContaining({
+          pattern: TICKET_PATTERNS.messageCreated,
+          isAiGenerated: true,
+          requesterId: tenant.userId,
+          ticketNumber: Number(ticket.ticketNumber),
+        }),
+        expect.objectContaining({
+          pattern: TICKET_PATTERNS.statusChanged,
+          fromStatus: 'NEW',
+          toStatus: 'ESCALATED',
+          changedById: tenant.userId,
+        }),
+        expect.objectContaining({
+          pattern: TICKET_PATTERNS.escalated,
+          departmentId: DEPARTMENT,
+        }),
+      ]);
+      expect(
+        await fx.prisma.ticketMessage.findUniqueOrThrow({
+          where: { id: message.id },
+        }),
+      ).toMatchObject({ answerAskedAt: null });
+    });
+
+    it('**the opening’s is too**, and it is not answered again afterwards', async () => {
+      const ticket = await createTicket(fx.prisma, tenant, {
+        openingAnswerRequestedAt: LOST,
+      });
+
+      await expect(messages.handOverLost()).resolves.toBe(1);
+      await expect(messages.handOverLost()).resolves.toBe(0);
+
+      await expect(notices(ticket.id)).resolves.toBe(1);
+      await expect(statusOf(ticket.id)).resolves.toBe('ESCALATED');
+      await expectRpc(
+        messages.answerOpening({ ticketId: ticket.id }, author()),
+        status.FAILED_PRECONDITION,
+      );
+    });
+
+    it.each([
+      ['still in time', ago(ANSWER_LOST_MS - 30_000), {}],
+      ['a day old', ago(ANSWER_LOST_WINDOW_MS + 60_000), {}],
+      ['never asked', null, {}],
+      ['with a person already', LOST, { status: 'ESCALATED' }],
+      ['on a closed ticket', LOST, { status: 'CLOSED' }],
+      ['on a deleted ticket', LOST, { deletedAt: new Date() }],
+    ])('leaves a question %s', async (_what, at, over) => {
+      const { ticket } = await asked(at, over);
+      await createTicket(fx.prisma, tenant, {
+        openingAnswerRequestedAt: at,
+        ...over,
+      });
+
+      await expect(messages.handOverLost()).resolves.toBe(0);
+      await expect(notices(ticket.id)).resolves.toBe(0);
+    });
+
+    it.each([
+      ['the assistant answered', { senderId: null, isAiGenerated: true }, 0],
+      ['an agent replied', {}, 0],
+      ['an agent only left a note', { isInternalNote: true }, 1],
+    ])('when %s', async (_what, over, handedOver) => {
+      const { ticket } = await asked();
+      await reply(ticket.id, over);
+
+      await expect(messages.handOverLost()).resolves.toBe(handedOver);
+    });
+
+    it('when only the asker wrote again: still lost', async () => {
+      const { ticket } = await asked();
+      await reply(ticket.id, { senderId: tenant.userId });
+
+      await expect(messages.handOverLost()).resolves.toBe(1);
+    });
+
+    it('an answer from before the question doesn’t count', async () => {
+      const { ticket } = await asked();
+      await reply(ticket.id, {
+        senderId: null,
+        isAiGenerated: true,
+        createdAt: ago(ANSWER_LOST_MS * 3),
+      });
+
+      await expect(messages.handOverLost()).resolves.toBe(1);
+    });
+
+    it.each(['message', 'opening'])(
+      '**a reply that lands after a lost %s is found is not talked over**',
+      async (kind) => {
+        const ticket =
+          kind === 'message'
+            ? (await asked()).ticket
+            : await createTicket(fx.prisma, tenant, {
+                openingAnswerRequestedAt: LOST,
+              });
+        const db = fx.prisma.unscoped('cross-tenant job');
+        const unscoped = jest.spyOn(fx.prisma, 'unscoped');
+        unscoped.mockReturnValueOnce({
+          $queryRaw: async (...query: [TemplateStringsArray]) => {
+            const found = await db.$queryRaw(...query);
+            expect(found).toHaveLength(1);
+            await reply(ticket.id);
+            return found;
+          },
+        } as never);
+
+        await expect(messages.handOverLost()).resolves.toBe(0);
+        unscoped.mockRestore();
+        await expect(notices(ticket.id)).resolves.toBe(0);
+        await expect(statusOf(ticket.id)).resolves.not.toBe('ESCALATED');
+      },
+    );
+
+    it('**a ticket escalated after its lost question is found isn’t handed over again**', async () => {
+      const { ticket } = await asked();
+      const db = fx.prisma.unscoped('cross-tenant job');
+      const unscoped = jest.spyOn(fx.prisma, 'unscoped');
+      unscoped.mockReturnValueOnce({
+        $queryRaw: async (...query: [TemplateStringsArray]) => {
+          const found = await db.$queryRaw(...query);
+          expect(found).toHaveLength(1);
+          await fx.moduleRef
+            .get(TicketsService)
+            .escalateTicket({ ticketId: ticket.id }, author());
+          return found;
+        },
+      } as never);
+
+      await expect(messages.handOverLost()).resolves.toBe(0);
+      unscoped.mockRestore();
+      await backgroundWorkDone();
+      await expect(notices(ticket.id)).resolves.toBe(0);
+    });
+
+    it('**waits for a reply still being stored**, then leaves the question to it', async () => {
+      const { ticket } = await asked();
+      let store!: () => void;
+      const storing = new Promise<void>((resolve) => (store = resolve));
+      let inserted!: () => void;
+      const inFlight = new Promise<void>((resolve) => (inserted = resolve));
+      const replying = fx.prisma.$transaction(async (tx) => {
+        await tx.ticketMessage.create({
+          data: {
+            ticketId: ticket.id,
+            senderId: faker.string.uuid(),
+            content: 'On it',
+          },
+        });
+        inserted();
+        await storing;
+      });
+      await inFlight;
+
+      const run = messages.handOverLost();
+      // Long enough for a run that doesn't wait to have finished.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      store();
+      await replying;
+
+      await expect(run).resolves.toBe(0);
+      await expect(notices(ticket.id)).resolves.toBe(0);
+    });
+
+    it('**two runs at once hand it over once**', async () => {
+      const { ticket } = await asked();
+
+      const counts = await Promise.all([
+        messages.handOverLost(),
+        messages.handOverLost(),
+      ]);
+
+      expect(counts.sort()).toEqual([0, 1]);
+      await expect(notices(ticket.id)).resolves.toBe(1);
+    });
+
+    it('**one whose escalation fails leaves nothing half-done**, doesn’t stop the rest, and is found again', async () => {
+      const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const { ticket: first, message: firstAsked } = await asked();
+      const { ticket: second, message: secondAsked } = await asked();
+      const escalate = jest
+        .spyOn(fx.moduleRef.get(TicketsService), 'escalateWithin')
+        .mockRejectedValueOnce(new Error('database is down'));
+
+      await expect(messages.handOverLost()).rejects.toThrow(
+        '1 lost answer(s) not handed over, 0 escalation(s) not announced',
+      );
+
+      const state = async (ticketId: string, messageId: string) => ({
+        status: await statusOf(ticketId),
+        notices: await notices(ticketId),
+        asked: (
+          await fx.prisma.ticketMessage.findUniqueOrThrow({
+            where: { id: messageId },
+          })
+        ).answerAskedAt,
+      });
+      const states = [
+        await state(first.id, firstAsked.id),
+        await state(second.id, secondAsked.id),
+      ];
+      expect(states).toContainEqual({ status: 'NEW', notices: 0, asked: LOST });
+      expect(states).toContainEqual({
+        status: 'ESCALATED',
+        notices: 1,
+        asked: null,
+      });
+
+      await expect(messages.handOverLost()).resolves.toBe(1);
+      escalate.mockRestore();
+      error.mockRestore();
+    });
+
+    it('**an answer that fails and can’t be handed over at once is found later**', async () => {
+      const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const escalate = jest
+        .spyOn(fx.moduleRef.get(TicketsService), 'escalateWithin')
+        .mockRejectedValueOnce(new Error('database is down'));
+      const ticket = await createTicket(fx.prisma, tenant);
+      await messages.answerOpening({ ticketId: ticket.id }, author());
+      await backgroundWorkDone();
+      await expect(statusOf(ticket.id)).resolves.toBe('NEW');
+      await expect(notices(ticket.id)).resolves.toBe(0);
+
+      await fx.prisma.ticket.update({
+        where: { id: ticket.id },
+        data: { openingAnswerRequestedAt: LOST },
+      });
+      await expect(messages.handOverLost()).resolves.toBe(1);
+      escalate.mockRestore();
+      error.mockRestore();
+    });
+
+    it.each([
+      [
+        'the broker is down',
+        () => publishConfirmed.mockRejectedValueOnce(new Error('down')),
+      ],
+      [
+        'auth-service can’t name a department',
+        () => oldestDepartmentId.mockRejectedValueOnce(new Error('down')),
+      ],
+    ])(
+      '**when %s, the hand-over stands and is announced later**',
+      async (_what, fail) => {
+        const error = jest
+          .spyOn(Logger.prototype, 'error')
+          .mockImplementation();
+        const { ticket } = await asked();
+        fail();
+
+        await expect(messages.handOverLost()).resolves.toBe(1);
+        await expect(statusOf(ticket.id)).resolves.toBe('ESCALATED');
+        await expect(waiting()).resolves.toBe(1);
+        // Too soon: the first try may still be under way.
+        await messages.handOverLost();
+        await expect(waiting()).resolves.toBe(1);
+
+        await aMinuteLater();
+        fail();
+        await expect(messages.handOverLost()).rejects.toThrow(
+          '0 lost answer(s) not handed over, 1 escalation(s) not announced',
+        );
+
+        publishConfirmed.mockClear();
+        await messages.handOverLost();
+        expect(announced()).toEqual([
+          expect.objectContaining({ pattern: TICKET_PATTERNS.messageCreated }),
+          expect.objectContaining({ pattern: TICKET_PATTERNS.statusChanged }),
+          expect.objectContaining({
+            pattern: TICKET_PATTERNS.escalated,
+            departmentId: DEPARTMENT,
+          }),
+        ]);
+        await expect(waiting()).resolves.toBe(0);
+        await expect(notices(ticket.id)).resolves.toBe(1);
+        error.mockRestore();
+      },
+    );
+
+    it('a hand-over on a ticket deleted since is not announced, nor a failure', async () => {
+      const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      publishConfirmed.mockRejectedValueOnce(new Error('down'));
+      const { ticket } = await asked();
+      await messages.handOverLost();
+      await fx.prisma.ticket.update({
+        where: { id: ticket.id },
+        data: { deletedAt: new Date() },
+      });
+      await aMinuteLater();
+
+      await expect(messages.handOverLost()).resolves.toBe(0);
+      error.mockRestore();
+    });
+
+    it('a late announcement doesn’t call an escalation that is over', async () => {
+      const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      publishConfirmed.mockRejectedValueOnce(new Error('down'));
+      const { ticket } = await asked();
+      await messages.handOverLost();
+      await fx.prisma.ticket.update({
+        where: { id: ticket.id },
+        data: { status: 'RESOLVED' },
+      });
+      await aMinuteLater();
+      publishConfirmed.mockClear();
+
+      await messages.handOverLost();
+
+      expect(announced()).toEqual([
+        expect.objectContaining({ pattern: TICKET_PATTERNS.messageCreated }),
+      ]);
+      await expect(waiting()).resolves.toBe(0);
+      error.mockRestore();
+    });
+
+    describe('what marks a question as asked', () => {
+      const askedAt = async (id: string) =>
+        (await fx.prisma.ticketMessage.findUniqueOrThrow({ where: { id } }))
+          .answerAskedAt;
+      const post = async (over: Record<string, unknown>) => {
+        const ticket = await createTicket(fx.prisma, tenant);
+        const request = {
+          ticketId: ticket.id,
+          content: 'Can I?',
+          isInternalNote: false,
+          invokeAi: false,
+          clientMessageId: faker.string.uuid(),
+          ...over,
+        };
+        const message = await createTestMessage(messages, request, author());
+        return { request, message };
+      };
+
+      it.each([
+        ['asked over REST', { invokeAi: true }, true],
+        ['streamed by the gateway', { answerStreams: true }, true],
+        ['an ordinary reply', {}, false],
+      ])('%s', async (_what, over, marked) => {
+        const { message } = await post(over);
+        await backgroundWorkDone();
+        expect((await askedAt(message.id)) !== null).toBe(marked);
+      });
+
+      it('**stopped by its asker: not lost**; asked again: waited for again', async () => {
+        const { request, message } = await post({ answerStreams: true });
+        const stop = (who: ReturnType<typeof author>) =>
+          messages.stopAnswer(
+            { ticketId: request.ticketId, messageId: message.id },
+            who,
+          );
+
+        await stop(moderator());
+        expect(await askedAt(message.id)).not.toBeNull();
+        await stop(author());
+        expect(await askedAt(message.id)).toBeNull();
+
+        await createTestMessage(messages, request, author());
+        expect(await askedAt(message.id)).not.toBeNull();
+      });
+
+      it('asked again over REST: waited for again', async () => {
+        const { request, message } = await post({});
+        await messages.answerMessage(
+          { ticketId: request.ticketId, messageId: message.id },
+          author(),
+        );
+        expect(await askedAt(message.id)).not.toBeNull();
+        await backgroundWorkDone();
+      });
     });
   });
 
@@ -1988,14 +2510,14 @@ describe('Ticket messages & attachments (e2e)', () => {
 
         await messages.answerOpening({ ticketId: ticket.id }, author());
 
-        expect((await answerOf(ticket.id))?.content).toBe(OPENING_HAND_OVER);
+        expect((await answerOf(ticket.id))?.content).toBe(HAND_OVER);
         expect((await escalatedOf(ticket.id)).status).toBe('ESCALATED');
         expect(
           await fx.prisma.ticketStatusChange.findFirst({
             where: { ticketId: ticket.id, toStatus: 'ESCALATED' },
             select: { reason: true },
           }),
-        ).toEqual({ reason: OPENING_HAND_OVER_REASON });
+        ).toEqual({ reason: HAND_OVER_REASON });
       },
     );
 

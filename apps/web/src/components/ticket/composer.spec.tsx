@@ -3,6 +3,10 @@ import { ApiError } from '@synapsedesk/api-client';
 import userEvent from '@testing-library/user-event';
 import { Composer } from './composer';
 
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
 describe('the composer', () => {
   const setup = (agent: boolean) => {
     const onSend = jest.fn();

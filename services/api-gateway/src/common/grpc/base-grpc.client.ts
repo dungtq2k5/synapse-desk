@@ -19,7 +19,7 @@ import {
   timeout,
   TimeoutError,
 } from 'rxjs';
-import { grpcStatusCodeOf } from '@synapsedesk/nest-common';
+import { formatErrorMsg, grpcStatusCodeOf } from '@synapsedesk/nest-common';
 
 const logger = new Logger('BaseGrpcClient');
 
@@ -29,6 +29,10 @@ const logger = new Logger('BaseGrpcClient');
  * guessing at it.
  */
 export const GENERATION_CALL_DEADLINE_MS = GENERATION_DEADLINE_MS + 5_000;
+
+/** A leg of a fan-out: its value, or which peer didn't answer and why. */
+export type LegResult<T> =
+  { value: T } | { failure: { source: GrpcPeer; reason: string } };
 
 /**
  * Shared behavior for every gateway -> service gRPC adapter.
@@ -90,7 +94,7 @@ export abstract class BaseGrpcClient {
     peer: GrpcPeer = this.serviceName,
   ): Promise<T> {
     const started = process.hrtime.bigint();
-    let code = 'OK';
+    let code: GrpcCode = 'OK';
 
     try {
       return await firstValueFrom(
@@ -115,6 +119,32 @@ export abstract class BaseGrpcClient {
       );
     }
   }
+
+  /**
+   * Runs a leg that may fail WITHOUT failing the request: the failure is logged
+   * and handed back, so the caller answers with the legs it has and names the
+   * one it doesn't.
+   *
+   * @param isRefusal which errors aren't an outage but the request's own fault;
+   *   those are thrown.
+   */
+  async tryLeg<T>(
+    source: GrpcPeer,
+    leg: () => Promise<T>,
+    isRefusal: (error: unknown) => boolean = () => false,
+  ): Promise<LegResult<T>> {
+    try {
+      return { value: await leg() };
+    } catch (error) {
+      if (isRefusal(error)) throw error;
+      const reason = formatErrorMsg(error);
+      new Logger(this.constructor.name).warn(
+        `Leg '${source}' unavailable: ${reason}`,
+      );
+
+      return { failure: { source, reason } };
+    }
+  }
 }
 
 /**
@@ -131,8 +161,14 @@ export abstract class BaseGrpcClient {
  * slow, and which peer is erroring.
  */
 type GrpcDurationMetric = {
-  observe: (labels: { peer: string; code: string }, value: number) => void;
+  observe: (labels: { peer: GrpcPeer; code: GrpcCode }, value: number) => void;
 };
+
+/** A gRPC status by its name. */
+export type GrpcCode = keyof typeof GrpcStatus;
+
+const codeName = (code: number | undefined): GrpcCode | undefined =>
+  code === undefined ? undefined : (GrpcStatus[code] as GrpcCode | undefined);
 
 /**
  * The gRPC status NAME (`NOT_FOUND`), whether the gateway timed out or the peer
@@ -141,11 +177,11 @@ type GrpcDurationMetric = {
  *
  * @example grpcCodeOf({ code: 5 }) // 'NOT_FOUND'
  */
-export function grpcCodeOf(error: unknown): string {
+export function grpcCodeOf(error: unknown): GrpcCode {
   if (error instanceof GatewayTimeoutException) return 'DEADLINE_EXCEEDED';
 
   const code = grpcStatusCodeOf(error);
-  const name = code === undefined ? undefined : GrpcStatus[code];
+  const name = codeName(code);
   if (name !== undefined) return name;
 
   logger.error(

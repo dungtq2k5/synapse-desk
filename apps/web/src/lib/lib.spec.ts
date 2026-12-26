@@ -159,6 +159,7 @@ describe('historyTimeline', () => {
           changedById: 'maya',
           reason: 'Asked for the price',
           changedAt: '2026-10-10T09:13:00.000Z',
+          noticeId: null,
         },
       ],
       [

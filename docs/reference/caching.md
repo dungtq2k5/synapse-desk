@@ -14,7 +14,7 @@ The *decisions* are ADRs [0012](../decisions/0012-cache-keys-are-tenant-first.md
 
 **The tenant id is the first segment**, always — `NO_TENANT` where there is none. That is what makes a whole tenant evictable with one pattern, and what makes a cross-tenant read structurally impossible rather than merely unlikely.
 
-Parameters are filtered (`undefined`, `null` and `''` dropped), then **sorted**, so `?a=1&b=2` and `?b=2&a=1` are one entry rather than two. The optional `@version` segment is a freshness discriminator — a rollup's `computedAt`, a document's revision — which turns "is this stale" into "is this a different key".
+Parameters are filtered (`undefined`, `null` and `''` dropped), then **sorted**, so `?a=1&b=2` and `?b=2&a=1` are one entry rather than two. The optional `@version` segment is a freshness discriminator, such as a document's revision, which turns "is this stale" into "is this a different key".
 
 **`CacheService.get` is the only read path.** A hand-rolled `get`-then-`set` at a call site is where a key gets built a second, slightly different way; the two spellings then diverge and an invalidation clears only one of them. **`produce()` throwing is not cached.**
 
@@ -85,6 +85,9 @@ A reader that missed, then produced, used to be able to write a value the writer
 
 - **Every tenant and scope has a generation** (`cache-gen:` in Redis). A read takes the generations of its scope **and each prefix of it** (`entity`, `entity:user`, `entity:user:{id}`) in one `MGET` before `produce()`, and stores its answer under a key carrying them.
 - **Invalidating a scope increments its generation and still deletes its keys.** An answer produced before the increment lands under the old key, which no read asks for again; the delete frees memory and is what an older instance understands mid-deploy.
+- **The top scope also has a generation shared by every tenant** (`cache-gen:every-tenant|{top scope}`, for example `cache-gen:every-tenant|analytics`), and it leads the generations in every key: `cache:org-a|analytics:overview|to=2026-01-01|#0.0.0`, where a key had `#0.0` before, and `cache:org-a|roles||#0.0` where it had `#0`. `invalidateScopeForEveryone(scope)` increments it, which is one write however many tenants there are. Its one caller is a rollup run or backfilled by hand for every organization; for one organization, that organization's own `analytics` generation is incremented. The entries left behind are not deleted: no read builds their key again, and they expire on their own time.
+- **A rollup run or a backfill by hand clears the analytics answers cached before it,** on failure and on a timeout too, since it may already have rewritten some days. The nightly run clears nothing; so a range that ends within the days it still recomputes (`ROLLUP_TRAILING_DAYS`, plus one day for zones behind UTC) is cached for 60 seconds, and only an older range for 24 hours.
+- **A deploy that changes the key's form starts the whole cache cold once.** During a rolling deploy old and new gateways don't see each other's entries; a clearing for one organization is seen by both, a clearing for everyone only by the new ones.
 - **The organization-status cache** (`org-status:{id}`) has one level per organization and works the same way, so a status read just before a freeze can't keep a frozen organization working.
 - **Generations that can't be read mean no cache for that read,** never a stale answer.
 - **The cost is one more Redis round trip per cached read** (the generations' `MGET`).
@@ -97,7 +100,7 @@ One instance, `noeviction`, and three connections that stay separate ([ADR 0033]
 
 The cache is therefore **not** the only tenant of this Redis, which is why `FLUSHALL` is a destructive operation on four subsystems rather than one — see `test:system`'s own warning.
 
-One gateway key there is neither cache nor counter: **`answer-claim:{messageId}`** says the assistant has been asked about that message, so a reply sent again under its own id, on another socket, another pod or over REST, gets one answer. It lasts 130 s while the answer is written and an hour once it is stored, and is removed when the answer fails or is cut off, so a retry can be answered. When Redis can't be reached the assistant is asked anyway, and an error is logged: a second answer is a smaller fault than none.
+One gateway key there is neither cache nor counter: **`answer-claim:{messageId}`** says the assistant has been asked about that message, so a reply sent again under its own id, on another socket, another pod or over REST, gets one answer. It lasts 130 s while the answer is written and an hour once it is stored, and is removed when the answer fails or is cut off, so a retry can be answered. While a stream is open its claim is renewed every third of those 130 s, which leaves room for one missed renewal; a renewal only ever lengthens a claim, so one that was given up stays given up. A second key, **`answer-claim:{ticketId}:{clientMessageId}`**, is set for an hour before a REST reply that asks the assistant is sent on, since ticket-service may store it after the gateway stopped waiting: the same reply sent again, over REST or a socket, is then not asked twice. It is removed if asking again fails. When Redis can't be reached the assistant is asked anyway, and an error is logged: a second answer is a smaller fault than none.
 
 ---
 

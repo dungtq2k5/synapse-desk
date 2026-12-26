@@ -5,6 +5,9 @@ import { EMBEDDING_DIMENSION, EMBEDDING_MODEL } from '@synapsedesk/contracts';
 import { DEFAULT_RATE_LIMIT_WAIT_MS, RateLimited } from './embedding.contract';
 import { GeminiEmbeddingClient, retryDelayMs } from './gemini-embedding.client';
 import type { EmbeddingInput } from './embedding.contract';
+
+/** Any known model: the client passes it on as it came. */
+const MODEL = EMBEDDING_MODEL;
 /** Texts as a batch, each counted at ⌈length / 4⌉ tokens unless a row says. */
 const inputs = (texts: readonly string[]): EmbeddingInput[] =>
   texts.map((text) => ({
@@ -96,20 +99,20 @@ describe('GeminiEmbeddingClient: requests and failures', () => {
     await expect(
       clientWith(
         jest.fn().mockResolvedValue({ embeddings: [{ values: vector(3) }] }),
-      ).embedBatch(inputs(['a']), 'm'),
+      ).embedBatch(inputs(['a']), MODEL),
     ).rejects.toThrow(
       `Embedding provider returned a 3-dim vector; the collection is ${EMBEDDING_DIMENSION}-dim`,
     );
     await expect(
       clientWith(jest.fn().mockResolvedValue({ embeddings: [{}] })).embedBatch(
         inputs(['a']),
-        'm',
+        MODEL,
       ),
     ).rejects.toThrow('returned a 0-dim vector');
     await expect(
       clientWith(jest.fn().mockResolvedValue({})).embedBatch(
         inputs(['a']),
-        'm',
+        MODEL,
       ),
     ).rejects.toThrow('Embedding provider returned 0 vectors for 1 texts');
   });
@@ -122,7 +125,7 @@ describe('GeminiEmbeddingClient: requests and failures', () => {
     await expect(
       clientWith(jest.fn().mockRejectedValue(limited)).embedBatch(
         inputs(['a']),
-        'm',
+        MODEL,
       ),
     ).rejects.toMatchObject({
       waitMs: 2000,
@@ -130,7 +133,7 @@ describe('GeminiEmbeddingClient: requests and failures', () => {
 
     const timedOut = Object.assign(new Error('x'), { name: 'AbortError' });
     const waited = await clientWith(jest.fn().mockRejectedValue(timedOut))
-      .embedBatch(inputs(['a']), 'm')
+      .embedBatch(inputs(['a']), MODEL)
       .catch((error: unknown) => error);
     expect(waited).toBeInstanceOf(RateLimited);
     expect((waited as RateLimited).waitMs).toBe(DEFAULT_RATE_LIMIT_WAIT_MS);
@@ -139,7 +142,7 @@ describe('GeminiEmbeddingClient: requests and failures', () => {
     await expect(
       clientWith(jest.fn().mockRejectedValue(other)).embedBatch(
         inputs(['a']),
-        'm',
+        MODEL,
       ),
     ).rejects.toBe(other);
   });

@@ -1,10 +1,19 @@
+import type { Server as HttpServer } from 'node:http';
 import { INestApplicationContext, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { Server, ServerOptions } from 'socket.io';
-import { formatErrorMsg, ShutdownCoordinator } from '@synapsedesk/nest-common';
+import {
+  SOCKET_PING_INTERVAL_MS,
+  SOCKET_PING_TIMEOUT_MS,
+} from '@synapsedesk/contracts';
+import {
+  DRAINING_SERVER_OPTIONS,
+  formatErrorMsg,
+  ShutdownCoordinator,
+} from '@synapsedesk/nest-common';
 import { BOUNDED_REDIS_OPTIONS } from '../redis/bounded-options';
 
 /**
@@ -43,6 +52,8 @@ export class RedisIoAdapter extends IoAdapter {
   /** The servers this adapter made, for the shutdown order to close. */
   private readonly servers: Server[] = [];
   private serversClosed = false;
+  /** What a request in flight gets to finish, as a gRPC or NATS call does. */
+  httpCloseCapMs: number = DRAINING_SERVER_OPTIONS.gracePeriod;
 
   constructor(
     app: INestApplicationContext,
@@ -137,7 +148,11 @@ export class RedisIoAdapter extends IoAdapter {
   }
 
   override createIOServer(port: number, options?: ServerOptions): Server {
-    const server = super.createIOServer(port, options);
+    const server = super.createIOServer(port, {
+      ...options,
+      pingInterval: SOCKET_PING_INTERVAL_MS,
+      pingTimeout: SOCKET_PING_TIMEOUT_MS,
+    } as ServerOptions);
 
     // Guarded rather than assumed: if `connect()` was never awaited, running
     // with the in-memory adapter is the WORSE failure — it works in dev and
@@ -159,13 +174,24 @@ export class RedisIoAdapter extends IoAdapter {
 
   /**
    * Closes every socket server this adapter made, and with each the HTTP
-   * listener it is attached to (in-flight requests finish). Once only: Nest's
-   * own `close(server)` comes later and then has nothing to do.
+   * listener it is attached to. In-flight requests get
+   * {@link httpCloseCapMs} to finish, then their connections are cut. Once only:
+   * Nest's own `close(server)` comes later and then has nothing to do.
    */
   async closeServers(): Promise<void> {
     if (this.serversClosed) return;
     this.serversClosed = true;
-    for (const server of this.servers) await super.close(server);
+    const cut = setTimeout(() => {
+      this.log.warn(
+        `HTTP requests still in flight after ${this.httpCloseCapMs} ms; cut off`,
+      );
+      (this.httpServer as HttpServer).closeAllConnections();
+    }, this.httpCloseCapMs);
+    try {
+      for (const server of this.servers) await super.close(server);
+    } finally {
+      clearTimeout(cut);
+    }
   }
 
   /**

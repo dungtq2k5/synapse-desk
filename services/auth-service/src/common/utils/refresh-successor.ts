@@ -1,14 +1,9 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  hkdfSync,
-  randomBytes,
-} from 'node:crypto';
+import { hkdfSync } from 'node:crypto';
+import { AES_IV_BYTES, AES_KEY_BYTES } from '../configs/app.config';
+import { AES_AUTH_TAG_BYTES, openText, sealText } from './aes-gcm';
 
 /** HKDF's `info`: what the derived key is for, so it is good for nothing else. */
 const INFO = 'synapsedesk refresh-token successor v1';
-const NONCE_BYTES = 12;
-const TAG_BYTES = 16;
 
 /**
  * The key a successor is sealed under: HKDF-SHA256 over the presented (old)
@@ -17,7 +12,7 @@ const TAG_BYTES = 16;
  */
 function keyFor(presentedToken: string, rotatedRowId: string): Buffer {
   return Buffer.from(
-    hkdfSync('sha256', presentedToken, rotatedRowId, INFO, 32),
+    hkdfSync('sha256', presentedToken, rotatedRowId, INFO, AES_KEY_BYTES),
   );
 }
 
@@ -32,17 +27,11 @@ export function sealSuccessor(
   presentedToken: string,
   rotatedRowId: string,
 ): Buffer {
-  const nonce = randomBytes(NONCE_BYTES);
-  const cipher = createCipheriv(
-    'aes-256-gcm',
+  const { iv, authTag, ciphertext } = sealText(
+    successorToken,
     keyFor(presentedToken, rotatedRowId),
-    nonce,
   );
-  const ciphertext = Buffer.concat([
-    cipher.update(successorToken, 'utf8'),
-    cipher.final(),
-  ]);
-  return Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]);
+  return Buffer.concat([iv, authTag, ciphertext]);
 }
 
 /**
@@ -58,18 +47,17 @@ export function openSuccessor(
   rotatedRowId: string,
 ): string | null {
   const bytes = Buffer.from(sealed);
-  if (bytes.length <= NONCE_BYTES + TAG_BYTES) return null;
+  const textAt = AES_IV_BYTES + AES_AUTH_TAG_BYTES;
+  if (bytes.length <= textAt) return null;
   try {
-    const decipher = createDecipheriv(
-      'aes-256-gcm',
+    return openText(
+      {
+        iv: bytes.subarray(0, AES_IV_BYTES),
+        authTag: bytes.subarray(AES_IV_BYTES, textAt),
+        ciphertext: bytes.subarray(textAt),
+      },
       keyFor(presentedToken, rotatedRowId),
-      bytes.subarray(0, NONCE_BYTES),
     );
-    decipher.setAuthTag(bytes.subarray(NONCE_BYTES, NONCE_BYTES + TAG_BYTES));
-    return Buffer.concat([
-      decipher.update(bytes.subarray(NONCE_BYTES + TAG_BYTES)),
-      decipher.final(),
-    ]).toString('utf8');
   } catch {
     return null;
   }

@@ -25,12 +25,18 @@ import {
   type ReactNode,
 } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { toast } from 'sonner';
-import { reconnectDelay } from '@synapsedesk/client-logic';
+import {
+  LIVE_PAUSED,
+  LIVE_PAUSED_AFTER_MS,
+  reconnectDelay,
+} from '@synapsedesk/client-logic';
+import { announce } from '@/lib/toast';
 
 type Realtime = {
   socket: Socket | null;
   ready: boolean;
+  /** It was ready, and has been down for {@link LIVE_PAUSED_AFTER_MS}. */
+  lost: boolean;
   /**
    * Closes the socket on purpose and keeps it closed: no reconnect, no
    * session re-read, no "Live updates paused". Called before an action that
@@ -47,6 +53,7 @@ type Realtime = {
 const RealtimeContext = createContext<Realtime>({
   socket: null,
   ready: false,
+  lost: false,
   pause: () => undefined,
   resume: () => undefined,
 });
@@ -74,8 +81,6 @@ export function useRealtimeEvent<T>(
     };
   }, [socket, event, handler]);
 }
-
-const LOST_TOAST = 'realtime-lost';
 
 /**
  * One Socket.IO connection per tab: the gateway's namespace
@@ -114,6 +119,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         }),
   );
   const [ready, setReady] = useState(false);
+  const [lost, setLost] = useState(false);
   const paused = useRef(false);
 
   useEffect(() => {
@@ -125,6 +131,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     let refreshed = false;
     let refusedFor: ConnectionRefusedCode | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    // Runs from the drop, through every reconnect that fails after it.
+    let saysLost: ReturnType<typeof setTimeout> | undefined;
 
     const reconnectLater = () => {
       clearTimeout(retry);
@@ -156,7 +164,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       everReady = true;
       attempt = 0;
       refreshed = false;
-      toast.dismiss(LOST_TOAST);
+      clearTimeout(saysLost);
+      saysLost = undefined;
+      setLost(false);
       setReady(true);
     });
     socket.on('disconnect', (reason) => {
@@ -164,12 +174,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       // Closed on purpose (`pause`): nothing to tell, nothing to retry.
       if (paused.current) return;
       if (everReady) {
-        toast.info('Live updates paused', {
-          id: LOST_TOAST,
-          description:
-            'Reconnecting… New messages will appear when you’re back online.',
-          duration: Infinity,
-        });
+        saysLost ??= setTimeout(() => {
+          if (paused.current) return;
+          setLost(true);
+          announce(`${LIVE_PAUSED.title}. ${LIVE_PAUSED.description}`);
+        }, LIVE_PAUSED_AFTER_MS);
       }
       // The server closed it, which socket.io never retries on its own.
       if (reason !== 'io server disconnect') return;
@@ -215,7 +224,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       clearTimeout(retry);
       socket.removeAllListeners();
       socket.disconnect();
-      toast.dismiss(LOST_TOAST);
+      clearTimeout(saysLost);
     };
   }, [socket, queryClient]);
 
@@ -223,6 +232,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     () => ({
       socket,
       ready,
+      lost,
       pause: () => {
         paused.current = true;
         socket?.disconnect();
@@ -232,7 +242,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         socket?.connect();
       },
     }),
-    [socket, ready],
+    [socket, ready, lost],
   );
   return (
     <RealtimeContext.Provider value={value}>

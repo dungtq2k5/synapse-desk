@@ -1,6 +1,5 @@
 import * as Joi from 'joi';
-import { DEFAULT_SHUTDOWN_GRACE_MS } from '@synapsedesk/nest-common';
-import { NODE_ENV_OPTIONS } from '@synapsedesk/contracts';
+import { GRPC_SERVICE_ENV, REDIS_DB_ENV } from '@synapsedesk/nest-common';
 
 /**
  * How much earlier than a read URL's real expiry its advertised `expiresAt`
@@ -11,36 +10,12 @@ import { NODE_ENV_OPTIONS } from '@synapsedesk/contracts';
 export const READ_URL_EXPIRY_MARGIN_SECONDS = 60;
 
 /**
- * Keys in the shared section order (RUNTIME, BUILD, DATA, MESSAGING, THIRD
- * PARTY, POLICY, DEVELOPMENT), the same order `.env.example` uses — one of
- * them is the schema and the other is the documentation, and a reader
- * comparing them should not have to search.
+ * The variables this service reads. The common ones come from nest-common's
+ * fragments; the rest follow `.env.example`'s section order.
  */
 export const envValidationSchema = Joi.object({
-  // ------------------------------------------------------------- 1 RUNTIME
-
-  NODE_ENV: Joi.string()
-    .valid(...NODE_ENV_OPTIONS)
-    .required(),
-
-  // The gRPC server the owning services call.
-  GRPC_HOST: Joi.string().required(),
-  GRPC_PORT: Joi.number().required(),
-
-  // --------------------------------------------------------------- 2 BUILD
-  // **Which build is this?**. Baked at image build time, never read
-  // from git at runtime: a container has no `.git`, so a runtime lookup returns
-  // nothing and the natural fallback is `"unknown"` — the answer you get at
-  // exactly the moment you need the real one.
-  //
-  // `required()` rather than a default, and that IS the enforcement: an image
-  // that cannot identify itself fails to BOOT rather than lying about what it
-  // is. The Dockerfile's `test -n "$GIT_SHA"` guard is the same rule one stage
-  // earlier.
-
-  APP_VERSION: Joi.string().required(),
-  BUILD_SHA: Joi.string().required(),
-  BUILD_TIME: Joi.string().isoDate().required(),
+  ...GRPC_SERVICE_ENV,
+  ...REDIS_DB_ENV,
 
   // ---------------------------------------------------------------- 3 DATA
 
@@ -48,18 +23,6 @@ export const envValidationSchema = Joi.object({
   // is a few-minutes-lived PendingUpload, which is a cache entry, and giving it
   // a database tier for that would be provisioning a whole service for
   // something Redis's TTL already cleans up for free.
-
-  // Where PendingUpload records live, with the TTL as their cleanup mechanism.
-  REDIS_URL: Joi.string().required(),
-  // A distinct db index, so a test run cannot collide with dev data in the same
-  // Redis instance.
-  REDIS_DB: Joi.number().default(0),
-
-  // ----------------------------------------------------------- 4 MESSAGING
-
-  // Consumes `storage.object.superseded`. Publish-only services can skip this;
-  // this one cannot.
-  NATS_URL: Joi.string().required(),
 
   // --------------------------------------------------------- 7 THIRD PARTY
 
@@ -117,11 +80,4 @@ export const envValidationSchema = Joi.object({
     .valid('true', 'false')
     .optional()
     .when('NODE_ENV', { is: 'development', otherwise: Joi.invalid('true') }),
-
-  // How long readiness is red before the servers stop accepting at shutdown
-  // (`ShutdownCoordinator`), in ms. The readiness probe's period is the floor.
-  SHUTDOWN_GRACE_MS: Joi.number()
-    .integer()
-    .min(0)
-    .default(DEFAULT_SHUTDOWN_GRACE_MS),
 });

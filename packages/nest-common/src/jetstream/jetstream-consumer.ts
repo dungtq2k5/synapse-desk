@@ -116,6 +116,12 @@ export type PullConsumerOptions<T> = {
   filterSubject: string;
   handler: JetStreamHandler<T>;
   /**
+   * How many messages are handled at once; one by default, which keeps a
+   * subject's order: two emails to one person go out as they were published.
+   * More only where no order is relied on.
+   */
+  concurrency?: number;
+  /**
    * Overrides {@link RETRY_BACKOFF_MS}, for tests that assert the retry
    * MECHANISM rather than its production timing — a real cycle is 225s, which no
    * test can wait for. Production must not pass it.
@@ -202,7 +208,12 @@ export class PullConsumerRunner<T> {
     }
 
     const consumer = await jetstream(connection).consumers.get(stream, durable);
-    this.messages = await consumer.consume();
+    // No further ahead than it can handle. `ack_wait` runs from the delivery, so
+    // a message fetched early and still waiting its turn would be redelivered,
+    // and parked after five of those without ever having failed.
+    this.messages = await consumer.consume({
+      max_messages: this.options.concurrency ?? 1,
+    });
 
     // Deliberately NOT awaited: this loop runs for the life of the process, and
     // awaiting it here would never return to the caller — which is `main.ts`,
@@ -229,19 +240,21 @@ export class PullConsumerRunner<T> {
   }
 
   /**
-   * One message at a time, deliberately.
-   *
-   * `await` inside the loop is what makes processing serial, and the next person
-   * looking at a queue depth will reach for concurrency here. Ordering within a
-   * subject is worth more than throughput — two `notification.email.send`
-   * commands for one recipient should arrive in the order they were published —
-   * and the per-subject runners already stop a slow email send from holding up an
-   * in-app write, which is the blocking people actually fear.
+   * Up to `concurrency` messages at a time: one, unless the subject says
+   * otherwise, since order within it is worth more than throughput. A runner per
+   * subject already stops a slow email from holding up an in-app write.
    */
   private async drain(messages: ConsumerMessages): Promise<void> {
+    const { concurrency = 1 } = this.options;
+    const running = new Set<Promise<void>>();
     for await (const message of messages) {
-      await this.handle(message);
+      const handled = this.handle(message).finally(() =>
+        running.delete(handled),
+      );
+      running.add(handled);
+      if (running.size >= concurrency) await Promise.race(running);
     }
+    await Promise.all(running);
   }
 
   private async handle(message: JsMsg): Promise<void> {

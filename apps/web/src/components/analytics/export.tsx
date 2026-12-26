@@ -163,7 +163,10 @@ function ExportDialog({
             <legend className="mb-3 text-sm font-medium">What to export</legend>
             <RadioGroup
               value={kind}
-              onValueChange={(value) => setKind(value as CreateExportDtoKind)}
+              onValueChange={(value) => {
+                const chosen = KINDS.find((one) => one.kind === value);
+                if (chosen) setKind(chosen.kind);
+              }}
               className="gap-3"
             >
               {KINDS.map((one) => (

@@ -96,6 +96,7 @@ describe('jobs', () => {
     expect(jobsOf('ticket-service')).toEqual([
       'analytics-daily',
       'ticket-hourly',
+      'answer-handover',
     ]);
   });
 

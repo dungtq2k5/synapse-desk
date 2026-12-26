@@ -3,7 +3,10 @@ import { RpcException } from '@nestjs/microservices';
 import { status } from '@grpc/grpc-js';
 import {
   CallerContext,
+  NOTIFICATION_TYPE_VALUES,
+  NotificationPriority,
   NotificationReadPayload,
+  NotificationResourceType,
   NotificationStateChange,
   NOTIFICATION_FEED_LIMIT,
 } from '@synapsedesk/contracts';
@@ -16,6 +19,7 @@ import {
   NotificationIdRequest,
   fromProtoNotificationResourceType,
   fromProtoNotificationType,
+  clampLimit,
 } from '@synapsedesk/grpc-proto';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -56,7 +60,7 @@ export class FeedService {
     context: CallerContext,
   ): Promise<ListNotificationsResponse> {
     const recipientId = requireActor(context);
-    const take = clampLimit(request.limit);
+    const take = feedLimit(request.limit);
     const cursor = decodeCursor(request.cursor);
 
     const rows = await this.prisma.scoped(context).notification.findMany({
@@ -115,6 +119,9 @@ export class FeedService {
    * `countedAt` counted a later state. Not `now()`, the transaction's start,
    * and not this process's clock. The bell keeps the newest count it's given,
    * whichever way it arrives (an answer, a refetch, a push).
+   *
+   * Leaves out what {@link list} leaves out: a row whose type, priority or
+   * resource type this build doesn't know, which nobody could open to clear.
    */
   private async countUnread(context: CallerContext): Promise<UnreadCount> {
     // Microseconds, in UTC, at a fixed width: two counts a millisecond apart
@@ -132,6 +139,10 @@ export class FeedService {
         AND "recipient_id" = ${requireActor(context)}::uuid
         AND "read_at" IS NULL
         AND "archived_at" IS NULL
+        AND "type" = ANY(${NOTIFICATION_TYPE_VALUES})
+        AND "priority" = ANY(${Object.values(NotificationPriority)})
+        AND ("resource_type" IS NULL
+          OR "resource_type" = ANY(${Object.values(NotificationResourceType)}))
     `;
     return { count: row.count, countedAt: row.counted_at };
   }
@@ -368,11 +379,11 @@ export class FeedService {
   }
 }
 
-/** Bounded, and defaulted when a client sends 0 — proto3 has no "absent" int. */
-function clampLimit(limit: number | undefined): number {
-  if (!limit || limit <= 0) return NOTIFICATION_FEED_LIMIT.DEFAULT;
-
-  return Math.min(limit, NOTIFICATION_FEED_LIMIT.MAX);
-}
+/** The feed's own page size, bounded. */
+const feedLimit = (limit: number | undefined) =>
+  clampLimit(limit, {
+    fallback: NOTIFICATION_FEED_LIMIT.DEFAULT,
+    max: NOTIFICATION_FEED_LIMIT.MAX,
+  });
 
 export { type NotificationResponse } from '@synapsedesk/grpc-proto';

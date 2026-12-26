@@ -2,6 +2,7 @@ import { RpcException } from '@nestjs/microservices';
 import { expectRpc, rpcCode } from '@synapsedesk/testing/rpc';
 import { status } from '@grpc/grpc-js';
 import {
+  RefusalCode,
   PERMISSION_CODES,
   SYSTEM_ROLE_PERMISSIONS,
   SystemRoleName,
@@ -9,6 +10,7 @@ import {
 import { compareAlphabetically } from '@synapsedesk/core';
 import { SortOrder } from '@synapsedesk/grpc-proto';
 import {
+  refusalOf,
   E2eFixture,
   bootstrapE2eTest,
   memberContext,
@@ -934,9 +936,13 @@ describe('Roles & Permissions (e2e)', () => {
         limitedActor,
       );
 
-      await expectRpc(refusal, status.PERMISSION_DENIED);
-      await expect(refusal).rejects.toMatchObject({
+      expect(await refusalOf(refusal)).toEqual({
+        code: status.PERMISSION_DENIED,
         message: expect.stringContaining(member.id) as string,
+        details: {
+          code: RefusalCode.PERMISSION_NOT_HELD,
+          permissions: ['organization.update'],
+        },
       });
 
       // And nothing was written — the batch rolls back whole.

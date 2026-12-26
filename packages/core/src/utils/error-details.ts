@@ -13,6 +13,8 @@
  * @example withErrorDetails('Frozen', { organizationStatus: 'FROZEN' }) // '[details:eyJvcmdh…] Frozen'
  */
 
+import type { RefusalDetails } from '@synapsedesk/contracts';
+
 const MARKER = /^\[details:([A-Za-z0-9_-]+)]\s*/;
 
 /** The `details` an error may carry: a plain JSON object. */
@@ -25,6 +27,19 @@ export function withErrorDetails(
 ): string {
   const encoded = Buffer.from(JSON.stringify(details)).toString('base64url');
   return `[details:${encoded}] ${message}`;
+}
+
+/**
+ * {@link withErrorDetails} for a refusal a client acts on: its code, with the
+ * data the code carries.
+ *
+ * @example message: withRefusalCode(text, { code: RefusalCode.LAST_ORG_ADMIN })
+ */
+export function withRefusalCode(
+  message: string,
+  details: RefusalDetails,
+): string {
+  return withErrorDetails(message, details);
 }
 
 /**

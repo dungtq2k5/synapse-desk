@@ -1,7 +1,9 @@
+import type { UploadMethod } from '@synapsedesk/contracts';
+
 /** What a presign answers with that the upload itself needs. */
 export type SignedUpload = {
   uploadUrl: string;
-  uploadMethod: string;
+  uploadMethod: UploadMethod;
   uploadHeaders: Record<string, string>;
 };
 

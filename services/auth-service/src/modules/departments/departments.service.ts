@@ -31,11 +31,16 @@ import {
   DEPARTMENT_MEMBER_SORTABLE_FIELDS,
   DEPARTMENT_SORTABLE_FIELDS,
   normalizeBatchIds,
+  RefusalCode,
 } from '@synapsedesk/contracts';
-import { isUniqueConstraintViolation } from '@synapsedesk/core';
+import {
+  isUniqueConstraintViolation,
+  withRefusalCode,
+} from '@synapsedesk/core';
 import {
   AuditPublisher,
   requireActor,
+  requireActorOrSystem,
   requireTenant,
   restoreData,
   restoreOrConflict,
@@ -80,7 +85,8 @@ export class DepartmentsService {
       DEPARTMENT_SORTABLE_FIELDS,
     );
 
-    requireActor(context);
+    // A job too: ticket-service routes a lost question by the oldest one.
+    requireActorOrSystem(context);
     const where: Prisma.DepartmentWhereInput = {
       deletedAt: null,
       // An admin asking for the recycle bin overrides `deletedAt: null`.
@@ -268,7 +274,10 @@ export class DepartmentsService {
         // state of the resource -- retryable once the members move -- which is
         // what 409 means and what api-endpoints-plan specifies.
         code: status.ABORTED,
-        message: `This department still has ${memberCount} member(s). Reassign them before deleting it.`,
+        message: withRefusalCode(
+          `This department still has ${memberCount} member(s). Reassign them before deleting it.`,
+          { code: RefusalCode.DEPARTMENT_HAS_MEMBERS, memberCount },
+        ),
       });
     }
 
@@ -551,8 +560,10 @@ export class DepartmentsService {
         throw new RpcException({
           // ABORTED -> 409, same reasoning as deleteDepartment above.
           code: status.ABORTED,
-          message:
+          message: withRefusalCode(
             "This is the user's primary department. Set another of their departments as primary first.",
+            { code: RefusalCode.PRIMARY_DEPARTMENT },
+          ),
         });
       }
     }

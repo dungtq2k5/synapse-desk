@@ -5,6 +5,7 @@ import { RpcException } from '@nestjs/microservices';
 import { toProtoOrgStatus } from '@synapsedesk/grpc-proto';
 import type Redis from 'ioredis';
 import {
+  RefusalCode,
   AuditAction,
   InvitationStatus,
   OrgStatus,
@@ -14,6 +15,7 @@ import {
 } from '@synapsedesk/contracts';
 import { LIMIT_ALERT_REDIS } from '../../src/modules/limit-alerts/limit-alerts.module';
 import {
+  refusalOf,
   E2eFixture,
   bootstrapE2eTest,
   memberContext,
@@ -351,11 +353,6 @@ describe('Organizations (e2e)', () => {
   });
 
   describe('updateOrganization — a taken address or domain', () => {
-    const refusal = async (promise: Promise<unknown>) =>
-      (
-        (await promise.catch((error: unknown) => error)) as RpcException
-      ).getError();
-
     it('**a taken slug names the address**', async () => {
       const other = await seedTenantWithUser(fx.prisma);
       const t = await seedTenantWithUser(fx.prisma);
@@ -366,8 +363,9 @@ describe('Organizations (e2e)', () => {
       );
 
       await expectRpc(update, status.ALREADY_EXISTS);
-      expect(await refusal(update)).toMatchObject({
+      expect(await refusalOf(update)).toMatchObject({
         message: SLUG_TAKEN_MESSAGE,
+        details: { code: RefusalCode.SLUG_TAKEN },
       });
     });
 
@@ -385,8 +383,9 @@ describe('Organizations (e2e)', () => {
       );
 
       await expectRpc(update, status.ALREADY_EXISTS);
-      expect(await refusal(update)).toMatchObject({
+      expect(await refusalOf(update)).toMatchObject({
         message: DOMAIN_TAKEN_MESSAGE,
+        details: { code: RefusalCode.DOMAIN_TAKEN },
       });
     });
   });

@@ -10,7 +10,7 @@ import {
   PresignAttachmentResponse,
   requireField,
   requireProtoTimestamp,
-  uploadMethodOf,
+  toPresignedUpload,
 } from '@synapsedesk/grpc-proto';
 import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
@@ -82,6 +82,7 @@ export function toMessageResponseDto(
     redactedAt: fromProtoTimestamp(message.redactedAt) ?? null,
     createdAt: requireProtoTimestamp(message.createdAt, 'createdAt'),
     editableUntil: fromProtoTimestamp(message.editableUntil) ?? null,
+    clientMessageId: message.clientMessageId ?? null,
     attachments: message.attachments.map(toAttachmentResponseDto),
     excludedFromAiContext: message.excludedFromAiContext,
     answerStatus: fromProtoMessageAnswerStatus(message.answerStatus),
@@ -135,13 +136,7 @@ export function toAttachmentResponseDtos(
 export function toPresignAttachmentResponseDto(
   response: PresignAttachmentResponse,
 ): PresignAttachmentResponseDto {
-  return {
-    uploadUrl: response.uploadUrl,
-    uploadMethod: uploadMethodOf(response.uploadMethod),
-    uploadHeaders: response.uploadHeaders,
-    objectPath: response.objectPath,
-    expiresAt: requireProtoTimestamp(response.expiresAt, 'expiresAt'),
-  };
+  return toPresignedUpload(response);
 }
 
 /**

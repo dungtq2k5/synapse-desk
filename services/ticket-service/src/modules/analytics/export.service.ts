@@ -72,7 +72,7 @@ export class ExportService {
    */
   async request(
     input: {
-      kind: string;
+      kind: ExportKind;
       from: Date;
       to: Date;
       departmentId?: string;
@@ -83,7 +83,7 @@ export class ExportService {
   ): Promise<{ exportId: string; status: ExportStatus }> {
     const organizationId = requireTenant(context);
     const requestedById = requireActor(context);
-    const kind = this.validateKind(input.kind);
+    const { kind } = input;
     this.assertSpan(input.from, input.to);
     // An analytics export can't show more than the dashboard: the plan's range
     // limit applies as it does to every analytics read. The audit log isn't an
@@ -436,17 +436,5 @@ export class ExportService {
     }
 
     return parsed;
-  }
-
-  private validateKind(kind: string): ExportKind {
-    const match = Object.values(ExportKind).find(
-      (value) => String(value) === kind,
-    );
-    if (match) return match;
-
-    throw new RpcException({
-      code: status.INVALID_ARGUMENT,
-      message: `Unknown export kind '${kind}'`,
-    });
   }
 }
